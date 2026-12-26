@@ -1,11 +1,10 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for pure functions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { describe, expect, jest, test } from '@jest/globals';
 import { SHORTCUTS_COPY } from '../../support/helpers/copy-about.js';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const openDialog = jest.fn();
 jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/dialog.js', () => ({ openDialog }));
 const createRow = jest.fn(({ label }) => ({ row: Object.assign(document.createElement('div'), { textContent: label }) }));

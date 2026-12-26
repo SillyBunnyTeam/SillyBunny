@@ -1,5 +1,5 @@
 import { getConversationGroupIdForAvatar, getConversationPersonaId } from './context.js';
-import { normalizeConversationOutputText } from './generation.js';
+import { normalizeConversationOutputText } from './generation-utils.js';
 import { getSettings } from './settings-store.js';
 import { stripSpeakerPrefixText } from './members-utils.js';
 

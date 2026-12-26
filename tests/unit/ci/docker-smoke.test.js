@@ -17,7 +17,6 @@ import {
     findFatalLogLines,
     findFreePort,
     findMissingDockerfilePackages,
-    isEntryPoint,
     main,
     nativeTmpDir,
     parseCliArgs,
@@ -26,6 +25,7 @@ import {
     runDockerSmoke,
     verifyMountedDataDir,
 } from '../../../scripts/docker-smoke.js';
+import { isEntryPoint } from '../../../scripts/ratchet-common.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const dockerfilePath = path.join(repoRoot, 'Dockerfile');

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import vm from 'node:vm';
 import * as walk from 'acorn-walk';
 import { loadDeclarations, readClientModule } from '../../support/util/load-declarations.js';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 afterEach(() => {
     jest.restoreAllMocks();
@@ -42,7 +43,7 @@ describe('Pre-send waterfall (itemizedPromptsDirty, ping freshness, OpenAI shado
             getCurrentChatId: jest.fn(() => 'chat-1'),
             reloadCurrentChat: jest.fn(),
         }));
-        await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: strings => strings.join('') }));
+        await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
         await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({ oai_settings: {} }));
         await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({ Popup: class {}, POPUP_TYPE: {} }));
         await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ power_user: {}, registerDebugFunction: jest.fn() }));

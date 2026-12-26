@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions inspect synchronous controls and event delivery. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { readFileSync } from 'node:fs';
 import { jest, beforeEach, afterEach, describe, expect, test } from '@jest/globals';
 
@@ -14,10 +15,7 @@ const eventSource = {
 
 await jest.unstable_mockModule('../../../public/scripts/world-info.js', () => ({ world_names: worldNames }));
 await jest.unstable_mockModule('../../../public/scripts/events.js', () => ({ eventSource, event_types: eventTypes }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
-    translate: text => text,
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 const { mountWorldInfoSettings } = await import('../../../public/scripts/sillybunny-world-info-settings.js');
 const indexHtml = readFileSync(new URL('../../../public/index.html', import.meta.url), 'utf8');
