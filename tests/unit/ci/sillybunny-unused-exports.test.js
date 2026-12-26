@@ -47,7 +47,6 @@ const VENDORED_FOLDERS = [
 ];
 const NOT_MODULE_FOLDERS = [...LIBRARY_FOLDERS, ...VENDORED_FOLDERS];
 
-// Scripts have no production importer by nature, so a test caller is their interface and does not use the tests-only ratchet.
 const MODULE_ROOTS = ['public/scripts/', 'src/', 'scripts/'];
 const IN_CHAT_AGENTS_FOLDER = 'public/scripts/extensions/in-chat-agents/';
 
@@ -180,7 +179,7 @@ const BUILD_TOOL_EXPORT_CONTRACTS = new Map([
 
 // The release-asset tests write this shim from strings, so its import is not an ESM node in the caller source.
 const TEST_SCRIPT_EXPORT_CONTRACTS = new Map([
-    ['scripts/seed-release-assets.js', new Set(['parseSeedReleaseAssetsArgs'])],
+    ['scripts/seed-release-assets.js', [{ caller: 'tests/support/helpers/release-tarball-fixtures.js', name: 'parseSeedReleaseAssetsArgs' }]],
 ]);
 
 // Ratchet ceiling for exports imported only by tests. Lower this constant whenever a test-only export is removed or gains a production caller.
@@ -801,7 +800,7 @@ function getLoaderTargetFromFunction(fnNode, relativePath, stringBindings, urlBi
     return returnsPromiseVar ? { target, importNode } : null;
 }
 
-function analyzeGraph({ files, isModule, isTest, buildToolContracts = new Map() }) {
+function analyzeGraph({ files, isModule, isTest, buildToolContracts = new Map(), testScriptContracts = new Map() }) {
     const existingFiles = new Set(files.keys());
     const exportsByModule = new Map();
     const starReexports = new Map();
@@ -839,10 +838,11 @@ function analyzeGraph({ files, isModule, isTest, buildToolContracts = new Map() 
             addNamedUse(target, name, '<build-tool-contract>', false);
         }
     }
-    for (const [target, names] of TEST_SCRIPT_EXPORT_CONTRACTS) {
+    for (const [target, entries] of testScriptContracts) {
         if (!existingFiles.has(target)) continue;
-        for (const name of names) {
-            addNamedUse(target, name, 'tests/support/helpers/release-tarball-fixtures.js', true);
+        for (const { caller, name } of entries) {
+            if (!existingFiles.has(caller)) continue;
+            addNamedUse(target, name, caller, true);
         }
     }
 
@@ -1205,6 +1205,7 @@ function scanRepository(root = repoRoot) {
             isModule: isSillyBunnyModule,
             isTest: isTestCaller,
             buildToolContracts: BUILD_TOOL_EXPORT_CONTRACTS,
+            testScriptContracts: TEST_SCRIPT_EXPORT_CONTRACTS,
         }),
     };
 }
@@ -1220,6 +1221,7 @@ describe('exports of SillyBunny modules', () => {
     });
 
     test('exports used only by tests stay within the ratchet ceiling', () => {
+        // CLI scripts have no production importer, so test callers are their only callers and do not count toward the tests-only ratchet.
         const ratchetedTestsOnly = scan.testsOnly.filter(({ file }) => !file.startsWith('scripts/'));
         const failure = ratchetedTestsOnly.length > MAX_TESTS_ONLY_EXPORTS
             ? `Found ${ratchetedTestsOnly.length} tests-only exports and the ratchet ceiling is ${MAX_TESTS_ONLY_EXPORTS}. `
