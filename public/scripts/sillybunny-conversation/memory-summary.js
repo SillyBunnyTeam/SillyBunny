@@ -28,6 +28,17 @@ import {
 } from './settings-store.js';
 import { memorySummaryBusyAvatars, memorySummaryTimers } from './state.js';
 import { hasConversationMessageContent } from './conversation-store.js';
+import { onIncomingMessage } from './message-writer.js';
+
+let memorySummaryInstalled = false;
+
+export function installMemorySummary() {
+    if (memorySummaryInstalled) {
+        return;
+    }
+    memorySummaryInstalled = true;
+    onIncomingMessage(scheduleConversationMemorySummary);
+}
 
 export function buildConversationMemoryPrompt(avatar, messages, { groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
     const character = getCharacterForAvatar(avatar);

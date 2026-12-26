@@ -113,6 +113,7 @@ async function importGenerationAndPromptHarness({
         getParticipantNamesForDisplay: jest.fn(list => list.map(p => p.name)),
     }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/message-writer.js'), () => ({
+        onIncomingMessage: jest.fn(),
         appendConversationMessage: jest.fn(async (text, opts, anchorAvatar) => {
             const msg = {
                 id: `m-${appended.length + 1}`,

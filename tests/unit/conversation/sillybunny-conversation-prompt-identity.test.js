@@ -41,6 +41,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     parsePositiveInt: (value, fallback) => Number.isFinite(Number(value)) ? Number(value) : fallback,
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/generation.js', () => ({ generateConversationRaw }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/message-writer.js', () => ({ onIncomingMessage: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/media.js', () => ({
     getCharacterAuthorNote: () => '',
     getCharacterForAvatar: avatar => ({ avatar, name: 'Aster' }),

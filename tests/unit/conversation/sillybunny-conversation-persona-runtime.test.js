@@ -9,6 +9,7 @@ const dispatchedEvents = [];
 const selectConversation = jest.fn();
 const updateModeToggleUnread = jest.fn();
 const scheduleInterfaceRefresh = jest.fn();
+const installMemorySummary = jest.fn();
 const windowHandlers = new Map();
 const dataListeners = [];
 let activeConversationKey = '';
@@ -60,6 +61,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/reply-finalizer-browser.js', () => ({ installReplyFinalizer: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/round-resume-browser.js', () => ({ installRoundResume: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/reply-events-browser.js', () => ({ installReplyEvents: jest.fn() }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/memory-summary.js', () => ({ installMemorySummary }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/auto-engine.js', () => ({
     captureGroupAsideRequest: jest.fn(),
     captureRoleplayAsideRequest: options => ({ ...options, chatId: 'branch-a', roleplayContext: 'captured roleplay' }),

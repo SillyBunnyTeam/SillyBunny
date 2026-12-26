@@ -25,7 +25,7 @@ await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
     translate: value => value,
 }));
 await jest.unstable_mockModule('../../../public/scripts/personas.js', () => ({ user_avatar: 'persona-a.png' }));
-await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ power_user: { persona_description: '' } }));
+await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ playMessageSound: jest.fn(), power_user: { persona_description: '' } }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({
     openPopover,
     openActionMenu: jest.fn(),
@@ -42,6 +42,8 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     promptConversationText: jest.fn(async () => null),
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
+    clearLegacyConversationUnreadStorage: jest.fn(),
+    getCharacterForAvatar: avatar => ({ avatar, name: 'Aster' }),
     getActiveConversationChat: () => ({ id: 'chat-1', messages: currentMessages, loaded: true }),
     getConversationChats: () => [{ id: 'chat-1', messages: currentMessages }],
     getConversationGroupById: () => null,
@@ -49,6 +51,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     getConversationKey: () => 'persona-a.png::char.png',
     getConversationPersonaId: () => 'persona-a.png',
     getConversationRecord: () => ({ id: 'conv-1', activeChatId: 'chat-1', chats: [{ id: 'chat-1' }] }),
+    shouldSurfaceConversationNotification: () => false,
     getConversationStore: () => ({}),
     getCurrentCharAvatar: () => 'char.png',
     getCurrentCharName: () => 'Aster',
@@ -106,6 +109,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     addConversationReminder: jest.fn(),
     appendConversationChatMessage: jest.fn(),
     buildConversationMessageReplyReference: () => null,
+    ensureConversationChatLoaded: jest.fn(),
     getConversationAttachmentSummary: () => '',
     getConversationFileAttachments: message => (Array.isArray(message?.extra?.files) ? message.extra.files.filter(item => item?.url) : []),
     getConversationGroupMemorySummaries: () => [],
@@ -117,6 +121,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     getConversationSeenAt: () => 0,
     getConversationSoloMemorySummary: () => null,
     hasConversationMessageContent: () => true,
+    markConversationSeen: jest.fn(),
     saveConversationMessages: jest.fn(),
     updateConversationChatMessageReactions: jest.fn(),
 }));
