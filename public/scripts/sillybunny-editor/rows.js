@@ -239,24 +239,34 @@ export function createSelectAllCheckRow({ inputs, label, field, input }) {
         row.control.checked = enabled.length > 0 && checked === enabled.length;
         row.control.indeterminate = checked > 0 && checked < enabled.length;
     };
-    row.control.addEventListener('change', () => {
+    const handleSelectAllChange = () => {
         const checked = row.control.checked;
         for (const control of inputs) {
             if (control.disabled || control.checked === checked) continue;
             control.checked = checked;
-            // Both events, because a dialog can listen for either: the connection profile dialog records omissions on
-            // input when it creates a profile, and reads the same adopted controls on Save when it edits one.
+            // Dispatch both input and change because adopted dialogs listen to either event to track selections.
             control.dispatchEvent(new Event('input', { bubbles: true }));
             control.dispatchEvent(new Event('change', { bubbles: true }));
         }
         sync();
-    });
+    };
+    row.control.addEventListener('change', handleSelectAllChange);
     inputs.forEach(control => {
         control.addEventListener('input', sync);
         control.addEventListener('change', sync);
     });
     sync();
-    return row;
+    return {
+        ...row,
+        destroy() {
+            row.control.removeEventListener('change', handleSelectAllChange);
+            inputs.forEach(control => {
+                control.removeEventListener('input', sync);
+                control.removeEventListener('change', sync);
+            });
+            row.destroy();
+        },
+    };
 }
 
 function checkboxRow(variant, { label, subtitle, field, checked, disabled, onChange, control }) {

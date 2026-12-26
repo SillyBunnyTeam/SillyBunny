@@ -81,8 +81,9 @@ export function createConversationQueueReplyTarget(triggerMessages, messages) {
 }
 
 export function createResumedRoundQueueItem({ view, address, round, messages, avatar, createdAt }) {
-    const triggerMessages = round.triggers.map(id => messages.find(message => message.id === id));
-    if (!triggerMessages.every(Boolean)) {
+    const triggers = Array.isArray(round?.triggers) ? round.triggers : [];
+    const triggerMessages = triggers.map(id => messages.find(message => message.id === id));
+    if (!triggers.length || !triggerMessages.every(Boolean)) {
         return null;
     }
     return createConversationQueueItem({
@@ -91,7 +92,7 @@ export function createResumedRoundQueueItem({ view, address, round, messages, av
         coalesced: true,
         createdAt,
         groupId: view.id,
-        messageIds: round.triggers,
+        messageIds: triggers,
         messageRevisions: createConversationMessageRevisionEntries(triggerMessages),
         personaId: view.personaId,
         replyTarget: createConversationQueueReplyTarget(triggerMessages, messages),

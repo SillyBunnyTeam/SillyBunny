@@ -33,6 +33,7 @@ describe('createResumedRoundQueueItem', () => {
         });
         expect(item.messageRevisions).toHaveLength(1);
         expect(createResumedRoundQueueItem({ view, address, round: { ...round, triggers: ['missing'] }, messages, avatar: 'Nova.png', createdAt: NOW })).toBeNull();
+        expect(createResumedRoundQueueItem({ view, address, round: { ...round, triggers: [] }, messages, avatar: 'Nova.png', createdAt: NOW })).toBeNull();
     });
 });
 

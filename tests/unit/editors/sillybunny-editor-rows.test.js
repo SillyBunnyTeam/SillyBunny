@@ -205,6 +205,13 @@ describe('shared row behavior', () => {
         expect(row.control.checked).toBe(false);
         expect(row.control.indeterminate).toBe(true);
         row.destroy();
+
+        row.control.checked = true;
+        row.control.dispatchEvent(new Event('change'));
+        expect(inputs[2].checked).toBe(false);
+        inputs[2].checked = true;
+        inputs[2].dispatchEvent(new Event('change'));
+        expect(row.control.indeterminate).toBe(true);
     });
 
     test('destroying nested rows releases generated, explicit, heading and description reservations', async () => {
