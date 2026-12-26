@@ -5,8 +5,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isEntryPoint } from './ratchet-common.js';
 
-export { isEntryPoint };
-
 // The step-output list is capped so one very flaky shard cannot exceed the size limit of a job output.
 const OUTPUT_LIST_LIMIT = 20;
 
