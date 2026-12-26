@@ -1,10 +1,19 @@
 import { getConversationGroupIdForAvatar, getConversationPersonaId, getCurrentCharAvatar, getCurrentCharName } from './context.js';
 import { isConversationActive, markConversationRead, notifyNewConversationMessage } from './notifications.js';
-import { scheduleConversationMemorySummary } from './prompt.js';
 import { conversationData } from './conversation-data-browser.js';
 import { scheduleInterfaceRefresh, scheduleConversationListRender } from './render-scheduler.js';
 import { conversationState } from './state.js';
 import { appendConversationChatMessage, ensureConversationChatLoaded, markConversationSeen } from './conversation-store.js';
+
+const incomingMessageListeners = new Set();
+
+export function onIncomingMessage(listener) {
+    if (typeof listener !== 'function') {
+        throw new TypeError('Incoming message listener must be a function.');
+    }
+    incomingMessageListeners.add(listener);
+    return () => incomingMessageListeners.delete(listener);
+}
 
 export async function appendConversationMessage(messageText, { name = getCurrentCharName(), role = 'character', extra = {}, chatId = '', groupId = undefined, personaId = getConversationPersonaId(), id = '' } = {}, avatar = getCurrentCharAvatar()) {
     if (!avatar) {
@@ -75,6 +84,11 @@ export function afterIncomingMessage(avatar, message, { address, chatId = '', gr
         notifyNewConversationMessage(avatar, message, shouldNotify, { chatId, groupId, personaId });
     }
     if (scheduleMemory) {
-        scheduleConversationMemorySummary(avatar, { chatId, groupId, personaId });
+        if (!incomingMessageListeners.size) {
+            throw new Error('Conversation memory summary listener is not installed; call installMemorySummary() before writing incoming messages.');
+        }
+        for (const listener of incomingMessageListeners) {
+            listener(avatar, { chatId, groupId, personaId });
+        }
     }
 }

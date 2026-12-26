@@ -41,6 +41,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     parsePositiveInt: (value, fallback) => Number.isFinite(Number(value)) ? Number(value) : fallback,
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/generation.js', () => ({ generateConversationRaw }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/message-writer.js', () => ({ onIncomingMessage: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/media.js', () => ({
     getCharacterAuthorNote: () => '',
     getCharacterForAvatar: avatar => ({ avatar, name: 'Aster' }),
@@ -87,8 +88,8 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 const {
     buildConversationPromptMessages,
     buildConversationSystemPrompt,
-    updateConversationMemorySummary,
 } = await import('../../../public/scripts/sillybunny-conversation/prompt.js');
+const { updateConversationMemorySummary } = await import('../../../public/scripts/sillybunny-conversation/memory-summary.js');
 
 describe('conversation prompt captured identity', () => {
     beforeEach(() => {

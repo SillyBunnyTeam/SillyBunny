@@ -32,12 +32,12 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/state.js', () => ({ runtimeStatusOverrides }));
 
 const {
-    generateCharacterSchedule,
     getConversationRuntimeStatusKey,
     getCurrentActivityFromSchedule,
     getStoredSchedule,
     setRoutineText,
 } = await import('../../../public/scripts/sillybunny-conversation/schedule.js');
+const { generateCharacterSchedule } = await import('../../../public/scripts/sillybunny-conversation/routine-generation.js');
 
 describe('Conversation schedule', () => {
     beforeEach(() => {

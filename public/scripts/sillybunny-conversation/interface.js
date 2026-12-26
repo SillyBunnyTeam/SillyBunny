@@ -1,5 +1,4 @@
 import { online_status } from '../../script.js';
-import { isConversationStylesheetLoading, setConversationInterfaceActive } from './chrome.js';
 import { swapComposerDraft } from './composer-draft.js';
 import { CHROME_IDS } from './constants.js';
 import {
@@ -231,15 +230,15 @@ function updateConversationChrome(settings = getSettings()) {
     renderConversationList();
 }
 
-export function refreshConversationInterface() {
+export function refreshConversationInterface({ stylesheetLoading, setActive }) {
     const avatar = getCurrentCharAvatar();
     const personaId = getConversationPersonaId();
     const groupId = getConversationGroupIdForAvatar(avatar);
     const settings = getSettings(avatar, { groupId, personaId });
     // First open lazy-loads the Conversation sheet; keep Roleplay painted until it applies.
-    const active = Boolean(conversationState.conversationWorkspaceOpen) && !isConversationStylesheetLoading();
+    const active = Boolean(conversationState.conversationWorkspaceOpen) && !stylesheetLoading;
 
-    setConversationInterfaceActive(active);
+    setActive(active);
 
     if (active) {
         const record = avatar ? getConversationRecord(avatar, { groupId, personaId }) : null;
@@ -361,4 +360,3 @@ export async function handleCharacterMessagePolish(messageId, buttonElement) {
 }
 
 registerConversationRenderer('conversationList', renderConversationList);
-registerConversationRenderer('interface', refreshConversationInterface);

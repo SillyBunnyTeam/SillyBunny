@@ -366,8 +366,8 @@ const { sendAutomaticMessage } = await import(pub('scripts/sillybunny-conversati
 const { processSendQueue } = await import(pub('scripts/sillybunny-conversation/send-queue.js'));
 const {
     buildConversationSystemPrompt,
-    scheduleConversationMemorySummary,
 } = await import(pub('scripts/sillybunny-conversation/prompt.js'));
+const { scheduleConversationMemorySummary } = await import(pub('scripts/sillybunny-conversation/memory-summary.js'));
 const { showLostReplyNotice } = await import(pub('scripts/sillybunny-conversation/reply-events-browser.js'));
 const { bindReactionChips } = await import(pub('scripts/sillybunny-conversation/reactions-ui.js'));
 const detailsWindow = await import(pub('scripts/sillybunny-conversation/details/window.js'));

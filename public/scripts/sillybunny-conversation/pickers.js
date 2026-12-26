@@ -1,11 +1,10 @@
 import {
-    characters,
     default_user_avatar,
     getThumbnailUrl,
     name1,
 } from '../../script.js';
 import { user_avatar } from '../personas.js';
-import { runConversationAction, selectConversation } from './chrome.js';
+import { selectConversation } from './lazy-parts.js';
 import { withConversationSwitch } from './screen-target.js';
 import { MENU_SHEET_QUERY } from '../sillybunny-editor/breakpoints.js';
 import { closePicker, openPicker } from '../sillybunny-editor/picker.js';
@@ -482,12 +481,11 @@ function openStartPicker(key, anchor, options) {
     });
 }
 
-export function toggleStartDirectConversationPicker(anchor = getPickerAnchor(START_PICKER_ANCHOR)) {
+export function toggleStartDirectConversationPicker(anchor = getPickerAnchor(START_PICKER_ANCHOR), { onStart } = {}) {
     openStartPicker('solo', anchor, {
         title: 'New Conversation',
         ...getCharacterPickerOptions(),
-        // The action takes the place of the card in `characters`, which is read when a card is picked, not when the list is made.
-        onSelect: avatar => void runConversationAction('start-direct-conversation', { characterIndex: String(characters.findIndex(card => card?.avatar === avatar)) }),
+        onSelect: avatar => onStart?.(avatar),
     });
 }
 
@@ -545,7 +543,7 @@ async function createConversationGroup(memberAvatars) {
  * @param {{ id: string, name?: string, members: string[] }} group
  * @returns {Promise<boolean>}
  */
-async function openNewConversationGroup(group, preferredAvatar = '') {
+async function openNewConversationGroup(group, preferredAvatar = '', onOpen = selectConversation) {
     if (!group?.id || !Array.isArray(group.members)) {
         return false;
     }
@@ -560,7 +558,7 @@ async function openNewConversationGroup(group, preferredAvatar = '') {
 
     hideConversationPickers();
     closeConversationList();
-    const opened = await selectConversation(targetAvatar, {
+    const opened = await onOpen(targetAvatar, {
         groupId: String(group.id),
         showToast: false,
     });
@@ -572,9 +570,9 @@ async function openNewConversationGroup(group, preferredAvatar = '') {
     return opened;
 }
 
-async function createAndOpenConversationGroup(memberAvatars) {
+async function createAndOpenConversationGroup(memberAvatars, onOpen) {
     // The open conversation stays on screen while the server makes the group, so its composer is held until the group opens.
-    return withConversationSwitch(async () => openNewConversationGroup(await createConversationGroup(memberAvatars)));
+    return withConversationSwitch(async () => openNewConversationGroup(await createConversationGroup(memberAvatars), '', onOpen));
 }
 
 /**
@@ -613,7 +611,7 @@ async function addMembers(avatars, { sourceAvatar, sourceGroupId = '' }) {
     return true;
 }
 
-export function toggleConversationGroupPicker({ anchor = getPickerAnchor(START_PICKER_ANCHOR) } = {}) {
+export function toggleConversationGroupPicker({ anchor = getPickerAnchor(START_PICKER_ANCHOR), onOpen } = {}) {
     const selectedMembers = new Set();
 
     openStartPicker('group', anchor, {
@@ -634,7 +632,7 @@ export function toggleConversationGroupPicker({ anchor = getPickerAnchor(START_P
             icon: 'fa-solid fa-user-group',
             // A group needs two members.
             disabled: () => selectedMembers.size < 2,
-            onSelect: () => void createAndOpenConversationGroup([...selectedMembers]),
+            onSelect: () => void createAndOpenConversationGroup([...selectedMembers], onOpen),
         }],
     });
 }

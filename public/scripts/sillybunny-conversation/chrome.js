@@ -32,6 +32,7 @@ import { editConversationMessage } from './generation.js';
 import {
     getConversationListEntries,
     handleCharacterMessagePolish,
+    refreshConversationInterface,
     updateConversationHeader,
 } from './interface.js';
 import { bindConversationListControls } from './conversation-list-controls.js';
@@ -54,7 +55,7 @@ import {
     toggleUserStatusPicker,
     updateUserFooter,
 } from './pickers.js';
-import { afterConversationRender, scheduleInterfaceRefresh, scheduleConversationListRender, scheduleTimelineRender } from './render-scheduler.js';
+import { afterConversationRender, registerConversationRenderer, scheduleInterfaceRefresh, scheduleConversationListRender, scheduleTimelineRender } from './render-scheduler.js';
 import {
     closeConversationList,
     observeConversationLayout,
@@ -100,6 +101,11 @@ import { ensureDetailsStyles } from './details/styles.js';
 import { applyEmojiFont } from './emoji/emoji-font.js';
 import { insertEmojiAtCaret } from './emoji/emoji-insert.js';
 import { hasNativeEmojiPicker, isEmojiShortcut } from './emoji/emoji-shortcut.js';
+
+registerConversationRenderer('interface', () => refreshConversationInterface({
+    stylesheetLoading: isConversationStylesheetLoading(),
+    setActive: setConversationInterfaceActive,
+}));
 
 const CONVERSATION_STYLESHEET_HREF = 'css/sillybunny-conversation.css?v=b2665d6d69';
 const EDITOR_SHELL_STYLESHEET_HREF = 'css/sillybunny-editor-shell.css?v=0ba5aa15f0';
@@ -150,7 +156,7 @@ function insertConversationStylesheetLink() {
 // before the lazy sheet applies paints one or more frames of unstyled markup on the first open.
 let conversationStylesheetStatus = 'idle';
 
-export function isConversationStylesheetLoading() {
+function isConversationStylesheetLoading() {
     return conversationStylesheetStatus === 'loading';
 }
 
@@ -597,10 +603,16 @@ export async function runConversationAction(action, data = {}, target = null, ev
             await handleCharacterMessagePolish(data.messageId, target);
             break;
         case 'open-start-direct-conversation':
-            toggleStartDirectConversationPicker(target);
+            toggleStartDirectConversationPicker(target, {
+                // The action takes the place of the card in `characters`, which is read when a card is picked, not when the list is made.
+                onStart: avatar => runConversationAction('start-direct-conversation', { characterIndex: String(characters.findIndex(card => card?.avatar === avatar)) }),
+            });
             break;
         case 'open-new-group-chat':
-            toggleConversationGroupPicker({ anchor: target });
+            toggleConversationGroupPicker({
+                anchor: target,
+                onOpen: selectConversation,
+            });
             break;
         case 'mark-all-read': {
             const { cleared, removedLegacy } = await clearAllConversationUnreadCounts();

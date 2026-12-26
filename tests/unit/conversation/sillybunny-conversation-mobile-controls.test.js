@@ -137,8 +137,7 @@ describe('Conversation mobile controls', () => {
             name1: 'User',
         }));
         await jest.unstable_mockModule(pub('scripts/personas.js'), () => ({ user_avatar: 'user.png' }));
-        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/chrome.js'), () => ({
-            runConversationAction: jest.fn(),
+        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/lazy-parts.js'), () => ({
             selectConversation: jest.fn(),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/screen-target.js'), () => ({

@@ -42,11 +42,10 @@ const {
     getRoutine,
     getStatusOverride,
     getStoredSchedule,
-    regenerateRoutine,
-    setRoutineEnabled,
     setRoutineText,
     setStatusOverride,
 } = await import('../../../public/scripts/sillybunny-conversation/schedule.js');
+const { regenerateRoutine, setRoutineEnabled } = await import('../../../public/scripts/sillybunny-conversation/routine-generation.js');
 
 afterEach(() => {
     jest.restoreAllMocks();

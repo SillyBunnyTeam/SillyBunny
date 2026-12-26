@@ -72,7 +72,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     splitChatroomMessages: value => [String(value || '')],
     withTypingParticipant: (_participant, task) => task(),
 }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/message-writer.js', () => ({ appendConversationMessage: jest.fn() }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/message-writer.js', () => ({ appendConversationMessage: jest.fn(), onIncomingMessage: jest.fn() }));
 
 const { processQueuedConversationReply } = await import('../../../public/scripts/sillybunny-conversation/send-queue.js');
 
