@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from './i18n-mock.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { jest } from '@jest/globals';
@@ -333,10 +334,7 @@ export async function loadTtsModule(options = {}) {
         enumIcons: { voice: 'voice' },
     }));
 
-    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-        applyLocale: html => html,
-        t: (strings, ...values) => strings.reduce((acc, part, idx) => acc + part + (values[idx] ?? ''), ''),
-    }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({ ...createI18nMock(), applyLocale: html => html }));
 
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/adapters/utility-dialogs.js'), () => ({
         adoptTtsProviderSettings: options.adoptTtsProviderSettings ?? (() => {}),

@@ -14,7 +14,7 @@ const END = '<!-- generated:end -->';
  * @param {any} manifest
  * @returns {{ master: string, record: any }[]}
  */
-export function readRecords(root, manifest) {
+function readRecords(root, manifest) {
     const masters = [...new Set(Object.values(manifest.assets).flatMap(mastersOf))].filter(needsRecord).sort();
     return masters.flatMap((master) => {
         try {

@@ -1,13 +1,11 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom uses synchronous DOM assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((out, string, index) => out + string + (index < values.length ? values[index] : ''), ''),
-    translate: value => value,
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-motion.js', () => ({
     animateHeightFrom: jest.fn(),
     animateIn: jest.fn(),
@@ -31,7 +29,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-sheet.js', ()
 const openManageWindow = jest.fn(async () => {});
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-manage/manage-window.js', () => ({ openManageWindow }));
 
-const { createSelectRow, createProfileRow } = await import('../../../public/scripts/sillybunny-editor/select-row.js');
+const { createSelectRow, createProfileRow, replaceSelectOptions } = await import('../../../public/scripts/sillybunny-editor/select-row.js');
 const { closePicker } = await import('../../../public/scripts/sillybunny-editor/picker.js');
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -83,6 +81,19 @@ function mount(options) {
 }
 
 const pickerOptions = () => [...document.querySelectorAll('.sb-picker__list [role="option"]')];
+
+describe('replaceSelectOptions', () => {
+    test('replaces options in order and writes values and labels as text', () => {
+        const select = document.createElement('select');
+        select.innerHTML = '<option value="old">Old</option>';
+
+        replaceSelectOptions(select, [{ value: '', label: 'All' }, { value: 'a&b', label: '<A>' }]);
+
+        expect([...select.options].map(option => [option.value, option.textContent])).toEqual([['', 'All'], ['a&b', '<A>']]);
+        expect(select.options[0].selected).toBe(true);
+        expect(select.options).toHaveLength(2);
+    });
+});
 
 describe('createSelectRow', () => {
     describe('the manage footer item', () => {

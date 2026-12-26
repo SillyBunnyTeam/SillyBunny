@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globa
 import { createConversationData } from '../../../public/scripts/sillybunny-conversation/conversation-data.js';
 import { createRoundResumer } from '../../../public/scripts/sillybunny-conversation/round-resume.js';
 import { createRoundMemory } from '../../../public/scripts/sillybunny-conversation/rounds.js';
+import { createResumedRoundQueueItem } from '../../../public/scripts/sillybunny-conversation/send-queue-utils.js';
 import { createFakeLocks } from '../../support/util/fake-web-locks.js';
 import { seedConversations, startConversationServer } from '../../support/util/conversation-data-fixture.js';
 import { addCharacters, PERSONA } from '../../support/util/conversation-store-sandbox.js';
@@ -12,6 +13,29 @@ const DIRECT_ID = 'conv_1_direct01';
 const ADDRESS = { conversationId: GROUP_ID, chatId: 'main' };
 const NOW = Date.UTC(2026, 10, 25, 12, 0, 0);
 const MINUTE = 60_000;
+
+describe('createResumedRoundQueueItem', () => {
+    test('captures the trigger messages, reply target and round in one queue item', () => {
+        const messages = [
+            { id: 'target', role: 'member', extra: { member_avatar: 'Orion.png' }, mes: 'Earlier' },
+            { id: 'u1', role: 'user', extra: { conversation_reply_to: { messageId: 'target' } }, mes: 'hello' },
+        ];
+        const view = { id: GROUP_ID, personaId: PERSONA };
+        const round = { triggers: ['u1'], remaining: ['Orion.png'], started: NOW - MINUTE };
+        const address = { conversationId: GROUP_ID, chatId: 'main' };
+
+        const item = createResumedRoundQueueItem({ view, address, round, messages, avatar: 'Nova.png', createdAt: NOW });
+
+        expect(item).toMatchObject({
+            avatar: 'Nova.png', chatId: 'main', coalesced: true, createdAt: NOW,
+            groupId: GROUP_ID, messageIds: ['u1'], personaId: PERSONA, conversationKey: GROUP_ID,
+            replyTarget: { messageId: 'target' }, round: { remaining: ['Orion.png'], started: NOW - MINUTE }, text: 'hello',
+        });
+        expect(item.messageRevisions).toHaveLength(1);
+        expect(createResumedRoundQueueItem({ view, address, round: { ...round, triggers: ['missing'] }, messages, avatar: 'Nova.png', createdAt: NOW })).toBeNull();
+        expect(createResumedRoundQueueItem({ view, address, round: { ...round, triggers: [] }, messages, avatar: 'Nova.png', createdAt: NOW })).toBeNull();
+    });
+});
 
 let server;
 let tabs;

@@ -11,21 +11,22 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
  * imports, so the order of these tags is part of what decides which module body runs first.
  */
 function moduleEntries(html) {
-    return [...html.matchAll(/<script\b[^>]*>/g)]
+    const uncommented = html.replace(/<!--[\s\S]*?-->/g, '');
+    return [...uncommented.matchAll(/<script\b[^>]*>/g)]
         .map(match => match[0])
         .filter(tag => /\btype="module"/.test(tag))
         .map(tag => /\bsrc="([^"]+)"/.exec(tag)?.[1])
         .filter(Boolean)
-        .map(source => source.split('?')[0]);
+        .map(source => path.posix.normalize(source.split(/[?#]/)[0]).replace(/^\/+/, ''));
 }
 
 function resolveSpecifier(from, specifier) {
-    const clean = specifier.split('?')[0];
+    const clean = specifier.split(/[?#]/)[0];
     if (clean.startsWith('./') || clean.startsWith('../')) {
         return path.posix.join(path.posix.dirname(from), clean);
     }
     if (clean.startsWith('/')) {
-        return clean.slice(1);
+        return path.posix.normalize(clean).replace(/^\/+/, '');
     }
     return null;
 }
@@ -46,6 +47,7 @@ function parseModule(file, source) {
         imports: [],
         bindings: new Map(),
         declared: new Map(),
+        exported: new Map(),
         reexports: new Map(),
         stars: [],
         reads: [],
@@ -58,13 +60,19 @@ function parseModule(file, source) {
     };
 
     for (const node of ast.body) {
-        const declaration = node.type === 'ExportNamedDeclaration' ? node.declaration : node;
+        const isNamedExport = node.type === 'ExportNamedDeclaration';
+        const declaration = isNamedExport ? node.declaration : node;
         if (declaration?.type === 'VariableDeclaration') {
-            declaration.declarations.forEach(item => declarePattern(info.declared, item.id, declaration.kind));
+            declaration.declarations.forEach(item => {
+                declarePattern(info.declared, item.id, declaration.kind);
+                if (isNamedExport) declarePattern(info.exported, item.id, declaration.kind);
+            });
         } else if (declaration?.type === 'ClassDeclaration' && declaration.id) {
             info.declared.set(declaration.id.name, 'class');
+            if (isNamedExport) info.exported.set(declaration.id.name, 'class');
         } else if (declaration?.type === 'FunctionDeclaration' && declaration.id) {
             info.declared.set(declaration.id.name, 'function');
+            if (isNamedExport) info.exported.set(declaration.id.name, 'function');
         }
         if (node.type === 'ImportDeclaration') {
             const target = addImport(String(node.source.value));
@@ -88,7 +96,13 @@ function parseModule(file, source) {
             }
         } else if (node.type === 'ExportAllDeclaration' && node.source) {
             const target = addImport(String(node.source.value));
-            if (target) info.stars.push(target);
+            if (target) {
+                if (node.exported) {
+                    info.reexports.set(node.exported.name ?? node.exported.value, { from: target, name: '*' });
+                } else {
+                    info.stars.push(target);
+                }
+            }
         } else if (node.type === 'ExportNamedDeclaration' && !node.source && !node.declaration) {
             for (const specifier of node.specifiers) {
                 info.reexports.set(specifier.exported.name ?? specifier.exported.value, { local: specifier.local.name ?? specifier.local.value });
@@ -98,10 +112,10 @@ function parseModule(file, source) {
                 const kind = node.declaration.type === 'ClassDeclaration' ? 'class' : 'function';
                 if (node.declaration.id) {
                     info.declared.set(node.declaration.id.name, kind);
-                    info.reexports.set('default', { local: node.declaration.id.name });
-                } else {
-                    info.declared.set('default', kind);
                 }
+                info.exported.set('default', kind);
+            } else {
+                info.exported.set('default', 'const');
             }
         }
     }
@@ -121,7 +135,11 @@ function parseModule(file, source) {
     };
     const visit = (node, shadowed) => {
         if (!node || typeof node.type !== 'string') return;
-        if (['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression', 'ImportDeclaration', 'ExportAllDeclaration'].includes(node.type)) return;
+        if (['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression', 'ImportDeclaration', 'ExportAllDeclaration', 'MetaProperty', 'BreakStatement', 'ContinueStatement'].includes(node.type)) return;
+        if (node.type === 'LabeledStatement') {
+            visit(node.body, shadowed);
+            return;
+        }
         if (node.type === 'ExportNamedDeclaration') {
             if (node.declaration) visit(node.declaration, shadowed);
             return;
@@ -146,6 +164,7 @@ function parseModule(file, source) {
             return;
         }
         if (node.type === 'ForStatement' || node.type === 'ForInStatement' || node.type === 'ForOfStatement') {
+            if (node.type === 'ForOfStatement' && node.await) info.hasTopLevelAwait = true;
             const inner = new Set([...shadowed, ...blockNames([node.init ?? node.left])]);
             for (const part of [node.init, node.left, node.right, node.test, node.update, node.body]) visit(part, inner);
             return;
@@ -195,7 +214,7 @@ function analyze(entries, readSource) {
     const load = file => {
         if (modules.has(file)) return modules.get(file);
         const source = readSource(file);
-        const info = source === undefined ? { file, imports: [], bindings: new Map(), declared: new Map(), reexports: new Map(), stars: [], reads: [], hasTopLevelAwait: false, missing: true } : parseModule(file, source);
+        const info = source === undefined ? { file, imports: [], bindings: new Map(), declared: new Map(), exported: new Map(), reexports: new Map(), stars: [], reads: [], hasTopLevelAwait: false, missing: true } : parseModule(file, source);
         modules.set(file, info);
         return info;
     };
@@ -215,17 +234,22 @@ function analyze(entries, readSource) {
         seen.add(key);
         const info = modules.get(file);
         if (!info || info.missing) return null;
+        if (info.exported.has(name)) return { file, kind: info.exported.get(name) };
         const reexport = info.reexports.get(name);
-        if (reexport?.from) return origin(reexport.from, reexport.name, seen);
-        const localName = reexport?.local ?? name;
-        if (info.declared.has(localName)) return { file, kind: info.declared.get(localName) };
-        if (info.bindings.has(localName)) {
-            const binding = info.bindings.get(localName);
-            return origin(binding.from, binding.name, seen);
+        if (reexport?.from) return reexport.name === '*' ? null : origin(reexport.from, reexport.name, seen);
+        if (reexport?.local) {
+            if (info.declared.has(reexport.local)) return { file, kind: info.declared.get(reexport.local) };
+            if (info.bindings.has(reexport.local)) {
+                const binding = info.bindings.get(reexport.local);
+                return origin(binding.from, binding.name, seen);
+            }
+            return null;
         }
-        for (const star of info.stars) {
-            const found = origin(star, name, seen);
-            if (found) return found;
+        if (name !== 'default') {
+            for (const star of info.stars) {
+                const found = origin(star, name, seen);
+                if (found) return found;
+            }
         }
         return null;
     };
@@ -400,6 +424,54 @@ describe('the rules of the start-up evaluation-order guard', () => {
         }, ['entry.js']);
 
         expect(analysis.topLevelAwaitProblems).toEqual([expect.stringContaining('awaited.js has top-level await')]);
+    });
+
+    test('a top-level for-await loop is reported as top-level await', () => {
+        const analysis = analysisOf({
+            'entry.js': 'import \'./awaited.js\';',
+            'awaited.js': 'for await (const item of []) { void item; } export const value = 1;',
+        }, ['entry.js']);
+
+        expect(analysis.topLevelAwaitProblems).toEqual([expect.stringContaining('awaited.js has top-level await')]);
+    });
+
+    test('default expression exports are treated as lexical bindings', () => {
+        const analysis = analysisOf({
+            'a.js': 'import { b } from \'./b.js\'; export default { value: 1 };',
+            'b.js': 'import a from \'./a.js\'; export const b = a;',
+        }, ['a.js']);
+
+        expect(analysis.earlyReads).toEqual([expect.objectContaining({ file: 'b.js', name: 'a', declaringFile: 'a.js' })]);
+    });
+
+    test('unexported declarations do not match namespace reads or shadow export-star re-exports', () => {
+        const analysis = analysisOf({
+            'entry.js': 'import \'./reexporter.js\';',
+            'source.js': 'export const shared = 1;',
+            'reexporter.js': 'import { reader } from \'./reader.js\'; export * from \'./source.js\'; const internal = 2; const shared = 3; void internal; void shared;',
+            'reader.js': 'import * as mod from \'./reexporter.js\'; export const reader = [mod.internal, mod.shared];',
+        }, ['entry.js']);
+
+        expect(analysis.earlyReads).toEqual([expect.objectContaining({ file: 'reader.js', name: 'mod.shared', declaringFile: 'source.js' })]);
+    });
+
+    test('import.meta and statement labels are not treated as reads of imported bindings', () => {
+        const analysis = analysisOf({
+            'a.js': 'import { b } from \'./b.js\'; export const meta = 1; export const done = 2;',
+            'b.js': 'import { meta, done } from \'./a.js\'; export const b = import.meta.url; done: { break done; }',
+        }, ['a.js']);
+
+        expect(analysis.earlyReads).toEqual([]);
+    });
+
+    test('commented-out module scripts are ignored and leading slashes or dot-slashes are normalized', () => {
+        const html = [
+            '<!-- <script type="module" src="scripts/ignored.js"></script> -->',
+            '<script type="module" src="./scripts/first.js?v=1#hash"></script>',
+            '<script type="module" src="/scripts/second.js"></script>',
+        ].join('\n');
+
+        expect(moduleEntries(html)).toEqual(['scripts/first.js', 'scripts/second.js']);
     });
 });
 

@@ -1,8 +1,9 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom DOM assertions. */
 import { afterEach, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: parts => parts.join(''), translate: value => value }));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const adapters = await import('../../../public/scripts/sillybunny-editor/adapters/side-panels.js');
 const { releaseRowIds } = await import('../../../public/scripts/sillybunny-editor/rows.js');
 

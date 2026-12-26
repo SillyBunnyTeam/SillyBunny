@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -145,9 +146,7 @@ describe('upstream misc-dialog seam (user.js account actions)', () => {
             isPickerOpen: () => false,
             openPicker: jest.fn(),
         }));
-        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-            t: (parts, ...values) => parts.reduce((acc, p, i) => acc + p + (values[i] ?? ''), ''),
-        }));
+        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
 
         document.body.innerHTML = `
             <button id="account_button" type="button"></button>

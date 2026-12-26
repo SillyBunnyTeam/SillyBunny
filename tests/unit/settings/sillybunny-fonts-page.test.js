@@ -1,13 +1,12 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { TextDecoder } from 'node:util';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { buildFontTables } from '../../support/helpers/font-fixtures.js';
 import { stylesheetHref } from '../../support/util/stylesheet-keys.js';
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 const alertResponse = jest.fn();
 const openedDialogs = [];

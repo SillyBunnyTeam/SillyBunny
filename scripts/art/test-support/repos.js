@@ -14,7 +14,7 @@ const MANAGED_FILES = Object.freeze(['sillybunny-managed.json', 'SillyBunny Lexi
  * A scratch folder that is removed when the test ends, passed or not.
  * @param {import('node:test').TestContext} t
  */
-export function tempDir(t, prefix = 'sb-art-') {
+function tempDir(t, prefix = 'sb-art-') {
     const folder = mkdtempSync(join(tmpdir(), prefix));
     t.after(() => rmSync(folder, { recursive: true, force: true }));
     return folder;

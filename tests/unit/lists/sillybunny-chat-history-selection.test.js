@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom DOM assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { TextEncoder } from 'node:util';
 
@@ -10,9 +11,7 @@ globalThis.TextEncoder ??= TextEncoder;
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 16, 12, 0, 0);
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((out, string, index) => out + string + (index < values.length ? values[index] : ''), ''),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const openPopover = jest.fn();
 const closeActionMenu = jest.fn();
 jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({ openPopover, closeActionMenu, openActionMenu: jest.fn() }));

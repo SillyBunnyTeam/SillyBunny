@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 import v8 from 'node:v8';
@@ -77,9 +78,7 @@ async function loadModule() {
         saveSettings,
     }));
     await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({ extension_settings: settings }));
-    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-        t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (values[index] ?? ''), ''),
-    }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
     await jest.unstable_mockModule(pub('scripts/popup.js'), () => ({ fixToastrForDialogs }));
 
     undoModule = await import('../../../public/scripts/extensions/connection-manager/profile-update-undo.js');

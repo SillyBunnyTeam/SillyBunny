@@ -221,6 +221,54 @@ export function createCheckRow({ label, subtitle, field, id, checked, disabled, 
     return checkboxRow('ds-row-check', { label, subtitle, field, checked, disabled, onChange, control });
 }
 
+/**
+ * Creates a check row that selects or clears the enabled checkboxes in a group.
+ * @param {object} options
+ * @param {HTMLInputElement[]} options.inputs
+ * @param {string} options.label
+ * @param {string} options.field
+ * @param {HTMLInputElement} [options.input]
+ * @returns {object}
+ */
+export function createSelectAllCheckRow({ inputs, label, field, input }) {
+    const row = createCheckRow({ label, field, input });
+    const sync = () => {
+        const enabled = inputs.filter(control => !control.disabled);
+        const checked = enabled.filter(control => control.checked).length;
+        row.control.disabled = enabled.length === 0;
+        row.control.checked = enabled.length > 0 && checked === enabled.length;
+        row.control.indeterminate = checked > 0 && checked < enabled.length;
+    };
+    const handleSelectAllChange = () => {
+        const checked = row.control.checked;
+        for (const control of inputs) {
+            if (control.disabled || control.checked === checked) continue;
+            control.checked = checked;
+            // Dispatch both input and change because adopted dialogs listen to either event to track selections.
+            control.dispatchEvent(new Event('input', { bubbles: true }));
+            control.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        sync();
+    };
+    row.control.addEventListener('change', handleSelectAllChange);
+    inputs.forEach(control => {
+        control.addEventListener('input', sync);
+        control.addEventListener('change', sync);
+    });
+    sync();
+    return {
+        ...row,
+        destroy() {
+            row.control.removeEventListener('change', handleSelectAllChange);
+            inputs.forEach(control => {
+                control.removeEventListener('input', sync);
+                control.removeEventListener('change', sync);
+            });
+            row.destroy();
+        },
+    };
+}
+
 function checkboxRow(variant, { label, subtitle, field, checked, disabled, onChange, control }) {
     // ARIA in HTML forbids aria-checked on a native checkbox; `checked` is the state.
     control.removeAttribute('aria-checked');

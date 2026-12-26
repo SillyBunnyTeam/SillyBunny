@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import http from 'node:http';
 import express from 'express';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
@@ -896,9 +897,7 @@ describe('conversation mode scoped connection profile', () => {
             openGroupChat: jest.fn(),
         }));
         await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({ extension_settings: {} }));
-        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-            t: (s, ...v) => String.raw({ raw: s }, ...v),
-        }));
+        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
         await jest.unstable_mockModule(pub('scripts/popup.js'), () => ({
             callGenericPopup: jest.fn(),
             POPUP_TYPE: { CONFIRM: 2, INPUT: 3 },

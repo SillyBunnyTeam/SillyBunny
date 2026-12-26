@@ -1,4 +1,5 @@
 /** @jest-environment jsdom */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 
@@ -71,10 +72,7 @@ async function mountCharacterEditorWithSession({ mode = 'edit', entityId = 'alic
         createOrEditCharacter: jest.fn(),
         converter: { makeHtml: v => String(v ?? '') },
     }));
-    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-        t: (strings, ...values) => strings.reduce((acc, part, idx) => acc + part + (values[idx] ?? ''), ''),
-        translate: text => text,
-    }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
     await jest.unstable_mockModule(pub('scripts/user.js'), () => ({ getCurrentUserHandle: () => 'default-user' }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-segmented-control.js'), () => ({ createSegmentedControl: jest.fn(), setSegmentedControlValue: jest.fn() }));
     await jest.unstable_mockModule(pub('lib.js'), () => ({ DOMPurify: { sanitize: v => String(v ?? '') } }));
@@ -105,7 +103,7 @@ async function mountCharacterEditorWithSession({ mode = 'edit', entityId = 'alic
         adoptExpanderRow: jest.fn(), adoptEditorFields: jest.fn(), createDefinitionsReveal: jest.fn(), createExpanderRow: jest.fn(), createRow: jest.fn(),
     }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/tag-filter-menu.js'), () => ({ adoptTagField: jest.fn() }));
-    await jest.unstable_mockModule(pub('scripts/sillybunny-editor/select-row.js'), () => ({ createSelectRow: jest.fn() }));
+    await jest.unstable_mockModule(pub('scripts/sillybunny-editor/select-row.js'), () => ({ createSelectRow: jest.fn(), replaceSelectOptions: jest.fn() }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/list-rows.js'), () => ({ reconcileRows: jest.fn() }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-folders.js'), () => ({ getFolderId: () => null, getFolders: () => [], setFolder: jest.fn(), subscribe: jest.fn() }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-characters-navigation.js'), () => ({}));

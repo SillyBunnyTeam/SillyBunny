@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 
@@ -134,9 +135,7 @@ describe('RossAscends-mods chat resize compensation with greeting opening hold',
         await jest.unstable_mockModule(pub('scripts/sillybunny-delete-confirm.js'), () => ({
             confirmVerb: jest.fn(() => ({})),
         }));
-        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-            t: (strings, ...values) => strings.reduce((out, part, idx) => out + part + (values[idx] ?? ''), ''),
-        }));
+        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
         await jest.unstable_mockModule(pub('scripts/util/AccountStorage.js'), () => ({
             accountStorage: { getItem: jest.fn(() => null), setItem: jest.fn(), removeItem: jest.fn() },
         }));
