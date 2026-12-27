@@ -6288,7 +6288,7 @@ function updateThemePickerUi() {
 
 function createSearchIndex(tabState) {
     // Persona results come from data; hidden transports and transient editor fields are not search targets.
-    if (tabState.id === 'persona') return getPersonaSettingsSearchEntries(tabState);
+    if (tabState.id === 'persona') return [];
     return universalSearchController?.buildTabSearchIndex(tabState) ?? [];
 }
 
@@ -6347,6 +6347,7 @@ function getPersonaSettingsSearchEntries(tabState) {
         sectionLabel: t`Persona Settings`,
         tabId: tabState.id,
         tabLabel: tabState.label,
+        headingMatch: false,
         dedupeKey: getSearchEntryDedupeKey(tabState, 'Persona Settings', label),
         action: async () => {
             const { openPersonaSettings } = await import('./sillybunny-persona-settings.js');
@@ -6362,7 +6363,8 @@ function getExtraTabSearchEntries(tabState) {
 }
 
 function getEntityPersonaSearchEntries() {
-    return getPersonaSearchEntries(getCharacterPanelTabConfig('persona'));
+    const tab = getCharacterPanelTabConfig('persona');
+    return [...getPersonaSearchEntries(tab), ...getPersonaSettingsSearchEntries(tab)];
 }
 
 function collectGlobalSearchMatches(query, options = {}) {

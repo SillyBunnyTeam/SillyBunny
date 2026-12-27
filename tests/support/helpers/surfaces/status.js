@@ -23,7 +23,7 @@ import { openPage } from '../../app/open.js';
 const SCRIPTS = 'public/scripts';
 const NO_MATCH = 'zz no such entry';
 
-const CHARACTER_LIST = '.sb-character-list[data-mounted="true"]';
+const CHARACTER_LIST = '#rm_characters_block .sb-character-list[data-mounted="true"]';
 const WORLD_INFO = '#WorldInfo';
 const PERSONAS = '#PersonaManagement';
 const AGENTS = '.ica-agents-editor';

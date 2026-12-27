@@ -50,7 +50,7 @@ test.beforeEach(async ({ page }) => {
 function frameOf({ card, row }) {
     const visible = element => element.getBoundingClientRect().height > 0;
     const cardElement = [...document.querySelectorAll(card)].find(visible);
-    const header = cardElement.querySelector('.sb-list-header, .sb-persona-list-header');
+    const header = cardElement.querySelector('.sb-list-header');
     const first = [...cardElement.querySelectorAll(row)].find(visible);
     const heading = [...cardElement.querySelectorAll('.sb-wi-list-heading, .sb-prompt-section h3, .ica-agents-stage')].find(visible);
     const body = first.closest('.sb-wi-list-body, .sb-prompt-list-body, .ica-agents-body');

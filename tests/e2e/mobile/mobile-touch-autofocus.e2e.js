@@ -94,11 +94,11 @@ inEngines(() => {
             await expect(page.locator('#sb-prompt-form_name')).not.toBeFocused();
             expect(await readFocusLog(page)).toEqual([]);
 
-            // Persona Editor -> open first persona item
+            // Personas -> open the first persona in the Editor tab
             await openPage(page, 'characters:persona');
             const personaRow = page.locator('#sb-settings-content .ds-entity-row:visible').first();
             await expect(personaRow).toBeVisible();
-            await personaRow.tap();
+            await personaRow.getByRole('button', { name: 'Edit', exact: true }).tap();
             const personaName = page.locator('#sb-settings-content .sb-persona-entry-name');
             await expect(personaName).toBeVisible();
             await expect(personaName).not.toBeFocused();

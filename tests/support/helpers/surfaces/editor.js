@@ -109,7 +109,7 @@ const CHARACTER = {
     cancel: '#sb_character_editor_cancel',
     scroller: '#form_create .sb-editor-sheet__content',
 };
-const CHARACTER_LIST = '.sb-character-list[data-mounted="true"]';
+const CHARACTER_LIST = '#rm_characters_block .sb-character-list[data-mounted="true"]';
 
 /** Turns Quick Edit off, which the editor keeps in the account settings, so that every open shows all sections. */
 async function leaveQuickEdit(page) {
@@ -149,7 +149,7 @@ async function openCharacterEditor(page, character = FIXTURES.character) {
 async function openCharacterCreate(page) {
     await page.locator('#sb_character_editor_back').click();
     await shown(page, CHARACTER_LIST);
-    await page.locator('.sb-character-list [data-action-id="new"]').click();
+    await page.locator('#rm_characters_block .sb-character-list [data-action-id="new"]').click();
     await page.locator('#right-nav-panel[data-menu-type="create"]').waitFor();
     await shown(page, '#sb_character_editor_header');
     await settle(page);

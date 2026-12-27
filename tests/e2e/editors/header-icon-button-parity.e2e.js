@@ -179,7 +179,7 @@ test.describe('character list and editor header icon parity', () => {
             });
 
             await openPage(page, 'characters:persona');
-            const personaButtons = page.locator('#PersonaManagement .sb-persona-list-header .sb-header-icon-button');
+            const personaButtons = page.locator('#PersonaManagement .sb-character-list__header .sb-header-icon-button');
             await expect(personaButtons).toHaveCount(4);
             for (let index = 0; index < await personaButtons.count(); index++) {
                 const button = personaButtons.nth(index);
@@ -208,7 +208,7 @@ test.describe('character list and editor header icon parity', () => {
         const archiveRadius = await page.locator('#sbca_drawer_button').evaluate(node => getComputedStyle(node).borderRadius);
 
         for (const [tab, selector] of [
-            ['persona', '#PersonaManagement .sb-persona-list-header .sb-header-icon-button[aria-label="Search"]'],
+            ['persona', '#PersonaManagement .sb-character-list__header .sb-header-icon-button[aria-label="Search"]'],
             ['world-info', '#WorldInfo .sb-wi-list-header .sb-wi-book-actions'],
         ]) {
             await openPage(page, `characters:${tab}`);

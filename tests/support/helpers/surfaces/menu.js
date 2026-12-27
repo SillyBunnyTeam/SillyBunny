@@ -171,7 +171,7 @@ export const surfaces = [
         sources: [`${SCRIPTS}/sillybunny-character-list.js`, ACTION_MENU],
         async open(page) {
             await openCharacterList(page);
-            await openFrom(page, '.sb-character-list [data-action-id="more"]');
+            await openFrom(page, '#rm_characters_block .sb-character-list [data-action-id="more"]');
         },
     }),
     menu({
@@ -182,9 +182,9 @@ export const surfaces = [
         sources: [`${SCRIPTS}/sillybunny-character-list.js`, ACTION_MENU],
         async open(page) {
             await openCharacterList(page);
-            if (await page.locator('.sb-character-list__sort').isVisible()) await openFrom(page, '.sb-character-list__sort');
+            if (await page.locator('#rm_characters_block .sb-character-list__sort').isVisible()) await openFrom(page, '#rm_characters_block .sb-character-list__sort');
             else {
-                await openFrom(page, '.sb-character-list__header [data-action-id="more"]');
+                await openFrom(page, '#rm_characters_block .sb-character-list__header [data-action-id="more"]');
                 await chooseItem(page, 'View Options');
             }
         },
@@ -196,7 +196,7 @@ export const surfaces = [
         sources: [`${SCRIPTS}/sillybunny-character-list.js`, ACTION_MENU],
         async open(page) {
             await openCharacterList(page);
-            await openFrom(page, '.sb-character-list .character_select [aria-label^="Actions for"]');
+            await openFrom(page, '#rm_characters_block .sb-character-list .character_select [aria-label^="Actions for"]');
         },
     }),
     menu({
@@ -223,7 +223,7 @@ export const surfaces = [
         sources: [`${SCRIPTS}/sillybunny-editor/tag-filter-menu.js`, PICKER],
         async open(page) {
             await openCharacterList(page);
-            await openFrom(page, '.sb-character-list .sb-tag-filter-menu-button', PICKER_ROOT);
+            await openFrom(page, '#rm_characters_block .sb-character-list .sb-tag-filter-menu-button', PICKER_ROOT);
         },
         states: [{
             id: 'selected',

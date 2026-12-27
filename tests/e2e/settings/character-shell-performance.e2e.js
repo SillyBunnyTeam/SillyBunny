@@ -180,7 +180,7 @@ for (const width of [1440, 390]) {
                     const host = document.getElementById(hostId);
                     const loading = [...document.querySelectorAll('.sb-character-panel-loading')].some(node => !node.hidden);
                     const visible = !host.hidden;
-                    const root = host.querySelector('.sb-persona-editor, .sb-wi-editor, #sb_character_import_content');
+                    const root = host.querySelector('.sb-persona-list, .sb-wi-editor, #sb_character_import_content');
                     const rect = root?.getBoundingClientRect();
                     window.__p2Frames.push({ loading, visible, width: rect?.width, height: rect?.height, mounted: tab === 'import' ? host.dataset.mounted === 'true' : Boolean(root && !root.hidden) });
                     if (window.__p2Sampling) requestAnimationFrame(sample);

@@ -348,6 +348,8 @@ export function mountPersonaList(container) {
         more.setAttribute('aria-label', more.title);
         const { inUse } = getPersonaEditorStates(entry.avatarId);
         row.classList.toggle('is-active-entity', inUse);
+        // Before the row is in the page, because a fill that comes later fades in over the motion of its folder.
+        row.classList.toggle('is-selected', inUse && !selection.isActive);
         if (inUse) row.setAttribute('aria-current', 'true');
         else row.removeAttribute('aria-current');
     }

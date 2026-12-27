@@ -313,7 +313,7 @@ async function openPopup(page, options) {
 /** Opens the Tag Manager window from the character list menu. */
 async function openTagManager(page) {
     await openCharacterList(page);
-    await chooseMenuItem(page, '.sb-character-list [data-action-id="more"]', 'Manage Tags');
+    await chooseMenuItem(page, '#rm_characters_block .sb-character-list [data-action-id="more"]', 'Manage Tags');
     await shown(page, '#tag_view_list');
     await settle(page, { root: '#tag_view_list' });
 }
@@ -735,14 +735,14 @@ export const surfaces = [
     listHeader({
         id: 'characters',
         title: 'Character list header',
-        root: '.sb-character-list__header',
-        ready: '.sb-character-list__header .sb-list-header__title',
+        root: '#rm_characters_block .sb-character-list__header',
+        ready: '#rm_characters_block .sb-character-list__header .sb-list-header__title',
         open: openCharacterList,
-        selectionCancel: '.sb-character-list__selection-header .sb-selection-cancel',
+        selectionCancel: '#rm_characters_block .sb-character-list__selection-header .sb-selection-cancel',
         states: [{
             id: 'selection-mode',
-            root: '.sb-character-list__selection-header',
-            ready: ['.sb-character-list__selection-header .sb-selection-cancel', '.sb-character-list__selection-header .sb-selection-title'],
+            root: '#rm_characters_block .sb-character-list__selection-header',
+            ready: ['#rm_characters_block .sb-character-list__selection-header .sb-selection-cancel', '#rm_characters_block .sb-character-list__selection-header .sb-selection-title'],
             open: enterCharacterSelection,
         }],
         needs: ['character'],
