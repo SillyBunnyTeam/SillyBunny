@@ -10,7 +10,7 @@ const VIEWPORTS = [
     { name: 'phone 390x844', options: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, counters: ['Mobile Button Size', 'Bottom Bar Size'] },
 ];
 
-// Interface and Data & Security hold the number fields that sit in a row's suffix; Presets and Connections hold the fields of entry rows.
+// Interface, Bars & Panels and Thumbnails hold the number fields that sit in a row's suffix; Presets and Connections hold the fields of entry rows.
 const PAGES = [
     { shell: 'right', tab: 'interface' },
     { shell: 'right', tab: 'bars' },
@@ -18,7 +18,10 @@ const PAGES = [
     { shell: 'right', tab: 'data-security' },
     // The page mounts its background gallery after it opens. The gallery replaces the upstream search field and moves the sort select, so fields are read after it.
     { shell: 'right', tab: 'backgrounds', built: '.sb-bg-sort-button' },
-    { shell: 'right', tab: 'messages' },
+    { shell: 'right', tab: 'appearance' },
+    { shell: 'right', tab: 'chat-style' },
+    { shell: 'right', tab: 'replies' },
+    { shell: 'right', tab: 'characters-prompts' },
     { shell: 'left', tab: 'connections', api: 'openai', source: 'openrouter' },
     { shell: 'left', tab: 'prompting', api: 'openai', source: 'openrouter' },
     { shell: 'left', tab: 'sampling', api: 'openai', source: 'openrouter' },
