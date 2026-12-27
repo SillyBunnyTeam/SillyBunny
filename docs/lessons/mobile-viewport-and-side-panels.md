@@ -4,9 +4,9 @@
 
 ## Reading the visible viewport and the keyboard
 
-- **Rule:** Read the visible rectangle with `getVisibleViewportRect()` and `isKeyboardOpen()` from `public/scripts/viewport-coordinator.js`. Listen with `subscribeViewport()`, not with a raw `visualViewport` listener. Read `window.visualViewport` directly only for scale or pan offsets.
-- **Why:** In the Android app the WebView never shrinks `visualViewport` for the keyboard. Only the host inset reaches the coordinator, so code that reads `visualViewport` never sees the keyboard.
-- **Guard:** `tests/unit/mobile/viewport-and-haptic-source-scans.test.js` (a new file that reads or listens to `visualViewport` fails with its line); `tests/unit/mobile/viewport-coordinator-visible-rect.test.js` and `tests/e2e/mobile/mobile-keyboard-visible-viewport.e2e.js` guard the coordinator itself. A new read in a listed function is not found.
+- **Rule:** Read the visible rectangle and the keyboard with `getVisibleViewportRect()` and `isKeyboardOpen()` from `public/scripts/viewport-coordinator.js`, and listen with `subscribeViewport()`. Read `window.visualViewport` directly only for scale or pan offsets. Never subtract it from `innerHeight`.
+- **Why:** The Android app's WebView never shrinks `visualViewport` for the keyboard. Safari on iOS takes the distance that it pans the page off `innerHeight`.
+- **Guard:** `tests/unit/mobile/viewport-and-haptic-source-scans.test.js` (a new file that reads `visualViewport` fails with its line); `tests/unit/mobile/viewport-coordinator-visible-rect.test.js` and `tests/e2e/mobile/mobile-keyboard-visible-viewport.e2e.js` guard the coordinator. A new read in a listed function and a subtraction from `innerHeight` are not found.
 
 ## Popovers in the visible viewport
 
