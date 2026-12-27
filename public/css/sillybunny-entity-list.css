@@ -669,8 +669,8 @@ body.reduced-motion .sb-folder-row .ds-entity-row__chevron {
 }
 
 .ds-tag-filter .sb-tag-filter-menu-button.is-favorites.is-active {
-    background: color-mix(in srgb, var(--sb-color-warning) 16%, transparent) !important;
-    color: var(--sb-color-warning) !important;
+    background: color-mix(in srgb, var(--sb-color-warning) 16%, transparent);
+    color: var(--sb-color-warning);
 }
 
 [data-sb-tag-menu='true'] .rm_tag_filter .tag:not(.actionable),

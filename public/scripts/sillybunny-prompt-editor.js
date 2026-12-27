@@ -1957,7 +1957,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
     window.addEventListener('pagehide', () => session.flushDraft());
     Promise.all([
         loadListEditorStyles(),
-        window.SillyBunnyAssets.loadStylesheetAsync('css/sillybunny-entity-list.css?v=cf01af8468', { id: 'deferred-entity-list-css' }),
+        window.SillyBunnyAssets.loadStylesheetAsync('css/sillybunny-entity-list.css?v=a2a472f2bb', { id: 'deferred-entity-list-css' }),
         window.SillyBunnyAssets.loadStylesheetAsync('css/sillybunny-prompt-editor.css?v=066992967b', { id: 'deferred-prompt-editor-css' }),
     ])
         .then(() => { stylesReady = true; synchronize(); })
