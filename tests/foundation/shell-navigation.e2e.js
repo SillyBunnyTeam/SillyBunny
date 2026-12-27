@@ -119,6 +119,12 @@ test('desktop Characters settings page opens from its top-bar trigger', async ({
 test('mobile Characters Show More stays in the shared list footer, with no pager, after Home navigation', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'The mobile character toolbar layout is mobile-only.');
     const kept = await keepSavesInPage(page);
+    // More cards than the smallest batch leave Show More showing whatever the library holds.
+    await page.route('**/api/characters/all', async route => {
+        const cards = await (await route.fetch()).json();
+        const copies = Array.from({ length: 30 }, (_, index) => ({ ...cards[0], name: `Card ${index}`, avatar: `card-${index}.png` }));
+        return route.fulfill({ json: [...cards, ...copies] });
+    });
     await bootApp(page, { writes: 'stubbed', settings: kept.replay });
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));
 
@@ -128,11 +134,7 @@ test('mobile Characters Show More stays in the shared list footer, with no pager
     await expect(page.locator('#right-nav-panel')).toHaveClass(/openDrawer/);
     const list = page.locator('.sb-character-list[data-mounted="true"]');
     await expect(list).toBeVisible();
-    // A batch of one row leaves Show More showing whatever the library holds.
-    await page.evaluate(async () => {
-        (await import('/scripts/sillybunny-character-list-state.js')).setListPageSize('characters', 1);
-        await (await import('/script.js')).printCharacters(false);
-    });
+    await page.evaluate(async () => (await import('/scripts/sillybunny-character-list-state.js')).setListPageSize('characters', 25));
     const pager = list.locator('.ds-entity-list__footer .sb-list-show-more__button');
     await expect(pager).toBeVisible();
     await expect(list.locator('.sb-list-pagination')).toHaveCount(0);

@@ -19,6 +19,7 @@ import { animateListChange, prefersReducedMotion, stopMotion } from './sillybunn
 import { getFolders, getFolderId, setFolder, setFolderExpanded, subscribe as subscribeFolders } from './sillybunny-folders.js';
 import { rememberOpenedEntity } from './sillybunny-auto-load.js';
 import { buildGroupMemberIndex, resolveGroupRowData as resolveSharedGroupRowData } from './sillybunny-character-list-state.js';
+import { createRowCountItems } from './sillybunny-editor/list-rows.js';
 import { characterSubtitleParts, groupMemberSubtitle, SUBTITLE_NOTES_PREVIEW_LIMIT } from './sillybunny-entity-subtitles.js';
 
 export { buildGroupMemberIndex };
@@ -1213,6 +1214,12 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         menu(trigger, t`View Options`, sections);
     }
 
+    function openRowCountMenu(trigger) {
+        const { view } = state;
+        const items = createRowCountItems(batchSizeOf(view), count => run(() => dataModules.state.setListPageSize(view, count)));
+        menu(trigger, t`Rows Shown`, [{ title: t`Rows Shown`, items }]);
+    }
+
     function syncSortState() {
         const sort = dataModules.state.getListSort?.(state.view) ?? {};
         const altered = sort.field !== 'name' || sort.order !== 'asc' || (sort.rule ?? null) !== null;
@@ -1244,6 +1251,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             makeMenuItem(t`Manage Tags`, 'tags', () => filter('.manageTags')?.click()),
             makeMenuItem(t`Clear All Filters`, 'filter-circle-xmark', () => filter('.clearAllFilters')?.click()),
         ] });
+        sections.push({ items: [makeMenuItem(t`Rows Shown…`, 'list-ol', () => openRowCountMenu(trigger))] });
         sections.push({ items: [makeMenuItem(t`Manage Folders`, 'folder', () => globalThis.SillyBunnyFolderManager?.open?.(state.view)
             ?? import('./sillybunny-folder-manager.js').then(module => module.openFolderManager(state.view)))] });
         sections.push({ items: [makeMenuItem(t`Import`, 'file-import', () => globalThis.SillyBunnyShell?.openTab?.('characters', 'import'))] });

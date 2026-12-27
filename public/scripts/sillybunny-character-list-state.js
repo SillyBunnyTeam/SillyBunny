@@ -1,11 +1,11 @@
 import { accountStorage } from './util/AccountStorage.js';
 import { FILTER_TYPES } from './filters.js';
+import { readListRowCount } from './sillybunny-editor/list-rows.js';
 
 const VIEWS = Object.freeze(['characters', 'groups']);
 const GROUP_SORT_STORAGE_KEY = 'GroupList_SortOrder';
 const DEFAULT_GROUP_SORT = Object.freeze({ field: 'name', order: 'asc' });
 const GROUP_SORT_FIELDS = new Set(['name', 'create_date', 'date_added', 'fav', 'date_last_chat', 'chat_size']);
-const DEFAULT_PAGE_SIZE = 50;
 const PAGE_SIZE_KEYS = Object.freeze({
     characters: 'Characters_PerPage',
     groups: 'Groups_PerPage',
@@ -242,8 +242,7 @@ export function getListSortOptions(view) {
  */
 export function getListPageSize(view) {
     assertView(view);
-    const storedSize = Number(accountStorage.getItem(PAGE_SIZE_KEYS[view]));
-    return Number.isInteger(storedSize) && storedSize > 0 ? storedSize : DEFAULT_PAGE_SIZE;
+    return readListRowCount(accountStorage.getItem(PAGE_SIZE_KEYS[view]));
 }
 
 /**
@@ -258,6 +257,8 @@ export function setListPageSize(view, size) {
         throw new RangeError(`Invalid character list page size: ${size}`);
     }
     accountStorage.setItem(PAGE_SIZE_KEYS[view], String(parsedSize));
+    viewState.get(view).page = 1;
+    return view === activeView ? scheduleRender() : Promise.resolve();
 }
 
 /**

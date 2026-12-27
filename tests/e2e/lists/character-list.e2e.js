@@ -162,7 +162,7 @@ async function prepareList(page, viewport) {
             app.entitiesFilter.setFilterData('search', '', true);
             app.entitiesFilter.clearFuzzySearchCaches();
             document.getElementById('character_search_bar').value = '';
-            state.setListPageSize(view, 10);
+            state.setListPageSize(view, 25);
             await state.setListPage(view, 1);
             await state.setListSort(view, { field: 'name', order: 'asc' });
             await app.printCharacters(false);
@@ -672,9 +672,9 @@ inEngines(() => {
             expect(await page.evaluate(async () => JSON.parse((await import('/scripts/util/AccountStorage.js')).accountStorage.getItem('GroupList_SortOrder')))).toMatchObject({ field: 'name', order: 'desc' });
             // The page is the number of batches shown, and each view keeps its own; the batch size is the saved page size.
             await showView(page, 'characters');
-            await expect(listRows(page, 'characters')).toHaveCount(10);
+            await expect(listRows(page, 'characters')).toHaveCount(25);
             await showMore(page).click();
-            await expect(listRows(page, 'characters')).toHaveCount(20);
+            await expect(listRows(page, 'characters')).toHaveCount(28);
             await chooseSortItem(page, 'Newest');
             await expect.poll(() => readSort(page, 'characters')).toMatchObject({ field: 'create_date', order: 'desc' });
             await showView(page, 'groups');
@@ -684,7 +684,7 @@ inEngines(() => {
             expect(await page.evaluate(async () => {
                 const { accountStorage } = await import('/scripts/util/AccountStorage.js');
                 return [accountStorage.getItem('Characters_PerPage'), accountStorage.getItem('Groups_PerPage')];
-            })).toEqual(['10', '10']);
+            })).toEqual(['25', '25']);
 
             await chooseSortItem(page, 'Grid');
             await expect(page.locator('body')).toHaveClass(/charListGrid/);
@@ -925,7 +925,7 @@ inEngines(() => {
     }
 
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-        test(`the header ends on More, View Options has one Sort heading and a group count sits in its subtitle at ${viewport.width}px`, async ({ page }) => {
+        test(`the header ends on More, View Options has one Sort heading, Rows Shown has one name and a group count sits in its subtitle at ${viewport.width}px`, async ({ page }) => {
             await prepareList(page, viewport);
             const header = list(page).locator('.sb-character-list__header');
             const rightmost = await header.evaluate(element => {
@@ -938,6 +938,13 @@ inEngines(() => {
             await openHeaderMenu(page, 'sort');
             if (split) await expect(page.locator('.sb-action-menu-section-title')).toHaveText(['Sort']);
             else await expect(page.locator('.sb-action-menu-section-title')).toHaveText(['View', 'Sort']);
+            await page.keyboard.press('Escape');
+
+            await header.getByRole('button', { name: 'More…' }).click();
+            await page.getByRole('menuitem', { name: 'Rows Shown…', exact: true }).click();
+            await expect(page.getByRole('menuitemradio')).toHaveText(['25', '50', '100', '250']);
+            // On a phone the sheet's title names the choices, on the desktop the heading in the menu does.
+            await expect(page.getByText('Rows Shown', { exact: true }).filter({ visible: true })).toHaveCount(1);
             await page.keyboard.press('Escape');
 
             await showView(page, 'groups');
@@ -1138,14 +1145,11 @@ inEngines(() => {
             await expect(button).toBeVisible();
             await expect(button).toHaveText('Show More');
             await expect(button).not.toHaveAttribute('data-sb-copy-placeholder');
-            await expect(listRows(page, 'characters')).toHaveCount(10);
-            await button.click();
-            await expect(listRows(page, 'characters')).toHaveCount(20);
-            await expect(button).toBeVisible();
+            await expect(listRows(page, 'characters')).toHaveCount(25);
             await button.click();
             await expect(listRows(page, 'characters')).toHaveCount(28);
             await expect(button).toBeHidden();
-            await expect(listRows(page, 'characters').nth(20)).toBeFocused();
+            await expect(listRows(page, 'characters').nth(25)).toBeFocused();
             await expect(list(page).locator('.sb-list-pagination, .paginationjs')).toHaveCount(0);
         });
     });
@@ -1316,7 +1320,7 @@ inEngines(() => {
                 await waitForChatActivation(page);
                 await showView(page, view);
                 await expect(list(page).locator(`[data-sb-list-key=${JSON.stringify(key)}]`)).toBeInViewport();
-                await expect.poll(() => page.evaluate(() => window.SillyBunnyCharacterListController.captureState().page)).toBe(3);
+                await expect.poll(() => page.evaluate(() => window.SillyBunnyCharacterListController.captureState().page)).toBe(2);
                 await chooseSortItem(page, 'Grid');
                 await expect(list(page).locator('[aria-current="true"]')).toHaveCSS('background-color', await list(page).evaluate(element => {
                     const probe = document.createElement('span');

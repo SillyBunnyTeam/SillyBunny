@@ -155,16 +155,18 @@ describe('character list state', () => {
         expect(getListPage('groups')).toBe(1);
     });
 
-    test('persists size without re-entering a paginator before its state changes', async () => {
+    test('persists size, resets the active view to its first page, and redraws it', async () => {
         const render = jest.fn();
         registerCharacterListStateRenderer(render);
-        setListPageSize('groups', 250);
-        expect(render).not.toHaveBeenCalled();
-        await setListPage('groups', 1);
+        recordListPage('groups', 4);
+        await setListPageSize('groups', 250);
+        expect(getListPage('groups')).toBe(1);
         expect(render).toHaveBeenCalledTimes(1);
+        await setListPage('groups', 1);
+        expect(render).toHaveBeenCalledTimes(2);
         expect(accountItems.get('Groups_PerPage')).toBe('250');
         await setListPage('characters', 2);
-        expect(render).toHaveBeenCalledTimes(1);
+        expect(render).toHaveBeenCalledTimes(2);
     });
 
     test('rejects invalid state at the API boundary and ignores corrupt persisted settings', () => {

@@ -27,6 +27,7 @@ import { characterTabGuardSelector, registerEditorNavigation } from './sillybunn
 import { objectNavigation } from './sillybunny-editor/object-navigation.js';
 import { mountPersonaSettings } from './sillybunny-persona-settings.js';
 import { mountPersonaDetail, personaDraftKey } from './sillybunny-persona-detail.js';
+import { createRowCountItems, readListRowCount } from './sillybunny-editor/list-rows.js';
 
 const STYLESHEETS = [
     { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
@@ -35,14 +36,12 @@ const STYLESHEETS = [
 ];
 /** Every sheet that the Persona editor loads, in the order it loads them. */
 const PERSONA_EDITOR_STYLESHEETS = Object.freeze([LIST_EDITOR_STYLESHEET, EDITOR_CHROME_STYLESHEET, ...STYLESHEETS]);
-const DEFAULT_BATCH_SIZE = 50;
 const mountedEditors = new WeakMap();
 const itemKey = item => item.kind === 'persona' ? entityKey('persona', item.avatarId) : item.kind;
 
 /** The saved per-page size is the batch size; a missing or invalid value falls back to the default. */
 function batchSize() {
-    const saved = Number(accountStorage.getItem('Personas_PerPage'));
-    return Number.isInteger(saved) && saved > 0 ? saved : DEFAULT_BATCH_SIZE;
+    return readListRowCount(accountStorage.getItem('Personas_PerPage'));
 }
 
 function openFolderManager() {
@@ -256,6 +255,7 @@ export function mountPersonaEditor(container) {
         menu(trigger, t`Persona Management`, [
             [...foldedHeaderItems(sortButton, trigger, openSortMenu), menuItem(t`Global Settings`, 'gear', () => shell.selectedKey === 'settings' ? shell.deselectItem() : shell.selectItem({ kind: 'settings' }))],
             [menuItem(t`Select`, 'check-double', () => selection.enter(null, trigger), false, bulkBusy || !allIds.length)],
+            [menuItem(t`Rows Shown…`, 'list-ol', () => openRowCountMenu(trigger))],
             [menuItem(t`Manage Folders`, 'folder', openFolderManager)],
             [menuItem(t`Backup`, 'file-export', () => clickTransport('#personas_backup')), menuItem(t`Restore`, 'file-import', () => clickTransport('#personas_restore'))],
             [menuItem(t`Usage Stats`, 'chart-simple', () => clickTransport('.user_stats_button'))],
@@ -278,6 +278,15 @@ export function mountPersonaEditor(container) {
                 checked: power_user.persona_sort_order === order,
             })),
         }]);
+    }
+
+    function openRowCountMenu(trigger) {
+        const items = createRowCountItems(batchSize(), count => {
+            accountStorage.setItem('Personas_PerPage', String(count));
+            batches = 1;
+            renderList();
+        });
+        menu(trigger, t`Rows Shown`, [{ title: t`Rows Shown`, items }]);
     }
 
     /** The sort button shows that the list is not in its default order. */

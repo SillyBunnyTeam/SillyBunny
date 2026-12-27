@@ -650,12 +650,24 @@ describe('Persona editor shell', () => {
         await mount();
         container.querySelector('.sb-persona-sort-button').click();
         await settle();
-        expect(actionMenu.sections[0].title).toBe('Sort By');
+        expect(actionMenu.sections.map(section => section.title)).toEqual(['Sort By']);
         expect(actionMenu.sections[0].items.map(({ checked }) => checked)).toEqual([true, false]);
         await menuAction('Z-A', '.sb-persona-sort-button');
         expect(power_user.persona_sort_order).toBe('desc');
         expect(saveSettingsDebounced).toHaveBeenCalled();
         expect(rowIds()).toEqual([...avatarIds].reverse());
+    });
+
+    test('Rows Shown… in the list menu sets the size of a batch and starts again from the first one', async () => {
+        accountStorage.setItem.mockImplementation((key, value) => { if (key === 'Personas_PerPage') accountStorage.getItem.mockReturnValue(value); });
+        await mount(60);
+        await menuAction('Rows Shown…', '.sb-persona-list-menu');
+        expect(actionMenu.sections.map(({ title, items }) => [title, items.map(({ label, checked }) => [label, checked])]))
+            .toEqual([['Rows Shown', [['25', true], ['50', false], ['100', false], ['250', false]]]]);
+        actionMenu.sections[0].items[1].onSelect();
+        await settle();
+        expect(accountStorage.setItem).toHaveBeenCalledWith('Personas_PerPage', '50');
+        expect(rowIds()).toHaveLength(50);
     });
 
     test('states refreshes are cheap and preserve order until a deliberate sort', async () => {
@@ -766,60 +778,59 @@ describe('Persona editor shell', () => {
         };
 
         test('loads the list in batches of the saved size without asking about an unsaved detail, and has no pager', async () => {
-            await mount(15);
+            await mount(35);
             await open();
             dirty = true;
             expect(container.querySelector('.sb-list-pagination')).toBeNull();
-            expect(rowIds()).toHaveLength(5);
+            expect(rowIds()).toHaveLength(25);
             expect(showMore().parentElement.matches('.ds-entity-list__footer')).toBe(true);
             expect(showMore().hidden).toBe(false);
             await press();
-            expect(rowIds()).toHaveLength(10);
+            expect(rowIds()).toHaveLength(35);
             expect(popupShow).not.toHaveBeenCalled();
             await press();
-            expect(rowIds()).toHaveLength(15);
+            expect(rowIds()).toHaveLength(35);
             expect(showMore().hidden).toBe(true);
             expect(container.querySelector('.ds-entity-list__footer').hidden).toBe(true);
         });
 
         test('keeps focus in the list when the press loads the last batch', async () => {
-            await mount(8);
+            await mount(28);
             const button = container.querySelector('.sb-list-show-more__button');
             button.focus();
             await press();
-            expect(rowIds()).toHaveLength(8);
-            expect(document.activeElement).toBe(container.querySelectorAll('.sb-persona-row')[5]);
+            expect(rowIds()).toHaveLength(28);
+            expect(document.activeElement).toBe(container.querySelectorAll('.sb-persona-row')[25]);
         });
 
-        test.each([['10', 10], ['not a number', 50], ['0', 50], [null, 50]])('a saved size of %p makes batches of %i', async (saved, size) => {
+        test.each([['10', 25], ['not a number', 50], ['0', 50], [null, 50]])('a saved size of %p makes batches of %i', async (saved, size) => {
             accountStorage.getItem.mockReturnValue(saved);
             await mount(60);
             expect(rowIds()).toHaveLength(size);
         });
 
         test('a search starts again from the first batch, and a sort does too', async () => {
-            await mount(15);
+            await mount(60);
             await press();
-            expect(rowIds()).toHaveLength(10);
+            expect(rowIds()).toHaveLength(50);
             const input = container.querySelector('.sb-persona-search');
             input.value = 'persona';
             input.dispatchEvent(new Event('input', { bubbles: true }));
             jest.advanceTimersByTime(300);
             await settle();
-            expect(rowIds()).toHaveLength(5);
+            expect(rowIds()).toHaveLength(25);
             await press();
-            expect(rowIds()).toHaveLength(10);
+            expect(rowIds()).toHaveLength(50);
             await menuAction('Z-A', '.sb-persona-sort-button');
-            expect(rowIds()).toHaveLength(5);
+            expect(rowIds()).toHaveLength(25);
         });
 
         test('revealing a persona loads the batch that holds it and never shrinks what is shown', async () => {
-            await mount(15);
-            await press();
-            expect(await mounted.selectPersona('avatar-2.png')).toBe(true);
-            expect(rowIds()).toHaveLength(10);
+            await mount(35);
+            expect(await mounted.selectPersona('avatar-32.png')).toBe(true);
+            expect(rowIds()).toHaveLength(35);
             expect(await mounted.selectPersona('avatar-12.png')).toBe(true);
-            expect(rowIds()).toHaveLength(15);
+            expect(rowIds()).toHaveLength(35);
             expect(rowIds()).toContain('avatar-12.png');
             expect(container.querySelector('.sb-persona-row.is-selected').dataset.avatarId).toBe('avatar-12.png');
         });
@@ -1078,7 +1089,7 @@ describe('Persona editor shell', () => {
                 container.querySelector('.sb-persona-list-menu').click();
                 await settle();
                 expect(actionMenu.sections.flatMap(section => section.items).map(item => item.label)).toEqual([
-                    'Global Settings', 'Select', 'Manage Folders', 'Backup', 'Restore', 'Usage Stats',
+                    'Global Settings', 'Select', 'Rows Shown…', 'Manage Folders', 'Backup', 'Restore', 'Usage Stats',
                 ]);
                 await menuAction('Manage Folders');
                 expect(open).toHaveBeenCalledWith('personas');
@@ -1253,7 +1264,7 @@ describe('Persona editor shell', () => {
     });
 
     test('openPersonaEditor routes Characters → Persona, loads the batch of a later persona, and scrolls to notes', async () => {
-        await mount(15);
+        await mount(35);
         expect(await openPersonaEditor({ avatarId: 'avatar-12.png', section: 'notes' })).toBe(true);
         expect(globalThis.SillyBunnyShell.openTab).toHaveBeenCalledWith('characters', 'persona');
         expect(mountDetail).toHaveBeenLastCalledWith(expect.objectContaining({ avatarId: 'avatar-12.png' }));
@@ -1263,13 +1274,13 @@ describe('Persona editor shell', () => {
     });
 
     test('openPersonaEditor respects a cancelled dirty guard and never loads more rows', async () => {
-        await mount(15);
+        await mount(35);
         await open();
         dirty = true;
         expect(await openPersonaEditor({ avatarId: 'avatar-12.png' })).toBe(false);
         expect(mountDetail).toHaveBeenCalledTimes(1);
         expect(details[0].discard).not.toHaveBeenCalled();
-        expect(rowIds()).toHaveLength(5);
+        expect(rowIds()).toHaveLength(25);
     });
 
     test('Persona Back uses origin navigation with a normal list-close fallback', async () => {
@@ -1308,7 +1319,7 @@ describe('Persona editor shell', () => {
     });
 
     test('a selection superseded during its dirty guard never replaces detail or loads more rows', async () => {
-        await mount(15);
+        await mount(35);
         await open();
         dirty = true;
         let approve;
@@ -1320,7 +1331,7 @@ describe('Persona editor shell', () => {
         approve(2);
         expect(await selecting).toBe(false);
         expect(mountDetail).toHaveBeenCalledTimes(1);
-        expect(rowIds()).toHaveLength(5);
+        expect(rowIds()).toHaveLength(25);
         expect(details[0].scrollToSection).not.toHaveBeenCalled();
     });
 
