@@ -6616,12 +6616,13 @@
       ]
     },
     "settings.persona.global": {
-      "root": "#PersonaManagement .sb-persona-settings",
+      "root": ".sb-dialog.sb-persona-settings",
       "controls": [
-        {"identity":"label:button:back","identityKind":"label","kind":"button","name":"Back","where":"visible"},
-        {"identity":"#persona_show_notifications","identityKind":"id","kind":"switch","name":"Show notifications on switching personas","group":"Persona Management","where":"visible","keys":["power_user.persona_show_notifications"],"selfSaves":true},
-        {"identity":"#persona_allow_multi_connections","identityKind":"id","kind":"switch","name":"Allow multiple persona connections per character","group":"Persona Management","where":"visible","keys":["power_user.persona_allow_multi_connections"],"selfSaves":true},
-        {"identity":"#persona_auto_lock","identityKind":"id","kind":"switch","name":"Auto-lock a chosen persona to the chat","group":"Persona Management","where":"visible","keys":["power_user.persona_auto_lock"],"selfSaves":true}
+        {"identity":"label:button:close","identityKind":"label","kind":"button","name":"Close","group":"Persona Settings","where":"visible"},
+        {"identity":"field:sb_persona_chat_memory:switch","identityKind":"field","kind":"switch","name":"Persona for Each Chat","where":"visible","keys":["power_user.sb_persona_chat_memory"],"selfSaves":true},
+        {"identity":"field:persona_show_notifications:switch","identityKind":"field","kind":"switch","name":"Show notifications on switching personas","where":"visible","keys":["power_user.persona_show_notifications"],"selfSaves":true},
+        {"identity":"field:persona_allow_multi_connections:switch","identityKind":"field","kind":"switch","name":"Allow multiple persona connections per character","where":"visible","keys":["power_user.persona_allow_multi_connections"],"selfSaves":true},
+        {"identity":"field:persona_auto_lock:switch","identityKind":"field","kind":"switch","name":"Auto-lock a chosen persona to the chat","where":"visible","keys":["power_user.persona_auto_lock"],"selfSaves":true}
       ]
     },
     "settings.worldinfo.global": {
