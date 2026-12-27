@@ -237,7 +237,7 @@ export function createInterfaceSettingsUiController({
         return createInterfaceSwitchRow({
             id: 'sb-desktop-gg-bar-visible-input',
             label: 'Show Guided Generations Bar',
-            subtitle: 'Display the Guided Generations action buttons in the chat composer',
+            subtitle: t`Displays Input History and Guided Generations action buttons in the chat composer`,
             field: 'gg-bar-visible-desktop',
             dataAttribute: 'data-sb-gg-bar-visible-input',
             dataValue: 'desktop',
