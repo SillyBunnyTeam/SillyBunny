@@ -128,8 +128,8 @@ inEngines(() => {
         test('a search with no local match opens the other section by keyboard and keeps the query', async ({ page }) => {
             const field = await openSearch(page, 'left:sampling');
             await field.fill('dark mode');
-            const other = page.getByRole('button', { name: 'Show in Customize, 1 matching setting' });
-            // The first count builds the other section's pages, which takes WebKit a few seconds.
+            const other = page.getByRole('button', { name: 'Show in Customize, 1 Matching Setting' });
+            // The first count builds the other section's pages on demand, which can exceed the default assertion timeout in WebKit.
             await expect(other).toBeVisible({ timeout: 15000 });
             await expect(page.locator('#sb-settings-tab-list .sb-settings-tab-empty')).toBeVisible();
             await field.press('Tab');
@@ -152,7 +152,7 @@ inEngines(() => {
             const field = await openSearch(page, 'right:messages');
             await field.fill('streaming');
             await expect(page.locator('[data-sb-settings-tab="messages"] .sb-settings-tab-badge')).toBeVisible();
-            const other = page.getByRole('button', { name: /^Show in Backend, \d+ matching settings/ });
+            const other = page.getByRole('button', { name: /^Show in Backend, \d+ Matching Settings/ });
             await expect(other).toBeVisible({ timeout: 15000 });
             const count = Number(await other.locator('.sb-settings-tab-badge').textContent());
             await other.click();
@@ -163,15 +163,16 @@ inEngines(() => {
             await expect.poll(async () => (await badges.allTextContents()).reduce((sum, n) => sum + Number(n), 0)).toBe(count);
             await expect(page.getByRole('button', { name: /^Show in Customize,/ })).toBeVisible();
             await field.fill('');
-            await expect(page.locator('#sb-settings-other-results')).toHaveCount(0);
         }
         test('desktop: a search with local matches offers the total for the other section', async ({ page }) => {
             await checkOtherSection(page);
+            await expect(page.locator('#sb-settings-other-results')).toHaveCount(0);
         });
         test.describe('phone', () => {
             test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
             test('a search with local matches offers the total for the other section', async ({ page }) => {
                 await checkOtherSection(page);
+                await expect(page.locator('#sb-settings-other-results')).toHaveCount(0);
             });
         });
     });

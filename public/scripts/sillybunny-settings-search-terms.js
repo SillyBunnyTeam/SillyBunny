@@ -1,6 +1,8 @@
 export const SB_SETTINGS_ROW_ALIASES = Object.freeze({
     connection_profiles: 'connection manager',
     chat_completion_source: 'api provider',
+    textgen_type: 'api provider',
+    'field:source-other': 'api provider',
     'sampler:temperature': 'creativity',
     samplerResetButton: 'neutralise samplers|reset samplers',
     sb_neutralize_chat_samplers: 'neutralise samplers|reset samplers',

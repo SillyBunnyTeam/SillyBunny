@@ -168,7 +168,6 @@ const backendPanelsLoader = createLazyController(new URL('./sillybunny-tabs/back
         createBackendPromptGroup,
         getShellState,
         getCurrentMainApiValue,
-        isShellTabOpen,
         openShell,
         getAppearanceModule: () => appearanceModule,
         getBackendPagesModule: () => backendPagesModule,
@@ -6585,7 +6584,7 @@ async function revealSearchMatch(shellKey, match) {
     }
 
     // The rows that the sidebar search filtered out may hold the destination.
-    if (settingsSidebarSearch?.isActive()) {
+    if (settingsSidebarSearch?.isActive() || sbSettingsSidebarSearchTimer || document.getElementById('sb-settings-search-input')?.value.trim()) {
         setSettingsSidebarSearchOpen(false);
     }
     if (shellKey === 'characters') {
@@ -8345,6 +8344,10 @@ function closeSettingsPage() {
     sbSettingsState.open = false;
     sbSettingsState.mobileContentView = false;
     ++searchJumpCount;
+    ++sbSettingsSidebarFilterRequest;
+    window.clearTimeout(sbSettingsSidebarSearchTimer);
+    sbSettingsSidebarSearchTimer = 0;
+    settingsSidebarSearch?.clear();
     syncMobileModalState();
     const closingShell = sbSettingsState.activeShell;
     const restoreFocus = page.contains(document.activeElement);
@@ -8480,6 +8483,8 @@ function buildSettingsPageFor(shellKey, tabId) {
     // Re-apply an active sidebar filter to the freshly built tab list.
     const searchInput = document.getElementById('sb-settings-search-input');
     if (searchInput instanceof HTMLInputElement && searchInput.value.trim()) {
+        window.clearTimeout(sbSettingsSidebarSearchTimer);
+        sbSettingsSidebarSearchTimer = 0;
         void filterSettingsSidebarTabs(searchInput.value);
     }
 }
@@ -8762,6 +8767,8 @@ function setSettingsSidebarSearchOpen(isOpen, { focusInput = false } = {}) {
             setTimeout(() => searchInput.focus(), 50);
         }
     } else if (!isOpen && searchInput instanceof HTMLInputElement) {
+        window.clearTimeout(sbSettingsSidebarSearchTimer);
+        sbSettingsSidebarSearchTimer = 0;
         searchInput.value = '';
         void filterSettingsSidebarTabs('');
     }
@@ -8832,39 +8839,39 @@ function initSettingsPageClose() {
         searchInput.dataset.sbBound = 'true';
         // Escape clears the query before it can close the page; the clear button and Escape both send `input`.
         createSearchEntry({ input: searchInput, variant: 'bar', clearLabel: t`Clear Entry` });
-        let sidebarSearchTimer = 0;
         searchInput.addEventListener('input', () => {
-            window.clearTimeout(sidebarSearchTimer);
+            window.clearTimeout(sbSettingsSidebarSearchTimer);
             if (!normalizeText(searchInput.value)) {
-                sidebarSearchTimer = 0;
+                sbSettingsSidebarSearchTimer = 0;
                 void filterSettingsSidebarTabs('');
                 return;
             }
-            sidebarSearchTimer = window.setTimeout(() => {
-                sidebarSearchTimer = 0;
+            sbSettingsSidebarSearchTimer = window.setTimeout(() => {
+                sbSettingsSidebarSearchTimer = 0;
                 void filterSettingsSidebarTabs(searchInput.value);
             }, 100);
         });
         searchInput.addEventListener('keydown', event => {
             if (event.key === 'Enter') {
                 event.preventDefault();
-                if (sidebarSearchTimer) {
-                    window.clearTimeout(sidebarSearchTimer);
-                    sidebarSearchTimer = 0;
+                if (sbSettingsSidebarSearchTimer) {
+                    window.clearTimeout(sbSettingsSidebarSearchTimer);
+                    sbSettingsSidebarSearchTimer = 0;
                     void filterSettingsSidebarTabs(searchInput.value).then(filtered => {
                         if (filtered) {
-                            document.querySelector('.sb-settings-tab:not(.sb-settings-tab--filtered)')?.click();
+                            document.querySelector('#sb-settings-tab-list .sb-settings-tab:not(.sb-settings-tab--filtered)')?.click();
                         }
                     });
                     return;
                 }
-                const firstMatch = document.querySelector('.sb-settings-tab:not(.sb-settings-tab--filtered)');
+                const firstMatch = document.querySelector('#sb-settings-tab-list .sb-settings-tab:not(.sb-settings-tab--filtered)');
                 firstMatch?.click();
             }
         });
     }
 }
 
+let sbSettingsSidebarSearchTimer = 0;
 let sbSettingsSidebarFilterRequest = 0;
 let settingsSidebarSearch = null;
 
@@ -8928,8 +8935,9 @@ async function whenSettingsTabReady(tabId) {
 }
 
 function showOtherSettingsResults(shellKey, tabId, count) {
+    document.getElementById('sb-settings-other-results')?.remove();
     const title = getShellConfig(shellKey).title;
-    const label = count === 1 ? t`Show in ${title}, ${count} matching setting` : t`Show in ${title}, ${count} matching settings`;
+    const label = count === 1 ? t`Show in ${title}, ${count} Matching Setting` : t`Show in ${title}, ${count} Matching Settings`;
     const button = createElement('button', {
         id: 'sb-settings-other-results',
         className: 'sb-settings-tab',
@@ -8938,6 +8946,7 @@ function showOtherSettingsResults(shellKey, tabId, count) {
     button.append(
         createElement('i', { className: 'fa-solid fa-arrow-right', attrs: { 'aria-hidden': 'true' } }),
         createElement('span', { text: t`Show in ${title}` }),
+        ' ',
         createElement('span', { className: 'sb-settings-tab-badge', text: String(count), attrs: { 'aria-hidden': 'true' } }),
     );
     button.addEventListener('click', () => {
@@ -8981,17 +8990,17 @@ async function filterSettingsSidebarTabs(rawQuery) {
         settingsSidebarSearch?.clear();
         return false;
     }
-    if (!sbSettingsState.activeShell) {
+    if (!sbSettingsState.open || !sbSettingsState.activeShell) {
         return false;
     }
 
     const module = await loadControllerOrReport(loadSettingsSearchModule, 'Settings Search');
-    if (!module || request !== sbSettingsSidebarFilterRequest) {
+    if (!module || request !== sbSettingsSidebarFilterRequest || !sbSettingsState.open || !sbSettingsState.activeShell) {
         return false;
     }
     settingsSidebarSearch ??= module.createSidebarSearch(createSettingsSearchAdapter());
     await settingsSidebarSearch.update(rawQuery);
-    return request === sbSettingsSidebarFilterRequest;
+    return request === sbSettingsSidebarFilterRequest && sbSettingsState.open;
 }
 
 // ── Mode toggle (top-bar direct toggle) ─────────────────────────────────

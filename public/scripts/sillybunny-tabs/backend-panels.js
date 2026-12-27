@@ -168,7 +168,6 @@ export function createBackendPanelsController({
     createBackendPromptGroup,
     getShellState,
     getCurrentMainApiValue,
-    isShellTabOpen,
     openShell,
     getAppearanceModule,
     getBackendPagesModule,
@@ -646,7 +645,7 @@ export function createBackendPanelsController({
                 replyPrefixBody.append(startReplyWith);
             }
             orderGroups();
-            if (isShellTabOpen('left', 'context')) updateFormattingGroupVisibility(formatting);
+            updateFormattingGroupVisibility(formatting);
             return;
         }
 

@@ -15,7 +15,7 @@ import {
 } from '../sillybunny-settings-content.js';
 import { SB_SUBPAGE_STORE_CLASS } from '../sillybunny-settings-subpage.js';
 import {
-    collectSearchGroups, getRowSearchText, isHiddenWithin,
+    ROW_FILTERED_CLASS, collectSearchGroups, getRowSearchText, isHiddenWithin,
     normalizeSearchText, splitRowSettings, tokenizeQuery,
 } from '../sillybunny-settings-search.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
@@ -301,7 +301,8 @@ export function createUniversalSearchController({
                     indexed.add(element);
                     const sectionLabel = title || tabState.label;
                     entries.push({
-                        element, displayText, sectionLabel, searchText: getRowSearchText(element), groupText: group.text,
+                        element, displayText, sectionLabel, searchText: getRowSearchText(element),
+                        groupText: group.text, hasGroupHeading: Boolean(title),
                         tabId: tabState.id, tabLabel: tabState.label,
                         dedupeKey: getSearchEntryDedupeKey(tabState, sectionLabel, displayText),
                     });
@@ -420,7 +421,8 @@ export function createUniversalSearchController({
         for (let element = entry.element; element && element !== tabState.searchRoot; element = element.parentElement) {
             // Closed expanders are searchable; their provider/card ancestors still gate availability.
             if (element.matches('.ds-row-expander-content[hidden]')) continue;
-            if (element.hidden || getComputedStyle(element).display === 'none') return false;
+            if (element.hidden || element.classList.contains('displayNone') || element.style.display === 'none') return false;
+            if (!element.classList.contains(ROW_FILTERED_CLASS) && getComputedStyle(element).display === 'none') return false;
         }
         return true;
     }
@@ -443,13 +445,14 @@ export function createUniversalSearchController({
 
         const searchTerms = normalizedQuery.split(' ').filter(Boolean);
         const tokens = tokenizeQuery(query);
+        const foldedQuery = normalizeSearchText(query) || normalizedQuery;
         // A match inside a word counts here, for compound words and for languages that put no spaces between words.
         // The text of a setting has its accents taken off as the tokens have; the text of an entity keeps them.
         const isIn = text => searchTerms.every(term => text.includes(term))
             || (tokens.length > 0 && tokens.every(token => text.includes(token)));
-        const isMatch = ({ searchText, groupText }) => isIn(searchText)
-            // The heading of a group stands for a match on the group alone, so its settings do not repeat it.
-            || (groupText !== undefined && !isIn(groupText) && isIn(`${groupText} ${searchText}`));
+        const isMatch = ({ searchText, groupText, hasGroupHeading }) => isIn(searchText)
+            // The heading of a group stands for a match on the group alone when one exists, so its settings do not repeat it.
+            || (groupText !== undefined && (!hasGroupHeading || !isIn(groupText)) && isIn(`${groupText} ${searchText}`));
         const matches = new Map();
         const availableByEntry = new WeakMap();
         const shells = getShells();
@@ -486,7 +489,7 @@ export function createUniversalSearchController({
                         shellKey,
                         shellLabel,
                         headingMatch,
-                        score: getSearchMatchScore(entry, normalizedQuery, headingMatch),
+                        score: getSearchMatchScore(entry, foldedQuery, headingMatch),
                     };
                     const matchKey = getSearchMatchKey(shellKey, entry);
                     const existingMatch = matches.get(matchKey);
