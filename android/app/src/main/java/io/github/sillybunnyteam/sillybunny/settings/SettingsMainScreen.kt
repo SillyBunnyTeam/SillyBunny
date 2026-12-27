@@ -424,7 +424,7 @@ private fun ScreenEntries(settings: AppSettings) {
             showTitleBar = enabled
             settings.showTitleBar = enabled
         },
-        trailing = { Switch(checked = showTitleBar, onCheckedChange = null, enabled = !fullScreen) },
+        trailing = { Switch(checked = showTitleBar, onCheckedChange = null) },
     )
 }
 
