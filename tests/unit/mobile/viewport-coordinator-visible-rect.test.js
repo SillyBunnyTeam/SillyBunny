@@ -33,6 +33,62 @@ describe('getVisibleViewportRect', () => {
         expect(rect).toMatchObject({ left: 6, top: 40, height: 500, bottom: 540, keyboardInset: 304 });
     });
 
+    // Safari on iOS takes the pan off `innerHeight`; `clientHeight` of the root keeps the height of the layout viewport.
+    test.each([
+        [0, 310],
+        [153, 157],
+        [310, 0],
+    ])('on iOS, a pan of %ipx keeps the layout height and leaves an inset of %ipx', (offsetTop, keyboardInset) => {
+        const rect = getVisibleViewportRect({
+            win: { innerWidth: 402, innerHeight: 714 - offsetTop },
+            doc: { documentElement: { clientWidth: 402, clientHeight: 714 } },
+            visualViewport: fakeViewport({ width: 402, height: 404, offsetTop }),
+            hostKeyboardInset: 0,
+        });
+        expect(rect).toMatchObject({ top: offsetTop, height: 404, bottom: offsetTop + 404, layoutHeight: 714, keyboardInset });
+        expect(isKeyboardOpen(rect)).toBe(true);
+    });
+
+    test('a pinch-zoom, which shortens `innerHeight` in WebKit, leaves nothing under a keyboard', () => {
+        const rect = getVisibleViewportRect({
+            win: { innerWidth: 201, innerHeight: 357 },
+            doc: { documentElement: { clientWidth: 402, clientHeight: 714 } },
+            visualViewport: fakeViewport({ width: 201, height: 357, scale: 2 }),
+            hostKeyboardInset: 0,
+        });
+        expect(rect).toMatchObject({ height: 357, keyboardInset: 0 });
+        expect(isKeyboardOpen(rect)).toBe(false);
+    });
+
+    test('a layout viewport that grew as the browser bars closed keeps its larger height', () => {
+        const rect = getVisibleViewportRect({
+            win: { innerWidth: 402, innerHeight: 778 },
+            doc: { documentElement: { clientWidth: 402, clientHeight: 714 } },
+            visualViewport: fakeViewport({ width: 402, height: 778 }),
+            hostKeyboardInset: 0,
+        });
+        expect(rect).toMatchObject({ height: 778, layoutHeight: 778, keyboardInset: 0 });
+    });
+
+    test('passing a custom window without doc does not fall back to globalThis.document', () => {
+        const original = Object.getOwnPropertyDescriptor(document.documentElement, 'clientHeight');
+        Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: 900 });
+        try {
+            const rect = getVisibleViewportRect({
+                win: { innerWidth: 402, innerHeight: 500 },
+                visualViewport: fakeViewport({ width: 402, height: 500 }),
+                hostKeyboardInset: 0,
+            });
+            expect(rect).toMatchObject({ height: 500, layoutHeight: 500, keyboardInset: 0 });
+        } finally {
+            if (original) {
+                Object.defineProperty(document.documentElement, 'clientHeight', original);
+            } else {
+                delete document.documentElement.clientHeight;
+            }
+        }
+    });
+
     test('with neither, the rectangle is the layout viewport', () => {
         const rect = getVisibleViewportRect({ win: LAYOUT, doc: null, visualViewport: null, hostKeyboardInset: 0 });
         expect(rect).toMatchObject({ left: 0, top: 0, width: 390, height: 844, right: 390, bottom: 844, keyboardInset: 0, scale: 1 });
