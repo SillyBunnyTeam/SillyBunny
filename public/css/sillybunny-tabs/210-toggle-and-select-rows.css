@@ -199,7 +199,7 @@
     box-shadow: none;
 }
 
-/* Five classes and an id, to outrank the focus rules that an editor gives its buttons (`#PersonaManagement .sb-persona-editor
+/* Five classes and an id, to outrank the focus rules that an editor gives its buttons (`#sb-settings-page .sb-persona-editor
    button:not(.sb-header-icon-button):focus-visible` and the like): the row has drawn the ring, so the picker draws none. */
 #sb-settings-page .ds-row.ds-select-row > .ds-row-suffix > .ds-select-row__trigger:focus-visible {
     box-shadow: none;

@@ -11,7 +11,7 @@ const mockSetMenuType = jest.fn();
 const mockSwitchCharacterListView = jest.fn(async () => {});
 const mockRevealActiveEntity = jest.fn(async () => {});
 const mockMountCharacterList = jest.fn(() => ({ revealActiveEntity: mockRevealActiveEntity }));
-const mockLoadPersonaEditorStyles = jest.fn(async () => {});
+const mockMountPersonaList = jest.fn();
 const mockMountPersonaEditor = jest.fn();
 const mockLoadCharacterImportStyles = jest.fn(async () => {});
 const mockMountCharacterImport = jest.fn();
@@ -28,8 +28,10 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-character-lis
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-character-list.js', () => ({
     mountCharacterList: mockMountCharacterList,
 }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-persona-list.js', () => ({
+    mountPersonaList: mockMountPersonaList,
+}));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-persona-editor.js', () => ({
-    loadPersonaEditorStyles: mockLoadPersonaEditorStyles,
     mountPersonaEditor: mockMountPersonaEditor,
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-character-import.js', () => ({
@@ -88,6 +90,7 @@ function createHarness(contextOverrides = {}) {
             <button id="rm_button_selected_ch"></button>
             <div id="sb_character_editor_empty" hidden></div>
             <div id="sb_character_persona_panel" hidden><div id="PersonaManagement"></div></div>
+            <div id="sb_character_persona_editor_panel" hidden></div>
             <div id="sb_character_import_panel" hidden></div>
             <div id="sb_character_world_info_panel" hidden><div id="WorldInfo"></div></div>
         </div>
@@ -108,11 +111,13 @@ function createHarness(contextOverrides = {}) {
         getCharacterPanel: () => panel,
         getSillyTavernContext: () => context,
         getPanelStylesheets: () => [{ href: 'css/test.css', id: 'test-css' }],
+        loadPanelStylesheets: jest.fn(async () => []),
         getCloseGen: () => 2,
         isMobileViewport: () => false,
         setLastTab: jest.fn(),
         setCharacterPanelMenuType: jest.fn((el, type) => { if (el) el.dataset.menuType = type; }),
         ensureCharacterPersonaPanel: () => document.getElementById('sb_character_persona_panel'),
+        ensureCharacterPersonaEditorPanel: () => document.getElementById('sb_character_persona_editor_panel'),
         ensureCharacterWorldInfoPanel: () => document.getElementById('sb_character_world_info_panel'),
         preloadPanelStylesheets: jest.fn(),
         startCharacterListStyles: jest.fn(),
@@ -138,7 +143,7 @@ describe('sillybunny-tabs/character-panel', () => {
         mockSwitchCharacterListView.mockReset().mockResolvedValue(undefined);
         mockRevealActiveEntity.mockReset().mockResolvedValue(undefined);
         mockMountCharacterList.mockClear();
-        mockLoadPersonaEditorStyles.mockReset().mockResolvedValue(undefined);
+        mockMountPersonaList.mockReset();
         mockMountPersonaEditor.mockReset();
         mockLoadCharacterImportStyles.mockReset().mockResolvedValue(undefined);
         mockMountCharacterImport.mockReset();
@@ -184,20 +189,30 @@ describe('sillybunny-tabs/character-panel', () => {
 
     test('reveals persona, import, and world-info panels and preserves world-info layout on close', async () => {
         const personaCtrl = { ready: Promise.resolve(), onReveal: jest.fn() };
+        const personaEditorCtrl = { open: jest.fn() };
         const importCtrl = { ready: Promise.resolve(), onReveal: jest.fn() };
         const wiCtrl = { ready: Promise.resolve(), onReveal: jest.fn() };
-        mockMountPersonaEditor.mockReturnValue(personaCtrl);
+        mockMountPersonaList.mockReturnValue(personaCtrl);
+        mockMountPersonaEditor.mockReturnValue(personaEditorCtrl);
         mockMountCharacterImport.mockReturnValue(importCtrl);
         mockMountWorldInfoEditor.mockReturnValue(wiCtrl);
 
-        const { controller } = createHarness();
+        const { controller, deps, panel } = createHarness();
 
         expect(await controller.openCharacterPersonaTab()).toBe(personaCtrl);
         expect(document.getElementById('sb_character_persona_panel').hidden).toBe(false);
+        expect(deps.loadPanelStylesheets).toHaveBeenLastCalledWith('characters:persona');
+
+        expect(await controller.openCharacterPersonaEditorTab()).toBe(personaEditorCtrl);
+        expect(document.getElementById('sb_character_persona_editor_panel').hidden).toBe(false);
+        expect(document.getElementById('sb_character_persona_panel').hidden).toBe(true);
+        expect(deps.loadPanelStylesheets).toHaveBeenLastCalledWith('characters:persona-editor');
+        expect(panel.dataset.menuType).toBe('persona_edit');
+        expect([deps.setLastTab, deps.syncCharacterShellTabs].map(mock => mock.mock.lastCall)).toEqual([['editor'], ['editor']]);
 
         expect(await controller.openCharacterImportTab()).toBe(importCtrl);
         expect(document.getElementById('sb_character_import_panel').hidden).toBe(false);
-        expect(document.getElementById('sb_character_persona_panel').hidden).toBe(true);
+        expect(document.getElementById('sb_character_persona_editor_panel').hidden).toBe(true);
 
         controller.preserveCharacterImportTab();
         expect(document.getElementById('sb_character_import_panel').hidden).toBe(false);
@@ -209,6 +224,22 @@ describe('sillybunny-tabs/character-panel', () => {
         controller.hidePanelsOnClose();
         expect(wiHost.hidden).toBe(false);
         expect(wiHost.getAttribute('aria-hidden')).toBe('true');
+    });
+
+    test('a page whose menu type another part of the app set is shown, and every other page is hidden', async () => {
+        mockMountPersonaList.mockReturnValue({ ready: Promise.resolve() });
+        mockMountPersonaEditor.mockReturnValue({});
+        const { controller, deps } = createHarness();
+        const shown = () => ['persona_panel', 'persona_editor_panel', 'import_panel', 'world_info_panel'].filter(id => !document.getElementById(`sb_character_${id}`).hidden);
+
+        controller.syncForMenuType('persona_edit');
+        await deps.onRevealPromise.mock.lastCall[0];
+        expect(shown()).toEqual(['persona_editor_panel']);
+        controller.syncForMenuType('persona');
+        await deps.onRevealPromise.mock.lastCall[0];
+        expect(shown()).toEqual(['persona_panel']);
+        controller.syncForMenuType('character_edit');
+        expect(shown()).toEqual([]);
     });
 
     test('moves creator notes spoiler into fullscreen Window and restores it after popup closes', async () => {

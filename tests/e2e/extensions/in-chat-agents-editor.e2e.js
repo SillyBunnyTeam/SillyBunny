@@ -1586,12 +1586,11 @@ for (const width of [1440, 390]) {
             await expect.poll(async () => (await sample(editor.detail)).back['background-color']).toBe('rgba(0, 0, 0, 0)');
             const agent = await sample(editor.detail);
             await editor.back();
-            await openPage(page, 'characters:persona');
             await page.evaluate(async () => {
                 const { user_avatar } = await import('/scripts/personas.js');
                 await (await import('/scripts/sillybunny-persona-editor.js')).openPersonaEditor({ avatarId: user_avatar });
             });
-            const persona = page.locator('#PersonaManagement .sb-persona-entry');
+            const persona = page.locator('.sb-persona-editor .sb-persona-entry');
             await expect(persona).toBeVisible();
             await expect(persona.getByRole('textbox', { name: 'Name', exact: true })).toBeFocused();
             expect(await headerLayout(persona)).toEqual(agentLayout);

@@ -58,7 +58,7 @@ inEngines(() => {
             document.getElementById('character_search_bar').value = '';
             await app.printCharacters(false);
         });
-        await expect(page.locator('.sb-character-list .character_select')).toBeVisible();
+        await expect(page.locator('#rm_characters_block .sb-character-list .character_select')).toBeVisible();
     }
 
     test.describe('coarse-pointer Tag Manager close target', () => {
@@ -124,7 +124,7 @@ inEngines(() => {
     });
 
     async function openFromList(page) {
-        await page.locator('.sb-character-list [data-action-id="more"]').click();
+        await page.locator('#rm_characters_block .sb-character-list [data-action-id="more"]').click();
         await page.getByRole('menuitem', { name: 'Manage Tags', exact: true }).click();
         await expect(manager(page)).toBeVisible();
         await manager(page).evaluate(async node => {
@@ -308,7 +308,7 @@ inEngines(() => {
                 await expect.poll(() => page.evaluate(async () => (await import('/scripts/tags.js')).tags.find(tag => tag.id === 'qa-tag-alpha').name)).toBe('QA Renamed');
                 await manager(page).locator('.sb-dialog__close').click();
                 await expect(manager(page)).toHaveCount(0);
-                await page.locator('.sb-character-list .sb-tag-filter-menu-button').click();
+                await page.locator('#rm_characters_block .sb-character-list .sb-tag-filter-menu-button').click();
                 await page.getByRole('button', { name: 'Manage Tags', exact: true }).last().click();
                 await expect(manager(page)).toBeVisible();
             });
@@ -390,7 +390,7 @@ inEngines(() => {
                 const hex = picker.getByRole('textbox', { name: 'Hex', exact: true });
                 await hex.fill('#22cc88');
                 await hex.press('Enter');
-                const token = () => page.locator('.sb-character-list .ds-tag-chips .tag[id="qa-tag-alpha"]').evaluate(node => node.style.getPropertyValue('--sb-tag-color'));
+                const token = () => page.locator('#rm_characters_block .sb-character-list .ds-tag-chips .tag[id="qa-tag-alpha"]').evaluate(node => node.style.getPropertyValue('--sb-tag-color'));
                 await expect.poll(token).toMatch(/34.*204.*136/);
                 const closePicker = width <= 450
                     ? page.locator('.sb-dialog-host .sb-color-picker-close')
@@ -733,7 +733,7 @@ inEngines(() => {
                 await manager(page).locator('.sb-dialog__close').click();
                 await expect(manager(page)).toHaveCount(0);
                 await openPage(page, 'characters:persona');
-                const persona = page.locator('.sb-persona-list-box .ds-entity-row').first();
+                const persona = page.locator('.sb-persona-list .ds-entity-row').first();
                 await expect(persona).toBeVisible();
                 const personaMetrics = await persona.evaluate(node => ({
                     padding: getComputedStyle(node).padding, gap: getComputedStyle(node).gap,

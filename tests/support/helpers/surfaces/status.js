@@ -23,7 +23,7 @@ import { openPage } from '../../app/open.js';
 const SCRIPTS = 'public/scripts';
 const NO_MATCH = 'zz no such entry';
 
-const CHARACTER_LIST = '.sb-character-list[data-mounted="true"]';
+const CHARACTER_LIST = '#rm_characters_block .sb-character-list[data-mounted="true"]';
 const WORLD_INFO = '#WorldInfo';
 const PERSONAS = '#PersonaManagement';
 const AGENTS = '.ica-agents-editor';
@@ -302,7 +302,7 @@ const importLoading = status({
 
 // --- Persona and World Info -------------------------------------------------------------------------------------------
 
-const personaStatus = `${PERSONAS} .sb-persona-list-status .sb-status-page`;
+const personaStatus = `${PERSONAS} .sb-character-list__status .sb-status-page`;
 
 const personaEmpty = status({
     id: 'persona.empty',
@@ -316,7 +316,7 @@ const personaEmpty = status({
         await page.locator(personaStatus).waitFor({ state: 'visible' });
         await settle(page);
     },
-    sources: [`${SCRIPTS}/sillybunny-persona-editor.js`, STATUS_PAGE_SOURCE],
+    sources: [`${SCRIPTS}/sillybunny-persona-list.js`, STATUS_PAGE_SOURCE],
     primaryFlow: true,
 });
 
@@ -328,13 +328,13 @@ const personaNoResults = status({
     ready: `${PERSONAS} .sb-persona-search`,
     async open(page) {
         await openPage(page, 'characters:persona');
-        await page.locator(`${PERSONAS} .sb-persona-list-body`).waitFor({ state: 'visible' });
+        await page.locator(`${PERSONAS} .sb-character-list__box`).waitFor({ state: 'visible' });
         await typeInto(page, `${PERSONAS} button[aria-label="Search"]`, `${PERSONAS} .sb-persona-search`, NO_MATCH);
         await page.locator(personaStatus).waitFor({ state: 'visible' });
         await settle(page);
     },
     needs: ['persona'],
-    sources: [`${SCRIPTS}/sillybunny-persona-editor.js`, STATUS_PAGE_SOURCE],
+    sources: [`${SCRIPTS}/sillybunny-persona-list.js`, STATUS_PAGE_SOURCE],
 });
 
 const worldInfoStatus = `${WORLD_INFO} .sb-wi-list-status .sb-status-page`;
