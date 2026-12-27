@@ -989,6 +989,44 @@ inEngines(() => {
             return header;
         }
 
+        for (const grid of [false, true]) {
+            test(`a folder opens and closes in one motion in ${grid ? 'grid' : 'list'} view`, async ({ page }) => {
+                await page.emulateMedia({ reducedMotion: 'no-preference' });
+                await addFolder(page);
+                if (grid) await list(page).getByRole('button', { name: 'Grid View', exact: true }).click();
+                // A short list is the one that has a motion of its own, which must not play after the folder's.
+                await page.evaluate(async () => {
+                    const app = await import('/script.js');
+                    const folders = await import('/scripts/sillybunny-folders.js');
+                    const next = folders.createFolder('characters', 'QA Folder Two', { expanded: false });
+                    folders.setFolder('characters', [app.characters[2].avatar], next.id);
+                    app.characters.splice(6);
+                    await app.printCharacters(true);
+                });
+                await expect(listRows(page, 'characters')).toHaveCount(5);
+                const toggle = () => page.evaluate(async () => {
+                    const [header, next] = document.querySelectorAll('.sb-character-list[data-mounted="true"] .sb-folder-row');
+                    const position = () => next.getBoundingClientRect().top - header.getBoundingClientRect().top;
+                    const positions = [position()];
+                    header.click();
+                    const end = performance.now() + 1200;
+                    while (performance.now() < end) {
+                        await new Promise(requestAnimationFrame);
+                        positions.push(position());
+                    }
+                    const steps = positions.slice(1).map((value, index) => value - positions[index]);
+                    return { down: Math.max(0, ...steps), up: Math.max(0, ...steps.map(step => -step)), moved: positions.at(-1) - positions[0] };
+                });
+
+                const closed = await toggle();
+                expect(closed.moved).toBeLessThan(-50);
+                expect(closed.down).toBeLessThan(2);
+                const opened = await toggle();
+                expect(opened.moved).toBeCloseTo(-closed.moved, 0);
+                expect(opened.up).toBeLessThan(2);
+            });
+        }
+
         test('a folder header in list view fills on hover and darker on press, like a row', async ({ page }) => {
             const header = await addFolder(page);
             const fill = () => header.evaluate(element => {
