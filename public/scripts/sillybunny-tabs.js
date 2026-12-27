@@ -1140,7 +1140,7 @@ function activateShortcutTarget(target) {
     }
 
     if (shell && tab) {
-        toggleShellPanel(shell, tab);
+        toggleShellPanel(shell, migrateTabId(shell, tab));
     }
 }
 
@@ -7910,7 +7910,7 @@ function initAll() {
             }
 
             if (SB_SHELLS[shellKey]) {
-                openShell(shellKey, tabId);
+                openShell(shellKey, migrateTabId(shellKey, tabId));
                 // A named page is the page to show: the pane that is off screen on a phone is inert, so the page it names must not be in it.
                 if (tabId && isMobileViewport() && sbSettingsState.open) setSettingsMobileContentView(true);
             }

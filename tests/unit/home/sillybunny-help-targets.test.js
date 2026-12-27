@@ -36,9 +36,12 @@ describe('Help targets', () => {
             'world-info': 'World Info',
             agents: 'Agents',
             extensions: 'Extensions',
+            'chat-style': 'Chat Style',
+            backgrounds: 'Backgrounds & Effects',
+            server: 'Server',
             appearance: 'Appearance',
             interface: 'Interface',
-            'data-security': 'Data & Security',
+            'data-security': 'Data',
             shortcuts: 'Keyboard Shortcuts',
             'bundled-extras': 'Bundled Extras',
         });
