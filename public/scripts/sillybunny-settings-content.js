@@ -842,13 +842,22 @@ function placeAdoptedCategory(root, entry, sources, contract) {
 
 const emptiedSettingsWrappers = new WeakSet();
 
-// Extensions can still mount into upstream groups after the app has moved out its own rows.
-export function restoreSettingsWrappers(target, addedNodes) {
-    if (!addedNodes.length || !(target instanceof HTMLElement) || !target.closest('[data-sb-emptied-by-order]')) return false;
-    if (![...addedNodes].some(node => node.parentElement === target && node instanceof Element && (node.matches(SB_SETTINGS_CONTROL_SELECTOR) || node.querySelector(SB_SETTINGS_CONTROL_SELECTOR)))) return false;
+function hasSettingsControl(wrapper, ignoreHidden) {
+    for (const control of wrapper.querySelectorAll(SB_SETTINGS_CONTROL_SELECTOR)) {
+        let node = control;
+        while (ignoreHidden && node !== wrapper && !node.hidden && !node.classList.contains('displayNone')) node = node.parentElement;
+        if (!ignoreHidden || node === wrapper) return true;
+    }
+    return false;
+}
+
+// Extensions can mount into empty upstream groups. Hidden transports must not bring the headings back.
+export function restoreSettingsWrappers(target) {
+    if (!(target instanceof HTMLElement) || !target.closest('[data-sb-emptied-by-order]')) return false;
     let restored = false;
     for (let node = target; node; node = node.parentElement) {
-        if (!emptiedSettingsWrappers.delete(node)) continue;
+        if (!emptiedSettingsWrappers.has(node) || !hasSettingsControl(node, true)) continue;
+        emptiedSettingsWrappers.delete(node);
         node.hidden = false;
         delete node.dataset.sbEmptiedByOrder;
         restored = true;
@@ -856,34 +865,12 @@ export function restoreSettingsWrappers(target, addedNodes) {
     return restored;
 }
 
-/**
- * Hides a wrapper that the order pass emptied of every setting.
- *
- * Moving rows into categories leaves their old containers behind, some still carrying a heading
- * (`Chat/Message Handling`) or a separator. A heading over nothing would read as a broken
- * section, so the outermost wrapper below `root` with no control left is hidden. It stays in the
- * document because upstream code still looks some of these up by id.
- *
- * A tab built to the contract also counts a hidden control as no control: upstream leaves hidden inputs
- * (`#bogus_folders`) in a wrapper whose heading would otherwise stay over nothing.
- *
- * @param {HTMLElement} root
- * @param {Set<HTMLElement>} sources
- * @param {boolean} [ignoreHidden]
- */
+// Upstream still looks up these wrappers by id. Hide the outermost empty one rather than removing it.
 function hideEmptiedSettingsWrappers(root, sources, ignoreHidden = false) {
-    const hasControl = wrapper => {
-        for (const control of wrapper.querySelectorAll(SB_SETTINGS_CONTROL_SELECTOR)) {
-            let node = control;
-            while (ignoreHidden && node !== wrapper && !node.hidden && !node.classList.contains('displayNone')) node = node.parentElement;
-            if (!ignoreHidden || node === wrapper) return true;
-        }
-        return false;
-    };
     for (const source of sources) {
         let emptied = null;
         for (let current = source; current && current !== root && root.contains(current); current = current.parentElement) {
-            if (current.classList.contains(SB_SETTINGS_CATEGORY_CLASS) || hasControl(current)) {
+            if (current.classList.contains(SB_SETTINGS_CATEGORY_CLASS) || hasSettingsControl(current, ignoreHidden)) {
                 break;
             }
             emptied = current;

@@ -7574,7 +7574,7 @@ function ensureInlineDrawerPersistenceObserver() {
 
     sbInlineDrawerPersistenceObserver = new MutationObserver(mutations => {
         for (const { target, addedNodes } of mutations) {
-            if (restoreSettingsWrappers(target, addedNodes)) invalidateUserSettingsTabSearchIndexes();
+            if (addedNodes.length && restoreSettingsWrappers(target)) invalidateUserSettingsTabSearchIndexes();
         }
         // Only newly authored drawers need binding/flattening, not token or autosave text updates.
         const addedDrawer = mutations.some(mutation => [...mutation.addedNodes].some(node => node instanceof Element
