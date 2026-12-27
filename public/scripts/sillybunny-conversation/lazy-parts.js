@@ -9,7 +9,6 @@
  */
 
 import { focusAutoTarget } from '../sillybunny-editor/touch-focus.js';
-import { getConversationPersonaId } from './context.js';
 
 /**
  * Makes a part that loads on first use.
@@ -117,16 +116,11 @@ export function openConversationWorkspaceForAvatar(avatar, options) {
 
 /**
  * Opens the workspace for the `sb:open-conversation-workspace` event, which names the conversation or leaves it to the
- * default, and carries the persona and the chat that were current when the event was sent.
- * @param {{ avatar?: string, chatId?: string, groupId?: string|null, personaId?: string, showToast?: boolean }|null} detail
+ * default, and may name the chat and the persona.
+ * @param {{ avatar?: string, chatId?: string, groupId?: string|null, personaId?: string, showToast?: boolean, enable?: boolean }|null} detail
  */
 export function openConversationWorkspaceFromRequest(detail) {
-    return withWorkspace(workspace => workspace.selectConversation(detail?.avatar || workspace.getDefaultConversationAvatar(), {
-        chatId: detail?.chatId || '',
-        groupId: detail?.groupId || null,
-        personaId: detail?.personaId || getConversationPersonaId(),
-        showToast: detail?.showToast !== false,
-    }));
+    return withWorkspace(workspace => workspace.openRequestedConversation(detail));
 }
 
 export function disableConversationModeForCurrentCharacter(options) {

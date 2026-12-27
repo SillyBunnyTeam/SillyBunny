@@ -368,13 +368,13 @@ for (const viewport of VIEWPORTS) {
                 await page.locator('.sb-persona-list-menu').click();
                 await page.getByRole('menuitem', { name: 'Global Settings' }).click();
                 const rows = page.locator('.sb-persona-settings .sb-persona-settings-switch');
-                await expect(rows).toHaveCount(3);
+                await expect(rows).toHaveCount(4);
                 await page.locator('#sb-settings-search-toggle').click();
                 const input = page.locator('#sb-settings-search-input');
                 await input.fill('notifications');
                 await expect(page.locator('.sb-persona-settings .sb-persona-settings-switch:not(.sb-settings-row--filtered)')).toHaveCount(1);
-                await expect(page.locator('.sb-persona-settings .sb-settings-row--filtered')).toHaveCount(2);
-                await expect(page.locator('.sb-persona-settings .sb-settings-row--filtered[aria-hidden="true"]')).toHaveCount(2);
+                await expect(page.locator('.sb-persona-settings .sb-settings-row--filtered')).toHaveCount(3);
+                await expect(page.locator('.sb-persona-settings .sb-settings-row--filtered[aria-hidden="true"]')).toHaveCount(3);
                 await expectCount(page, 'persona', 'Persona');
                 await saveEvidence(page, viewport, 'characters-persona-settings-rows');
                 await input.fill('Persona Management');
@@ -383,7 +383,7 @@ for (const viewport of VIEWPORTS) {
                 await expect(page.locator('#sb-settings-tab-list .sb-settings-tab-empty')).toBeVisible();
                 await input.fill('');
                 await expect(page.locator('.sb-persona-settings .sb-settings-row--filtered')).toHaveCount(0);
-                await expect(rows).toHaveCount(3);
+                await expect(rows).toHaveCount(4);
             });
 
             test('Characters shell: the Global Settings of World Info hide the rows that miss while they are open', async ({ page }) => {

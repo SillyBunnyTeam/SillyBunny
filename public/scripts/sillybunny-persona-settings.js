@@ -1,6 +1,9 @@
 import { eventSource, event_types } from './events.js';
 import { t } from './i18n.js';
 import { createPrefGroup, createRow } from './sillybunny-editor/rows.js';
+import { isPersonaMemoryOn } from './sillybunny-persona-memory.js';
+import { power_user } from './power-user.js';
+import { saveSettingsDebounced } from '../script.js';
 
 const PRESENTATION_ATTRIBUTES = ['class', 'role', 'aria-checked', 'aria-labelledby', 'aria-describedby', 'disabled'];
 
@@ -16,6 +19,7 @@ export function mountPersonaSettings({ host, onClose }) {
     if (typeof onClose !== 'function') throw new TypeError('Persona settings need an onClose callback.');
 
     const switches = [
+        { id: 'sb_persona_chat_memory', label: t`Persona for Each Chat`, subtitle: t`Open each chat with the persona you last sent a message as`, own: true },
         { id: 'persona_show_notifications', label: t`Show notifications on switching personas` },
         {
             id: 'persona_allow_multi_connections', label: t`Allow multiple persona connections per character`,
@@ -26,13 +30,18 @@ export function mountPersonaSettings({ host, onClose }) {
             subtitle: t`Whenever a persona is selected, it will be locked to the current chat and automatically selected when the chat is opened.`,
         },
     ].map(descriptor => {
-        const input = document.getElementById(descriptor.id);
-        if (!input?.matches('input[type="checkbox"]') || !input.parentNode) throw new Error(`Persona settings require #${descriptor.id}.`);
+        const input = descriptor.own ? document.createElement('input') : document.getElementById(descriptor.id);
+        if (descriptor.own) {
+            input.id = descriptor.id;
+            input.type = 'checkbox';
+            input.checked = isPersonaMemoryOn();
+        }
+        if (!input?.matches('input[type="checkbox"]') || (!descriptor.own && !input.parentNode)) throw new Error(`Persona settings require #${descriptor.id}.`);
         if (input.closest('.sb-persona-settings')) throw new Error('Persona settings are already mounted.');
         return { ...descriptor, input };
     });
     // Capture all origins before moving the upstream nodes, whose handlers must survive.
-    const origins = switches.map(({ input }) => ({
+    const origins = switches.filter(({ own }) => !own).map(({ input }) => ({
         input, parent: input.parentNode, next: input.nextSibling,
         attributes: PRESENTATION_ATTRIBUTES.map(name => [name, input.getAttribute(name)]),
     }));
@@ -58,7 +67,7 @@ export function mountPersonaSettings({ host, onClose }) {
     });
     header.append(back, element('h2', 'sb-persona-settings-title', t`Global Settings`));
     const body = element('div', 'sb-persona-settings-body');
-    const switchRows = switches.map(({ id, input, label, subtitle }) => {
+    const switchRows = switches.map(({ id, input, label, subtitle, own }) => {
         // The shared adopting switch has no disposer; use removable listeners for persistent controls.
         const content = createRow({ label, subtitle, field: id, suffix: input }).row;
         const row = element('label', 'ds-row ds-row-switch sb-persona-settings-switch');
@@ -85,8 +94,18 @@ export function mountPersonaSettings({ host, onClose }) {
         };
         listen(input, 'input', refresh);
         listen(input, 'change', refresh);
+        if (own) {
+            listen(input, 'change', () => {
+                power_user.sb_persona_chat_memory = input.checked;
+                saveSettingsDebounced();
+            });
+        }
         refresh();
-        return { row, refresh };
+        const sync = own ? () => {
+            input.checked = isPersonaMemoryOn();
+            refresh();
+        } : refresh;
+        return { row, refresh: sync };
     });
     const group = createPrefGroup({ title: t`Persona Management`, field: 'persona-settings', rows: switchRows.map(({ row }) => row) });
     body.append(group.section);
