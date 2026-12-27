@@ -292,7 +292,7 @@ export async function openConversationPreferences() {
 }
 
 /** Every list row, notification, details window and group picker opens a conversation here. The composer is held from the call, before the persona switch waits for the server. */
-export async function selectConversation(avatar, { chatId = '', groupId = null, personaId = getConversationPersonaId(), showToast = false } = {}) {
+export async function selectConversation(avatar, { chatId = '', groupId = null, personaId = getConversationPersonaId(), showToast = false, enable = false } = {}) {
     return withConversationSwitch(async () => {
         try {
             if (!avatar || (personaId && !await switchConversationPersona(personaId))) {
@@ -304,6 +304,7 @@ export async function selectConversation(avatar, { chatId = '', groupId = null, 
                 chatId,
                 groupId: normalizedGroupId || null,
                 showToast,
+                enable,
             });
         } finally {
             // The workspace that did not open leaves the persona of Roleplay as it was.
@@ -315,18 +316,24 @@ export async function selectConversation(avatar, { chatId = '', groupId = null, 
 /**
  * Opens the workspace for a request that need not name a conversation or a persona. The mode's own persona is applied
  * first, because the default conversation is one of its conversations.
- * @param {{ avatar?: string, chatId?: string, groupId?: string|null, personaId?: string, showToast?: boolean }|null} detail
+ * @param {{ avatar?: string, chatId?: string, groupId?: string|null, personaId?: string, showToast?: boolean, enable?: boolean }|null} detail
  */
 export async function openRequestedConversation(detail) {
     return withConversationSwitch(async () => {
-        const personaId = detail?.personaId || getConversationModePersona();
-        await switchConversationPersona(personaId);
-        return selectConversation(detail?.avatar || getDefaultConversationAvatar(), {
-            chatId: detail?.chatId || '',
-            groupId: detail?.groupId || null,
-            personaId,
-            showToast: detail?.showToast !== false,
-        });
+        try {
+            const personaId = detail?.personaId || getConversationModePersona();
+            await switchConversationPersona(personaId);
+            return await selectConversation(detail?.avatar || getDefaultConversationAvatar(), {
+                chatId: detail?.chatId || '',
+                groupId: detail?.groupId || null,
+                personaId,
+                showToast: detail?.showToast !== false,
+                enable: detail?.enable === true,
+            });
+        } finally {
+            // Releases the held Roleplay persona if switching or resolving the default conversation throws before opening.
+            returnRoleplayPersona();
+        }
     });
 }
 

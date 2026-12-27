@@ -1405,6 +1405,10 @@ describe('Persona settings transport adoption', () => {
             first.input.click();
             expect(power_user.sb_persona_chat_memory).toBe(false);
             expect(saveSettingsDebounced).toHaveBeenCalledTimes(1);
+            power_user.sb_persona_chat_memory = true;
+            first.settings.refresh();
+            expect(first.input.checked).toBe(true);
+            power_user.sb_persona_chat_memory = false;
             first.settings.destroy();
             expect(mount().input.checked).toBe(false);
         } finally {

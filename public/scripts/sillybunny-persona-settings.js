@@ -101,7 +101,11 @@ export function mountPersonaSettings({ host, onClose }) {
             });
         }
         refresh();
-        return { row, refresh };
+        const sync = own ? () => {
+            input.checked = isPersonaMemoryOn();
+            refresh();
+        } : refresh;
+        return { row, refresh: sync };
     });
     const group = createPrefGroup({ title: t`Persona Management`, field: 'persona-settings', rows: switchRows.map(({ row }) => row) });
     body.append(group.section);
