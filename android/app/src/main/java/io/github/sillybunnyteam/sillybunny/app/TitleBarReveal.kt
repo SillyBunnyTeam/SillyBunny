@@ -42,7 +42,6 @@ private const val BAR_ENTER_MILLIS = 250
 private const val BAR_EXIT_MILLIS = 200
 private val BAR_SHADE = 6.dp
 
-/** Whether the user wants the web UI over the whole screen ([AppSettings.fullScreen]). */
 @Composable
 internal fun rememberFullScreen(): Boolean {
     val context = LocalContext.current
@@ -55,7 +54,8 @@ internal fun rememberFullScreen(): Boolean {
 /**
  * Whether the title bar stays docked above the web content: the setting is on and [fullScreen] does not hide the bar,
  * or an assistive service drives input ([drivesInput]). Such a service cannot perform the reveal swipe, and a hidden
- * bar is not in the semantics tree, so the bar, the only way to Settings from a web page, would be out of reach.
+ * bar is not in the semantics tree, so the bar, the only way to Settings from a web page without a hardware keyboard,
+ * would be out of reach.
  */
 @Composable
 internal fun rememberTitleBarDocked(fullScreen: Boolean): Boolean {
@@ -134,14 +134,18 @@ internal fun Modifier.topEdgeSwipe(
 ): Modifier {
     if (!enabled) return this
     val density = LocalDensity.current
-    val spec = TopEdgeSwipeSpec.forDensity(density, WindowInsets.safeDrawing.getTop(density), fromEdge)
+    val currentSpec by rememberUpdatedState(
+        TopEdgeSwipeSpec.forDensity(density, WindowInsets.safeDrawing.getTop(density), fromEdge),
+    )
     val touchDown by rememberUpdatedState(onTouchDown)
     val swiped by rememberUpdatedState(onSwipe)
-    return pointerInput(spec) {
+    // Key on Unit so an inset update during a swipe does not cancel the active gesture.
+    return pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             touchDown()
-            var state = spec.begin(down.position.x, down.position.y, down.uptimeMillis)
+            val gestureSpec = currentSpec
+            var state = gestureSpec.begin(down.position.x, down.position.y, down.uptimeMillis)
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
@@ -152,7 +156,7 @@ internal fun Modifier.topEdgeSwipe(
                 state = if (secondPointer) {
                     TopEdgeSwipeState.Rejected
                 } else {
-                    spec.advance(state, change.position.x, change.position.y, change.uptimeMillis)
+                    gestureSpec.advance(state, change.position.x, change.position.y, change.uptimeMillis)
                 }
                 if (state is TopEdgeSwipeState.Recognised) {
                     event.changes.forEach { it.consume() }

@@ -545,18 +545,18 @@ private fun WebHost(
             components.pendingShare.compareAndSet(sharePayload, null)
         }
     }
-    val fullscreen = shell.fullscreen != null
+    val webFullscreen = shell.fullscreen != null
     val fullScreen = rememberFullScreen()
-    val docked = rememberTitleBarDocked(fullScreen) && !fullscreen
-    val hideable = !docked && !fullscreen
+    val docked = rememberTitleBarDocked(fullScreen) && !webFullscreen
+    val hideable = !docked && !webFullscreen
     var revealed by remember { mutableStateOf(false) }
-    LaunchedEffect(fullscreen, docked) { revealed = false }
+    LaunchedEffect(webFullscreen, docked, fullScreen) { revealed = false }
     val openInBrowser = { onOpenInBrowser(session) }
     val context = LocalContext.current
     val settings = remember(context) { AppSettings(context) }
     // A fullscreen view of the page, such as a video, keeps its keys.
     WebKeys(
-        enabled = !fullscreen,
+        enabled = !webFullscreen,
         onToggleFullScreen = { settings.fullScreen = !settings.fullScreen },
         onOpenSettings = onOpenSettings,
     )

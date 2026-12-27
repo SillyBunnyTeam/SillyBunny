@@ -30,7 +30,9 @@ internal fun WebKeys(enabled: Boolean, onToggleFullScreen: () -> Unit, onOpenSet
         if (enabled) {
             host.webKeys = { event ->
                 val action = when {
-                    event.keyCode == KeyEvent.KEYCODE_F11 && event.hasNoModifiers() -> toggleFullScreen
+                    // Compact keyboards may keep META_FUNCTION_ON set when Fn+F11 is pressed.
+                    event.keyCode == KeyEvent.KEYCODE_F11 &&
+                        KeyEvent.metaStateHasNoModifiers(event.metaState and KeyEvent.META_FUNCTION_ON.inv()) -> toggleFullScreen
                     event.keyCode == KeyEvent.KEYCODE_COMMA && event.hasModifiers(KeyEvent.META_CTRL_ON) -> openSettings
                     else -> null
                 }
@@ -42,7 +44,6 @@ internal fun WebKeys(enabled: Boolean, onToggleFullScreen: () -> Unit, onOpenSet
     }
 }
 
-/** The keys of [WebKeys] for the system's list of keyboard shortcuts. */
 internal fun webKeyShortcuts(context: Context) = KeyboardShortcutGroup(
     context.getString(R.string.app_name),
     listOf(

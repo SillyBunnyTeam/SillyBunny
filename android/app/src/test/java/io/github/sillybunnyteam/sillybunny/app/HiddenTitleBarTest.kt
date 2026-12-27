@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.findViewTreeViewModelStoreOwner
 import androidx.test.core.app.ActivityScenario
@@ -145,7 +146,7 @@ class HiddenTitleBarTest {
         compose.waitForIdle()
     }
 
-    /** Whether the app asks the system to show the status bar and the navigation bar. */
+    /** Asserts that the status and navigation bars are requested together and returns whether both are shown. */
     private fun systemBarsRequested(): Boolean {
         val bars = WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars()
         var requested = 0
@@ -511,6 +512,120 @@ class HiddenTitleBarTest {
     }
 
     @Test
+    fun f11WithFunctionModifierTogglesFullScreenAndConsumesKeyUp() {
+        showWeb(titleBar = true)
+        assertTrue("Shift+F11 is ignored", !press(KeyEvent.KEYCODE_F11, KeyEvent.META_SHIFT_ON))
+        assertTrue(!AppSettings(context).fullScreen)
+        assertTrue("Fn+F11 toggles full screen", press(KeyEvent.KEYCODE_F11, KeyEvent.META_FUNCTION_ON))
+        assertTrue(AppSettings(context).fullScreen)
+        assertTrue("key up is consumed without toggling back", press(KeyEvent.KEYCODE_F11, KeyEvent.META_FUNCTION_ON, action = KeyEvent.ACTION_UP))
+        assertTrue(AppSettings(context).fullScreen)
+    }
+
+    @Test
+    fun f11HidesARevealedTitleBarAtOnce() {
+        showWeb(titleBar = false)
+        manualClock()
+        reveal()
+        assertTrue(barShown())
+        assertTrue(press(KeyEvent.KEYCODE_F11))
+        advance(400)
+        assertTrue(AppSettings(context).fullScreen)
+        assertTrue(!barShown())
+    }
+
+    @Test
+    fun fullScreenRehidesSystemBarsAfterImeCloseAndResume() {
+        showWeb(titleBar = true, fullScreen = true)
+        assertTrue(!systemBarsRequested())
+
+        // Drain the show() traversal first so ViewRootImpl does not overwrite the synthetic IME insets below.
+        checkNotNull(scenario).onActivity { activity ->
+            WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                .show(WindowInsetsCompat.Type.systemBars())
+        }
+        compose.waitForIdle()
+        checkNotNull(scenario).onActivity { activity ->
+            val ime = WindowInsetsCompat.Type.ime()
+            val shown = WindowInsetsCompat.Builder()
+                .setInsets(ime, Insets.of(0, 0, 0, 300))
+                .setVisible(ime, true)
+                .build()
+                .toWindowInsets()!!
+            activity.window.decorView.dispatchApplyWindowInsets(shown)
+        }
+        compose.waitForIdle()
+        assertTrue("bars stay alone while the keyboard is open", systemBarsRequested())
+
+        checkNotNull(scenario).onActivity { activity ->
+            val ime = WindowInsetsCompat.Type.ime()
+            val hidden = WindowInsetsCompat.Builder()
+                .setInsets(ime, Insets.NONE)
+                .setVisible(ime, false)
+                .build()
+                .toWindowInsets()!!
+            activity.window.decorView.dispatchApplyWindowInsets(hidden)
+        }
+        compose.waitForIdle()
+        assertTrue("closing the keyboard hides the system bars again", !systemBarsRequested())
+
+        checkNotNull(scenario).onActivity { activity ->
+            WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                .show(WindowInsetsCompat.Type.systemBars())
+        }
+        checkNotNull(scenario).moveToState(Lifecycle.State.STARTED)
+        checkNotNull(scenario).moveToState(Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+        assertTrue("resuming the activity hides the system bars again", !systemBarsRequested())
+    }
+
+    @Test
+    fun fullScreenRehidesSystemBarsWhenWindowFocusReturns() {
+        showWeb(titleBar = true, fullScreen = true)
+        assertTrue(!systemBarsRequested())
+
+        // Compose's LocalWindowInfo listens to ViewTreeObserver rather than View.dispatchWindowFocusChanged.
+        checkNotNull(scenario).onActivity { activity ->
+            ReflectionHelpers.callInstanceMethod<Unit>(
+                activity.window.decorView.viewTreeObserver,
+                "dispatchOnWindowFocusChange",
+                ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+            )
+            WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                .show(WindowInsetsCompat.Type.systemBars())
+        }
+        compose.waitForIdle()
+        assertTrue("bars stay shown while another window holds focus", systemBarsRequested())
+        checkNotNull(scenario).onActivity { activity ->
+            ReflectionHelpers.callInstanceMethod<Unit>(
+                activity.window.decorView.viewTreeObserver,
+                "dispatchOnWindowFocusChange",
+                ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true),
+            )
+        }
+        compose.waitForIdle()
+        assertTrue("regaining window focus hides the system bars again", !systemBarsRequested())
+    }
+
+    @Test
+    fun fullScreenStaysHiddenAcrossActivityRecreation() {
+        showWeb(titleBar = true, fullScreen = true)
+        assertTrue(!systemBarsRequested())
+        var outgoingController: Any? = null
+        checkNotNull(scenario).onActivity { activity ->
+            outgoingController = activity.window.decorView.windowInsetsController
+        }
+        checkNotNull(scenario).recreate()
+        compose.waitForIdle()
+        val bars = WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars()
+        val outgoingRequested: Int = ReflectionHelpers.callInstanceMethod(outgoingController, "getRequestedVisibleTypes")
+        assertEquals("recreation does not flash the system bars during disposal", 0, outgoingRequested and bars)
+        assertTrue(AppSettings(context).fullScreen)
+        assertTrue(!systemBarsRequested())
+        assertTrue(!barShown())
+    }
+
+    @Test
     fun touchExplorationKeepsTheBarDockedWhateverTheSettingIs() {
         val accessibility = shadowOf(context.getSystemService(AccessibilityManager::class.java))
         showWeb(titleBar = false)
@@ -592,10 +707,10 @@ class HiddenTitleBarTest {
     }
 
     /** Sends a key to the activity as the system does. Returns whether it was taken: the page of these tests takes none. */
-    private fun press(keyCode: Int, modifiers: Int = 0, repeat: Int = 0): Boolean {
+    private fun press(keyCode: Int, modifiers: Int = 0, repeat: Int = 0, action: Int = KeyEvent.ACTION_DOWN): Boolean {
         var taken = false
         checkNotNull(scenario).onActivity { activity ->
-            taken = activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, keyCode, repeat, modifiers))
+            taken = activity.dispatchKeyEvent(KeyEvent(0L, 0L, action, keyCode, repeat, modifiers))
         }
         compose.waitForIdle()
         return taken

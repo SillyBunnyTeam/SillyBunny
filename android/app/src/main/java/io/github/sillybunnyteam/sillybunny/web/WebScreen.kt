@@ -12,11 +12,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.systemBars
@@ -35,14 +37,18 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
@@ -57,6 +63,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.findViewTreeViewModelStoreOwner
 import io.github.sillybunnyteam.sillybunny.BuildConfig
 import io.github.sillybunnyteam.sillybunny.R
@@ -268,17 +275,43 @@ private fun PermissionRequests(shell: WebShell) {
  * Hides the system bars while [hidden]; a swipe from a screen edge shows them for a moment. The setting and the page's
  * fullscreen view share this one effect, so the bars stay hidden when the page leaves fullscreen and the setting is on.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HiddenSystemBars(hidden: Boolean) {
-    val window = LocalActivity.current?.window ?: return
+    val activity = LocalActivity.current ?: return
+    val window = activity.window ?: return
     val view = LocalView.current
-    DisposableEffect(window, view, hidden) {
+    val isWindowFocused = LocalWindowInfo.current.isWindowFocused
+    val isImeVisible = WindowInsets.isImeVisible
+
+    fun applyHiddenBars() {
         val controller = WindowCompat.getInsetsController(window, view)
-        if (hidden) {
-            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    DisposableEffect(window, view, hidden) {
+        if (hidden) applyHiddenBars()
+        onDispose {
+            // Activity recreation (rotation or DeX resize) keeps the setting, so showing here would flash the bars.
+            if (hidden && !activity.isChangingConfigurations) {
+                WindowCompat.getInsetsController(window, view).show(WindowInsetsCompat.Type.systemBars())
+            }
         }
-        onDispose { if (hidden) controller.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+    // Dialogs and app switches can restore system bars without recomposing this route.
+    LaunchedEffect(window, view, hidden, isWindowFocused) {
+        if (hidden && isWindowFocused) applyHiddenBars()
+    }
+    // Soft keyboards can show the navigation bar while open and leave it visible after closing.
+    var wasImeVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(window, view, hidden, isImeVisible) {
+        if (hidden && wasImeVisible && !isImeVisible) applyHiddenBars()
+        wasImeVisible = isImeVisible
+    }
+    LifecycleResumeEffect(window, view, hidden) {
+        if (hidden) applyHiddenBars()
+        onPauseOrDispose { }
     }
 }
 
