@@ -113,7 +113,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
             const search = page.locator('#sb-universal-search input');
             await search.fill('Thumbnail Quality');
             await expect(page.locator('.sb-search-result')).not.toHaveCount(0);
-            await expect(page.locator('.sb-search-result').first()).toContainText('Thumbnail Quality');
+            await expect(page.locator('.sb-search-result').first()).toContainText('Quality');
             expect(adminRequests).toHaveLength(0);
             await search.fill('config.yaml');
             await search.fill('no-such-startup-setting-982734');
@@ -132,8 +132,8 @@ test('failed optional import can be retried without reloading the app', async ({
     });
     await openApp(page);
     // eslint-disable-next-line no-restricted-syntax -- openPage() waits for a built page, and this page stays on its Retry button because its first import fails.
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'data-security'));
-    const panel = page.locator('[data-sb-panel="data-security"]');
+    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'server'));
+    const panel = page.locator('[data-sb-panel="server"]');
     await panel.getByRole('button', { name: 'Retry', exact: true }).click();
     await expect(panel.locator('.sb-server-column')).toHaveCount(1);
     expect(attempts).toBe(2);

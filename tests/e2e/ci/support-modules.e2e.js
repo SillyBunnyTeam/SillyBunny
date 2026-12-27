@@ -78,7 +78,7 @@ const runWriteEscapeFixture = (browserName, outputDir, mode) => runFixture(WRITE
 
 const SETTINGS_PAGES = [
     'left:connections', 'left:sampling', 'left:prompting', 'left:editor', 'left:context', 'left:agents',
-    'right:appearance', 'right:extensions', 'right:interface', 'right:messages', 'right:data-security', 'right:logs',
+    'right:appearance', 'right:backgrounds', 'right:interface', 'right:bars', 'right:chat-style', 'right:messages', 'right:replies', 'right:characters-prompts', 'right:extensions', 'right:data-security', 'right:thumbnails', 'right:server', 'right:logs',
 ];
 const CHARACTERS_PAGES = ['characters:characters', 'characters:groups', 'characters:editor', 'characters:world-info', 'characters:persona', 'characters:import'];
 
@@ -427,7 +427,7 @@ inEngines(() => {
         test('names the known pages when it gets an id that does not exist', async ({ page }) => {
             await bootApp(page, { writes: 'stubbed' });
 
-            await expect(openPage(page, 'right:backgrounds')).rejects.toThrow(/known ids are left:connections/);
+            await expect(openPage(page, 'right:unknown')).rejects.toThrow(/known ids are left:connections/);
         });
     });
     test.describe('openChatFromHome', () => {

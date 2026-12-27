@@ -1132,7 +1132,7 @@ describe('Android streaming settings UI', () => {
         }
     });
 
-    test('moves Android streaming settings into the Messages tab with the rest of streaming', () => {
+    test('moves Android streaming settings into the Replies tab with the rest of streaming', () => {
         const previousCss = globalThis.CSS;
         globalThis.CSS = { ...previousCss, escape: value => String(value) };
         try {

@@ -1,5 +1,5 @@
 /**
- * The settings family: the twelve pages of the Backend and Customize shells, and the three panes that behave like
+ * The settings family: the pages of the Backend and Customize shells, and the three panes that behave like
  * settings pages (World Info Global Settings, Persona Global Settings, the Conversation settings panel).
  *
  * Backend (Connections, Sampling, Presets) changes these pages, so each of them lists `backends` and its `open` reads
@@ -236,6 +236,62 @@ export const surfaces = [
         upstreamMarkup: true,
         sources: [`${SCRIPTS}/sillybunny-tabs.js`, `${SCRIPTS}/sillybunny-tabs/interface-settings-ui.js`, `${SCRIPTS}/sillybunny-settings-presentation.js`],
     }),
+    shellPage({
+        id: 'customize.backgrounds',
+        title: 'Customize: Backgrounds & Effects',
+        shell: 'right',
+        tab: 'backgrounds',
+        upstreamMarkup: true,
+        sources: [`${SCRIPTS}/sillybunny-tabs/backend-panels.js`],
+    }),
+    shellPage({
+        id: 'customize.interface',
+        title: 'Customize: Interface',
+        shell: 'right',
+        tab: 'interface',
+        upstreamMarkup: true,
+        sources: [`${SCRIPTS}/sillybunny-tabs.js`, `${SCRIPTS}/sillybunny-tabs/interface-settings-ui.js`, `${SCRIPTS}/sillybunny-settings-content.js`],
+    }),
+    shellPage({
+        id: 'customize.bars',
+        title: 'Customize: Bars & Panels',
+        shell: 'right',
+        tab: 'bars',
+        upstreamMarkup: true,
+        sources: [`${SCRIPTS}/sillybunny-tabs/interface-settings-ui.js`],
+    }),
+    shellPage({
+        id: 'customize.chat-style',
+        title: 'Customize: Chat Style',
+        shell: 'right',
+        tab: 'chat-style',
+        upstreamMarkup: true,
+        sources: [`${SCRIPTS}/sillybunny-settings-content.js`],
+    }),
+    shellPage({
+        id: 'customize.messages',
+        title: 'Customize: Messages',
+        shell: 'right',
+        tab: 'messages',
+        upstreamMarkup: true,
+        sources: [`${SCRIPTS}/sillybunny-settings-content.js`],
+    }),
+    shellPage({
+        id: 'customize.replies',
+        title: 'Customize: Replies',
+        shell: 'right',
+        tab: 'replies',
+        upstreamMarkup: true,
+        sources: [`${SCRIPTS}/sillybunny-settings-content.js`],
+    }),
+    shellPage({
+        id: 'customize.characters-prompts',
+        title: 'Customize: Characters & Prompts',
+        shell: 'right',
+        tab: 'characters-prompts',
+        upstreamMarkup: true,
+        sources: [`${SCRIPTS}/sillybunny-settings-content.js`],
+    }),
     withExtensionsList(shellPage({
         id: 'customize.extensions',
         title: 'Customize: Extensions (list and detail pages)',
@@ -254,33 +310,35 @@ export const surfaces = [
             },
         }],
     })),
-    shellPage({
-        id: 'customize.interface',
-        title: 'Customize: Interface',
-        shell: 'right',
-        tab: 'interface',
-        upstreamMarkup: true,
-        sources: [`${SCRIPTS}/sillybunny-tabs.js`, `${SCRIPTS}/sillybunny-tabs/interface-settings-ui.js`, `${SCRIPTS}/sillybunny-settings-content.js`],
-    }),
-    shellPage({
-        id: 'customize.messages',
-        title: 'Customize: Messages',
-        shell: 'right',
-        tab: 'messages',
-        upstreamMarkup: true,
-        sources: [`${SCRIPTS}/sillybunny-settings-content.js`],
-    }),
     afterOpen(shellPage({
         id: 'customize.data-security',
-        title: 'Customize: Data & Security',
+        title: 'Customize: Data',
         shell: 'right',
         tab: 'data-security',
         ready: '[data-sb-panel="data-security"] button:has-text("Usage Stats")',
-        masks: ['[data-sb-panel="data-security"] .sb-server-stat-value', '[data-sb-panel="data-security"] .sb-server-pill', '[data-sb-panel="data-security"] .sb-server-note', '[data-sb-panel="data-security"] .ds-row:has(select)', '[data-sb-panel="data-security"] #version_display'],
-        sources: [`${SCRIPTS}/sillybunny-data-security.js`, `${SCRIPTS}/sillybunny-server-tools.js`, `${SCRIPTS}/sillybunny-tabs/importer-ui.js`],
+        masks: ['[data-sb-panel="data-security"] .ds-row:has(select)', '[data-sb-panel="data-security"] #version_display'],
+        sources: [`${SCRIPTS}/sillybunny-data-security.js`, `${SCRIPTS}/sillybunny-tabs/importer-ui.js`],
     }), async (page) => {
         // The version line is written when the server has answered, and its width moves the rows around it.
         await page.waitForFunction(() => Boolean(document.querySelector('[data-sb-panel="data-security"] #version_display')?.textContent.trim()), null, { timeout: 10_000 });
+    }),
+    shellPage({
+        id: 'customize.thumbnails',
+        title: 'Customize: Thumbnails',
+        shell: 'right',
+        tab: 'thumbnails',
+        ready: '[data-sb-panel="thumbnails"] button:has-text("Save Thumbnails")',
+        masks: ['[data-sb-panel="thumbnails"] .sb-server-note', '[data-sb-panel="thumbnails"] .ds-row:has(select)'],
+        sources: [`${SCRIPTS}/sillybunny-server-tools.js`],
+    }),
+    shellPage({
+        id: 'customize.server',
+        title: 'Customize: Server',
+        shell: 'right',
+        tab: 'server',
+        ready: '[data-sb-panel="server"] textarea.sb-server-config-editor',
+        masks: ['[data-sb-panel="server"] .sb-server-stat-value', '[data-sb-panel="server"] .sb-server-pill', '[data-sb-panel="server"] .sb-server-note', '[data-sb-panel="server"] .ds-row:has(select)'],
+        sources: [`${SCRIPTS}/sillybunny-server-tools.js`],
     }),
     withFixedConsoleLog(shellPage({
         id: 'customize.logs',

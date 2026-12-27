@@ -23,7 +23,14 @@ const PAGES = [
     { shell: 'left', tab: 'sampling', title: 'Sampling' },
     { shell: 'left', tab: 'agents', title: 'Agents' },
     { shell: 'right', tab: 'appearance', title: 'Appearance' },
-    { shell: 'right', tab: 'data-security', title: 'Data & Security' },
+    { shell: 'right', tab: 'data-security', title: 'Data' },
+    { shell: 'right', tab: 'backgrounds', title: 'Backgrounds & Effects' },
+    { shell: 'right', tab: 'bars', title: 'Bars & Panels' },
+    { shell: 'right', tab: 'chat-style', title: 'Chat Style' },
+    { shell: 'right', tab: 'replies', title: 'Replies' },
+    { shell: 'right', tab: 'characters-prompts', title: 'Characters & Prompts' },
+    { shell: 'right', tab: 'thumbnails', title: 'Thumbnails' },
+    { shell: 'right', tab: 'server', title: 'Server' },
     { shell: 'right', tab: 'extensions', title: 'Extensions' },
     { shell: 'characters', tab: 'characters', title: 'Characters' },
     { shell: 'characters', tab: 'world-info', title: 'World Info' },
@@ -31,8 +38,10 @@ const PAGES = [
 
 /** Select rows whose value is short but sat in a 40% share of the row, so a long title cut it on a phone: [shell, tab, [title, value][]]. */
 const SELECT_ROW_VALUES = [
-    ['right', 'interface', [['MovingUI Preset', 'Default'], ['Keyboard', 'Select with Tab or Enter']]],
-    ['right', 'messages', [['Enter to Send', 'Automatic (PC)'], ['Example Messages Behavior', 'Gradual push-out'], ['Char List Subheader', 'Character Version']]],
+    ['right', 'bars', [['MovingUI Preset', 'Default']]],
+    ['right', 'interface', [['Keyboard', 'Select with Tab or Enter']]],
+    ['right', 'messages', [['Enter to Send', 'Automatic (PC)']]],
+    ['right', 'characters-prompts', [['Example Messages Behavior', 'Gradual push-out'], ['Char List Subheader', 'Character Version']]],
 ];
 
 /** Reads the settings page's header bar and what it holds; the density is switched on the root, as the setting does. */

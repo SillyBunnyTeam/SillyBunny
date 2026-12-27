@@ -31,7 +31,7 @@ async function boot(page, settings) {
 const startWith = powerUser => (settings) => { Object.assign(settings.power_user, powerUser); };
 
 async function openAppearance(page) {
-    await openPage(page, 'right:appearance');
+    await openPage(page, 'right:bars');
     const panel = page.locator('[data-sb-panel="appearance"]');
     await expect(panel).toHaveAttribute('aria-hidden', 'false');
     return panel;

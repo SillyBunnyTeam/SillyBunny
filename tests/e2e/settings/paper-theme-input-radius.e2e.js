@@ -12,7 +12,7 @@ import { BUNDLED_THEME_NAMES, selectTheme } from '../../support/helpers/page-con
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
-const PAGES = ['right:data-security', 'right:messages', 'right:appearance', 'left:connections', 'left:sampling'];
+const PAGES = ['right:data-security', 'right:messages', 'right:appearance', 'right:backgrounds', 'right:bars', 'right:replies', 'right:characters-prompts', 'right:thumbnails', 'right:server', 'left:connections', 'left:sampling'];
 
 /** The corner radius of every input of the open settings page that a person sees, in document order. */
 const radiiOfOpenPage = page => page.evaluate(() => [...document.querySelectorAll('[data-sb-panel] :is(input, textarea)')]
@@ -26,7 +26,7 @@ async function radiiAt(page, viewport) {
     const radii = {};
     for (const id of PAGES) {
         await openPage(page, id);
-        if (id === 'right:appearance') {
+        if (id === 'right:backgrounds') {
             // The Background gallery mounts when the browser is idle after the page opens, and it adopts the search field of
             // the page and gives it a class. A read before that sees the raw field, and a read after it sees the adopted one.
             await expect(page.locator('#bg-filter')).toHaveClass(/\bsb-search-entry__input\b/);

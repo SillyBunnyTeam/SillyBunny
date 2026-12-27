@@ -20,7 +20,7 @@ export const FREE = [
     // K-6: a select row draws one ring round the row while its picker has focus, and a control beside the picker draws its own.
     { surface: 'settings.worldinfo.global', checks: [SELECT_TRIGGER] },
     { surface: 'settings.backend.presets', state: 'expanded', checks: [{ selector: 'a.note-link-span', name: 'help link in a select row' }] },
-    { surface: 'settings.customize.interface', state: 'expanded', checks: [{ selector: '#movingui-preset-save-button', name: 'icon button in a select row' }] },
+    { surface: 'settings.customize.bars', state: 'expanded', checks: [{ selector: '#movingui-preset-save-button', name: 'icon button in a select row' }] },
     { surface: 'settings.customize.extensions', state: 'detail-page', checks: [{ selector: '#expression_custom_add', name: 'button in a select row' }] },
     // K-11: the accent swatches of Appearance draw the shared ring, round their own shape.
     { surface: 'settings.customize.appearance', state: 'expanded', checks: [{ selector: '.sb-accent-preset', name: 'accent swatch' }] },
