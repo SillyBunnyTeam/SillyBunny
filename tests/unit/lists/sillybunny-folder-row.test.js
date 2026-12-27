@@ -83,6 +83,42 @@ describe('folder motion', () => {
         expect(commit).toHaveBeenCalledTimes(1);
     });
 
+    test('the render after a close is pending, so the list does not move the rows a second time', () => {
+        const motion = createFolderMotion();
+        const seen = [];
+        motion.toggle(header, true, () => seen.push(motion.pending));
+        expect(motion.pending).toBe(false);
+        plays.forEach(entry => entry.options.onEnd());
+        expect(seen).toEqual([true]);
+        container.replaceChildren(header);
+        motion.reveal(container);
+        expect(motion.pending).toBe(false);
+        expect(plays).toHaveLength(2);
+    });
+
+    test('reveal after a close never plays an opening animation even if members stay in the DOM', () => {
+        const motion = createFolderMotion();
+        motion.toggle(header, true, jest.fn());
+        plays.forEach(entry => entry.options.onEnd());
+        expect(motion.pending).toBe(true);
+        motion.reveal(container);
+        expect(motion.pending).toBe(false);
+        expect(plays).toHaveLength(2);
+    });
+
+    test('opening measures the rows while they are drawn, not at their placeholder height', () => {
+        const motion = createFolderMotion();
+        for (const row of container.querySelectorAll('.is-folder-member')) {
+            // jsdom does not keep `content-visibility`, so the calls stand for it.
+            let drawn = false;
+            row.style.setProperty = (name, value) => { if (name === 'content-visibility') drawn = value === 'visible'; };
+            row.getBoundingClientRect = () => ({ height: drawn ? 60 : 69 });
+        }
+        motion.toggle(header, false, jest.fn());
+        motion.reveal(container);
+        expect(plays.map(({ keyframes }) => keyframes[1].height)).toEqual(['60px', '60px']);
+    });
+
     test('a second click while the rows animate out is ignored', () => {
         const motion = createFolderMotion();
         const commit = jest.fn();

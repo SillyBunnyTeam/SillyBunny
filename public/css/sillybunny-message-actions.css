@@ -461,6 +461,10 @@ body #chat .mes:not(.last_swipe) :is(.swipe_left, .swipe_right, .swipes-counter)
     line-height: 1.35;
 }
 
+.sb-action-menu-section-title[hidden] {
+    display: none;
+}
+
 .sb-action-menu-reactions {
     display: flex;
     gap: 4px;

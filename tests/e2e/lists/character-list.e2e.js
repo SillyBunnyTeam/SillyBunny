@@ -112,9 +112,9 @@ async function showView(page, view) {
  */
 const finishMotion = page => page.evaluate(() => document.getAnimations().forEach(animation => animation.finish()));
 
-async function prepareList(page, viewport) {
+async function prepareList(page, viewport, { settings } = {}) {
     await page.setViewportSize(viewport);
-    await bootApp(page, { writes: 'stubbed' });
+    await bootApp(page, { writes: 'stubbed', settings });
     await page.addStyleTag({ content: `${TOAST_CONTAINERS} { display: none !important; }` });
     await showView(page, 'characters');
     await page.evaluate(async () => {
@@ -162,7 +162,7 @@ async function prepareList(page, viewport) {
             app.entitiesFilter.setFilterData('search', '', true);
             app.entitiesFilter.clearFuzzySearchCaches();
             document.getElementById('character_search_bar').value = '';
-            state.setListPageSize(view, 10);
+            state.setListPageSize(view, 25);
             await state.setListPage(view, 1);
             await state.setListSort(view, { field: 'name', order: 'asc' });
             await app.printCharacters(false);
@@ -672,9 +672,9 @@ inEngines(() => {
             expect(await page.evaluate(async () => JSON.parse((await import('/scripts/util/AccountStorage.js')).accountStorage.getItem('GroupList_SortOrder')))).toMatchObject({ field: 'name', order: 'desc' });
             // The page is the number of batches shown, and each view keeps its own; the batch size is the saved page size.
             await showView(page, 'characters');
-            await expect(listRows(page, 'characters')).toHaveCount(10);
+            await expect(listRows(page, 'characters')).toHaveCount(25);
             await showMore(page).click();
-            await expect(listRows(page, 'characters')).toHaveCount(20);
+            await expect(listRows(page, 'characters')).toHaveCount(28);
             await chooseSortItem(page, 'Newest');
             await expect.poll(() => readSort(page, 'characters')).toMatchObject({ field: 'create_date', order: 'desc' });
             await showView(page, 'groups');
@@ -684,7 +684,7 @@ inEngines(() => {
             expect(await page.evaluate(async () => {
                 const { accountStorage } = await import('/scripts/util/AccountStorage.js');
                 return [accountStorage.getItem('Characters_PerPage'), accountStorage.getItem('Groups_PerPage')];
-            })).toEqual(['10', '10']);
+            })).toEqual(['25', '25']);
 
             await chooseSortItem(page, 'Grid');
             await expect(page.locator('body')).toHaveClass(/charListGrid/);
@@ -925,7 +925,7 @@ inEngines(() => {
     }
 
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-        test(`the header ends on More, View Options has one Sort heading and a group count sits in its subtitle at ${viewport.width}px`, async ({ page }) => {
+        test(`the header ends on More, View Options has one Sort heading, Rows Shown has one name and a group count sits in its subtitle at ${viewport.width}px`, async ({ page }) => {
             await prepareList(page, viewport);
             const header = list(page).locator('.sb-character-list__header');
             const rightmost = await header.evaluate(element => {
@@ -939,6 +939,20 @@ inEngines(() => {
             if (split) await expect(page.locator('.sb-action-menu-section-title')).toHaveText(['Sort']);
             else await expect(page.locator('.sb-action-menu-section-title')).toHaveText(['View', 'Sort']);
             await page.keyboard.press('Escape');
+
+            const moreButton = header.getByRole('button', { name: 'More…' });
+            await moreButton.click();
+            await page.getByRole('menuitem', { name: 'Rows Shown…', exact: true }).click();
+            await expect(page.getByRole('menuitemradio')).toHaveText(['25', '50', '100', '250']);
+            // On a phone the sheet's title names the choices, on the desktop the heading in the menu does.
+            await expect(page.getByText('Rows Shown', { exact: true }).filter({ visible: true })).toHaveCount(1);
+            await page.getByRole('menuitemradio', { name: '50', exact: true }).click();
+            await expect(listRows(page, 'characters')).toHaveCount(28);
+            await expect(moreButton).toBeFocused();
+            expect(await page.evaluate(async () => {
+                const { accountStorage } = await import('/scripts/util/AccountStorage.js');
+                return [accountStorage.getItem('Characters_PerPage'), accountStorage.getItem('Groups_PerPage')];
+            })).toEqual(['50', '25']);
 
             await showView(page, 'groups');
             const subtitle = listRows(page, 'groups').first().locator('.ds-entity-row__subtitle');
@@ -968,8 +982,8 @@ inEngines(() => {
     test.describe('folder headers in list and grid view', () => {
         test.use({ viewport: { width: 1440, height: 900 } });
 
-        async function addFolder(page) {
-            await prepareList(page, { width: 1440, height: 900 });
+        async function addFolder(page, options = {}) {
+            await prepareList(page, { width: 1440, height: 900 }, options);
             await page.evaluate(async () => {
                 const app = await import('/script.js');
                 const folders = await import('/scripts/sillybunny-folders.js');
@@ -980,6 +994,44 @@ inEngines(() => {
             const header = list(page).locator('.sb-folder-row').first();
             await expect(header).toBeVisible();
             return header;
+        }
+
+        for (const grid of [false, true]) {
+            test(`a folder opens and closes in one motion in ${grid ? 'grid' : 'list'} view`, async ({ page }) => {
+                await page.emulateMedia({ reducedMotion: 'no-preference' });
+                await addFolder(page, { settings: settings => { settings.power_user.reduced_motion = false; } });
+                if (grid) await list(page).getByRole('button', { name: 'Grid View', exact: true }).click();
+                // A short list is the one that has a motion of its own, which must not play after the folder's.
+                await page.evaluate(async () => {
+                    const app = await import('/script.js');
+                    const folders = await import('/scripts/sillybunny-folders.js');
+                    const next = folders.createFolder('characters', 'QA Folder Two', { expanded: false });
+                    folders.setFolder('characters', [app.characters[2].avatar], next.id);
+                    app.characters.splice(6);
+                    await app.printCharacters(true);
+                });
+                await expect(listRows(page, 'characters')).toHaveCount(5);
+                const toggle = () => page.evaluate(async () => {
+                    const [header, next] = document.querySelectorAll('.sb-character-list[data-mounted="true"] .sb-folder-row');
+                    const position = () => next.getBoundingClientRect().top - header.getBoundingClientRect().top;
+                    const positions = [position()];
+                    header.click();
+                    const end = performance.now() + 1200;
+                    while (performance.now() < end) {
+                        await new Promise(requestAnimationFrame);
+                        positions.push(position());
+                    }
+                    const steps = positions.slice(1).map((value, index) => value - positions[index]);
+                    return { down: Math.max(0, ...steps), up: Math.max(0, ...steps.map(step => -step)), moved: positions.at(-1) - positions[0] };
+                });
+
+                const closed = await toggle();
+                expect(closed.moved).toBeLessThan(-50);
+                expect(closed.down).toBeLessThan(2);
+                const opened = await toggle();
+                expect(opened.moved).toBeCloseTo(-closed.moved, 0);
+                expect(opened.up).toBeLessThan(2);
+            });
         }
 
         test('a folder header in list view fills on hover and darker on press, like a row', async ({ page }) => {
@@ -1138,14 +1190,11 @@ inEngines(() => {
             await expect(button).toBeVisible();
             await expect(button).toHaveText('Show More');
             await expect(button).not.toHaveAttribute('data-sb-copy-placeholder');
-            await expect(listRows(page, 'characters')).toHaveCount(10);
-            await button.click();
-            await expect(listRows(page, 'characters')).toHaveCount(20);
-            await expect(button).toBeVisible();
+            await expect(listRows(page, 'characters')).toHaveCount(25);
             await button.click();
             await expect(listRows(page, 'characters')).toHaveCount(28);
             await expect(button).toBeHidden();
-            await expect(listRows(page, 'characters').nth(20)).toBeFocused();
+            await expect(listRows(page, 'characters').nth(25)).toBeFocused();
             await expect(list(page).locator('.sb-list-pagination, .paginationjs')).toHaveCount(0);
         });
     });
@@ -1316,7 +1365,7 @@ inEngines(() => {
                 await waitForChatActivation(page);
                 await showView(page, view);
                 await expect(list(page).locator(`[data-sb-list-key=${JSON.stringify(key)}]`)).toBeInViewport();
-                await expect.poll(() => page.evaluate(() => window.SillyBunnyCharacterListController.captureState().page)).toBe(3);
+                await expect.poll(() => page.evaluate(() => window.SillyBunnyCharacterListController.captureState().page)).toBe(2);
                 await chooseSortItem(page, 'Grid');
                 await expect(list(page).locator('[aria-current="true"]')).toHaveCSS('background-color', await list(page).evaluate(element => {
                     const probe = document.createElement('span');
