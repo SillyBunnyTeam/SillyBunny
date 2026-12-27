@@ -402,8 +402,8 @@ function isLeftAligned({ alignment, point, trigger, anchor, bounds }) {
  * Places the popover beside its anchor, trailing-aligned to the trigger, inside `bounds` and the visible viewport.
  * Triggers in the start half of the bounds (mirrored rows) align to their start edge instead.
  * Exported for other body-mounted popovers (the shared editor picker) so placement stays identical.
- * @param {'auto'|'start'|'end'} [alignment='auto'] Explicit inline alignment: `start` for wide picker triggers, `end` for a
- *     small menu button at the end of a row or card that sits inside much wider bounds.
+ * @param {'auto'|'start'|'end'|'center'} [alignment='auto'] Explicit inline alignment: `start` for wide picker triggers, `end` for a
+ *     small menu button at the end of a row or card that sits inside much wider bounds, `center` for a wide text such as a title.
  * @returns {string} transform-origin for the opening animation.
  */
 export function positionPopover(popover, trigger, point, boundsElement, alignment = 'auto') {
@@ -435,6 +435,9 @@ export function positionPopover(popover, trigger, point, boundsElement, alignmen
 
     const leftAligned = isLeftAligned({ alignment, point, trigger, anchor, bounds });
     let left = leftAligned ? anchor.left : anchor.right - width;
+    if (alignment === 'center') {
+        left = (anchor.left + anchor.right - width) / 2;
+    }
     if (point && left + width > bounds.right - POPOVER_MARGIN) {
         left = anchor.left - width;
     }
@@ -497,13 +500,13 @@ function watchVisualViewport() {
     };
 }
 
-function setTriggerExpanded(trigger, expanded) {
+function setTriggerExpanded(trigger, expanded, controlsId = MENU_ID) {
     if (!trigger) {
         return;
     }
     trigger.setAttribute('aria-expanded', String(expanded));
-    if (expanded) {
-        trigger.setAttribute('aria-controls', MENU_ID);
+    if (expanded && controlsId) {
+        trigger.setAttribute('aria-controls', controlsId);
     } else {
         trigger.removeAttribute('aria-controls');
     }
@@ -634,15 +637,19 @@ export function openActionMenu({ trigger, sections, title = translate('Message A
  *     Up wrap, Home and End go to the first and the last. For a short list of related controls (a pick-several list, a small form),
  *     as DESIGN.md asks: "arrow keys move around a group of related controls" (Keyboard). It is a list walk, not a spatial one, and
  *     Tab keeps its own order. A field keeps the keys that it uses itself (`ownsMenuKey()`).
+ * @param {'auto'|'start'|'end'|'center'} [options.alignment='auto'] - Popover inline alignment; see `positionPopover`.
+ * @param {HTMLElement|null} [options.returnFocusTo] - As in `openActionMenu()`, for a popover that a keyboard shortcut opens.
+ * @returns {{ close: () => void, reposition: () => void, readonly isOpen: boolean }} `reposition` places the popover again after its
+ *     content has changed its height; a sheet needs none.
  */
-export function openPopover({ trigger, content, title = '', titleLabel = null, titleInput = null, bounds = null, initialFocus = null, onClose = null, trackTrigger = true, arrowKeys = false }) {
+export function openPopover({ trigger, content, title = '', titleLabel = null, titleInput = null, bounds = null, initialFocus = null, onClose = null, trackTrigger = true, arrowKeys = false, alignment = 'auto', returnFocusTo = null }) {
     if (!(trigger instanceof HTMLElement) || !(content instanceof HTMLElement)) {
         throw new TypeError('openPopover requires a trigger and content element');
     }
     initialize();
-    if (open?.trigger === trigger) {
+    if (open?.trigger === trigger && open.custom) {
         closeActionMenu({ restoreFocus: true });
-        return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return isActionMenuOpen(trigger); } };
+        return { close: () => closeActionMenu({ restoreFocus: true }), reposition() {}, get isOpen() { return false; } };
     }
     closeActionMenu({ animate: false, restoreFocus: false });
     let resolvedInitialFocus = false;
@@ -668,16 +675,16 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         frame.body.replaceChildren(content);
         hostOverlayLayer(frame.backdrop, frame.element);
         if (arrowKeys) frame.element.addEventListener('keydown', handleControlsKeydown);
-        open = { kind: 'sheet', frame, trigger, keyboard: false, initialFocus: getInitialFocus, onClose, trackTrigger, arrowKeys };
+        open = { kind: 'sheet', frame, trigger, keyboard: false, custom: true, initialFocus: getInitialFocus, onClose, trackTrigger, arrowKeys, returnFocusTo };
         if (trackTrigger) {
-            setTriggerExpanded(trigger, true);
+            setTriggerExpanded(trigger, true, null);
         }
         frame.controller.open();
         // A prompt of one field, opened by a tap, takes the focus in the tap's own task: iOS opens the keyboard for no later focus.
         if (getInitialFocus && avoidsAutoTextFocus()) {
             focusOnlyTextEntry(content, getInitialFocus());
         }
-        return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return open?.trigger === trigger; } };
+        return { close: () => closeActionMenu({ restoreFocus: true }), reposition() {}, get isOpen() { return open?.frame === frame; } };
     }
 
     const popover = document.createElement('div');
@@ -695,11 +702,11 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
     popover.addEventListener('focusout', handlePopoverFocusOut);
     blockUpstreamDrawerClose(popover);
     hostOverlayLayer(popover);
-    const origin = positionPopover(popover, trigger, null, bounds);
-    open = { kind: 'popover', trigger, popover, keyboard: false, custom: true, initialFocus: getInitialFocus, onClose, bounds, trackTrigger, arrowKeys };
+    const origin = positionPopover(popover, trigger, null, bounds, alignment);
+    open = { kind: 'popover', trigger, popover, keyboard: false, custom: true, initialFocus: getInitialFocus, onClose, bounds, alignment, trackTrigger, arrowKeys, returnFocusTo };
     watchVisualViewport();
     if (trackTrigger) {
-        setTriggerExpanded(trigger, true);
+        setTriggerExpanded(trigger, true, null);
     }
     animateIn(popover, [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], {
         duration: MOTION_FAST,
@@ -715,7 +722,13 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
             focusAutoTarget(getInitialFocus?.(), { fallback: popover });
         }
     });
-    return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return open?.trigger === trigger; } };
+    return {
+        close: () => closeActionMenu({ restoreFocus: true }),
+        reposition() {
+            if (open?.popover === popover) positionPopover(popover, trigger, null, bounds, alignment);
+        },
+        get isOpen() { return open?.popover === popover; },
+    };
 }
 
 export function closeActionMenu({ animate = true, restoreFocus = false } = {}) {
@@ -761,15 +774,19 @@ function handlePopoverKeydown(event) {
     }
     if (event.key === 'Tab') {
         if (open?.custom) {
-            const focusable = getControls(open.popover);
-            if (!focusable.length) return;
-            const currentIndex = focusable.indexOf(document.activeElement);
-            const nextIndex = event.shiftKey
-                ? (currentIndex <= 0 ? focusable.length - 1 : currentIndex - 1)
-                : (currentIndex === focusable.length - 1 ? 0 : currentIndex + 1);
+            const stops = getTabStops(open.popover);
+            if (!stops.length) return;
             event.preventDefault();
             event.stopPropagation();
-            focusable[nextIndex].focus({ preventScroll: true });
+            const step = event.shiftKey ? -1 : 1;
+            let index = stops.indexOf(document.activeElement);
+            if (index < 0 && event.shiftKey) index = 0;
+            // A control that a stylesheet hides, such as the clear button of an empty search field, takes no focus: the next one does.
+            for (let tries = 0; tries < stops.length; tries++) {
+                index = (index + step + stops.length) % stops.length;
+                stops[index].focus({ preventScroll: true });
+                if (document.activeElement === stops[index]) return;
+            }
             return;
         }
         // Menus close when focus moves on, as GTK popover menus do.
@@ -784,6 +801,14 @@ function handlePopoverKeydown(event) {
 /** The controls of a custom popover or sheet that a key can reach, in document order. */
 function getControls(root) {
     return [...root.querySelectorAll(FOCUSABLE_SELECTOR)].filter(node => !node.hidden && node.getAttribute('aria-hidden') !== 'true');
+}
+
+/** The controls that Tab stops at. A radio group is one stop, at its chosen radio, and the arrow keys move inside it. */
+function getTabStops(root) {
+    const controls = getControls(root);
+    const isRadio = node => node instanceof HTMLInputElement && node.type === 'radio';
+    const chosen = new Set(controls.filter(node => isRadio(node) && node.checked).map(node => node.name));
+    return controls.filter(node => !isRadio(node) || node.checked || !chosen.has(node.name));
 }
 
 /** Up, Down, Home and End between the controls of a custom surface that opted in with `arrowKeys`. */

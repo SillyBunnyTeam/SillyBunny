@@ -58,7 +58,7 @@ describe('lazy image', () => {
 
 describe('every picker and avatar helper that builds a detached image uses it', () => {
     const files = [
-        'sillybunny-conversation/pickers.js',
+        'sillybunny-switcher/library.js',
         'sillybunny-conversation/details/avatars.js',
         'sillybunny-conversation/details/pages/shared.js',
         'sillybunny-home/assistant-picker.js',

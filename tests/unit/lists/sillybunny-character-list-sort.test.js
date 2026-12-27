@@ -46,4 +46,29 @@ describe('isolated entity list sorting in power-user.js', () => {
         loaded.powerUser.sortEntitiesList(entities, false);
         expect(entities.map(entity => entity.id)).toEqual(['b', 'a']);
     });
+
+    test('forceSearch === null ignores a selected global search sort option', async () => {
+        jest.resetModules();
+        document.body.innerHTML = '<select id="character_sort_order"><option selected data-field="search">Search</option><option data-field="name">Name</option></select>';
+
+        const loaded = await importPowerUserModule({
+            script: {
+                entitiesFilter: {
+                    getScore: (_type, id) => (id === 'group.a' ? 0.1 : 0.9),
+                },
+            },
+        });
+        activeCleanups.push(loaded.cleanup);
+
+        const entities = [
+            { id: 'a', type: 'group', item: { name: 'Alpha', chat_size: 4 } },
+            { id: 'b', type: 'group', item: { name: 'Beta', chat_size: 8 } },
+        ];
+
+        loaded.powerUser.sortEntitiesList(entities, null, null, { field: 'chat_size', order: 'desc' });
+        expect(entities.map(entity => entity.id)).toEqual(['b', 'a']);
+
+        loaded.powerUser.sortEntitiesList(entities, false, null, { field: 'chat_size', order: 'desc' });
+        expect(entities.map(entity => entity.id)).toEqual(['a', 'b']);
+    });
 });

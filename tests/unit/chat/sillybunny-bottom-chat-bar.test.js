@@ -245,10 +245,8 @@ describe('createBottomChatBarController', () => {
             handleAutoNameChat: jest.fn(async () => {}),
             handleRenameChat: jest.fn(async () => {}),
             handleDeleteChat: jest.fn(async () => {}),
-            togglePersonaPicker: jest.fn(),
-            dismissPersonaPicker: jest.fn(),
-            cancelPendingPersonaPickerLoad: jest.fn(),
-            refreshPersonaPicker: jest.fn(),
+            toggleSwitcher: jest.fn(),
+            dismissSwitcher: jest.fn(),
             ...overrides,
         });
         activeControllers.push(controller);
@@ -449,14 +447,14 @@ describe('createBottomChatBarController', () => {
 
     test('setVisible, search/secondary state, persona bubble appendices, and overflow menu work end-to-end', () => {
         const safeSetItem = jest.fn();
-        const dismissPersonaPicker = jest.fn();
+        const dismissSwitcher = jest.fn();
         getPersonaActiveAppendixIdsMock.mockReturnValue(['note-1']);
         getPersonaAppendixListMock.mockReturnValue([
             { id: 'note-1', name: 'Lore' },
             { id: 'note-2', name: 'Unused' },
         ]);
 
-        const controller = createController({ safeSetItem, dismissPersonaPicker });
+        const controller = createController({ safeSetItem, dismissSwitcher });
         controller.build();
 
         const bar = document.getElementById('sb-bottom-chat-bar');
@@ -471,7 +469,7 @@ describe('createBottomChatBarController', () => {
         expect(bar.classList.contains('displayNone')).toBe(true);
         expect(checkbox.checked).toBe(false);
         expect(toggleLabel.textContent).toBe('Show Bottom Bar');
-        expect(dismissPersonaPicker).toHaveBeenCalledTimes(1);
+        expect(dismissSwitcher).toHaveBeenCalledTimes(1);
         expect(safeSetItem).toHaveBeenCalledWith('sb-bottom-chat-bar-visible', 'false');
 
         controller.setSecondaryOpen(false);
@@ -512,13 +510,9 @@ describe('createBottomChatBarController', () => {
             },
         };
         const invalidateChatFilesCache = jest.fn();
-        const cancelPendingPersonaPickerLoad = jest.fn();
-        const refreshPersonaPicker = jest.fn();
         const safeSetItem = jest.fn();
         const controller = createController({
             invalidateChatFilesCache,
-            cancelPendingPersonaPickerLoad,
-            refreshPersonaPicker,
             safeSetItem,
             getSillyTavernContext: () => ({
                 powerUserSettings: { personas: { 'hero.png': 'Hero' } },
@@ -542,13 +536,11 @@ describe('createBottomChatBarController', () => {
 
         controller.dispose();
         expect(controller.getState().windowBindingsAttached).toBe(false);
-        expect(controller.getState().outsideClickBound).toBe(false);
         expect(controller.getState().boundEventSource).toBeNull();
         expect(controller.getState().scheduleFit).toBeNull();
         expect(controller.getState().widthCache).toBeNull();
         expect(toggleOption.dataset.sbBound).toBeUndefined();
 
-        refreshPersonaPicker.mockClear();
         safeSetItem.mockClear();
         window.dispatchEvent(new CustomEvent('sb:chat-list-mutated'));
         eventSource.emit('chat_changed');
@@ -556,7 +548,6 @@ describe('createBottomChatBarController', () => {
         toggleOption.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
         expect(invalidateChatFilesCache).toHaveBeenCalledTimes(1);
         expect(controller.getState().refreshTimer).toBe(0);
-        expect(refreshPersonaPicker).not.toHaveBeenCalled();
         expect(safeSetItem).not.toHaveBeenCalled();
 
         const secondSafeSetItem = jest.fn();
@@ -585,7 +576,7 @@ describe('createBottomChatBarController', () => {
         }
     });
 
-    test('coalesced persona bubble rAF preserves refreshPersonaPicker across window resize and in-flight refreshSelect respects dispose', async () => {
+    test('a persona change and a resize in one frame draw the persona bubble once, and an in-flight refreshSelect respects dispose', async () => {
         const listeners = new Map();
         const eventSource = {
             on: jest.fn((event, fn) => {
@@ -600,7 +591,6 @@ describe('createBottomChatBarController', () => {
                 for (const fn of [...(listeners.get(event) ?? [])]) fn();
             },
         };
-        const refreshPersonaPicker = jest.fn();
         const rafCallbacks = new Map();
         let nextFrameId = 1;
         window.requestAnimationFrame = cb => {
@@ -615,7 +605,6 @@ describe('createBottomChatBarController', () => {
             let resolveLoad;
             const loadChatFilesForContext = jest.fn(() => new Promise(resolve => { resolveLoad = resolve; }));
             const controller = createController({
-                refreshPersonaPicker,
                 loadChatFilesForContext,
                 getSillyTavernContext: () => ({
                     powerUserSettings: { personas: { 'hero.png': 'Hero' } },
@@ -628,12 +617,12 @@ describe('createBottomChatBarController', () => {
             });
             controller.build();
             rafCallbacks.clear();
-            refreshPersonaPicker.mockClear();
+            getPersonaActiveAppendixIdsMock.mockClear();
 
             eventSource.emit('persona_changed');
             window.dispatchEvent(new Event('resize'));
             for (const cb of [...rafCallbacks.values()]) cb();
-            expect(refreshPersonaPicker).toHaveBeenCalledTimes(1);
+            expect(getPersonaActiveAppendixIdsMock).toHaveBeenCalledTimes(1);
 
             const pendingRefresh = controller.refreshSelect();
             const initialOptionValues = [...controller.getState().chatSelect.options].map(option => option.value);
