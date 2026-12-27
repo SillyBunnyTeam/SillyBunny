@@ -72,7 +72,7 @@ export async function leaveSelection(page, cancel) {
 // Characters
 // ---------------------------------------------------------------------------------------------------------------------
 
-export const CHARACTER_LIST = '.sb-character-list[data-mounted="true"]';
+export const CHARACTER_LIST = '#rm_characters_block .sb-character-list[data-mounted="true"]';
 
 export async function openCharacterList(page) {
     await openPage(page, 'characters:characters');
@@ -102,7 +102,7 @@ export async function openCharacterEditor(page) {
 export async function openCharacterCreate(page) {
     await page.locator('#sb_character_editor_back').click();
     await shown(page, CHARACTER_LIST);
-    await page.locator('.sb-character-list [data-action-id="new"]').click();
+    await page.locator('#rm_characters_block .sb-character-list [data-action-id="new"]').click();
     await page.locator('#right-nav-panel[data-menu-type="create"]').waitFor();
     await shown(page, '#sb_character_editor_header');
     await settle(page);
@@ -136,9 +136,9 @@ export async function enterSelection(page, { trigger, item, header }) {
 }
 
 export const enterCharacterSelection = page => enterSelection(page, {
-    trigger: '.sb-character-list__header [data-action-id="more"]',
+    trigger: '#rm_characters_block .sb-character-list__header [data-action-id="more"]',
     item: 'Select',
-    header: '.sb-character-list__selection-header .sb-selection-header',
+    header: '#rm_characters_block .sb-character-list__selection-header .sb-selection-header',
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -176,19 +176,18 @@ export const enterWorldInfoSelection = page => enterSelection(page, {
 
 export async function openPersonaList(page) {
     await openPage(page, 'characters:persona');
-    await shown(page, '#PersonaManagement .sb-persona-list-header');
+    await shown(page, '#PersonaManagement .sb-character-list__header');
     await settle(page);
 }
 
 export async function openPersonaDetail(page) {
-    await openPage(page, 'characters:persona');
     await page.evaluate(async avatarId => {
         const { openPersonaEditor } = await import('/scripts/sillybunny-persona-editor.js');
         if (!await openPersonaEditor({ avatarId })) {
             throw new Error('Could not open the audit persona.');
         }
     }, FIXTURES.persona.avatar);
-    await shown(page, '#PersonaManagement .sb-persona-editor .sb-persona-entry-header');
+    await shown(page, '.sb-persona-editor .sb-persona-entry-header');
     await settle(page);
 }
 

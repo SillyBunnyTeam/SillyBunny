@@ -127,14 +127,14 @@ async function revealCharacterListRow(list, avatar, isCurrent) {
     while (isCurrent()) {
         await list.restoreCharacterListState(snapshot, isCurrent);
         if (!isCurrent()) return false;
-        const row = [...document.querySelectorAll('.sb-character-list [data-sb-list-key]')]
+        const row = [...document.querySelectorAll('#rm_characters_block [data-sb-list-key]')]
             .find(row => row.dataset.sbListKey === snapshot.focusKey);
         if (row) {
             row.scrollIntoView?.({ block: 'nearest' });
             row.focus({ preventScroll: true });
             return true;
         }
-        const showMore = document.querySelector('.sb-character-list .sb-list-show-more:not([hidden])');
+        const showMore = document.querySelector('#rm_characters_block .sb-list-show-more:not([hidden])');
         if (!showMore || snapshot.page >= characters.length) return false;
         snapshot.page++;
     }
@@ -205,7 +205,7 @@ objectNavigation.register('world-info', {
 });
 
 function personaDetailScroller() {
-    return document.querySelector('#PersonaManagement .sb-persona-entry-body');
+    return document.querySelector('.sb-persona-editor .sb-persona-entry-body');
 }
 
 objectNavigation.register('persona-editor', {
@@ -222,7 +222,14 @@ objectNavigation.register('persona-editor', {
     },
     captureState: () => ({ scrollTop: personaDetailScroller()?.scrollTop ?? 0 }),
     current: () => {
-        const id = document.querySelector('#PersonaManagement .sb-persona-editor')?.getAttribute('data-persona-avatar-id');
+        const id = document.querySelector('.sb-persona-editor')?.getAttribute('data-persona-avatar-id');
         return id ? { kind: 'persona-editor', id } : null;
+    },
+});
+
+objectNavigation.register('persona-create', {
+    async open(_target, { isCurrent }) {
+        const { openPersonaEditor } = await import('./sillybunny-persona-editor.js');
+        return openPersonaEditor({ isCurrent });
     },
 });

@@ -2,6 +2,7 @@ import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import { bootApp } from '../../support/app/boot.js';
 import { agentFixture } from '../../support/fixtures/in-chat-agents-editor.js';
+import { fetchJsonOrSkip } from '../../support/helpers/route-fetch.js';
 import { openAgentList, openPersonaList, openPromptList, openWorldInfoEntries } from '../../support/helpers/surfaces/list-steps.js';
 import { BUNDLED_THEME_NAMES, selectTheme } from '../../support/helpers/page-contrast.js';
 import { inEngines } from '../../support/engines.js';
@@ -12,6 +13,7 @@ import { inEngines } from '../../support/engines.js';
 
 const BOOK = 'SB_DETAIL_HEADER_BOOK';
 const AGENT = agentFixture({ id: 'detail-header-agent', name: 'Detail header agent', tags: [] });
+const PERSONA_AVATAR = 'sb-detail-header-persona.png';
 
 const entries = Object.fromEntries([0, 1, 2].map(uid => [uid, {
     uid, comment: `Header entry ${uid}`, key: [`k${uid}`], keysecondary: [], content: `Entry ${uid}`, constant: false, vectorized: false,
@@ -31,11 +33,12 @@ const SURFACES = [
     {
         name: 'Persona',
         openList: openPersonaList,
-        listButton: '#PersonaManagement .sb-persona-list-header .sb-header-icon-button[aria-label="Search"]',
-        row: '#PersonaManagement .sb-persona-row',
+        listButton: '#PersonaManagement [data-action-id="search"]',
+        // The row of the persona in use has a fill of its own.
+        row: '#PersonaManagement .sb-persona-row:not([aria-current])',
         rowMenu: row => row.getByRole('button', { name: /^Actions for / }),
-        openDetail: '#PersonaManagement .sb-persona-row',
-        header: '#PersonaManagement .sb-persona-editor .sb-persona-entry-header',
+        openDetail: '#PersonaManagement .sb-persona-row [aria-label="Edit"]',
+        header: '.sb-persona-editor .sb-persona-entry-header',
     },
     {
         name: 'Prompt',
@@ -59,6 +62,10 @@ const SURFACES = [
 
 inEngines(() => {
     test.beforeEach(async ({ page }) => {
+        await page.route('**/api/avatars/get', async route => {
+            const avatars = await fetchJsonOrSkip(route);
+            if (avatars) await route.fulfill({ json: [...avatars, PERSONA_AVATAR] });
+        });
         await page.route('**/api/worldinfo/**', route => {
             const endpoint = new URL(route.request().url()).pathname.split('/').at(-1);
             const buffer = route.request().postDataBuffer();
@@ -72,6 +79,7 @@ inEngines(() => {
             backend: 'openai',
             settings: (settings, answer) => {
                 answer.world_names = [BOOK];
+                settings.power_user.personas = { ...settings.power_user.personas, [PERSONA_AVATAR]: 'Header persona' };
                 answer.inChatAgents = [AGENT];
             },
         });
@@ -168,7 +176,6 @@ inEngines(() => {
             await pointerDownOn(page, target);
             await expect.poll(() => readButton(target).then(read => read.background), 'pressed fill').toBe(pressed);
             await releaseAway(page);
-            await page.keyboard.press('Escape');
         }
     }
 

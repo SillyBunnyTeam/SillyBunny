@@ -115,7 +115,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await expect(picker.getByRole('option', { name: /QA Primary/ })).toContainText('Primary Lorebook');
             await expect(picker.getByRole('option', { name: /QA Extra/ })).toContainText('Additional Lorebooks');
             await picker.getByRole('option', { name: new RegExp(PERSONA_NAME) }).click();
-            const persona = page.locator('#PersonaManagement .sb-persona-entry');
+            const persona = page.locator('.sb-persona-editor .sb-persona-entry');
             await expect(persona).toBeVisible();
             await expect(persona.locator('.sb-persona-entry-name')).toHaveValue(PERSONA_NAME);
             await persona.locator('.sb-persona-detail-back').click();

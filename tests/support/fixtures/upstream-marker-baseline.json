@@ -1175,7 +1175,6 @@
             "8996476f9d2a": "const appendixMetadata = getLegacyPersonaAppendicesMetadata();",
             "d5f660aee31c": "if (avatarId === user_avatar) {",
             "221a0780e2aa": "appendices: [],",
-            "9acaa95850b6": "appendices: getPersonaAppendices(avatarId).map(appendix => ({ ...appen",
             "88fb5b817d4c": "await refreshPersonaAvatar(avatarId);",
             "3963d04ba751": "const avatarMatch = Object.entries(power_user.personas).find(([avatar,"
         },
@@ -1195,7 +1194,6 @@
             "4d899f4e20c7": "$('#messageModelNameEnabled').prop('checked', power_user.timestamp_mod",
             "cf87c34843b0": "const chatDisplaySelect = $('#chat_display');",
             "09411ed388f7": "$('#ooc_context_depth').val(power_user.ooc_context_depth);",
-            "2df828e9defe": "* @param {{ sort_field?: string, sort_order?: string, sort_rule?: stri",
             "47c5d259e54b": "return sortFunc(a.item, b.item, sortSettings);",
             "299c431cef8c": "theme = getThemeSaveObject(name);",
             "d21a1fdbe911": "- 'WorldInfo',",

@@ -424,6 +424,36 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
+### `public/index.html` - section markers of the Characters window
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`.sb-character-shell-nav-markers` in `#right-nav-panel`] |
+| Area | Sections of the Characters window: Characters, Groups, Personas, Editor, World Info, Import. |
+| Divergence reason | Upstream has one panel with a character list and an editor. SillyBunny splits it into sections, and lists personas beside characters and groups. |
+| Target seam | `SB_CHARACTER_PANEL_TABS` in `public/scripts/sillybunny-settings-subpage-descriptors.js` (names and order); `public/scripts/sillybunny-tabs/character-panel.js` (pages); `public/scripts/sillybunny-persona-list.js` and `public/scripts/sillybunny-persona-editor.js` (persona pages). |
+| Adapter shape | One hidden button for each section, in the order and with the names of `SB_CHARACTER_PANEL_TABS`. The code finds a button by its `data-sb-character-tab`. |
+| Protecting tests | `tests/unit/settings/sillybunny-settings-descriptors.test.js` (names, order and markers); `tests/unit/settings/sillybunny-tabs-character-panel.test.js`; `tests/unit/editors/sillybunny-persona-tab-mount.test.js`. |
+| Validation | 2026-12-27: lint, full unit suite and the persona e2e specs. |
+| Rollback path | Put the persona button back between World Info and Import, and change the descriptor in the same way. |
+| Last reviewed | 2026-12-27, personas list rework. |
+| Owner | UI shell integrator. |
+
+### `public/scripts/tags.js` and `public/scripts/personas.js` - favorites and tags of personas
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/tags.js` [`getTag` in the export list; `refreshTagManagementFilters()` (`sb:tags-changed` dispatch); `onTagsPruneClick()`, `removeTagById()`, `onTagDeleteClick()` and `onTagRestoreFileSelect()` read live persona tags and refresh filters]; `public/scripts/personas.js` [`updatePersonaDescriptors()`; `duplicatePersona()` copies `fav` and `tags`] |
+| Area | Favorites and shared tags in the list of personas. |
+| Divergence reason | Upstream tags characters and groups only, and Prune deletes the assignments of every other key. Personas keep `fav` and `tags` in their own record, so the code that deletes, merges, prunes and restores tags has to read those records too. |
+| Target seam | `public/scripts/sillybunny-persona-labels.js` (reads, writes and draws them); `public/scripts/sillybunny-persona-filters.js` (filter row). |
+| Adapter shape | Three marked loops in `tags.js` go over `power_user.persona_descriptions`: Prune counts tag ids on live `power_user.personas` as used, a deleted tag leaves them or gives way to the tag it is merged into, and a restored tag with a new id replaces the old id. `refreshTagManagementFilters()` redraws filter transports and dispatches `sb:tags-changed` after restore, prune and delete. `updatePersonaDescriptors()` changes records, saves, and emits `PERSONA_UPDATED`. |
+| Protecting tests | `tests/unit/lists/sillybunny-tag-manager.test.js` (upstream bridge; Restore over a tag); `tests/unit/lists/sillybunny-persona-labels.test.js`; `tests/unit/editors/sillybunny-persona-model.test.js` (duplication); `tests/e2e/lists/persona-list.e2e.js`. |
+| Validation | 2026-12-27: lint, the related unit suites and the personas list e2e spec. |
+| Rollback path | Take the marked lines out of both files and remove the two modules with their calls. Saved `fav` and `tags` keys are ignored by upstream. |
+| Last reviewed | 2026-12-27, personas list rework. |
+| Owner | Persona and tag integrator. |
+
 ### `public/scripts/personas.js` - chat persona memory
 
 | Field | Value |
@@ -2171,9 +2201,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/power-user.js` [`fuzzySearchPersonas()`: the persona `title` field, weight 10]; `public/scripts/personas.js` [`getPersonaAppendixScopeKey()`; `normalizePersonaAppendices()`; `normalizePersonaAppendixSelections()`; the read order in `getActivePersonaAppendixIds()`; `composePersonaDescription()`; `setActivePersonaAppendixIds()`; `activeAppendices: {}` in the descriptor creators; the getters `getPersonaActiveAppendixIds()` and `getPersonaAppendixList()`]; `public/scripts/preset-manager.js`; `public/scripts/authors-note.js` [fork state transitions] |
 | Area | Settings, persona state, presets, and prompt context. |
 | Divergence reason | SillyBunny adds shell settings, scoped persona behaviour, preset synchronisation, and character and group Author's Notes, and keeps upstream persisted formats. |
-| Target seam | `public/scripts/sillybunny-tabs.js`; `public/scripts/sillybunny-tabs/persona-picker.js`; `public/scripts/sillybunny-mobile-bottom-bar.js`; `public/scripts/sillybunny-conversation/`; `public/scripts/preset-api-sync-lifecycle/`; `public/scripts/authors-note.js`. |
+| Target seam | `public/scripts/sillybunny-tabs.js`; `public/scripts/sillybunny-switcher/`; `public/scripts/sillybunny-mobile-bottom-bar.js`; `public/scripts/sillybunny-conversation/`; `public/scripts/preset-api-sync-lifecycle/`; `public/scripts/authors-note.js`. |
 | Adapter shape | Upstream settings, preset and persona APIs stay authoritative. Fork state transitions sit in the named seams, and legacy keys stay. `fuzzySearchPersonas()` in `power-user.js` also searches `persona_descriptions[x].title` (weight 10), under a `SillyBunny:` marker. `personas.js` exports `getPersonaActiveAppendixIds()`, `getPersonaAppendixList()` and `normalizePersonaAppendixSelections()` under `SillyBunny:` markers; the last keeps a plain-list selection as the `__default__` scope and saves it, and Conversation Mode calls it too. |
-| Protecting tests | `tests/unit/editors/persona-avatar-source-sync.test.js`; `tests/unit/editors/persona-management-ui.test.js` (bubble and picker notes); `tests/unit/editors/persona-appendix-selections.test.js` (plain-list selection survives roleplay start-up); `tests/unit/conversation/sillybunny-conversation-persona-runtime.test.js`; `tests/unit/editors/preset-api-sync-lifecycle.test.js`; `tests/unit/data/preset-save-deleted-default.test.js`; `tests/unit/connections/openai-preset-utils.test.js`; `tests/e2e/settings/sillybunny-settings-search.e2e.js` (persona title). |
+| Protecting tests | `tests/unit/editors/persona-avatar-source-sync.test.js`; `tests/unit/editors/persona-management-ui.test.js` (notes in the bubble); `tests/unit/dialogs/sillybunny-switcher-list.test.js` (notes in the switcher); `tests/unit/editors/persona-appendix-selections.test.js` (plain-list selection survives roleplay start-up); `tests/unit/conversation/sillybunny-conversation-persona-runtime.test.js`; `tests/unit/editors/preset-api-sync-lifecycle.test.js`; `tests/unit/data/preset-save-deleted-default.test.js`; `tests/unit/connections/openai-preset-utils.test.js`; `tests/e2e/settings/sillybunny-settings-search.e2e.js` (persona title). |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | Revert the fork settings and scoped-state adapters. Upstream preset, persona and character schemas stay unchanged. Un-export `normalizePersonaAppendixSelections()` and restore the copy in `sillybunny-conversation/personas.js` that migrates a plain list. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
@@ -3416,12 +3446,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/script.js` [delayed chat autofocus in `getChat()` and `getTemporaryChat()`]; `public/scripts/extensions/tts/index.js` [`addAudioControl()`: `#tts_media_control` class and closed `div`]; `public/index.html` [cache keys only] |
 | Area | Focus after a chat loads while a menu or picker is open; the TTS row of the wand menu. |
 | Divergence reason | After a chat loads, upstream's delayed autofocus moves focus to the message box, so an open menu, picker or greeting viewer stops answering Escape and the arrow keys. The TTS wand row starts with the play icon, so it never shows an empty icon slot. |
-| Target seam | `public/scripts/sillybunny-action-menu.js` (menu layers, Escape from outside); `public/scripts/sillybunny-tabs/persona-picker.js` (Escape handling of the persona picker); the `#tts_media_control` markup. |
-| Adapter shape | One marked guard in each of the two delayed-focus callbacks returns early while focus is in `[role="menu"]`, `[role="listbox"]`, `.sb-action-popover`, `.sb-action-sheet`, `#sb-persona-picker`, `.sbGreetingArt` or `dialog[open]` (so closing the greeting picture viewer with Escape keeps focus on its opener, and a dialog that opens inside the wait keeps the focus it was given). One marked class on the TTS control: `fa-solid fa-circle-play` from the start. |
-| Protecting tests | `tests/e2e/dialogs/persona-picker-dismiss.e2e.js`; `tests/unit/dialogs/sillybunny-action-menu.test.js`; `tests/e2e/dialogs/composer-menu-sheets.e2e.js`; `tests/audit/surface-audit.e2e.js` (`menu.composer.wand`); `tests/e2e/art/greeting-art.e2e.js` (delayed autofocus); `tests/e2e/dialogs/dialogs-accessibility.e2e.js` (greeting picture viewer, Escape). |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Target seam | `public/scripts/sillybunny-action-menu.js` (menu layers, Escape from outside); the `#tts_media_control` markup. |
+| Adapter shape | One marked guard in each of the two delayed-focus callbacks returns early while focus is in `[role="menu"]`, `[role="listbox"]`, `.sb-action-popover`, `.sb-action-sheet`, `.sbGreetingArt` or `dialog[open]` (so closing the greeting picture viewer with Escape keeps focus on its opener, and a dialog that opens inside the wait keeps the focus it was given). One marked class on the TTS control: `fa-solid fa-circle-play` from the start. |
+| Protecting tests | `tests/e2e/dialogs/quick-switcher.e2e.js`; `tests/unit/dialogs/sillybunny-action-menu.test.js`; `tests/e2e/dialogs/composer-menu-sheets.e2e.js`; `tests/audit/surface-audit.e2e.js` (`menu.composer.wand`); `tests/e2e/art/greeting-art.e2e.js` (delayed autofocus); `tests/e2e/dialogs/dialogs-accessibility.e2e.js` (greeting picture viewer, Escape). |
+| Validation | 2026-12-27: quick-switcher and action-menu suites passed. |
 | Rollback path | Delete the two marked early-return guards in the delayed-focus callbacks of `getChat()` and `getTemporaryChat()`. In `addAudioControl()`, remove `fa-solid fa-circle-play` from the `#tts_media_control` class. Revert the related assertions in the protecting tests. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-27, quick switcher PR. |
 | Owner | UI overhaul integrator. |
 
 ### `public/style.css`, `public/css/select2-overrides.css` and the Quick Reply and Regex extensions - type-ahead lists and list overlays
@@ -5809,6 +5839,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Restore upstream's tint, border, light colours, glows and button rules in `public/css/streaming-display.css`, and remove `.streaming-display` from the forced-colours edge list. Streaming state, generation requests and saved settings remain unchanged. |
 | Last reviewed | 2026-12-22, PR #1205 review fixes |
 | Owner | UI shell and streaming integrator. |
+
+### `public/scripts/power-user.js` - isolated `sortEntitiesList` opt-out from global search sort
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/power-user.js` [`sortEntitiesList()`: `forceSearch === null` check] |
+| Area | Entity sorting for isolated lists such as the Quick Switcher. |
+| Divergence reason | Upstream `sortEntitiesList()` falls back to `#character_sort_order option[data-field="search"]` whenever `forceSearch` is falsy, which makes isolated callers sort by the character panel's active search scores. |
+| Target seam | `public/scripts/sillybunny-switcher/library.js` (`sortEntitiesList(items, null, null, sortSettings)`). |
+| Adapter shape | Passing `forceSearch === null` skips reading `#character_sort_order option[data-field="search"]` while `true` and `false` keep upstream behaviour for the character list and group sorts. |
+| Protecting tests | `tests/unit/lists/sillybunny-character-list-sort.test.js`; `tests/unit/dialogs/sillybunny-switcher-library.test.js`. |
+| Validation | 2026-12-27: unit tests (`sillybunny-character-list-sort`, `sillybunny-switcher-library`, `upstream-markers`, `upstream-touch-ledger-format`) and Quick Switcher E2E passed. |
+| Rollback path | Restore upstream's fallback to `#character_sort_order option[data-field="search"]` when `forceSearch` is falsy, and pass `false` in `library.js`. No user data changes. |
+| Last reviewed | 2026-12-27, PR #1245 review fixes |
+| Owner | UI shell and quick switcher integrator. |
 
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?

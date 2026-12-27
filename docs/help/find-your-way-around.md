@@ -13,11 +13,11 @@ The *top bar* stays in view wherever you are, and you can reach all of SillyBunn
 | **Search** | <kbd>Ctrl</kbd>+<kbd>F</kbd> | A global search of every setting, character, group, persona, and World Info book |
 | **Mode** | <kbd>Ctrl</kbd>+<kbd>M</kbd> | A mode switch that swaps between our various chat modes |
 | **Home** | <kbd>Ctrl</kbd>+<kbd>O</kbd> | The default landing space which holds Assistants, Recent Chats, Getting Started, Help, Bundled Extras |
-| **Characters** | <kbd>Ctrl</kbd>+<kbd>P</kbd> | Everything pertaining to the characters and worlds you chat with: Characters, Groups, Editor, World Info, Persona, Import |
+| **Characters** | <kbd>Ctrl</kbd>+<kbd>P</kbd> | Everything pertaining to the characters and worlds you chat with: Characters, Groups, Personas, Editor, World Info, Import |
 
 On an Apple computer, use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd>.
 
-Please note that **Backend** and **Characters** each have a tab named Editor, so be mindful of which one you're in. The tab in **Backend** edits your prompts. The tab in **Characters** edits a character.
+Please note that **Backend** and **Characters** each have a tab named Editor, so be mindful of which one you're in. The tab in **Backend** edits your prompts. The tab in **Characters** edits a character, a group, or a persona.
 
 The title in the centre of the top bar takes you back to your chat without closing anything. **Home** closes your chat and shows the Home page, where you can pick up any recent chat again.
 

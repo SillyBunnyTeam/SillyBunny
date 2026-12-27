@@ -99,7 +99,7 @@ export const rules = {
             selectors: [
                 { id: 'ds-heading', selector: '.ds-pref-group-heading' },
                 { id: 'flat-header', selector: '.sb-settings-flat-header :is(h4, b), .sb-settings-category-title' },
-                { id: 'own', selector: ':is(.sb-wi-settings h3, .sb-persona-settings h3)' },
+                { id: 'own', selector: '.sb-wi-settings h3' },
             ],
             properties: GROUP_HEADING,
         },

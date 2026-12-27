@@ -45,14 +45,12 @@ import { clearAllConversationUnreadCounts, isConversationActive } from './notifi
 import { getDirectConversations } from './conversation-list.js';
 import { switchConversationPersona } from './persona-switch.js';
 import { getConversationModePersona, returnRoleplayPersona } from '../sillybunny-persona-memory.js';
-import { getUserStatus, setActiveConversationPersonaAppendixIds, setUserStatus } from './personas.js';
+import { getUserStatus, setUserStatus } from './personas.js';
 import {
     editUserPersonaStatus,
     hideConversationPickers,
-    renderConversationPersonaPicker,
     toggleStartDirectConversationPicker,
     toggleConversationGroupPicker,
-    togglePersonaPicker,
     toggleUserStatusPicker,
     updateUserFooter,
 } from './pickers.js';
@@ -108,8 +106,8 @@ registerConversationRenderer('interface', () => refreshConversationInterface({
     setActive: setConversationInterfaceActive,
 }));
 
-const CONVERSATION_STYLESHEET_HREF = 'css/sillybunny-conversation.css?v=cc12a90612';
-const EDITOR_SHELL_STYLESHEET_HREF = 'css/sillybunny-editor-shell.css?v=0ba5aa15f0';
+const CONVERSATION_STYLESHEET_HREF = 'css/sillybunny-conversation.css?v=f19935549e';
+const EDITOR_SHELL_STYLESHEET_HREF = 'css/sillybunny-editor-shell.css?v=9409f7cb5c';
 const EDITOR_SHELL_STYLESHEET_ID = 'deferred-editor-shell-css';
 
 /**
@@ -517,7 +515,7 @@ function openConversationPersonaMenu(trigger) {
             {
                 items: [
                     { label: 'Set Status Message…', icon: 'fa-solid fa-user-pen', onSelect: runFromMenu('edit-user-persona-status') },
-                    { label: 'Switch Persona…', icon: 'fa-solid fa-users', onSelect: runFromMenu('open-persona-picker', {}, trigger) },
+                    { label: 'Switch Persona…', icon: 'fa-solid fa-users', onSelect: () => void globalThis.SillyBunnyShell?.toggleSwitcher?.() },
                 ],
             },
         ],
@@ -879,23 +877,6 @@ export async function runConversationAction(action, data = {}, target = null, ev
         case 'edit-user-persona-status':
             await editUserPersonaStatus();
             break;
-        case 'open-persona-picker':
-            togglePersonaPicker(target);
-            break;
-        case 'pick-persona': {
-            const avatarId = data.personaAvatar;
-            if (avatarId) {
-                if (!await switchConversationPersona(avatarId)) {
-                    break;
-                }
-                updateUserFooter();
-                const picker = document.getElementById(CHROME_IDS.personaPicker);
-                if (picker instanceof HTMLElement) {
-                    renderConversationPersonaPicker(picker);
-                }
-            }
-            break;
-        }
         default:
             break;
     }
@@ -1084,36 +1065,6 @@ export function bindConversationChromeControls(sheld) {
             render: scheduleConversationListRender,
             folders: conversationFolders,
             getPersonaId: getConversationPersonaId,
-        });
-    }
-
-    const personaPicker = document.getElementById(CHROME_IDS.personaPicker);
-    if (personaPicker instanceof HTMLElement && personaPicker.dataset.sbConversationAppendicesBound !== 'true') {
-        personaPicker.dataset.sbConversationAppendicesBound = 'true';
-        personaPicker.addEventListener('change', (event) => {
-            const checkbox = event.target instanceof Element
-                ? event.target.closest('.sb-conversation-persona-note-checkbox')
-                : null;
-            if (!(checkbox instanceof HTMLInputElement)) {
-                return;
-            }
-
-            const avatarId = checkbox.dataset.personaAvatar;
-            if (!avatarId) {
-                return;
-            }
-
-            const selectedIds = Array.from(personaPicker.querySelectorAll('.sb-conversation-persona-note-checkbox'))
-                .filter(input => input instanceof HTMLInputElement && input.dataset.personaAvatar === avatarId && input.checked)
-                .map(input => input.value);
-            const anchorAvatar = getCurrentCharAvatar();
-            setActiveConversationPersonaAppendixIds(avatarId, selectedIds, {
-                avatar: anchorAvatar,
-                groupId: getConversationGroupIdForAvatar(anchorAvatar),
-                personaId: avatarId,
-            });
-            renderConversationPersonaPicker(personaPicker);
-            updateUserFooter();
         });
     }
 }

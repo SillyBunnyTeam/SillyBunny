@@ -28,6 +28,12 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-character-lis
     buildGroupMemberIndex: characters => ({ findMember: token => characters.find(character => character.avatar === token || character.name === token), findByAvatar: avatar => characters.find(character => character.avatar === avatar) }),
     resolveGroupRowData: group => ({ memberNamesText: group.names ?? '' }),
 }));
+let personas = [];
+const setPersonasTag = jest.fn(async ([avatarId], tagId, applied) => {
+    const persona = personas.find(candidate => candidate.avatarId === avatarId);
+    persona.tagIds = applied ? [...persona.tagIds, tagId] : persona.tagIds.filter(id => id !== tagId);
+});
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-persona-labels.js', () => ({ listTaggablePersonas: () => personas, setPersonasTag }));
 const { createTagManager, parseTagName, countLiveTagEntities, updateTagColors, loadTagManagerStyles, loadTagManagerModules, openTagManager, refreshTagManager } = await import('../../../public/scripts/sillybunny-tag-manager.js');
 const settle = async () => { for (let index = 0; index < 15; index++) await Promise.resolve(); };
 let manager;
@@ -43,6 +49,7 @@ beforeEach(async () => {
     jest.clearAllMocks();
     menuOptions = null;
     popoverOptions = null;
+    personas = [];
     mobile = { matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() };
     window.matchMedia = () => mobile;
     HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
@@ -121,6 +128,24 @@ describe('tag manager interactions', () => {
         manager.root.querySelector('.tag_view_item').click();
         const subtitles = manager.root.querySelectorAll('.sb-tag-manager__members .ds-entity-row__subtitle');
         expect([...subtitles].map(node => node.textContent)).toEqual(['Navigator', 'Alice, Bob']);
+    });
+
+    test('personas count as entries and are members, which are taken out of and put back in through their own record', async () => {
+        // The file of a persona can have the name of a character's.
+        personas = [{ avatarId: 'Alice.png', name: 'Me', subtitle: 'A baker', avatar: { src: '/me.png', alt: '' }, tagIds: ['alpha'] }];
+        adapter.actions.addMember = jest.fn();
+        adapter.actions.removeMember = jest.fn();
+        mount();
+        expect(manager.root.querySelector('[id="alpha"] .tag_view_counter_value').textContent).toBe('3');
+        manager.root.querySelector('.tag_view_item').click();
+        const members = () => [...manager.root.querySelectorAll('.sb-tag-manager__members .ds-entity-row__title')].map(node => node.textContent);
+        expect(members()).toEqual(['Alice.png', 'group', 'Me']);
+        [...manager.root.querySelectorAll('.sb-tag-manager__member-remove')].at(-1).click();
+        await settle();
+        expect(setPersonasTag).toHaveBeenCalledWith(['Alice.png'], 'alpha', false);
+        expect(adapter.actions.removeMember).not.toHaveBeenCalled();
+        expect(members()).toEqual(['Alice.png', 'group']);
+        expect(adapter.commit).toHaveBeenCalledTimes(1);
     });
 
     test('does not save while typing; commits trimmed value once on Enter, not again on blur', () => {
@@ -703,7 +728,7 @@ describe('tag manager upstream bridge', () => {
             <div id="rm_characters_block"><div class="rm_tag_filter"></div></div>
         `;
         let mergeTarget = '';
-        const { tagsModule, $, mocks } = await importTagsModule({
+        const { tagsModule, $, mocks, state: app } = await importTagsModule({
             characters: [{ avatar: 'Alice.png', name: 'Alice' }, { avatar: 'Bob.png', name: 'Bob' }],
             dialog: {
                 openAlert: jest.fn(async ({ bodyNode }) => {
@@ -728,6 +753,9 @@ describe('tag manager upstream bridge', () => {
                 'orphan.png': ['beta'],
             },
         });
+        app.power_user.personas = { 'me.png': 'Me', 'you.png': 'You', 'plain.png': 'Plain' };
+        const personaTags = app.power_user.persona_descriptions = { 'me.png': { tags: ['personaOnly', 'alpha'] }, 'you.png': { tags: ['alpha', 'beta'] }, 'plain.png': {} };
+        tagsModule.tags.push({ id: 'personaOnly', name: 'Persona only', color: '', color2: '', folder_type: 'NONE', sort_order: 4 });
         tagsModule.initTags();
 
         $('.tags_view').trigger('click');
@@ -755,6 +783,7 @@ describe('tag manager upstream bridge', () => {
         expect(mocks.Popup.show.confirm).toHaveBeenCalled();
         expect(tagsModule.tags.map(tag => tag.id)).not.toContain('unused');
         expect(tagsModule.tag_map).not.toHaveProperty('orphan.png');
+        expect(tagsModule.tags.map(tag => tag.id)).toContain('personaOnly');
 
         const gammaRow = document.createElement('div');
         gammaRow.className = 'tag_view_item';
@@ -767,14 +796,33 @@ describe('tag manager upstream bridge', () => {
         alphaRow.className = 'tag_view_item';
         alphaRow.id = 'alpha';
         await passedAdapter.actions.delete(alphaRow);
-        expect(tagsModule.tags.map(tag => tag.id)).toEqual(['beta', 'gamma']);
+        expect(tagsModule.tags.map(tag => tag.id)).toEqual(['beta', 'gamma', 'personaOnly']);
+        expect(personaTags).toEqual({ 'me.png': { tags: ['personaOnly', 'beta'] }, 'you.png': { tags: ['beta'] }, 'plain.png': {} });
         expect(tagsModule.tag_map['Alice.png']).toEqual(['gamma', 'beta']);
         expect(tagsModule.tag_map['Bob.png']).toEqual(['beta']);
 
         mergeTarget = '';
         await passedAdapter.actions.delete(gammaRow);
-        expect(tagsModule.tags.map(tag => tag.id)).toEqual(['beta']);
+        expect(tagsModule.tags.map(tag => tag.id)).toEqual(['beta', 'personaOnly']);
         expect(tagsModule.tag_map['Alice.png']).toEqual(['beta']);
         expect(tagsModule.tag_map['Bob.png']).toEqual(['beta']);
+    });
+
+    test('Restore over a tag with another id moves the personas that have it to the new id', async () => {
+        document.body.innerHTML = '<button class="tags_view"></button><input id="tag_view_restore_input" type="file" />';
+        const { tagsModule, $, mocks, state: app } = await importTagsModule();
+        app.power_user.persona_descriptions = { 'me.png': { tags: ['old-hero', 'noir'] } };
+        tagsModule.loadTagsSettings({ tags: [{ id: 'old-hero', name: 'Hero' }, { id: 'noir', name: 'Noir' }], tag_map: {} });
+        tagsModule.initTags();
+        $('.tags_view').trigger('click');
+        await settle();
+        mocks.utils.parseJsonFile.mockResolvedValueOnce({ tags: [{ id: 'new-hero', name: 'Hero' }], tag_map: {} });
+        mocks.openTagManager.mock.calls[0][0].actions.restore();
+        const input = document.getElementById('tag_view_restore_input');
+        Object.defineProperty(input, 'files', { value: [{}] });
+        input.dispatchEvent(new Event('change'));
+        await settle();
+        expect(tagsModule.tags.map(tag => tag.id).sort()).toEqual(['new-hero', 'noir']);
+        expect(app.power_user.persona_descriptions['me.png'].tags).toEqual(['new-hero', 'noir']);
     });
 });

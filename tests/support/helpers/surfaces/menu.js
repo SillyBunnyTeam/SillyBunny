@@ -38,6 +38,7 @@ const FOLDER_MANAGER = '.sb-dialog-host[open]:has(> .sb-folder-manager)';
 const ACTION_MENU = `${SCRIPTS}/sillybunny-action-menu.js`;
 const READY = { [MENU_ROOT]: '.sb-action-menu [role^="menuitem"]', [PICKER_ROOT]: '.sb-picker__option' };
 const PICKER = `${SCRIPTS}/sillybunny-editor/picker.js`;
+const SWITCHER_ROOT = '.sb-action-popover:has(> .sb-switcher), .sb-action-sheet:not([hidden]):has(.sb-switcher)';
 const MODEL_ROW_TRIGGER = '.sb-connections-panel .ds-select-row:has(#model_openrouter_select) .ds-select-row__trigger';
 /** The models that a connected backend lists, as `[id, name]`. */
 const MODELS = [['audit/model-alpha', 'Audit Model Alpha'], ['audit/model-beta', 'Audit Model Beta'], ['audit/model-gamma', 'Audit Model Gamma'], ['audit/model-delta', 'Audit Model Delta']];
@@ -171,7 +172,7 @@ export const surfaces = [
         sources: [`${SCRIPTS}/sillybunny-character-list.js`, ACTION_MENU],
         async open(page) {
             await openCharacterList(page);
-            await openFrom(page, '.sb-character-list [data-action-id="more"]');
+            await openFrom(page, '#rm_characters_block .sb-character-list [data-action-id="more"]');
         },
     }),
     menu({
@@ -182,9 +183,9 @@ export const surfaces = [
         sources: [`${SCRIPTS}/sillybunny-character-list.js`, ACTION_MENU],
         async open(page) {
             await openCharacterList(page);
-            if (await page.locator('.sb-character-list__sort').isVisible()) await openFrom(page, '.sb-character-list__sort');
+            if (await page.locator('#rm_characters_block .sb-character-list__sort').isVisible()) await openFrom(page, '#rm_characters_block .sb-character-list__sort');
             else {
-                await openFrom(page, '.sb-character-list__header [data-action-id="more"]');
+                await openFrom(page, '#rm_characters_block .sb-character-list__header [data-action-id="more"]');
                 await chooseItem(page, 'View Options');
             }
         },
@@ -196,7 +197,7 @@ export const surfaces = [
         sources: [`${SCRIPTS}/sillybunny-character-list.js`, ACTION_MENU],
         async open(page) {
             await openCharacterList(page);
-            await openFrom(page, '.sb-character-list .character_select [aria-label^="Actions for"]');
+            await openFrom(page, '#rm_characters_block .sb-character-list .character_select [aria-label^="Actions for"]');
         },
     }),
     menu({
@@ -223,7 +224,7 @@ export const surfaces = [
         sources: [`${SCRIPTS}/sillybunny-editor/tag-filter-menu.js`, PICKER],
         async open(page) {
             await openCharacterList(page);
-            await openFrom(page, '.sb-character-list .sb-tag-filter-menu-button', PICKER_ROOT);
+            await openFrom(page, '#rm_characters_block .sb-character-list .sb-tag-filter-menu-button', PICKER_ROOT);
         },
         states: [{
             id: 'selected',
@@ -287,10 +288,10 @@ export const surfaces = [
         id: 'persona.list',
         title: 'Persona list menu',
         needs: ['persona'],
-        sources: [`${SCRIPTS}/sillybunny-persona-editor.js`, ACTION_MENU],
+        sources: [`${SCRIPTS}/sillybunny-persona-list.js`, ACTION_MENU],
         async open(page) {
             await openPage(page, 'characters:persona');
-            await openFrom(page, '#PersonaManagement .sb-persona-list-menu');
+            await openFrom(page, '#PersonaManagement [data-action-id="more"]');
         },
     }),
     menu({
@@ -333,10 +334,61 @@ export const surfaces = [
         id: 'persona.row',
         title: 'Persona row menu',
         needs: ['persona'],
-        sources: [`${SCRIPTS}/sillybunny-persona-editor.js`, ACTION_MENU],
+        sources: [`${SCRIPTS}/sillybunny-persona-list.js`, ACTION_MENU],
         async open(page) {
             await openPage(page, 'characters:persona');
-            await openFrom(page, '#PersonaManagement .sb-persona-row-menu');
+            await openFrom(page, '#PersonaManagement .sb-persona-row [aria-label^="Actions for"]');
+        },
+    }),
+    menu({
+        id: 'quick-switcher',
+        title: 'Quick switcher (chat)',
+        root: SWITCHER_ROOT,
+        ready: '.sb-switcher__item[aria-selected="true"]',
+        needs: ['character', 'chat', 'persona'],
+        sources: [`${SCRIPTS}/sillybunny-switcher/index.js`, `${SCRIPTS}/sillybunny-switcher/list.js`, `${SCRIPTS}/sillybunny-switcher/library.js`, `${CSS}/sillybunny-switcher.css`, ACTION_MENU],
+        async open(page) {
+            // The state before this one leaves its sheet open, and the backdrop covers the button.
+            await closeAndWait(page, SWITCHER_ROOT);
+            await openAuditChat(page);
+            // The composer takes focus once the chat has loaded, and a popover closes when focus moves away from it.
+            await page.locator('#send_textarea').focus();
+            await page.evaluate(() => {
+                // The notes are kept in the persona's descriptor in the account settings, so only the page's copy of them changes.
+                const { powerUserSettings, userAvatar } = window.SillyTavern.getContext();
+                powerUserSettings.persona_descriptions[userAvatar].appendices = [{ id: 'audit-note', name: 'Audit Note', description: 'A note.' }];
+            });
+            await openFrom(page, '#sb-persona-bubble', SWITCHER_ROOT);
+        },
+        states: [{
+            id: 'scenario-notes',
+            ready: '.sb-switcher__note',
+            async open(page) {
+                await page.locator('.sb-switcher__item[aria-selected="true"]').click();
+                await settle(page);
+            },
+        }, {
+            id: 'characters',
+            ready: '.sb-switcher__item[aria-selected="true"]',
+            async open(page) {
+                await page.getByRole('radio', { name: 'Characters' }).click();
+                await settle(page);
+            },
+        }],
+        primaryFlow: true,
+    }),
+    menu({
+        id: 'quick-switcher.conversation',
+        title: 'Quick switcher (Conversation)',
+        root: SWITCHER_ROOT,
+        ready: '.sb-switcher__item[aria-selected="true"]',
+        needs: ['character', 'persona'],
+        sources: [`${SCRIPTS}/sillybunny-switcher/modes.js`, `${SCRIPTS}/sillybunny-conversation/chrome.js`, `${CSS}/sillybunny-switcher.css`, ACTION_MENU],
+        async open(page) {
+            await openAuditConversation(page);
+            await showConversationPage(page, 'list');
+            await openFrom(page, '[data-sb-conversation-action="open-persona-menu"]');
+            await chooseItem(page, 'Switch Persona…', SWITCHER_ROOT);
         },
     }),
     menu({
@@ -347,7 +399,7 @@ export const surfaces = [
         sources: [`${SCRIPTS}/sillybunny-persona-detail.js`, PICKER],
         async open(page) {
             await openAuditPersona(page);
-            await openFrom(page, '#PersonaManagement .sb-persona-lorebook-picker', PICKER_ROOT);
+            await openFrom(page, '.sb-persona-editor .sb-persona-lorebook-picker', PICKER_ROOT);
         },
     }),
     menu({

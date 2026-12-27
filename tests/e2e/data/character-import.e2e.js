@@ -205,7 +205,7 @@ for (const width of [1440, 768, 390]) {
                 const { openPersonaEditor } = await import('/scripts/sillybunny-persona-editor.js');
                 await openPersonaEditor({ avatarId: 'qa-import-persona.png' });
             });
-            await expect(page.locator('#PersonaManagement .sb-persona-entry')).toBeVisible();
+            await expect(page.locator('.sb-persona-editor .sb-persona-entry')).toBeVisible();
             await page.screenshot({ path: test.info().outputPath(`step7-import-reference-persona-${suffix}.png`) });
             await page.evaluate(async book => { await (await import('/scripts/world-info.js')).openWorldInfoEditor(book); }, BOOK);
             // The book may already be selected and cover its sidebar on narrow layouts.
