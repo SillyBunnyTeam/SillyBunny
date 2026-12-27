@@ -382,7 +382,7 @@ async function onUiLanguageSelectChange() {
 }
 
 // SillyBunny: the settings split detaches #ui_language_select before the languages arrive, so the
-// Data & Security tab calls this again with its container. A select that is already filled is skipped.
+// Data tab calls this again with its container. A select that is already filled is skipped.
 export function addLanguagesToDropdown(root = document) {
     if (!Array.isArray(langs)) {
         return;

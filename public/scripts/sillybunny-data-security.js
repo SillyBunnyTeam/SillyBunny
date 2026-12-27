@@ -4,7 +4,7 @@ import { createSettingsGroup, readSettingsText as textOf } from './sillybunny-se
 import { t } from './i18n.js';
 
 /**
- * Data & Security groups. The upstream rows of General and Export are moved, never recreated, because
+ * Data groups. The upstream rows of General and Export are moved, never recreated, because
  * `user.js`, `script.js` and `power-user.js` bind to their nodes by ID.
  */
 
@@ -159,7 +159,7 @@ function presentExport(container) {
 }
 
 /**
- * Regroups the live General and Export rows of the Data & Security container into boxed-list groups.
+ * Regroups the live General and Export rows of the Data container into boxed-list groups.
  * Import & Restore stays where it is until its group replaces it (see `buildImportGroup`).
  * @param {HTMLElement} container
  * @returns {{ general: object, exported: object } | null}  Null when the container was presented already.

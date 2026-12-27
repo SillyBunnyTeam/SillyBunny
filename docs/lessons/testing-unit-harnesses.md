@@ -46,7 +46,7 @@
 
 ## Pending work and listeners outlive a test
 
-- **Rule:** A test that triggers a deferred dynamic `import()` in `sillybunny-tabs.js` (a click on Backend, Characters or Data & Security) awaits `loaded.flush()` before `cleanup()`. A harness removes its `document` and `window` listeners, timers, `MutationObserver`s and `ResizeObserver`s between tests.
+- **Rule:** A test that triggers a deferred dynamic `import()` in `sillybunny-tabs.js` (a click on Backend, Characters or Data) awaits `loaded.flush()` before `cleanup()`. A harness removes its `document` and `window` listeners, timers, `MutationObserver`s and `ResizeObserver`s between tests.
 - **Why:** A pending import or observer from one test runs into the next and fails it.
 - **Guard:** none: `flush()` is in `tests/support/util/tabs-harness.js`; nothing checks that a test calls it.
 

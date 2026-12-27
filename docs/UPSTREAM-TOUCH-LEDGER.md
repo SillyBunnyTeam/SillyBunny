@@ -375,7 +375,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Adapter shape | Source nodes, IDs, classes, request handlers and confirmation results stay. `user.js` loads `window-content-dialogs.js` lazily on open, spreads the three option helpers into the popups (profile in a content-sized Dialog; user and snapshot lists as Window rows with the existing admin actions in the row overflow menu), and renders lists before `callGenericPopup()`. `openAdminPanel()` waits for `loadAdminPanelStyles()`; a failed load still opens the Window. A failed adapter load goes through `importOrReport()` and the dialog does not open. |
 | Protecting tests | `tests/unit/dialogs/window-content-dialogs.test.js` (account cases); `tests/unit/server/admin-panel-styles.test.js`; `tests/e2e/dialogs/window-content-dialogs.e2e.js`; `tests/e2e/dialogs/dialog-opening-layout.e2e.js` (Account, Admin, Snapshots); `tests/e2e/dialogs/sillybunny-dialog-tiers.e2e.js`; `tests/e2e/dialogs/popup-scroll.e2e.js`; `tests/e2e/dialogs/window-dialogs.e2e.js`; `tests/e2e/dialogs/utility-dialog-first-paint.e2e.js`. |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | In `user.js`, remove the three option spreads and `tier: 'window'`, move `renderUsers()` and `renderSnapshots()` back after `callGenericPopup()`, drop `loadAdminPanelStyles()`. Revert the marked hunks in `admin.html`, `snapshotsView.html`, `accounts.css` and the `userProfile.html` layout; keep its two popup buttons removed (the Data & Security Export entry needs that). |
+| Rollback path | In `user.js`, remove the three option spreads and `tier: 'window'`, move `renderUsers()` and `renderSnapshots()` back after `callGenericPopup()`, drop `loadAdminPanelStyles()`. Revert the marked hunks in `admin.html`, `snapshotsView.html`, `accounts.css` and the `userProfile.html` layout; keep its two popup buttons removed (the Data Export entry needs that). |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
@@ -1309,29 +1309,29 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Refactor integrator and mobile shell owner. |
 
-### `public/index.html` - Data & Security Usage Stats row
+### `public/index.html` - Data Usage Stats row
 
 | Field | Value |
 | --- | --- |
 | File | `public/index.html` [`#user_stats_controls` row after `#account_controls`] |
 | Area | Settings. |
-| Divergence reason | Upstream puts the Usage Stats button in the Persona Management header, which SillyBunny's persona editor hides. SillyBunny shows Usage Stats as a row in Data & Security, after Account. |
-| Target seam | `public/scripts/sillybunny-settings-content.js` (`SB_DATA_SECURITY_SECTIONS`, `SB_DATA_SECURITY_REQUIRED_SECTIONS`, Data & Security `general` category). |
+| Divergence reason | Upstream puts the Usage Stats button in the Persona Management header, which SillyBunny's persona editor hides. SillyBunny shows Usage Stats as a row in Data, after Account. |
+| Target seam | `public/scripts/sillybunny-settings-content.js` (`SB_DATA_SECURITY_SECTIONS`, `SB_DATA_SECURITY_REQUIRED_SECTIONS`, Data `general` category). |
 | Adapter shape | One static `#user_stats_controls` row after `#account_controls`. Its button keeps the upstream `user_stats_button` class and `Usage Stats` i18n key, so the binding in `script.js` opens `userStatsHandler()`. The subtitle carries its own `data-i18n` key. |
-| Protecting tests | `tests/unit/settings/sillybunny-settings-content.test.js`; `tests/e2e/settings/startup-on-demand.e2e.js` (Data & Security opens Usage Stats). |
+| Protecting tests | `tests/unit/settings/sillybunny-settings-content.test.js`; `tests/e2e/settings/startup-on-demand.e2e.js` (Data opens Usage Stats). |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | Remove the `#user_stats_controls` row and its marker comment from `index.html`, and remove `#user_stats_controls` from `SB_DATA_SECURITY_SECTIONS`, `SB_DATA_SECURITY_REQUIRED_SECTIONS` and the `general` rows in `sillybunny-settings-content.js`. Usage Stats stays reachable from the persona list menu. No saved data changes. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
-### `public/index.html`, `public/scripts/user.js`, and `public/scripts/templates/userProfile.html` - Data & Security Export category
+### `public/index.html`, `public/scripts/user.js`, and `public/scripts/templates/userProfile.html` - Data Export category
 
 | Field | Value |
 | --- | --- |
 | File | `public/index.html` [`#user_backup_controls`, `#settings_snapshots_controls` rows after `#user_stats_controls`]; `public/scripts/user.js` [ready block binds `#user_backup_button` to `backupUserData()` and `#settings_snapshots_button` to `viewSettingsSnapshots()`; `openUserProfile()` binds neither popup button; `backupUserData()` failure toast]; `public/scripts/templates/userProfile.html` [both popup buttons removed; `data-require-accounts` on Account Actions] |
 | Area | Settings and accounts. |
-| Divergence reason | Upstream reaches Download Backup and Settings Snapshots only from the Account popup. SillyBunny shows both as rows in a Data & Security Export category after Import & Restore, and drops them from the popup. |
-| Target seam | `public/scripts/sillybunny-settings-content.js` (`SB_DATA_SECURITY_SECTIONS`, `SB_DATA_SECURITY_REQUIRED_SECTIONS`, Data & Security `export` category). |
+| Divergence reason | Upstream reaches Download Backup and Settings Snapshots only from the Account popup. SillyBunny shows both as rows in a Data Export category after Import & Restore, and drops them from the popup. |
+| Target seam | `public/scripts/sillybunny-settings-content.js` (`SB_DATA_SECURITY_SECTIONS`, `SB_DATA_SECURITY_REQUIRED_SECTIONS`, Data `export` category). |
 | Adapter shape | Two static rows in `index.html` whose buttons reuse the upstream `Download Backup` and `Settings Snapshots` i18n keys; the section order places them in `export` after Import & Restore. The `user.js` ready block binds the two buttons; `openUserProfile()` does not bind the popup's. `backupUserData()` shows one toast for a failure that the server gave no message for, and the server's message when it gave one. `userProfile.html` has no backup or snapshot button, and Account Actions carries `data-require-accounts`, so it hides with Change Password when accounts are off. |
 | Protecting tests | `tests/unit/settings/sillybunny-settings-content.test.js`; `tests/e2e/data/backup-export-failure.e2e.js`; `tests/e2e/settings/startup-on-demand.e2e.js` (Export downloads a backup; Download Backup re-enabled after a failed backup; Export opens Settings Snapshots; Account popup lacks both buttons). |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
@@ -3491,7 +3491,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/i18n.js` [`translateElement()`; translation write; `formatSettingsMacroExamples(element)` call; exported `addLanguagesToDropdown(root)`] |
 | Area | Translation of elements at run time, and the UI language select. |
 | Divergence reason | Translation writes must not wake the observers of the shell and the settings page. A removed attribute and an unchanged value are skipped, code styling is restored after a write, and the language select can be filled again after the settings split detaches it. |
-| Target seam | `public/scripts/sillybunny-settings-macros.js` (`formatSettingsMacroExamples`); `public/scripts/sillybunny-tabs.js`, which calls `addLanguagesToDropdown()` again with the Data & Security content that holds the select. |
+| Target seam | `public/scripts/sillybunny-settings-macros.js` (`formatSettingsMacroExamples`); `public/scripts/sillybunny-tabs.js`, which calls `addLanguagesToDropdown()` again with the Data content that holds the select. |
 | Adapter shape | Four marked hunks: `translateElement()` returns when the `data-i18n` attribute is gone before its queued mutation is delivered; an attribute or text is written only when the translation differs from the present value; `formatSettingsMacroExamples(element)` runs after a translation is written; `addLanguagesToDropdown(root)` is exported, takes a root, skips a select it has filled (`data-sb-languages-loaded`) and binds the named change handler per select. |
 | Protecting tests | `tests/unit/settings/sillybunny-data-security.test.js`; `tests/unit/settings/settings-inventory.test.js`; `tests/e2e/home/home-windows.e2e.js` (Welcome window language select). |
 | Validation | 2026-11-20: root lint, unit suite, budgets, contracts and design rules. |
