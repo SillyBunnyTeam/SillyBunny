@@ -32,13 +32,12 @@ const chatMemorySwitch = {
 /** Opens the settings that hold for every persona. */
 export function openPersonaSettings() {
     if (dialog?.isOpen) return dialog;
-    const switches = SB_PERSONA_SETTINGS.map(({ id, label, subtitle, isCopyPlaceholder }) => {
+    const switches = SB_PERSONA_SETTINGS.map(({ id, label, subtitle }) => {
         const control = id === 'sb_persona_chat_memory' ? chatMemorySwitch : upstreamSwitch(id);
         const row = createSwitchRow({
             label: translate(label), subtitle: subtitle && translate(subtitle), field: id, checked: control.isOn(),
             onChange: checked => { if (checked !== control.isOn()) control.toggle(); },
         });
-        if (isCopyPlaceholder) row.row.querySelector('.ds-row-subtitle').dataset.sbCopyPlaceholder = 'true';
         return { control, row };
     });
     const sync = () => {

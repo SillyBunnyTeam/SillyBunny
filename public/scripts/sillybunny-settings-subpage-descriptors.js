@@ -675,7 +675,7 @@ export const SB_CHARACTER_PANEL_TABS = Object.freeze([
         label: 'Personas',
         icon: 'fa-face-smile',
         tooltip: 'Manage User Persona/Personality',
-        description: 'Edit your own persona here for roleplay and chats!',
+        description: 'Choose your user persona in your chats, or edit a persona!',
         searchAliases: ['personas', 'persona description', 'impersonate'],
         pageWidth: 'wide',
     },
@@ -684,7 +684,7 @@ export const SB_CHARACTER_PANEL_TABS = Object.freeze([
         label: 'Editor',
         icon: 'fa-pen-to-square',
         tooltip: 'Edit Character Cards and Groups',
-        description: 'Edit your character cards or group chats in great detail here!',
+        description: 'Edit your characters, groups and personas in great detail here!',
         searchAliases: ['character editor', 'group editor', 'edit card', 'first message', 'greetings'],
         pageWidth: 'wide',
     },
@@ -712,7 +712,7 @@ export const SB_CHARACTER_PANEL_DEFAULT_TAB = 'characters';
 
 /** The switches of the Persona Settings dialog, which Search finds without loading it. All but the first are SillyTavern's inputs. */
 export const SB_PERSONA_SETTINGS = Object.freeze([
-    { id: 'sb_persona_chat_memory', label: 'Persona for Each Chat', subtitle: 'TODO(copy)', isCopyPlaceholder: true },
+    { id: 'sb_persona_chat_memory', label: 'Persona for Each Chat', subtitle: 'Open each chat with the persona you last sent a message as' },
     { id: 'persona_show_notifications', label: 'Show notifications on switching personas' },
     {
         id: 'persona_allow_multi_connections', label: 'Allow multiple persona connections per character',

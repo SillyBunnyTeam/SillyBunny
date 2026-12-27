@@ -623,13 +623,14 @@ describe('Scenario notes and immediate state', () => {
         expect(deps.save).not.toHaveBeenCalled();
     });
 
-    test('inactive persona Use is immediate; chat lock and absent current connection are insensitive', async () => {
+    test('Use This Persona is in the menu and is immediate; chat lock and absent current connection are insensitive', async () => {
         activeId = 'other.png';
         currentConnection = null;
         const { host, controller } = mount();
         expect(field(host, 'chatLock').disabled).toBe(true);
         expect(field(host, 'characterConnection').disabled).toBe(true);
-        host.querySelector('[data-sb-editor-field="use"]').click();
+        host.querySelector('.sb-persona-entry-more').click();
+        openActionMenu.mock.calls.at(-1)[0].sections[0].items.find(item => item.label === 'Use This Persona').onSelect();
         await settle();
         expect(usePersona).toHaveBeenCalledWith('first.png');
         expect(field(host, 'chatLock').disabled).toBe(false);

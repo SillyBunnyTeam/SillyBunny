@@ -22,6 +22,8 @@ To put characters in a folder:
 
 If you'd like to change many characters at once, select **More…**, then select **Select**. Pick your characters, then select **Tag** or **Move to Folder**. This saves you from opening each character one by one.
 
+Your groups and personas work the same way, and they share your tag collection. A tag on a persona only filters your **Personas** list.
+
 ## Troubleshooting
 
 - To rename or delete tags, select **More…**, then select **Manage Tags**.
