@@ -21,7 +21,7 @@ const destinations = [
         ['input bar', 'Bottom Bar Size'], ['input history', 'Show Guided Generations Bar'], ['previous messages', 'Show Guided Generations Bar'],
     ]],
     ['right:messages', 'Customize · Messages', [
-        ['autosave', 'Auto-save Message Edits'],
+        ['autosave', 'Auto-save Message Edits'], ['Miscellaneous Reload Chat', 'Reload Chat'],
     ]],
     ['right:characters-prompts', 'Customize · Characters & Prompts', [
         ['jailbreak', 'Prefer Char. Instructions'],

@@ -290,6 +290,19 @@ for (const viewport of VIEWPORTS) {
             await expectCount(page, 'replies', 'Replies');
         });
 
+        for (const [query, groups] of [
+            ['Visual Toggles', ['Avatars and Characters', 'Message Details', 'Message Controls']],
+            // Avatar Hover Magnification also says both words in its tooltip.
+            ['Chat Display', ['Chat Display', 'Avatars and Characters']],
+        ]) {
+            test(`Customize: ${query} matches only its Chat Style groups`, async ({ page }) => {
+                const input = await openSidebarSearch(page, 'right', 'chat-style');
+                await input.fill(query);
+                await expect.poll(async () => (await readPanel(page, 'chat-style')).groups).toEqual(groups);
+                await expectCount(page, 'chat-style', 'Chat Style');
+            });
+        }
+
         test('Customize: Parser Flags and Import Your SillyTavern Setup find the groups that replaced them', async ({ page }) => {
             const input = await openSidebarSearch(page, 'right', 'interface');
             await input.fill('Parser Flags');

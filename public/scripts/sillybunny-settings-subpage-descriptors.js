@@ -862,7 +862,7 @@ export const SB_SHELLS = Object.freeze({
                 icon: 'fa-comments',
                 get tooltip() { return this.label; },
                 get description() { return t`Choose how messages, avatars, and message details look`; },
-                searchAliases: ['Appearance', 'Visual Toggles', 'Chat Display'],
+                searchAliases: ['Appearance'],
                 customizeCopy: true,
             },
             {
