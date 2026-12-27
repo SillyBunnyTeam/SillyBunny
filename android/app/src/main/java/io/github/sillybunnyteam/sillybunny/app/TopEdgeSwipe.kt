@@ -33,9 +33,9 @@ internal sealed interface TopEdgeSwipeState {
 
 /**
  * Decides, from the touch positions of one pointer, whether a drag is the reveal gesture. It holds no state: every
- * step takes the state of the step before. Positions are in pixels from the top of the window, and [stripTopPx] is
- * the height of the status bar and display cutout, because a drag that starts on the status bar belongs to the
- * system's notification shade.
+ * step takes the state of the step before. Positions are in pixels from the top of the window. [stripTopPx] is the
+ * height of the status bar and display cutout while the status bar shows, because a drag that starts on it belongs to
+ * the system's notification shade, and 0 while it is hidden.
  */
 internal data class TopEdgeSwipeSpec(
     val stripTopPx: Float,
@@ -58,10 +58,14 @@ internal data class TopEdgeSwipeSpec(
     }
 
     companion object {
-        fun forDensity(density: Density, topInsetPx: Int): TopEdgeSwipeSpec = with(density) {
+        /**
+         * With [fromEdge], for a hidden status bar, the strip also takes what is left of the top inset, such as a display
+         * cutout. The system shows its hidden bars for a swipe from the very edge, so the same swipe must qualify here.
+         */
+        fun forDensity(density: Density, topInsetPx: Int, fromEdge: Boolean = false): TopEdgeSwipeSpec = with(density) {
             TopEdgeSwipeSpec(
-                stripTopPx = topInsetPx.toFloat(),
-                stripHeightPx = TopEdgeSwipe.STRIP_HEIGHT.toPx(),
+                stripTopPx = if (fromEdge) 0f else topInsetPx.toFloat(),
+                stripHeightPx = TopEdgeSwipe.STRIP_HEIGHT.toPx() + if (fromEdge) topInsetPx else 0,
                 minTravelPx = TopEdgeSwipe.MIN_TRAVEL.toPx(),
             )
         }

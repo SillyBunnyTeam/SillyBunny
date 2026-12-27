@@ -1,5 +1,6 @@
 package io.github.sillybunnyteam.sillybunny
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.MutableContextWrapper
 import android.content.pm.PackageManager
@@ -7,6 +8,9 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
+import android.view.Menu
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -23,6 +27,8 @@ import io.github.sillybunnyteam.sillybunny.app.AppContent
 import io.github.sillybunnyteam.sillybunny.app.AppTheme
 import io.github.sillybunnyteam.sillybunny.app.LaunchCoordinator
 import io.github.sillybunnyteam.sillybunny.app.LaunchPreferences
+import io.github.sillybunnyteam.sillybunny.app.WebKeysHost
+import io.github.sillybunnyteam.sillybunny.app.webKeyShortcuts
 import io.github.sillybunnyteam.sillybunny.firstrun.AndroidNotificationPermission
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
 import io.github.sillybunnyteam.sillybunny.server.ServerManager
@@ -41,7 +47,8 @@ import kotlinx.coroutines.launch
  * runs from here while this activity is started, because Android refuses foreground-service starts from the
  * background.
  */
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), WebKeysHost {
+    override var webKeys: ((KeyEvent) -> Boolean)? = null
     private lateinit var components: AppComponents
     private lateinit var coordinator: LaunchCoordinator
     private lateinit var preferences: LaunchPreferences
@@ -104,6 +111,15 @@ class MainActivity : ComponentActivity() {
                 false
             }
         }
+    }
+
+    // Activity.dispatchKeyEvent is public API; only AndroidX's own override of it carries a library restriction.
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = webKeys?.invoke(event) == true || super.dispatchKeyEvent(event)
+
+    override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>, menu: Menu?, deviceId: Int) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        if (webKeys != null) data += webKeyShortcuts(this)
     }
 
     override fun onNewIntent(intent: Intent) {

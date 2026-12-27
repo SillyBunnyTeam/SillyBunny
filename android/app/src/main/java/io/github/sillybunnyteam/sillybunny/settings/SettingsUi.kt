@@ -61,6 +61,7 @@ object SettingsTags {
 
     const val RUNTIME = "settings_runtime"
     const val RUNTIME_USE_BUN = "settings_runtime_use_bun"
+    const val FULL_SCREEN = "settings_full_screen"
     const val SHOW_TITLE_BAR = "settings_show_title_bar"
     const val BATTERY = "settings_battery"
     const val LOCAL_NETWORK = "settings_local_network"
