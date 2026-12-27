@@ -95,6 +95,7 @@ import {
     SB_COLLAPSIBLE_DRAWER_TAB_IDS,
     SB_DRAWER_ROUTES,
     SB_PANEL_STYLESHEETS,
+    SB_PERSONA_SETTINGS,
     SB_SEARCH_ENTRY_TABS,
     SB_SEARCH_NO_ROW_TABS,
     SB_SHELLS,
@@ -258,11 +259,13 @@ const characterPanelLoader = createLazyController(new URL('./sillybunny-tabs/cha
         getCharacterPanel,
         getSillyTavernContext,
         getPanelStylesheets: key => SB_PANEL_STYLESHEETS[key] ?? [],
+        loadPanelStylesheets,
         getCloseGen: () => sbSettingsState.closeGen,
         isMobileViewport,
         setLastTab: tabId => { sbCharacterDrawerState.lastTab = tabId; },
         setCharacterPanelMenuType,
         ensureCharacterPersonaPanel,
+        ensureCharacterPersonaEditorPanel,
         ensureCharacterWorldInfoPanel,
         preloadPanelStylesheets,
         startCharacterListStyles,
@@ -1000,7 +1003,7 @@ const SB_SHORTCUT_TARGETS = Object.freeze([
     { value: 'action:search', label: 'Search', icon: 'fa-magnifying-glass' },
     { value: 'right:settings', label: 'Settings', icon: 'fa-screwdriver-wrench' },
     { value: 'right:extensions', label: 'Extensions', icon: 'fa-cubes' },
-    { value: 'characters:persona', label: 'Persona', icon: 'fa-face-smile' },
+    { value: 'characters:persona', label: 'Personas', icon: 'fa-face-smile' },
     { value: 'right:background', label: 'Background', icon: 'fa-panorama' },
     { value: 'none', label: 'None', icon: 'fa-circle-minus' },
 ]);
@@ -4711,14 +4714,18 @@ let characterPanelActionToken = 0;
 let characterListViewActionToken = 0;
 let characterPanelPendingTab = null;
 
-function runCharacterPanelReveal(pendingTab, action) {
+/** Whether the Editor tab shows a persona, which stays so until the persona is closed or a character or group is opened there. */
+let personaEditorRequested = false;
+
+/** @param {string} [menuType] The page of the panel, when it has another name than the tab. */
+function runCharacterPanelReveal(pendingTab, action, menuType = pendingTab) {
     const token = ++characterPanelActionToken;
     if (characterPanelController) {
         characterPanelPendingTab = null;
         characterPanelRevealPromise = action(characterPanelController);
         return characterPanelRevealPromise;
     }
-    setCharacterPanelMenuType(getCharacterPanel(), pendingTab);
+    setCharacterPanelMenuType(getCharacterPanel(), menuType);
     characterPanelPendingTab = pendingTab;
     let controllerLoaded = false;
     const pending = loadCharacterPanelController().then(controller => {
@@ -4796,7 +4803,12 @@ function preserveCharacterImportTab() {
         .catch(error => console.warn('[SillyBunny] Could not preserve character import tab.', error));
 }
 
+function openCharacterPersonaEditorTab() {
+    return runCharacterPanelReveal('editor', controller => controller.openCharacterPersonaEditorTab(), 'persona_edit');
+}
+
 function openCharacterEditorTab() {
+    if (personaEditorRequested) return openCharacterPersonaEditorTab();
     const token = ++characterPanelActionToken;
     if (characterPanelController) {
         characterPanelPendingTab = null;
@@ -4828,7 +4840,7 @@ function syncCharacterTitlebarVisibility() {
         return;
     }
 
-    const shouldHide = ['characters', 'groups', 'editor_empty', 'world-info', 'persona', 'import', 'conversation'].includes(panel.dataset.menuType ?? '');
+    const shouldHide = ['characters', 'groups', 'editor_empty', 'world-info', 'persona', 'persona_edit', 'import', 'conversation'].includes(panel.dataset.menuType ?? '');
     pinAndTabs.style.display = shouldHide ? 'none' : '';
 }
 
@@ -4851,6 +4863,15 @@ function ensureCharacterPersonaPanel() {
         host.appendChild(drawer);
     }
 
+    return host;
+}
+
+function ensureCharacterPersonaEditorPanel() {
+    const existing = document.getElementById('sb_character_persona_editor_panel');
+    if (existing) return existing;
+    const host = createElement('div', { id: 'sb_character_persona_editor_panel', className: 'sb-character-persona-panel' });
+    host.hidden = true;
+    document.getElementById('sb_character_persona_panel')?.after(host);
     return host;
 }
 
@@ -5038,13 +5059,15 @@ function activateCharacterPanelTabInPlace(tabId) {
     }
 }
 
+const ENTITY_EDITOR_MENU_TYPES = Object.freeze(['character_edit', 'group_edit', 'create', 'group_create']);
+
 /** The tab of the Characters window that a page of its one panel belongs to; the panel's `data-menu-type` names the page. */
 function getCharacterTabIdForMenuType(menuType) {
     if (menuType === 'persona' || menuType === 'import' || menuType === 'world-info' || menuType === 'groups') {
         return menuType;
     }
 
-    return ['character_edit', 'group_edit', 'create', 'group_create', 'editor_empty'].includes(menuType) ? 'editor' : 'characters';
+    return [...ENTITY_EDITOR_MENU_TYPES, 'persona_edit', 'editor_empty'].includes(menuType) ? 'editor' : 'characters';
 }
 
 function syncCharacterShellTabs(activeTab = null) {
@@ -5158,6 +5181,7 @@ function bindCharacterDrawerStateObserver() {
 
         if (mutations.some(mutation => mutation.attributeName === 'data-menu-type')) {
             const menuType = panel.dataset.menuType;
+            if (ENTITY_EDITOR_MENU_TYPES.includes(menuType)) personaEditorRequested = false;
             if (characterPanelController) {
                 characterPanelController.syncForMenuType(menuType);
             } else {
@@ -5167,7 +5191,7 @@ function bindCharacterDrawerStateObserver() {
                     characterPanelPendingTab = null;
                 }
                 const ownedByPendingAction = characterPanelPendingTab !== null && targetTab === characterPanelPendingTab;
-                if (!ownedByPendingAction && isCharacterPanelOpen() && ['editor_empty', 'persona', 'import', 'world-info'].includes(menuType ?? '')) {
+                if (!ownedByPendingAction && isCharacterPanelOpen() && ['editor_empty', 'persona', 'persona_edit', 'import', 'world-info'].includes(menuType ?? '')) {
                     const token = characterPanelActionToken;
                     void loadControllerOrReport(loadCharacterPanelController, 'Characters panel')
                         .then(controller => {
@@ -5328,6 +5352,23 @@ function startCharacterListStyles(stylesheets = SB_PANEL_STYLESHEETS['characters
     }
 }
 
+/** Loads the stylesheets of a page. A failed one keeps its link, so the link goes, and the next open of the page tries again. */
+function loadPanelStylesheets(key) {
+    const load = window.SillyBunnyAssets?.loadStylesheetAsync;
+    if (!load) return Promise.resolve([]);
+    return Promise.all((SB_PANEL_STYLESHEETS[key] ?? []).map(async ({ href, id }) => {
+        let link = document.getElementById(id);
+        try {
+            const loading = load(href, { id });
+            link = document.getElementById(id);
+            await loading;
+        } catch (error) {
+            if (link instanceof HTMLLinkElement && document.getElementById(id) === link) link.remove();
+            throw error;
+        }
+    }));
+}
+
 function preloadPanelStylesheets(shellKey, tabId = null) {
     // SillyBunny: old saved/configured left-shell World Info routes should only
     // preload assets for the relocated Characters tab, never recreate a left tab.
@@ -5341,11 +5382,8 @@ function preloadPanelStylesheets(shellKey, tabId = null) {
         return Promise.resolve();
     }
 
-    // SillyBunny: persona preloads share mount retry cleanup for failed links
     if (normalizedKey === 'characters:persona') {
-        return import('./sillybunny-persona-editor.js')
-            .then(module => module.loadPersonaEditorStyles(stylesheets))
-            .catch(error => console.warn('Failed to load panel stylesheet:', normalizedKey, error));
+        return loadPanelStylesheets(normalizedKey).catch(error => console.warn('Failed to load panel stylesheet:', normalizedKey, error));
     }
 
     if (normalizedKey === 'characters:characters' || normalizedKey === 'characters:groups') {
@@ -6250,7 +6288,7 @@ function updateThemePickerUi() {
 
 function createSearchIndex(tabState) {
     // Persona results come from data; hidden transports and transient editor fields are not search targets.
-    if (tabState.id === 'persona') return [];
+    if (tabState.id === 'persona') return getPersonaSettingsSearchEntries(tabState);
     return universalSearchController?.buildTabSearchIndex(tabState) ?? [];
 }
 
@@ -6298,6 +6336,23 @@ function getPersonaSearchEntries(tabState) {
     }
 
     return entries;
+}
+
+/** The switches of the Persona Settings dialog, which is not in the page until it opens. */
+function getPersonaSettingsSearchEntries(tabState) {
+    return SB_PERSONA_SETTINGS.map(({ label, subtitle = '' }) => ({
+        element: null,
+        searchText: normalizeText(`${translate(label)} ${translate(subtitle)}`),
+        displayText: translate(label),
+        sectionLabel: t`Persona Settings`,
+        tabId: tabState.id,
+        tabLabel: tabState.label,
+        dedupeKey: getSearchEntryDedupeKey(tabState, 'Persona Settings', label),
+        action: async () => {
+            const { openPersonaSettings } = await import('./sillybunny-persona-settings.js');
+            openPersonaSettings();
+        },
+    }));
 }
 
 function getExtraTabSearchEntries(tabState) {
@@ -7829,6 +7884,17 @@ function initAll() {
                 if (tabId && isMobileViewport() && sbSettingsState.open) setSettingsMobileContentView(true);
             }
         },
+        /** Shows the persona page of the Editor tab. @returns {Promise<object|false>} Its controller, or false when another page was opened meanwhile. */
+        showPersonaEditor() {
+            personaEditorRequested = true;
+            openCharacterPanelTab('editor');
+            if (isMobileViewport()) setSettingsMobileContentView(true);
+            return characterPanelRevealPromise;
+        },
+        /** The persona page closed, so the Editor tab belongs to the open character or group again. */
+        releasePersonaEditor() {
+            personaEditorRequested = false;
+        },
         openCharacters() {
             toggleCharacterPanel();
         },
@@ -8715,6 +8781,8 @@ function getSettingsSearchRoots(tabId) {
     if (shellKey === 'characters') {
         if (tabId === 'editor') {
             const editors = ['rm_ch_create_block', 'rm_group_chats_block'].map(id => document.getElementById(id)).filter(Boolean);
+            const persona = document.getElementById('sb_character_persona_editor_panel');
+            if (persona && !persona.hidden) return [persona];
             const active = editors.filter(editor => editor.classList.contains('sb-active-right-menu'));
             return active.length ? active : editors;
         }
@@ -8772,8 +8840,8 @@ function createSettingsSearchAdapter() {
         getTabs: () => getSettingsPageTabs(sbSettingsState.activeShell).map(tab => ({ id: tab.id, label: tab.label, aliases: tab.searchAliases ?? [] })),
         getActiveTabId: () => sbSettingsState.activeTabId,
         getRoots: getSettingsSearchRoots,
-        // The Characters pages are marked, not filtered, except the two settings pages that open in them.
-        canHideRows: body => sbSettingsState.activeShell !== 'characters' || Boolean(body.closest('.sb-wi-settings, .sb-persona-settings')),
+        // The Characters pages are marked, not filtered, except the settings page that opens in World Info.
+        canHideRows: body => sbSettingsState.activeShell !== 'characters' || Boolean(body.closest('.sb-wi-settings')),
         getContentMatches: getSettingsSearchContentMatches,
         ensureReady: () => prepareShellSearch(sbSettingsState.activeShell ? [sbSettingsState.activeShell] : []),
         whenTabReady: whenSettingsTabReady,

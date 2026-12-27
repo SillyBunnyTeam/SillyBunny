@@ -1,4 +1,5 @@
 import { createEntityRow } from './entity-row.js';
+import { rowEntry } from './list-rows.js';
 import { t } from '../i18n.js';
 import { MOTION_SLOW, play, prefersReducedMotion } from '../sillybunny-motion.js';
 
@@ -26,6 +27,28 @@ function setExpanded(row, expanded) {
     // The chevron keeps one glyph and turns with aria-expanded in CSS, so it can animate.
     chevron.classList.remove('fa-chevron-right', 'fa-chevron-up');
     chevron.classList.add('fa-chevron-down');
+}
+
+/**
+ * Marks the rows of each folder section, so that CSS can frame a folder header and its members as one group, apart from the
+ * rows that are in no folder. The entry of a member has `folderId`.
+ * @param {HTMLElement} container Rows container in display order.
+ */
+export function decorateFolderSections(container) {
+    const rows = [...container.children];
+    const sectionOf = row => {
+        const entry = rowEntry(row);
+        return (entry?.kind === 'folder' ? entry.folder?.id : entry?.folderId) ?? null;
+    };
+    rows.forEach((row, index) => {
+        const section = sectionOf(row);
+        const isHeader = rowEntry(row)?.kind === 'folder';
+        const next = rows[index + 1] ?? null;
+        const nextIsHeader = rowEntry(next)?.kind === 'folder';
+        row.classList.toggle('is-folder-member', Boolean(section) && !isHeader);
+        row.classList.toggle('is-folder-section-start', Boolean(section) && (isHeader || sectionOf(rows[index - 1] ?? null) !== section));
+        row.classList.toggle('is-folder-section-end', Boolean(section) && (sectionOf(next) !== section || nextIsHeader));
+    });
 }
 
 /** The rows that follow a folder header and belong to it, in display order. */

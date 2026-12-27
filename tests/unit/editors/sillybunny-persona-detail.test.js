@@ -95,9 +95,10 @@ await jest.unstable_mockModule('../../../public/scripts/personas.js', () => ({
     getCurrentConnectionObj: () => currentConnection,
     usePersona, setPersonaDefault, setPersonaChatLock, setPersonaCharacterConnection, removePersonaConnection,
     setPersonaLorebook, setPersonaAppendicesActive, createPersonaRecord, duplicatePersonaRecord,
-    deletePersonaRecord, changePersonaImage, convertPersonaToCharacter,
+    deletePersonaRecord, changePersonaImage, convertPersonaToCharacter, setPersonaEditorAdapter: jest.fn(),
 }));
-const { mountPersonaDetail, personaDraftKey } = await import('../../../public/scripts/sillybunny-persona-detail.js');
+const { mountPersonaDetail } = await import('../../../public/scripts/sillybunny-persona-detail.js');
+const { personaDraftKey } = await import('../../../public/scripts/sillybunny-persona-views.js');
 const { createEntryRow } = await import('../../../public/scripts/sillybunny-editor/rows.js');
 const { objectNavigation } = await import('../../../public/scripts/sillybunny-editor/object-navigation.js');
 const { registerEditorNavigation } = await import('../../../public/scripts/sillybunny-editor/navigation.js');

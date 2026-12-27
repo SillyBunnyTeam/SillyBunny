@@ -61,29 +61,19 @@ describe('legacy persona layout retirement', () => {
         expect(personaDrawer).toMatch(/id="persona_description"[^>]*\bdata-macros\b/);
     });
 
-    test('opening the Persona tab loads the shared entity-list sheet and never requests retired personas.css', async () => {
-        const loadPersonaEditorStyles = jest.fn(async () => {});
-        const mountPersonaEditor = jest.fn(() => ({ ready: Promise.resolve(), onReveal: jest.fn() }));
-        loaded = await importTabsModule({
-            mocks: {
-                'scripts/sillybunny-persona-editor.js': {
-                    loadPersonaEditorStyles,
-                    mountPersonaEditor,
-                    openPersonaEditor: jest.fn(async () => {}),
-                },
-            },
-        });
+    test('opening the Personas tab loads the shared list sheets and never requests retired personas.css', async () => {
+        const mountPersonaList = jest.fn(() => ({ ready: Promise.resolve(), onReveal: jest.fn() }));
+        loaded = await importTabsModule({ mocks: { 'scripts/sillybunny-persona-list.js': { mountPersonaList } } });
+        loaded.assets.loadStylesheetAsync = jest.fn(async () => {});
 
         await loaded.shell.openTab('characters', 'persona');
         await loaded.flush();
 
-        expect(loadPersonaEditorStyles).toHaveBeenCalled();
-        const passedSheets = loadPersonaEditorStyles.mock.calls.flatMap(([sheets]) => sheets ?? []);
-        expect(passedSheets).toContainEqual({
-            href: stylesheetHref('css/sillybunny-entity-list.css'),
-            id: 'deferred-entity-list-css',
-        });
-        expect(passedSheets.some(s => String(s.href).includes('css/personas.css') || s.id === 'deferred-personas-css')).toBe(false);
+        const sheets = loaded.assets.loadStylesheetAsync.mock.calls.map(([href, { id }]) => [href, id]);
+        expect(sheets).toContainEqual([stylesheetHref('css/sillybunny-entity-list.css'), 'deferred-entity-list-css']);
+        expect(sheets).toContainEqual([stylesheetHref('css/sillybunny-character-list.css'), 'deferred-character-list-css']);
+        expect(sheets.some(([href, id]) => String(href).includes('css/personas.css') || id === 'deferred-personas-css')).toBe(false);
+        expect(mountPersonaList).toHaveBeenCalledWith(document.getElementById('PersonaManagement'));
     });
 
     test('indexes personas from powerUserSettings data in global search rather than hidden transport DOM', async () => {
@@ -135,7 +125,6 @@ describe('legacy persona layout retirement', () => {
             mocks: {
                 'scripts/personas.js': { usePersona },
                 'scripts/sillybunny-persona-editor.js': {
-                    mountPersonaEditor: jest.fn(() => ({ ready: Promise.resolve() })),
                     openPersonaEditor,
                 },
             },
@@ -464,8 +453,6 @@ describe('persona Scenario Notes in the bubble and the picker', () => {
             {
                 'scripts/deferred-module.js': { createDeferredModule, createLoadGate, createLazyController, importOrReport },
                 'scripts/sillybunny-persona-editor.js': {
-                    loadPersonaEditorStyles: jest.fn(async () => {}),
-                    mountPersonaEditor: jest.fn(() => ({ ready: Promise.resolve(), onReveal: jest.fn() })),
                     openPersonaEditor,
                 },
             },

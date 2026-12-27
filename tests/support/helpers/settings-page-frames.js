@@ -148,7 +148,7 @@ export async function readWidePages(page) {
     await expect(page.locator('[data-sb-panel="agents"] .ica-agents-editor')).toBeVisible();
     reads.agents = await readFrame(page, { frame: '[data-sb-panel="agents"] .ica-agents-editor', container: '[data-sb-panel="agents"] > .sb-shell-panel-scroller' });
     const characters = [
-        ['characters', '.sb-character-list'], ['groups', '.sb-character-list'], ['world-info', '.sb-wi-editor'], ['persona', '.sb-persona-editor'],
+        ['characters', '.sb-character-list'], ['groups', '.sb-character-list'], ['world-info', '.sb-wi-editor'], ['persona', '.sb-persona-list'],
     ];
     for (const [tab, frame] of characters) {
         await openCharactersTab(page, tab);

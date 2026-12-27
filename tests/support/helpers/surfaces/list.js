@@ -224,28 +224,28 @@ const personaList = {
     id: 'list.persona',
     family: 'list',
     owner: 'A',
-    title: 'Persona list',
-    root: `${PERSONAS} .sb-persona-list-body`,
+    title: 'Personas list',
+    root: `${PERSONAS} .sb-character-list__box`,
     ready: PERSONA_ROWS,
     open: openPersonaList,
     states: [
         searchResults({ search: personaSearch, query: 'fixture', rows: PERSONA_ROWS, atMost: 4 }),
-        rowMenu(`${PERSONA_ROWS} .sb-persona-row-menu`, PERSONA_ROWS),
+        rowMenu(`${PERSONA_ROWS} [aria-label^="Actions for"]`, PERSONA_ROWS),
         {
             id: 'selection-mode',
-            ready: [PERSONA_ROWS, `${PERSONAS} .sb-persona-selection-header .sb-selection-header`, `${PERSONAS} .sb-persona-selection-bar [data-action-id="folder"]`],
+            ready: [PERSONA_ROWS, `${PERSONAS} .sb-character-list__selection-header .sb-selection-header`, `${PERSONAS} .sb-character-list__selection-bar [data-action-id="folder"]`],
             async open(page) {
-                await chooseMenuItem(page, `${PERSONAS} .sb-persona-list-menu`, 'Select');
-                await shown(page, `${PERSONAS} .sb-persona-selection-header .sb-selection-header`);
+                await chooseMenuItem(page, `${PERSONAS} [data-action-id="more"]`, 'Select');
+                await shown(page, `${PERSONAS} .sb-character-list__selection-header .sb-selection-header`);
                 await page.locator(`${PERSONA_ROWS} .sb-selection-check`).nth(0).click();
                 await page.locator(`${PERSONA_ROWS} .sb-selection-check`).nth(1).click();
-                await shown(page, `${PERSONAS} .sb-persona-selection-bar [data-action-id="folder"]`);
+                await shown(page, `${PERSONAS} .sb-character-list__selection-bar [data-action-id="folder"]`);
                 await settle(page);
             },
         },
     ],
     needs: ['persona', 'personas-many'],
-    sources: [`${SCRIPTS}/sillybunny-persona-editor.js`, `${CSS}/sillybunny-persona-editor.css`, ...LIST_SHELL],
+    sources: [`${SCRIPTS}/sillybunny-persona-list.js`, `${CSS}/sillybunny-character-list.css`, ...LIST_SHELL],
     primaryFlow: true,
 };
 

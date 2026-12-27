@@ -363,12 +363,11 @@ export async function openAuditLorebook(page) {
 }
 
 /**
- * Opens the detail of the audit persona in the Persona tab. The editor finds the persona's page of the list itself, so the
- * step does not depend on how many personas the list holds.
+ * Opens the audit persona in the Editor tab, which does not depend on how many personas the list holds.
  */
 export async function openAuditPersona(page) {
     await openPersonaEditorEntry(page);
-    await page.locator('#PersonaManagement .sb-persona-lorebook-picker').first().waitFor({ state: 'visible' });
+    await page.locator('.sb-persona-editor .sb-persona-lorebook-picker').first().waitFor({ state: 'visible' });
     await settle(page);
 }
 

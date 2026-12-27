@@ -2,7 +2,6 @@ import { characters, default_avatar, default_user_avatar, getMobileThumbnailUrl,
 import { createLazyImage } from './sillybunny-editor/lazy-image.js';
 import { groups, getGroupAvatar } from './group-chats.js';
 import { t, translate } from './i18n.js';
-import { getCurrentUserHandle } from './user.js';
 import { getTokenCountAsync } from './tokenizers.js';
 import { world_names } from './world-info.js';
 import {
@@ -13,6 +12,7 @@ import {
     changePersonaImage, convertPersonaToCharacter,
 } from './personas.js';
 import * as model from './sillybunny-persona-model.js';
+import { personaDraftKey } from './sillybunny-persona-views.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { createRow, createSwitchRow, createEntryRow, createTextAreaField, createPropertyRow, createExpanderRow, createButtonRow, createPrefGroup, releaseRowIds } from './sillybunny-editor/rows.js';
 import { getFolderId, getFolders, setFolder } from './sillybunny-folders.js';
@@ -86,10 +86,6 @@ function isStoredDraft(value) {
         ids.add(note.id);
         return typeof note.name === 'string' && typeof note.description === 'string';
     });
-}
-
-export function personaDraftKey(avatarId) {
-    return `sb-persona-editor-draft-${getCurrentUserHandle() || 'default'}-${encodeURIComponent(avatarId || 'new-persona')}`;
 }
 
 /** Detached content drafts; state actions use the targetable persona API immediately. */

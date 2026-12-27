@@ -186,7 +186,7 @@ describe('shell tokens: row fills, one disabled strength, the switch thumb', () 
         const entity = read('public/css/sillybunny-entity-list.css');
         expect(bodies(entity, '.ds-entity-row--activatable:active')).toMatch(/background:\s*var\(--sb-row-active-bg\);/);
         const characters = read('public/css/sillybunny-character-list.css');
-        expect(characters).toMatch(/\.sb-character-list \.ds-entity-row--activatable:hover,\n\s*body\.charListGrid \.sb-character-list #rm_print_characters_block > \.ds-entity-row--activatable:hover \{\n\s*background: var\(--sb-row-hover-bg\);/);
+        expect(characters).toMatch(/\.sb-character-list \.ds-entity-row--activatable:hover,\n\s*body \.sb-character-list\[data-grid='true'\] :is\(#rm_print_characters_block, \.sb-persona-list__rows\) > \.ds-entity-row--activatable:hover \{\n\s*background: var\(--sb-row-hover-bg\);/);
     });
 
     test('no sheet draws a disabled control at 0.55, 0.58 or 0.6', () => {

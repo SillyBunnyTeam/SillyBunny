@@ -176,19 +176,18 @@ export const enterWorldInfoSelection = page => enterSelection(page, {
 
 export async function openPersonaList(page) {
     await openPage(page, 'characters:persona');
-    await shown(page, '#PersonaManagement .sb-persona-list-header');
+    await shown(page, '#PersonaManagement .sb-character-list__header');
     await settle(page);
 }
 
 export async function openPersonaDetail(page) {
-    await openPage(page, 'characters:persona');
     await page.evaluate(async avatarId => {
         const { openPersonaEditor } = await import('/scripts/sillybunny-persona-editor.js');
         if (!await openPersonaEditor({ avatarId })) {
             throw new Error('Could not open the audit persona.');
         }
     }, FIXTURES.persona.avatar);
-    await shown(page, '#PersonaManagement .sb-persona-editor .sb-persona-entry-header');
+    await shown(page, '.sb-persona-editor .sb-persona-entry-header');
     await settle(page);
 }
 

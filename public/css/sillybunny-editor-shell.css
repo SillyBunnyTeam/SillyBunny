@@ -303,7 +303,7 @@ body.reduced-motion .sb-list-editor__divider::before {
     box-shadow: var(--sb-focus-ring-inset);
 }
 
-#sb-settings-page :is(#WorldInfo, #PersonaManagement, #sb_character_import_panel) :is(.ds-row--activatable, .ds-button-row, .editor_maximize, .sb-wi-property-summary, .sb-persona-property-summary):focus-visible {
+#sb-settings-page :is(#WorldInfo, #sb_character_persona_editor_panel, #sb_character_import_panel) :is(.ds-row--activatable, .ds-button-row, .editor_maximize, .sb-wi-property-summary, .sb-persona-property-summary):focus-visible {
     outline: none;
     box-shadow: var(--sb-focus-ring-inset);
 }
@@ -686,7 +686,7 @@ body.reduced-motion .sb-spinner--delayed {
     flex: none;
 }
 
-:is(.sb-list-header, .sb-persona-list-header, .sb-dialog__header-end) .sb-header-icon-button[hidden] {
+:is(.sb-list-header, .sb-dialog__header-end) .sb-header-icon-button[hidden] {
     display: none;
 }
 
@@ -697,7 +697,7 @@ body.reduced-motion .sb-spinner--delayed {
     border-radius: var(--sb-radius-control);
 }
 
-:is(.sb-list-header, .sb-persona-list-header, .sb-dialog__header-end, #bg_tabs .heading-controls) [hidden] {
+:is(.sb-list-header, .sb-dialog__header-end, #bg_tabs .heading-controls) [hidden] {
     display: none;
 }
 

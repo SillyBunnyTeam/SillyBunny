@@ -287,10 +287,10 @@ export const surfaces = [
         id: 'persona.list',
         title: 'Persona list menu',
         needs: ['persona'],
-        sources: [`${SCRIPTS}/sillybunny-persona-editor.js`, ACTION_MENU],
+        sources: [`${SCRIPTS}/sillybunny-persona-list.js`, ACTION_MENU],
         async open(page) {
             await openPage(page, 'characters:persona');
-            await openFrom(page, '#PersonaManagement .sb-persona-list-menu');
+            await openFrom(page, '#PersonaManagement [data-action-id="more"]');
         },
     }),
     menu({
@@ -333,10 +333,10 @@ export const surfaces = [
         id: 'persona.row',
         title: 'Persona row menu',
         needs: ['persona'],
-        sources: [`${SCRIPTS}/sillybunny-persona-editor.js`, ACTION_MENU],
+        sources: [`${SCRIPTS}/sillybunny-persona-list.js`, ACTION_MENU],
         async open(page) {
             await openPage(page, 'characters:persona');
-            await openFrom(page, '#PersonaManagement .sb-persona-row-menu');
+            await openFrom(page, '#PersonaManagement .sb-persona-row [aria-label^="Actions for"]');
         },
     }),
     menu({
@@ -347,7 +347,7 @@ export const surfaces = [
         sources: [`${SCRIPTS}/sillybunny-persona-detail.js`, PICKER],
         async open(page) {
             await openAuditPersona(page);
-            await openFrom(page, '#PersonaManagement .sb-persona-lorebook-picker', PICKER_ROOT);
+            await openFrom(page, '.sb-persona-editor .sb-persona-lorebook-picker', PICKER_ROOT);
         },
     }),
     menu({

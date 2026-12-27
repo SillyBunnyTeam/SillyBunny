@@ -1,4 +1,4 @@
-/* SillyBunny: shared Characters and Groups list presentation */
+/* SillyBunny: shared presentation of the lists of characters, groups and personas */
 
 #rm_characters_block:has(> .sb-character-list) #rm_button_bar,
 #rm_characters_block:has(> .sb-character-list) #form_character_search_form,
@@ -30,8 +30,30 @@
     }
 }
 
-/* Same gutters as the Persona and World Info panels. */
-#sb-settings-shell-host > #right-nav-panel.openDrawer > .scrollableInner:has(> #rm_characters_block.sb-active-right-menu .sb-character-list) {
+/* SillyTavern's own persona panel stays in the page for extensions, behind the list. */
+#PersonaManagement.sb-persona-list-mounted > :not(.sb-persona-list) {
+    display: none !important;
+}
+
+#sb_character_persona_panel > #persona-management-button:has(.sb-persona-list-mounted),
+#sb_character_persona_panel #PersonaManagement.sb-persona-list-mounted {
+    display: flex !important;
+    flex: 1 1 0;
+    flex-direction: column;
+    width: 100%;
+    height: 100% !important;
+    min-width: 0;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: hidden !important;
+    margin: 0;
+    padding: 0;
+    gap: 0;
+    container: none;
+}
+
+/* Same gutters as the World Info panel. */
+#sb-settings-shell-host > #right-nav-panel.openDrawer > .scrollableInner:is(:has(> #rm_characters_block.sb-active-right-menu .sb-character-list), :has(> #sb_character_persona_panel:not([hidden]) .sb-character-list)) {
     padding-block: 9px;
     overflow: hidden !important;
     scrollbar-gutter: auto;
@@ -39,7 +61,7 @@
 
 /* Mobile lists fill the pane edge to edge directly under the settings header. */
 @media (max-width: 768px) {
-    #sb-settings-shell-host > #right-nav-panel.openDrawer > .scrollableInner:has(> #rm_characters_block.sb-active-right-menu .sb-character-list) {
+    #sb-settings-shell-host > #right-nav-panel.openDrawer > .scrollableInner:is(:has(> #rm_characters_block.sb-active-right-menu .sb-character-list), :has(> #sb_character_persona_panel:not([hidden]) .sb-character-list)) {
         padding: 0;
     }
 
@@ -275,7 +297,7 @@
     scrollbar-gutter: stable;
 }
 
-.sb-character-list__box > #rm_print_characters_block {
+.sb-character-list__box > :is(#rm_print_characters_block, .sb-persona-list__rows) {
     flex: 1 0 auto;
     height: auto;
     width: 100%;
@@ -489,7 +511,7 @@
 
 /* A folder and its members read as one inset boxed group; unfiled rows stay
    edge to edge, so the end of a folder is clear. */
-body:not(.charListGrid) .sb-character-list #rm_print_characters_block > :is(.sb-folder-row, .is-folder-member) {
+body .sb-character-list[data-grid='false'] :is(#rm_print_characters_block, .sb-persona-list__rows) > :is(.sb-folder-row, .is-folder-member) {
     --sb-folder-section-edge: color-mix(in srgb, var(--SmartThemeBodyColor) 20%, transparent);
     width: auto;
     margin-inline: 8px;
@@ -501,25 +523,31 @@ body:not(.charListGrid) .sb-character-list #rm_print_characters_block > :is(.sb-
     color: var(--SmartThemeBodyColor);
 }
 
-body:not(.charListGrid) .sb-character-list #rm_print_characters_block > .sb-folder-row {
+.sb-persona-row-badges {
+    gap: 6px;
+    color: var(--sb-muted-fg);
+    font-size: var(--sb-type-meta);
+}
+
+body .sb-character-list[data-grid='false'] :is(#rm_print_characters_block, .sb-persona-list__rows) > .sb-folder-row {
     background: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);
 }
 
-body:not(.charListGrid) .sb-character-list #rm_print_characters_block > .is-folder-section-start {
+body .sb-character-list[data-grid='false'] :is(#rm_print_characters_block, .sb-persona-list__rows) > .is-folder-section-start {
     margin-block-start: 8px;
     border-block-start: 1px solid var(--sb-folder-section-edge);
     border-start-start-radius: var(--sb-radius-card);
     border-start-end-radius: var(--sb-radius-card);
 }
 
-body:not(.charListGrid) .sb-character-list #rm_print_characters_block > .is-folder-section-end {
+body .sb-character-list[data-grid='false'] :is(#rm_print_characters_block, .sb-persona-list__rows) > .is-folder-section-end {
     margin-block-end: 8px;
     border-block-end: 1px solid var(--sb-folder-section-edge);
     border-end-start-radius: var(--sb-radius-card);
     border-end-end-radius: var(--sb-radius-card);
 }
 
-body:not(.charListGrid) .sb-character-list #rm_print_characters_block > .is-folder-section-end + :not(.sb-folder-row) {
+body .sb-character-list[data-grid='false'] :is(#rm_print_characters_block, .sb-persona-list__rows) > .is-folder-section-end + :not(.sb-folder-row) {
     border-block-start: 1px solid var(--SmartThemeBorderColor);
 }
 
@@ -528,7 +556,7 @@ body:not(.charListGrid) .sb-character-list #rm_print_characters_block > .is-fold
         outline: 1px solid CanvasText;
     }
 
-    body:not(.charListGrid) .sb-character-list #rm_print_characters_block > :is(.sb-folder-row, .is-folder-member) {
+    body .sb-character-list[data-grid='false'] :is(#rm_print_characters_block, .sb-persona-list__rows) > :is(.sb-folder-row, .is-folder-member) {
         --sb-folder-section-edge: CanvasText;
     }
 }
@@ -536,7 +564,7 @@ body:not(.charListGrid) .sb-character-list #rm_print_characters_block > .is-fold
 /* GNOME-style cards. Only the entity rows are cards; a folder header keeps its list-view row and spans the grid.
    A card is 190px wide and the columns are centred, so a wider window adds a column and does not resize the cards. The
    last row starts at the first column. */
-body.charListGrid .sb-character-list #rm_print_characters_block {
+body .sb-character-list[data-grid='true'] :is(#rm_print_characters_block, .sb-persona-list__rows) {
     flex-grow: 0;
     display: grid !important;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 190px));
@@ -546,7 +574,7 @@ body.charListGrid .sb-character-list #rm_print_characters_block {
     padding: 8px;
 }
 
-body.charListGrid .sb-character-list #rm_print_characters_block > .ds-entity-row:not(.sb-folder-row) {
+body .sb-character-list[data-grid='true'] :is(#rm_print_characters_block, .sb-persona-list__rows) > .ds-entity-row:not(.sb-folder-row) {
     position: relative;
     display: flex !important;
     flex-direction: column;
@@ -564,17 +592,17 @@ body.charListGrid .sb-character-list #rm_print_characters_block > .ds-entity-row
     background: var(--sb-layer-view);
 }
 
-body.charListGrid .sb-character-list #rm_print_characters_block > .sb-folder-row {
+body .sb-character-list[data-grid='true'] :is(#rm_print_characters_block, .sb-persona-list__rows) > .sb-folder-row {
     grid-column: 1 / -1;
     border: 1px solid var(--sb-shell-border);
     border-radius: var(--sb-radius-control);
 }
 
-body.charListGrid .sb-character-list #rm_print_characters_block > .ds-entity-row:not(.sb-folder-row):is(.is-selected, .is-selection-selected) {
+body .sb-character-list[data-grid='true'] :is(#rm_print_characters_block, .sb-persona-list__rows) > .ds-entity-row:not(.sb-folder-row):is(.is-selected, .is-selection-selected) {
     background: var(--sb-flat-selected-bg);
 }
 
-body.charListGrid .sb-character-list .sb-character-list__active-dot {
+body .sb-character-list[data-grid='true'] .sb-character-list__active-dot {
     position: absolute;
     inset-block-start: 12px;
     inset-inline-end: 12px;
@@ -588,14 +616,14 @@ body.charListGrid .sb-character-list .sb-character-list__active-dot {
     }
 }
 
-body.charListGrid .sb-character-list[data-selection-mode='true'] .ds-entity-row:not(.sb-folder-row) > .sb-selection-check {
+body .sb-character-list[data-grid='true'][data-selection-mode='true'] .ds-entity-row:not(.sb-folder-row) > .sb-selection-check {
     position: absolute;
     inset-block-start: 12px;
     inset-inline-start: 12px;
     margin: 0;
 }
 
-body.charListGrid .sb-character-list .ds-entity-row:not(.sb-folder-row) > .ds-entity-row__avatar {
+body .sb-character-list[data-grid='true'] .ds-entity-row:not(.sb-folder-row) > .ds-entity-row__avatar {
     align-self: center;
     flex: 0 0 116px;
     width: 116px;
@@ -606,13 +634,13 @@ body.charListGrid .sb-character-list .ds-entity-row:not(.sb-folder-row) > .ds-en
     border-radius: var(--sb-radius-card);
 }
 
-body.charListGrid .sb-character-list .ds-entity-row:not(.sb-folder-row) .ds-entity-row__text {
+body .sb-character-list[data-grid='true'] .ds-entity-row:not(.sb-folder-row) .ds-entity-row__text {
     flex: 1 1 auto;
     width: 100%;
     text-align: center;
 }
 
-body.charListGrid .sb-character-list #rm_print_characters_block > .ds-entity-row:not(.sb-folder-row) .ds-entity-row__title {
+body .sb-character-list[data-grid='true'] :is(#rm_print_characters_block, .sb-persona-list__rows) > .ds-entity-row:not(.sb-folder-row) .ds-entity-row__title {
     display: -webkit-box;
     overflow: hidden;
     white-space: normal;
@@ -622,59 +650,59 @@ body.charListGrid .sb-character-list #rm_print_characters_block > .ds-entity-row
     font-size: calc(var(--sb-type-body) * 0.9);
 }
 
-body.charListGrid .sb-character-list #rm_print_characters_block > .ds-entity-row:not(.sb-folder-row) :is(.ds-entity-row__subtitle, .ds-entity-row__tags) {
+body .sb-character-list[data-grid='true'] :is(#rm_print_characters_block, .sb-persona-list__rows) > .ds-entity-row:not(.sb-folder-row) :is(.ds-entity-row__subtitle, .ds-entity-row__tags) {
     display: none;
 }
 
-body.charListGrid .sb-character-list #rm_print_characters_block > .group_select:not(.sb-folder-row) .ds-entity-row__subtitle {
+body .sb-character-list[data-grid='true'] :is(#rm_print_characters_block, .sb-persona-list__rows) > .group_select:not(.sb-folder-row) .ds-entity-row__subtitle {
     display: block;
 }
 
-body.charListGrid .sb-character-list #rm_print_characters_block > .group_select:not(.sb-folder-row) .ds-entity-row__subtitle > :not(.group_select_counter) {
+body .sb-character-list[data-grid='true'] :is(#rm_print_characters_block, .sb-persona-list__rows) > .group_select:not(.sb-folder-row) .ds-entity-row__subtitle > :not(.group_select_counter) {
     display: none;
 }
 
-body.charListGrid .sb-character-list .ds-entity-row:not(.sb-folder-row) .ds-entity-row__badge {
+body .sb-character-list[data-grid='true'] .ds-entity-row:not(.sb-folder-row) .ds-entity-row__badge {
     align-self: center;
     max-width: 100%;
     margin-block: 4px;
 }
 
-body.charListGrid .sb-character-list .ds-entity-row:not(.sb-folder-row) .ds-entity-row__suffix {
+body .sb-character-list[data-grid='true'] .ds-entity-row:not(.sb-folder-row) .ds-entity-row__suffix {
     align-self: flex-end;
     margin-block-start: auto;
 }
 
 @media (hover: hover) {
     .sb-character-list .ds-entity-row--activatable:hover,
-    body.charListGrid .sb-character-list #rm_print_characters_block > .ds-entity-row--activatable:hover {
+    body .sb-character-list[data-grid='true'] :is(#rm_print_characters_block, .sb-persona-list__rows) > .ds-entity-row--activatable:hover {
         background: var(--sb-row-hover-bg);
     }
 
     .sb-character-list .ds-entity-row:is(.is-selected, .is-selection-selected):hover,
-    body.charListGrid .sb-character-list #rm_print_characters_block > .ds-entity-row:is(.is-selected, .is-selection-selected):hover {
+    body .sb-character-list[data-grid='true'] :is(#rm_print_characters_block, .sb-persona-list__rows) > .ds-entity-row:is(.is-selected, .is-selection-selected):hover {
         background: var(--sb-flat-selected-hover-bg);
     }
 }
 
 /* The tint of a folder header outranks the state fills, so hover and press lay their fill over it as an image. */
 @media (hover: hover) {
-    body:not(.charListGrid) .sb-character-list #rm_print_characters_block > .sb-folder-row:hover {
+    body .sb-character-list[data-grid='false'] :is(#rm_print_characters_block, .sb-persona-list__rows) > .sb-folder-row:hover {
         background-image: linear-gradient(var(--sb-row-hover-bg), var(--sb-row-hover-bg));
     }
 }
 
-body:not(.charListGrid) .sb-character-list #rm_print_characters_block > .sb-folder-row:active {
+body .sb-character-list[data-grid='false'] :is(#rm_print_characters_block, .sb-persona-list__rows) > .sb-folder-row:active {
     background-image: linear-gradient(var(--sb-row-active-bg), var(--sb-row-active-bg));
 }
 
 .sb-character-list .ds-entity-row--activatable:active,
-body.charListGrid .sb-character-list #rm_print_characters_block > .ds-entity-row--activatable:active {
+body .sb-character-list[data-grid='true'] :is(#rm_print_characters_block, .sb-persona-list__rows) > .ds-entity-row--activatable:active {
     background: var(--sb-row-active-bg);
 }
 
 .sb-character-list .ds-entity-row:is(.is-selected, .is-selection-selected):active,
-body.charListGrid .sb-character-list #rm_print_characters_block > .ds-entity-row:is(.is-selected, .is-selection-selected):active {
+body .sb-character-list[data-grid='true'] :is(#rm_print_characters_block, .sb-persona-list__rows) > .ds-entity-row:is(.is-selected, .is-selection-selected):active {
     background: var(--sb-flat-active-bg);
 }
 
@@ -720,19 +748,19 @@ body.charListGrid .sb-character-list #rm_print_characters_block > .ds-entity-row
         margin: 4px;
     }
 
-    body.charListGrid .sb-character-list #rm_print_characters_block {
+    body .sb-character-list[data-grid='true'] :is(#rm_print_characters_block, .sb-persona-list__rows) {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 6px;
         padding: 6px;
     }
 
-    body.charListGrid .sb-character-list #rm_print_characters_block > .ds-entity-row:not(.sb-folder-row) {
+    body .sb-character-list[data-grid='true'] :is(#rm_print_characters_block, .sb-persona-list__rows) > .ds-entity-row:not(.sb-folder-row) {
         min-height: 174px;
         contain-intrinsic-size: auto 203px;
         padding: 8px;
     }
 
-    body.charListGrid .sb-character-list .ds-entity-row:not(.sb-folder-row) > .ds-entity-row__avatar {
+    body .sb-character-list[data-grid='true'] .ds-entity-row:not(.sb-folder-row) > .ds-entity-row__avatar {
         flex-basis: 88px;
         width: 88px;
         min-width: 88px;

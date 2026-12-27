@@ -179,7 +179,7 @@ describe('Characters tab shell', () => {
     });
 
     test.each([
-        ['persona', 'scripts/sillybunny-persona-editor.js', 'mountPersonaEditor', 'sb_character_persona_panel'],
+        ['persona', 'scripts/sillybunny-persona-list.js', 'mountPersonaList', 'sb_character_persona_panel'],
         ['world-info', 'scripts/sillybunny-world-info-editor.js', 'mountWorldInfoEditor', 'sb_character_world_info_panel'],
         ['import', 'scripts/sillybunny-character-import.js', 'mountCharacterImport', 'sb_character_import_panel'],
     ])('%s stays on one loading surface through ready and prepare; stale navigation never reveals it', async (tab, modulePath, mountName, panelId) => {
@@ -192,9 +192,7 @@ describe('Characters tab shell', () => {
             mocks: {
                 [modulePath]: {
                     [mountName]: mountFn,
-                    loadPersonaEditorStyles: jest.fn(async () => {}),
                     loadCharacterImportStyles: jest.fn(async () => {}),
-                    openPersonaEditor: jest.fn(async () => {}),
                 },
             },
         });

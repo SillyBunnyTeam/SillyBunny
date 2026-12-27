@@ -424,6 +424,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
+### `public/index.html` - section markers of the Characters window
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`.sb-character-shell-nav-markers` in `#right-nav-panel`] |
+| Area | Sections of the Characters window: Characters, Groups, Personas, Editor, World Info, Import. |
+| Divergence reason | Upstream has one panel with a character list and an editor. SillyBunny splits it into sections, and lists personas beside characters and groups. |
+| Target seam | `SB_CHARACTER_PANEL_TABS` in `public/scripts/sillybunny-settings-subpage-descriptors.js` (names and order); `public/scripts/sillybunny-tabs/character-panel.js` (pages); `public/scripts/sillybunny-persona-list.js` and `public/scripts/sillybunny-persona-editor.js` (persona pages). |
+| Adapter shape | One hidden button for each section, in the order and with the names of `SB_CHARACTER_PANEL_TABS`. The code finds a button by its `data-sb-character-tab`. |
+| Protecting tests | `tests/unit/settings/sillybunny-settings-descriptors.test.js` (names, order and markers); `tests/unit/settings/sillybunny-tabs-character-panel.test.js`; `tests/unit/editors/sillybunny-persona-tab-mount.test.js`. |
+| Validation | 2026-12-27: lint, full unit suite and the persona e2e specs. |
+| Rollback path | Put the persona button back between World Info and Import, and change the descriptor in the same way. |
+| Last reviewed | 2026-12-27, personas list rework. |
+| Owner | UI shell integrator. |
+
 ### `public/scripts/personas.js` - chat persona memory
 
 | Field | Value |
