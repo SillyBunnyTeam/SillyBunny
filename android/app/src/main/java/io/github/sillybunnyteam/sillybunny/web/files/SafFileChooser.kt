@@ -30,7 +30,7 @@ import io.github.sillybunnyteam.sillybunny.web.WebFileChooser
  *   the accept list (extension-only and `*.json` accepts allow every file) and every returned
  *   `ClipData` URI. Save mode uses `ACTION_CREATE_DOCUMENT`. On API 37, folder mode uses
  *   `ACTION_OPEN_DOCUMENT_TREE` and the read-write permission mode requires a write grant; modes a
- *   device cannot serve are cancelled.
+ *   device cannot serve are cancelled. [WebFileChooser.pickFolder] opens that picker on every version.
  * - Results are untrusted: see [ContentUriPolicy]. An unusable result cancels the request. URIs are
  *   never converted to paths.
  * - Each request is completed exactly once, with URIs or null. One picker is open at a time: a
@@ -108,22 +108,31 @@ internal class SafFileChooser(
         callback: ValueCallback<Array<Uri>>,
         params: WebChromeClient.FileChooserParams,
     ): Boolean {
+        open(callback) {
+            PickerRequests.create(
+                params.mode,
+                permissionMode(params),
+                params.acceptTypes,
+                params.filenameHint,
+                sdk,
+            )
+        }
+        return true
+    }
+
+    override fun pickFolder(callback: ValueCallback<Array<Uri>>) = open(callback) { PickerRequests.folder(requireWrite = false) }
+
+    private fun open(callback: ValueCallback<Array<Uri>>, create: () -> PickerRequest?) {
         val launcher = launch
         if (pickerOpen || launcher == null) {
             callback.onReceiveValue(null)
-            return true
+            return
         }
         cancelPending()
-        val request = PickerRequests.create(
-            params.mode,
-            permissionMode(params),
-            params.acceptTypes,
-            params.filenameHint,
-            sdk,
-        )
+        val request = create()
         if (request == null) {
             callback.onReceiveValue(null)
-            return true
+            return
         }
         val entry = Pending(callback, request)
         pending = entry
@@ -139,7 +148,6 @@ internal class SafFileChooser(
             pickerOpen = false
             finish(entry, null)
         }
-        return true
     }
 
     fun onResult(result: ActivityResult) {

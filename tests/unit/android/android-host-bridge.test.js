@@ -724,6 +724,36 @@ describe('ThemeBar color/luminance sync and haptic bridge', () => {
 });
 
 describe('Android ACTION_SEND share target bridge', () => {
+    test('shell-bridge.js answers each folder request once, and reports the progress of a copy', async () => {
+        const { sandbox, posted, sendFromNative, windowListeners } = runBridgeScript();
+        const { folders } = sandbox[ANDROID_HOST_SYMBOL];
+        const doc = 'ab'.repeat(16);
+
+        const picked = folders.pick();
+        expect(posted.at(-1)).toEqual({ t: 'pickFolder', doc });
+        sendFromNative({ t: 'folder', state: 'picked', name: 'SillyTavern/data/default-user' });
+        expect(await picked).toMatchObject({ state: 'picked', name: 'SillyTavern/data/default-user' });
+
+        const progress = jest.fn();
+        const copied = folders.copy('account', progress);
+        expect(posted.at(-1)).toEqual({ t: 'copyFolder', part: 'account', doc });
+        sendFromNative({ t: 'folder', state: 'copying', done: 3, total: 40 });
+        sendFromNative({ t: 'folder', state: 'copied', path: '/data/copy' });
+        expect(await copied).toMatchObject({ state: 'copied', path: '/data/copy' });
+        sendFromNative({ t: 'folder', state: 'copying', done: 4, total: 40 });
+        expect(progress.mock.calls).toEqual([[3, 40]]);
+
+        const abandoned = folders.copy('extensions');
+        folders.release();
+        expect(posted.at(-1)).toEqual({ t: 'releaseFolder', doc });
+        expect(await abandoned).toMatchObject({ state: 'cancelled' });
+
+        // The app drops the request of a page that is hidden for good, and the browser may show that page again.
+        const hidden = folders.pick();
+        for (const fn of windowListeners.get('pagehide') ?? []) fn(new FakeEvent('pagehide'));
+        expect(await hidden).toMatchObject({ state: 'cancelled' });
+    });
+
     test('shell-bridge.js buffers share payloads before onShare, validates MIME, and still caps non-share control messages', () => {
         const { sandbox, sendFromNative } = runBridgeScript();
         const api = sandbox[ANDROID_HOST_SYMBOL];

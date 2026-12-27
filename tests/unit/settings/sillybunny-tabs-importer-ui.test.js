@@ -56,7 +56,7 @@ function createIconButton(icon, label) {
     return button;
 }
 
-function buildImportCardFixture() {
+function buildImportCardFixture({ picksFolder = false } = {}) {
     const section = document.createElement('section');
     const card = document.createElement('div');
     card.id = 'sb-import-card';
@@ -77,7 +77,7 @@ function buildImportCardFixture() {
     const reportList = document.createElement('div');
 
     report.append(reportSummary, reportHelp, reportList);
-    folderRow.append(pathInput, folderButton, syncButton);
+    folderRow.append(...(picksFolder ? [] : [pathInput]), folderButton, syncButton);
     folderPane.append(folderRow);
     card.append(folderPane, zipButton, zipFileInput, zipFileName, note, report);
     section.append(card);
@@ -87,7 +87,7 @@ function buildImportCardFixture() {
         card,
         folderPane,
         folderRows: [folderRow],
-        pathInput,
+        pathInput: picksFolder ? null : pathInput,
         folderButton,
         syncButton,
         zipButton,
@@ -135,8 +135,8 @@ function createHarness() {
     host.append(placeholder);
     document.body.append(host);
 
-    const built = buildImportCardFixture();
-    controller.injectSillyTavernImportCard(host, { buildImportGroup: () => built });
+    let built;
+    controller.injectSillyTavernImportCard(host, { buildImportGroup: options => (built = buildImportCardFixture(options)) });
 
     return {
         controller,
@@ -150,7 +150,7 @@ function createHarness() {
     };
 }
 
-async function flushTicks(count = 6) {
+async function flushTicks(count = 20) {
     for (let i = 0; i < count; i++) {
         await Promise.resolve();
     }
@@ -317,6 +317,104 @@ describe('sillybunny-tabs/importer-ui', () => {
         expect(groupCollapsed).toHaveBeenCalledTimes(1);
         expect(table).toHaveBeenCalledTimes(1);
         expect(groupEnd).toHaveBeenCalledTimes(1);
+    });
+
+    describe('in the Android app, which picks a folder', () => {
+        const hostKey = Symbol.for('sillybunny.androidHost');
+        let folders;
+
+        beforeEach(() => {
+            folders = {
+                pick: jest.fn(async () => ({ state: 'picked', name: 'SillyTavern/data/default-user' })),
+                copy: jest.fn(async (_part, onProgress) => {
+                    onProgress(1200, 3400);
+                    return { state: 'copied', path: '/data/copy' };
+                }),
+                release: jest.fn(),
+            };
+            globalThis[hostKey] = { folders };
+        });
+
+        afterEach(() => {
+            delete globalThis[hostKey];
+        });
+
+        test('asks with the name of the folder, copies it after the confirmation, and imports the copy', async () => {
+            const { built, setServerAdminMessage } = createHarness();
+            expect(built.pathInput).toBeNull();
+            mockOpenAlert.mockImplementationOnce(async ({ body }) => {
+                expect(body).toContain('SillyTavern/data/default-user');
+                expect(folders.copy).not.toHaveBeenCalled();
+                return 'import';
+            });
+            let sent;
+            mockFetchWithCsrfRetry.mockImplementationOnce(async (_endpoint, buildInit) => {
+                sent = JSON.parse((await buildInit()).body);
+                return { ok: false, status: 400, text: async () => JSON.stringify({ message: 'Nothing importable.' }) };
+            });
+            jest.spyOn(console, 'error').mockImplementation(() => {});
+
+            built.folderButton.click();
+            await flushTicks();
+
+            expect(folders.copy).toHaveBeenCalledWith('account', expect.any(Function));
+            expect(setServerAdminMessage).toHaveBeenCalledWith(built.note, `Copying files… ${(1200).toLocaleString()} of ${(3400).toLocaleString()}. Keep SillyBunny open until it finishes.`);
+            expect(sent).toEqual({ sourcePath: '/data/copy' });
+            expect(folders.release).toHaveBeenCalledTimes(1);
+            expect(built.folderButton.disabled).toBe(false);
+        });
+
+        test('syncs the extensions, and names the folder of the user in the report', async () => {
+            const { built } = createHarness();
+            mockOpenAlert.mockResolvedValueOnce('sync');
+            const held = holdRequest();
+            held.succeed({ message: 'Synced 1 of 1 from /data/copy.', results: [{ name: 'tool', status: 'ready' }] });
+            for (const method of ['groupCollapsed', 'table', 'groupEnd']) jest.spyOn(console, method).mockImplementation(() => {});
+
+            built.syncButton.click();
+            await flushTicks();
+
+            expect(folders.copy).toHaveBeenCalledWith('extensions', expect.any(Function));
+            expect(built.reportSummary.textContent).toBe('Synced 1 of 1 from SillyTavern/data/default-user.');
+            expect(folders.release).toHaveBeenCalledTimes(1);
+        });
+
+        test.each([
+            ['a dismissed picker says nothing', { state: 'cancelled' }, null],
+            ['a folder with no account is refused before the confirmation', { state: 'failed', reason: 'notFound' }, 'No SillyTavern user data was found there. Point to the app folder, its data folder, or a specific user folder.'],
+            ['a reason that this version does not know still gets a message', { state: 'failed', reason: 'later' }, 'Failed to import that SillyTavern folder.'],
+        ])('%s', async (_label, answer, message) => {
+            const { built } = createHarness();
+            folders.pick.mockResolvedValueOnce(answer);
+
+            built.folderButton.click();
+            await flushTicks();
+
+            expect(mockOpenAlert).not.toHaveBeenCalled();
+            expect(globalThis.toastr.error.mock.calls).toEqual(message ? [[message, 'Import SillyTavern']] : []);
+            expect(built.folderButton.disabled).toBe(false);
+        });
+
+        test('a declined confirmation gives the folder back and copies nothing', async () => {
+            const { built } = createHarness();
+            mockOpenAlert.mockResolvedValueOnce('cancel');
+
+            built.folderButton.click();
+            await flushTicks();
+
+            expect(folders.copy).not.toHaveBeenCalled();
+            expect(folders.release).toHaveBeenCalledTimes(1);
+        });
+
+        test('an older app without the picker keeps the path field', async () => {
+            globalThis[hostKey] = {};
+            const { built } = createHarness();
+
+            built.folderButton.click();
+            await flushTicks();
+
+            expect(mockFocusAutoTarget).toHaveBeenCalledWith(built.pathInput);
+        });
     });
 
     test('uploads backup ZIP as FormData without Content-Type header and clears file input on cancel or failure', async () => {

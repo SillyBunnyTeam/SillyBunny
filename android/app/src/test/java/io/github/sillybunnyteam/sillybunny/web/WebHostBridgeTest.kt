@@ -4,6 +4,10 @@ import android.content.Context
 import android.net.Uri
 import android.webkit.WebView
 import androidx.test.core.app.ApplicationProvider
+import io.github.sillybunnyteam.sillybunny.web.files.FolderFailure
+import io.github.sillybunnyteam.sillybunny.web.files.FolderPart
+import io.github.sillybunnyteam.sillybunny.web.files.FolderState
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -318,6 +322,65 @@ class WebHostBridgeTest {
         assertEquals("""{"t":"back"}""", restoredReplies[1])
         assertEquals("restored", org.json.JSONObject(restoredReplies[2]).getString("text"))
 
+        bridge.detach()
+    }
+
+    @Test
+    fun folderRequestsComeFromTheActiveDocumentAndEndWithIt() {
+        val platform = FakeHostBridgePlatform()
+        val requests = mutableListOf<HostFolderRequest>()
+        val bridge = WebHostBridge(context, platform, {}, {}, onFolderRequest = requests::add)
+        bridge.attach(WebView(context), app)
+        val listener = requireNotNull(platform.listener)
+        val replies = mutableListOf<String>()
+
+        listener.onMessage("""{"t":"ready","doc":"d1"}""", appUri, true, replies::add)
+        requests.clear()
+        listener.onMessage("""{"t":"pickFolder","doc":"old"}""", appUri, true, replies::add)
+        listener.onMessage("""{"t":"pickFolder","doc":"d1"}""", externalUri, true, replies::add)
+        listener.onMessage("""{"t":"copyFolder","doc":"d1","part":"everything"}""", appUri, true, replies::add)
+        assertTrue(requests.isEmpty())
+
+        listener.onMessage("""{"t":"pickFolder","doc":"d1"}""", appUri, true, replies::add)
+        listener.onMessage("""{"t":"copyFolder","doc":"d1","part":"account"}""", appUri, true, replies::add)
+        listener.onMessage("""{"t":"copyFolder","doc":"d1","part":"extensions"}""", appUri, true, replies::add)
+        listener.onMessage("""{"t":"releaseFolder","doc":"d1"}""", appUri, true, replies::add)
+        assertEquals(
+            listOf(
+                HostFolderRequest.Pick,
+                HostFolderRequest.Copy(FolderPart.ACCOUNT),
+                HostFolderRequest.Copy(FolderPart.EXTENSIONS),
+                HostFolderRequest.Release,
+            ),
+            requests,
+        )
+
+        requests.clear()
+        listener.onMessage("""{"t":"bye","doc":"d1"}""", appUri, true, replies::add)
+        assertEquals(listOf<HostFolderRequest>(HostFolderRequest.Abandon), requests)
+        bridge.sendFolderState(FolderState.Cancelled)
+        assertTrue("a page that is gone gets no answer", replies.isEmpty())
+        bridge.detach()
+    }
+
+    @Test
+    fun folderStatesAreSentToThePage() {
+        val platform = FakeHostBridgePlatform()
+        val bridge = WebHostBridge(context, platform, {}, {})
+        bridge.attach(WebView(context), app)
+        val replies = mutableListOf<JSONObject>()
+        requireNotNull(platform.listener).onMessage("""{"t":"ready","doc":"d1"}""", appUri, true) { replies += JSONObject(it) }
+
+        bridge.sendFolderState(FolderState.Picked("SillyTavern/data/default-user"))
+        bridge.sendFolderState(FolderState.Copying(3, 40))
+        bridge.sendFolderState(FolderState.Copied("/data/copy"))
+        FolderFailure.entries.forEach { bridge.sendFolderState(FolderState.Failed(it)) }
+
+        assertTrue(replies.all { it.getString("t") == "folder" })
+        assertEquals("SillyTavern/data/default-user", replies[0].getString("name"))
+        assertEquals(3 to 40, replies[1].getInt("done") to replies[1].getInt("total"))
+        assertEquals("/data/copy", replies[2].getString("path"))
+        assertEquals(listOf("notFound", "several", "storage", "unreadable"), replies.drop(3).map { it.getString("reason") })
         bridge.detach()
     }
 }

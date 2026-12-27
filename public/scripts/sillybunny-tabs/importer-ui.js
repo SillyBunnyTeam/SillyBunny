@@ -1,6 +1,7 @@
 import { fetchWithCsrfRetry } from '../csrf-token-refresh.js';
 import { eventSource, event_types } from '../events.js';
 import { t } from '../i18n.js';
+import { pickImportFolder, picksImportFolder, typedImportFolder } from '../sillybunny-android-folders.js';
 import { openAlert } from '../sillybunny-editor/dialog.js';
 import { setIconBusy } from '../sillybunny-editor/status-page.js';
 import { focusAutoTarget } from '../sillybunny-editor/touch-focus.js';
@@ -280,31 +281,79 @@ export function createImporterUiController({
         return data;
     }
 
+    /**
+     * The folder that the user picks in the Android app, or the path that they typed.
+     * @param {object} options
+     * @param {'account' | 'extensions'} options.part
+     * @param {string} options.title Title of the toasts
+     * @param {string} options.emptyNote What the card says when no path is typed
+     * @returns {Promise<import('../sillybunny-android-folders.js').ImportFolder | null>} Null when there is none to import
+     */
+    async function chooseImportFolder({ part, title, emptyNote }) {
+        const refs = getRefs();
+
+        if (!picksImportFolder()) {
+            const sourcePath = refs.pathInput.value.trim();
+            if (sourcePath) {
+                return typedImportFolder(sourcePath);
+            }
+            setServerAdminMessage(refs.note, emptyNote, 'warn');
+            toastr.warning('Paste a SillyTavern folder path first', title);
+            focusAutoTarget(refs.pathInput);
+            return null;
+        }
+
+        setSillyTavernImportBusy(true);
+        try {
+            return await pickImportFolder(part);
+        } catch (error) {
+            setServerAdminMessage(refs.note, error.message, 'danger');
+            toastr.error(error.message, title);
+            return null;
+        } finally {
+            setSillyTavernImportBusy(false);
+        }
+    }
+
+    /**
+     * Sends a folder to an import route. The Android app first copies a picked folder to where the server can read it.
+     * The reply then names the folder of the user, not that copy.
+     */
+    async function requestFolderAction(endpoint, folder) {
+        const refs = getRefs();
+        const sourcePath = await folder.open((done, total) => {
+            setServerAdminMessage(refs.note, `Copying files… ${done.toLocaleString()} of ${total.toLocaleString()}. Keep SillyBunny open until it finishes.`);
+        });
+        const result = await requestUserPrivateAction(endpoint, { body: { sourcePath } });
+        return result?.message ? { ...result, message: result.message.replace(sourcePath, () => folder.name) } : result;
+    }
+
     async function handleSillyTavernFolderImport() {
         const refs = getRefs();
 
-        if (!refs?.pathInput || state.busy) {
+        if (!refs || state.busy) {
             return;
         }
 
-        const sourcePath = refs.pathInput.value.trim();
-
-        if (!sourcePath) {
-            setServerAdminMessage(refs.note, 'Paste the path to your SillyTavern folder or user data folder first.', 'warn');
-            toastr.warning('Paste a SillyTavern folder path first', 'Import SillyTavern');
-            focusAutoTarget(refs.pathInput);
+        const folder = await chooseImportFolder({
+            part: 'account',
+            title: 'Import SillyTavern',
+            emptyNote: 'Paste the path to your SillyTavern folder or user data folder first.',
+        });
+        if (!folder) {
             return;
         }
 
         const response = await openAlert({
             heading: 'Import data from this folder into the current SillyBunny account?',
-            body: `${sourcePath}\n\nFiles with the same name will be replaced, and the page will reload when the import finishes.`,
+            body: `${folder.name}\n\nFiles with the same name will be replaced, and the page will reload when the import finishes.`,
             responses: [
                 { id: 'cancel', label: t`Cancel` },
                 { id: 'import', label: 'Import', appearance: 'destructive' },
             ],
         });
         if (response !== 'import') {
+            folder.close();
             return;
         }
 
@@ -313,9 +362,7 @@ export function createImporterUiController({
         setServerAdminMessage(refs.note, 'Importing folder data… A large library can take several minutes. Keep SillyBunny open until the page reloads.');
 
         try {
-            const result = await requestUserPrivateAction('/api/users/import-sillytavern/folder', {
-                body: { sourcePath },
-            });
+            const result = await requestFolderAction('/api/users/import-sillytavern/folder', folder);
 
             setServerAdminMessage(refs.note, result?.message || 'Folder import finished. Reloading…', 'good');
             toastr.success(result?.message || 'Folder import finished. Reloading…', 'Import SillyTavern');
@@ -326,34 +373,37 @@ export function createImporterUiController({
             setServerAdminMessage(refs.note, error.message || 'Failed to import from that folder path.', 'danger');
             toastr.error(error.message || 'Failed to import from that folder path', 'Import SillyTavern');
             setActionBusy(refs.folderButton, false);
+        } finally {
+            folder.close();
         }
     }
 
     async function handleSillyTavernExtensionSync() {
         const refs = getRefs();
 
-        if (!refs?.pathInput || state.busy) {
+        if (!refs || state.busy) {
             return;
         }
 
-        const sourcePath = refs.pathInput.value.trim();
-
-        if (!sourcePath) {
-            setServerAdminMessage(refs.note, 'Paste the path to your existing SillyTavern folder before syncing extensions.', 'warn');
-            toastr.warning('Paste a SillyTavern folder path first', 'Sync Extensions');
-            focusAutoTarget(refs.pathInput);
+        const folder = await chooseImportFolder({
+            part: 'extensions',
+            title: 'Sync Extensions',
+            emptyNote: 'Paste the path to your existing SillyTavern folder before syncing extensions.',
+        });
+        if (!folder) {
             return;
         }
 
         const response = await openAlert({
             heading: 'Sync third-party extensions from this SillyTavern folder into the current SillyBunny account?',
-            body: `${sourcePath}\n\nMatching extension folders will be replaced. SillyBunny will show a detailed report instead of reloading immediately.`,
+            body: `${folder.name}\n\nMatching extension folders will be replaced. SillyBunny will show a detailed report instead of reloading immediately.`,
             responses: [
                 { id: 'cancel', label: t`Cancel` },
                 { id: 'sync', label: t`Sync`, appearance: 'destructive' },
             ],
         });
         if (response !== 'sync') {
+            folder.close();
             return;
         }
 
@@ -362,9 +412,7 @@ export function createImporterUiController({
         setServerAdminMessage(refs.note, 'Syncing third-party extensions… SillyBunny will validate each one and show a report when it finishes.');
 
         try {
-            const result = await requestUserPrivateAction('/api/users/import-sillytavern/extensions', {
-                body: { sourcePath },
-            });
+            const result = await requestFolderAction('/api/users/import-sillytavern/extensions', folder);
             const warningCount = Number(result?.warningCount ?? 0) || 0;
             const failedCount = Number(result?.failedCount ?? 0) || 0;
             const needsAttention = warningCount + failedCount > 0;
@@ -390,6 +438,7 @@ export function createImporterUiController({
             setServerAdminMessage(refs.note, error.message || 'Failed to sync third-party extensions from that folder.', 'danger');
             toastr.error(error.message || 'Failed to sync third-party extensions from that folder', 'Sync Extensions');
         } finally {
+            folder.close();
             setActionBusy(refs.syncButton, false);
         }
     }
@@ -454,7 +503,7 @@ export function createImporterUiController({
             return;
         }
 
-        const built = buildImportGroup();
+        const built = buildImportGroup({ picksFolder: picksImportFolder() });
         const placeholder = host.querySelector('#SillyTavernImportSection');
         if (placeholder) {
             placeholder.replaceWith(built.section);
@@ -482,7 +531,7 @@ export function createImporterUiController({
 
         folderButton.addEventListener('click', handleSillyTavernFolderImport);
         syncButton.addEventListener('click', handleSillyTavernExtensionSync);
-        pathInput.addEventListener('keydown', event => {
+        pathInput?.addEventListener('keydown', event => {
             if (event.key === 'Enter') {
                 event.preventDefault();
                 void handleSillyTavernFolderImport();
