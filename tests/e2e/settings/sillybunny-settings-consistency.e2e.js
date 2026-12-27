@@ -392,6 +392,29 @@ test.describe('Settings switch-row consistency', () => {
 test.describe('Settings header consistency', () => {
     test.beforeEach(async ({ page, baseURL }) => loadSettings(page, baseURL));
 
+    for (const target of ['[name="themeToggles"]', '#AppearanceSection']) {
+        test(`Appearance shows a late extension setting in ${target}`, async ({ page }) => {
+            const panel = await openSettingsTab(page, 'appearance', 'right');
+            await panel.locator(target).evaluate(host => {
+                const row = document.createElement('label');
+                row.innerHTML = '<input type="checkbox">Extension setting';
+                host.append(row);
+            });
+            const setting = panel.getByRole('checkbox', { name: 'Extension setting' });
+            await expect(setting).toBeVisible();
+            await setting.check();
+            await expect(setting).toBeChecked();
+            await expect(panel.locator('#enableLabMode')).toBeHidden();
+        });
+    }
+
+    test('revealSetting follows a moved control and falls back to the requested page for a missing control', async ({ page }) => {
+        await page.evaluate(() => window.SillyBunnyShell.revealSetting('right', 'appearance', '#messageTimerEnabled'));
+        await expect(page.locator('[data-sb-panel="chat-style"] #messageTimerEnabled')).toBeInViewport();
+        await page.evaluate(() => window.SillyBunnyShell.revealSetting('right', 'settings', '#missing-control'));
+        await expect(page.locator('[data-sb-panel="appearance"]')).toBeVisible();
+    });
+
     test('Customize headers use the Messages category-title metric', async ({ page }) => {
         const messages = await openSettingsTab(page, 'messages', 'right');
         const reference = await messages.locator('.sb-settings-category-title:visible').first().evaluate(title => {

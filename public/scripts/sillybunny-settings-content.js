@@ -840,6 +840,22 @@ function placeAdoptedCategory(root, entry, sources, contract) {
     return category;
 }
 
+const emptiedSettingsWrappers = new WeakSet();
+
+// Extensions can still mount into upstream groups after the app has moved out its own rows.
+export function restoreSettingsWrappers(target, addedNodes) {
+    if (!addedNodes.length || !(target instanceof HTMLElement) || !target.closest('[data-sb-emptied-by-order]')) return false;
+    if (![...addedNodes].some(node => node.parentElement === target && node instanceof Element && (node.matches(SB_SETTINGS_CONTROL_SELECTOR) || node.querySelector(SB_SETTINGS_CONTROL_SELECTOR)))) return false;
+    let restored = false;
+    for (let node = target; node; node = node.parentElement) {
+        if (!emptiedSettingsWrappers.delete(node)) continue;
+        node.hidden = false;
+        delete node.dataset.sbEmptiedByOrder;
+        restored = true;
+    }
+    return restored;
+}
+
 /**
  * Hides a wrapper that the order pass emptied of every setting.
  *
@@ -874,6 +890,7 @@ function hideEmptiedSettingsWrappers(root, sources, ignoreHidden = false) {
         }
 
         if (emptied && !emptied.hidden) {
+            emptiedSettingsWrappers.add(emptied);
             emptied.hidden = true;
             emptied.dataset.sbEmptiedByOrder = 'true';
         }

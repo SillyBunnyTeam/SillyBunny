@@ -77,6 +77,7 @@ import {
     applyPageWidth,
     syncClassicScrollbars,
     splitUserSettingsContent,
+    restoreSettingsWrappers,
 } from './sillybunny-settings-content.js';
 import {
     composeSettingsPanel,
@@ -7572,6 +7573,9 @@ function ensureInlineDrawerPersistenceObserver() {
     }
 
     sbInlineDrawerPersistenceObserver = new MutationObserver(mutations => {
+        for (const { target, addedNodes } of mutations) {
+            if (restoreSettingsWrappers(target, addedNodes)) invalidateUserSettingsTabSearchIndexes();
+        }
         // Only newly authored drawers need binding/flattening, not token or autosave text updates.
         const addedDrawer = mutations.some(mutation => [...mutation.addedNodes].some(node => node instanceof Element
             && (node.matches('.inline-drawer') || node.querySelector('.inline-drawer'))));
@@ -7948,9 +7952,11 @@ function initAll() {
         revealSetting(shellKey, tabId, selector) {
             const element = document.querySelector(selector);
             if (!(element instanceof HTMLElement)) {
-                throw new Error(`Setting not found: ${selector}`);
+                return sillyBunnyShell.openTab(shellKey, tabId);
             }
-            revealSearchMatch(shellKey, { tabId, element });
+            const owner = element.closest('[data-sb-panel]')?.dataset.sbPanel;
+            const destination = getShellState(shellKey)?.tabs.has(owner) ? owner : migrateTabId(shellKey, tabId);
+            revealSearchMatch(shellKey, { tabId: destination, element });
         },
         applyTheme() {
             applyShellTheme();
