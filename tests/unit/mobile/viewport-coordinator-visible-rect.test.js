@@ -68,6 +68,25 @@ describe('getVisibleViewportRect', () => {
         expect(rect).toMatchObject({ height: 778, layoutHeight: 778, keyboardInset: 0 });
     });
 
+    test('passing a custom window without doc does not fall back to globalThis.document', () => {
+        const original = Object.getOwnPropertyDescriptor(document.documentElement, 'clientHeight');
+        Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: 900 });
+        try {
+            const rect = getVisibleViewportRect({
+                win: { innerWidth: 402, innerHeight: 500 },
+                visualViewport: fakeViewport({ width: 402, height: 500 }),
+                hostKeyboardInset: 0,
+            });
+            expect(rect).toMatchObject({ height: 500, layoutHeight: 500, keyboardInset: 0 });
+        } finally {
+            if (original) {
+                Object.defineProperty(document.documentElement, 'clientHeight', original);
+            } else {
+                delete document.documentElement.clientHeight;
+            }
+        }
+    });
+
     test('with neither, the rectangle is the layout viewport', () => {
         const rect = getVisibleViewportRect({ win: LAYOUT, doc: null, visualViewport: null, hostKeyboardInset: 0 });
         expect(rect).toMatchObject({ left: 0, top: 0, width: 390, height: 844, right: 390, bottom: 844, keyboardInset: 0, scale: 1 });

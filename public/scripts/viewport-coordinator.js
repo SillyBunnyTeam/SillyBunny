@@ -66,12 +66,15 @@ function toFiniteNumber(value, fallback = 0) {
  */
 export function readViewportSnapshot({
     win = globalThis.window ?? globalThis,
-    doc = globalThis.document ?? null,
+    doc = undefined,
     visualViewport = undefined,
     hostKeyboardInset = undefined,
 } = {}) {
+    const resolvedDoc = doc !== undefined
+        ? doc
+        : ((win === (globalThis.window ?? globalThis) ? globalThis.document : win?.document) ?? null);
     const vv = visualViewport !== undefined ? visualViewport : (win?.visualViewport ?? null);
-    const docEl = doc?.documentElement ?? null;
+    const docEl = resolvedDoc?.documentElement ?? null;
 
     const layoutWidth = Math.max(0, toFiniteNumber(win?.innerWidth, 0) || toFiniteNumber(docEl?.clientWidth, 0));
     const innerHeight = toFiniteNumber(win?.innerHeight, 0);
@@ -87,7 +90,7 @@ export function readViewportSnapshot({
     const isPinchZoomed = Math.abs(scale - 1) > PINCH_ZOOM_SCALE_EPSILON;
     // Safari on iOS takes the distance that it pans the page above the keyboard off `innerHeight`. The root's `clientHeight`
     // stays, but it is too short while the browser bars are closed, so the layout viewport has the larger of the two.
-    // WebKit shortens `innerHeight` for a pinch-zoom too. That value is kept, because a zoom must not look like a keyboard.
+    // WebKit shortens `innerHeight` for a pinch-zoom too. Keep `innerHeight` when zoomed, because a zoom must not look like a keyboard.
     const layoutHeight = Math.max(0, isPinchZoomed ? innerHeight || clientHeight : Math.max(innerHeight, clientHeight));
     const baseHeight = rawVisualHeight > 0 ? rawVisualHeight : layoutHeight;
     const resolvedHostInset = hostKeyboardInset !== undefined

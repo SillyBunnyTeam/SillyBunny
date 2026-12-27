@@ -72,11 +72,33 @@ describe('bindKeyboardInset', () => {
             return () => (original ? Object.defineProperty(target, name, original) : delete target[name]);
         });
         const host = document.createElement('dialog');
-        const unbind = bindKeyboardInset(host);
+        let unbind;
         try {
+            unbind = bindKeyboardInset(host);
             expect(host.style.getPropertyValue('--sb-dialog-keyboard-inset')).toBe(`${inset}px`);
         } finally {
-            unbind();
+            unbind?.();
+            replaced.forEach(restore => restore());
+        }
+    });
+
+    test('a pinch-zoom leaves the dialog inset at 0px', () => {
+        const replaced = [
+            [window, 'innerHeight', 844],
+            [window, 'visualViewport', Object.assign(new EventTarget(), { width: 195, height: 422, offsetTop: 0, offsetLeft: 0, scale: 2 })],
+            [document.documentElement, 'clientHeight', 844],
+        ].map(([target, name, value]) => {
+            const original = Object.getOwnPropertyDescriptor(target, name);
+            Object.defineProperty(target, name, { configurable: true, value });
+            return () => (original ? Object.defineProperty(target, name, original) : delete target[name]);
+        });
+        const host = document.createElement('dialog');
+        let unbind;
+        try {
+            unbind = bindKeyboardInset(host);
+            expect(host.style.getPropertyValue('--sb-dialog-keyboard-inset')).toBe('0px');
+        } finally {
+            unbind?.();
             replaced.forEach(restore => restore());
         }
     });
