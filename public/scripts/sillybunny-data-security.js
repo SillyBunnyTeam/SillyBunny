@@ -172,10 +172,7 @@ export function presentDataSecurity(container) {
     return { general, exported };
 }
 
-/**
- * The row that says which folder an import takes, with the field for its path.
- * @returns {{ row: HTMLElement, input: HTMLInputElement }}
- */
+/** @returns {{ row: HTMLElement, input: HTMLInputElement }} */
 function buildFolderPathRow() {
     const input = element('input', '');
     input.id = 'sb-import-path-input';
@@ -208,7 +205,7 @@ export function buildImportGroup({ picksFolder = false } = {}) {
         ? {
             row: createRow({
                 label: 'Import From Folder',
-                subtitle: 'Choose your SillyTavern install, its data folder, or the specific user folder you want to import. Use the full import for everything, or sync just your third-party extensions with a detailed report.',
+                subtitle: 'Choose a SillyTavern install, its data folder, or one user folder to import everything or sync third-party extensions',
                 field: 'import-folder-source',
             }).row,
             input: null,

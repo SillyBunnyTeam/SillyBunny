@@ -14,9 +14,9 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CancellationException
 import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-/** What the page is told about a folder import. */
 internal sealed interface FolderState {
     /** [name] is the account folder that was found, from the picked folder on. */
     data class Picked(val name: String) : FolderState
@@ -28,7 +28,7 @@ internal sealed interface FolderState {
     data class Failed(val reason: FolderFailure) : FolderState
 }
 
-internal enum class FolderFailure { NOT_FOUND, SEVERAL, STORAGE, UNREADABLE }
+internal enum class FolderFailure { NOT_FOUND, NO_EXTENSIONS, SEVERAL, STORAGE, UNREADABLE }
 
 /**
  * Gives the server a SillyTavern folder that the user picks.
@@ -47,11 +47,12 @@ internal class FolderImport(
     private val openTree: (Uri) -> FolderSource = { DocumentTree(context.contentResolver, it) },
     private val staging: File = File(context.noBackupFilesDir, "folder-import"),
     private val process: String = PROCESS,
-    private val worker: Executor = Executors.newSingleThreadExecutor { task -> Thread(task, "folder-import").apply { isDaemon = true } },
+    worker: Executor? = null,
     private val main: Executor = Handler(Looper.getMainLooper()).let { handler -> Executor(handler::post) },
     private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private class Picked(val source: FolderSource, val account: FolderEntry)
+    private class StepOutcome(val state: FolderState, val picked: Picked? = null)
 
     private class Job(val folder: File) {
         @Volatile
@@ -61,12 +62,18 @@ internal class FolderImport(
         var copied = false
     }
 
+    private val ownedWorker: ExecutorService? = if (worker == null) {
+        Executors.newSingleThreadExecutor { task -> Thread(task, "folder-import").apply { isDaemon = true } }
+    } else {
+        null
+    }
+    private val workerExecutor: Executor = worker ?: checkNotNull(ownedWorker)
     private var job: Job? = null
 
     init {
         // The server ends with the process, so nothing reads the copies of an earlier one.
-        staging.listFiles { left -> !left.name.startsWith(process) }?.takeIf { it.isNotEmpty() }?.let { left ->
-            worker.execute { left.forEach(File::deleteRecursively) }
+        workerExecutor.execute {
+            staging.listFiles { left -> !left.name.startsWith(process) }?.forEach(File::deleteRecursively)
         }
     }
 
@@ -78,8 +85,8 @@ internal class FolderImport(
                 val tree = uris?.firstOrNull()
                 when {
                     current.cancelled -> Unit
-                    tree == null -> finish(current, FolderState.Cancelled)
-                    else -> work(current) { find(current, tree) }
+                    tree == null -> finish(current, StepOutcome(FolderState.Cancelled))
+                    else -> work(current) { find(tree) }
                 }
             },
         )
@@ -88,16 +95,15 @@ internal class FolderImport(
     fun copy(part: FolderPart) {
         val current = job
         val picked = current?.picked
-        if (picked == null) {
+        if (picked == null || current.copied) {
             report(FolderState.Cancelled)
             return
         }
         if (current.copying) return
         current.copying = true
-        work(current) { copy(current, picked, part) }
+        work(current) { StepOutcome(copy(current, picked, part)) }
     }
 
-    /** The page needs the folder no more. */
     fun release() = end(keepCopied = false)
 
     /**
@@ -106,38 +112,42 @@ internal class FolderImport(
      */
     fun abandon() = end(keepCopied = true)
 
+    fun shutdown() {
+        release()
+        ownedWorker?.shutdown()
+    }
+
     private fun end(keepCopied: Boolean) {
         val current = job ?: return
         job = null
         current.cancelled = true
-        if (current.copying && !(keepCopied && current.copied)) worker.execute { current.folder.deleteRecursively() }
+        if (current.copying && !(keepCopied && current.copied)) workerExecutor.execute { current.folder.deleteRecursively() }
     }
 
-    private fun work(current: Job, step: () -> FolderState) {
-        worker.execute {
-            val state = try {
+    private fun work(current: Job, step: () -> StepOutcome) {
+        workerExecutor.execute {
+            val outcome = try {
                 step()
             } catch (_: CancellationException) {
                 return@execute
+            } catch (_: MissingExtensionsException) {
+                StepOutcome(FolderState.Failed(FolderFailure.NO_EXTENSIONS))
             } catch (_: StorageFullException) {
-                FolderState.Failed(FolderFailure.STORAGE)
+                StepOutcome(FolderState.Failed(FolderFailure.STORAGE))
             } catch (failure: IOException) {
                 Log.w(TAG, "The folder could not be read", failure)
-                FolderState.Failed(FolderFailure.UNREADABLE)
+                StepOutcome(FolderState.Failed(FolderFailure.UNREADABLE))
             }
-            main.execute { finish(current, state) }
+            main.execute { finish(current, outcome) }
         }
     }
 
-    private fun find(current: Job, tree: Uri): FolderState {
+    private fun find(tree: Uri): StepOutcome {
         val source = openTree(tree)
         return when (val result = SillyTavernFolder.find(source)) {
-            is SillyTavernFolder.Result.Found -> {
-                current.picked = Picked(source, result.account)
-                FolderState.Picked(result.path)
-            }
-            SillyTavernFolder.Result.NotFound -> FolderState.Failed(FolderFailure.NOT_FOUND)
-            SillyTavernFolder.Result.Several -> FolderState.Failed(FolderFailure.SEVERAL)
+            is SillyTavernFolder.Result.Found -> StepOutcome(FolderState.Picked(result.path), Picked(source, result.account))
+            SillyTavernFolder.Result.NotFound -> StepOutcome(FolderState.Failed(FolderFailure.NOT_FOUND))
+            SillyTavernFolder.Result.Several -> StepOutcome(FolderState.Failed(FolderFailure.SEVERAL))
         }
     }
 
@@ -161,9 +171,10 @@ internal class FolderImport(
         return FolderState.Copied(current.folder.absolutePath)
     }
 
-    /** Tells the page, unless it gave the folder up meanwhile. A cancelled or failed import keeps nothing. */
-    private fun finish(current: Job, state: FolderState) {
+    private fun finish(current: Job, outcome: StepOutcome) {
         if (current.cancelled) return
+        if (outcome.picked != null) current.picked = outcome.picked
+        val state = outcome.state
         current.copied = state is FolderState.Copied
         if (state is FolderState.Cancelled || state is FolderState.Failed) release()
         report(state)

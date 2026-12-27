@@ -282,7 +282,7 @@ export function createImporterUiController({
     }
 
     /**
-     * The folder that the user picks in the Android app, or the path that they typed.
+     * Shows a toast and status message on picker/input errors before returning null.
      * @param {object} options
      * @param {'account' | 'extensions'} options.part
      * @param {string} options.title Title of the toasts
@@ -303,29 +303,57 @@ export function createImporterUiController({
             return null;
         }
 
-        setSillyTavernImportBusy(true);
         try {
             return await pickImportFolder(part);
         } catch (error) {
             setServerAdminMessage(refs.note, error.message, 'danger');
             toastr.error(error.message, title);
             return null;
-        } finally {
-            setSillyTavernImportBusy(false);
         }
+    }
+
+    function rewriteSourcePath(text, sourcePath, displayName) {
+        if (typeof text !== 'string' || !sourcePath || sourcePath === displayName) return text;
+        return text.replaceAll(sourcePath, () => displayName);
     }
 
     /**
      * Sends a folder to an import route. The Android app first copies a picked folder to where the server can read it.
      * The reply then names the folder of the user, not that copy.
      */
-    async function requestFolderAction(endpoint, folder) {
+    async function requestFolderAction(endpoint, folder, runningNote) {
         const refs = getRefs();
         const sourcePath = await folder.open((done, total) => {
             setServerAdminMessage(refs.note, `Copying files… ${done.toLocaleString()} of ${total.toLocaleString()}. Keep SillyBunny open until it finishes.`);
         });
-        const result = await requestUserPrivateAction(endpoint, { body: { sourcePath } });
-        return result?.message ? { ...result, message: result.message.replace(sourcePath, () => folder.name) } : result;
+        if (runningNote) {
+            setServerAdminMessage(refs.note, runningNote);
+        }
+        let result;
+        try {
+            result = await requestUserPrivateAction(endpoint, { body: { sourcePath } });
+        } catch (error) {
+            if (error instanceof Error && sourcePath && sourcePath !== folder.name && error.message.includes(sourcePath)) {
+                throw new Error(rewriteSourcePath(error.message, sourcePath, folder.name));
+            }
+            throw error;
+        }
+        if (!result || sourcePath === folder.name) return result;
+        return {
+            ...result,
+            ...(result.message ? { message: rewriteSourcePath(result.message, sourcePath, folder.name) } : {}),
+            ...(Array.isArray(result.results)
+                ? {
+                    results: result.results.map(item => ({
+                        ...item,
+                        ...(item?.error ? { error: rewriteSourcePath(item.error, sourcePath, folder.name) } : {}),
+                        ...(Array.isArray(item?.warnings)
+                            ? { warnings: item.warnings.map(warning => rewriteSourcePath(warning, sourcePath, folder.name)) }
+                            : {}),
+                    })),
+                }
+                : {}),
+        };
     }
 
     async function handleSillyTavernFolderImport() {
@@ -335,34 +363,41 @@ export function createImporterUiController({
             return;
         }
 
-        const folder = await chooseImportFolder({
-            part: 'account',
-            title: 'Import SillyTavern',
-            emptyNote: 'Paste the path to your SillyTavern folder or user data folder first.',
-        });
-        if (!folder) {
-            return;
-        }
-
-        const response = await openAlert({
-            heading: 'Import data from this folder into the current SillyBunny account?',
-            body: `${folder.name}\n\nFiles with the same name will be replaced, and the page will reload when the import finishes.`,
-            responses: [
-                { id: 'cancel', label: t`Cancel` },
-                { id: 'import', label: 'Import', appearance: 'destructive' },
-            ],
-        });
-        if (response !== 'import') {
-            folder.close();
-            return;
-        }
-
-        setActionBusy(refs.folderButton, true);
-        renderSillyTavernExtensionSyncReport(null);
-        setServerAdminMessage(refs.note, 'Importing folder data… A large library can take several minutes. Keep SillyBunny open until the page reloads.');
-
+        // Keep the card busy across folder picking and confirmation so another action cannot replace the pending Android folder job.
+        setSillyTavernImportBusy(true);
+        let folder = null;
+        let running = false;
         try {
-            const result = await requestFolderAction('/api/users/import-sillytavern/folder', folder);
+            folder = await chooseImportFolder({
+                part: 'account',
+                title: 'Import SillyTavern',
+                emptyNote: 'Paste the path to your SillyTavern folder or user data folder first.',
+            });
+            if (!folder) {
+                return;
+            }
+
+            const response = await openAlert({
+                heading: 'Import data from this folder into the current SillyBunny account?',
+                body: `${folder.name}\n\nFiles with the same name will be replaced, and the page will reload when the import finishes.`,
+                responses: [
+                    { id: 'cancel', label: t`Cancel` },
+                    { id: 'import', label: 'Import', appearance: 'destructive' },
+                ],
+            });
+            if (response !== 'import') {
+                return;
+            }
+
+            running = true;
+            const runningNote = 'Importing folder data… A large library can take several minutes. Keep SillyBunny open until the page reloads.';
+            setActionBusy(refs.folderButton, true);
+            renderSillyTavernExtensionSyncReport(null);
+            setServerAdminMessage(refs.note, runningNote);
+
+            const result = await requestFolderAction('/api/users/import-sillytavern/folder', folder, runningNote);
+            // Release the Android staging copy before reload triggers pagehide/abandon.
+            folder.close();
 
             setServerAdminMessage(refs.note, result?.message || 'Folder import finished. Reloading…', 'good');
             toastr.success(result?.message || 'Folder import finished. Reloading…', 'Import SillyTavern');
@@ -374,7 +409,10 @@ export function createImporterUiController({
             toastr.error(error.message || 'Failed to import from that folder path', 'Import SillyTavern');
             setActionBusy(refs.folderButton, false);
         } finally {
-            folder.close();
+            folder?.close();
+            if (!running) {
+                setSillyTavernImportBusy(false);
+            }
         }
     }
 
@@ -385,34 +423,39 @@ export function createImporterUiController({
             return;
         }
 
-        const folder = await chooseImportFolder({
-            part: 'extensions',
-            title: 'Sync Extensions',
-            emptyNote: 'Paste the path to your existing SillyTavern folder before syncing extensions.',
-        });
-        if (!folder) {
-            return;
-        }
-
-        const response = await openAlert({
-            heading: 'Sync third-party extensions from this SillyTavern folder into the current SillyBunny account?',
-            body: `${folder.name}\n\nMatching extension folders will be replaced. SillyBunny will show a detailed report instead of reloading immediately.`,
-            responses: [
-                { id: 'cancel', label: t`Cancel` },
-                { id: 'sync', label: t`Sync`, appearance: 'destructive' },
-            ],
-        });
-        if (response !== 'sync') {
-            folder.close();
-            return;
-        }
-
-        setActionBusy(refs.syncButton, true);
-        renderSillyTavernExtensionSyncReport(null);
-        setServerAdminMessage(refs.note, 'Syncing third-party extensions… SillyBunny will validate each one and show a report when it finishes.');
-
+        // Keep the card busy across folder picking and confirmation so another action cannot replace the pending Android folder job.
+        setSillyTavernImportBusy(true);
+        let folder = null;
+        let running = false;
         try {
-            const result = await requestFolderAction('/api/users/import-sillytavern/extensions', folder);
+            folder = await chooseImportFolder({
+                part: 'extensions',
+                title: 'Sync Extensions',
+                emptyNote: 'Paste the path to your existing SillyTavern folder before syncing extensions.',
+            });
+            if (!folder) {
+                return;
+            }
+
+            const response = await openAlert({
+                heading: 'Sync third-party extensions from this SillyTavern folder into the current SillyBunny account?',
+                body: `${folder.name}\n\nMatching extension folders will be replaced. SillyBunny will show a detailed report instead of reloading immediately.`,
+                responses: [
+                    { id: 'cancel', label: t`Cancel` },
+                    { id: 'sync', label: t`Sync`, appearance: 'destructive' },
+                ],
+            });
+            if (response !== 'sync') {
+                return;
+            }
+
+            running = true;
+            const runningNote = 'Syncing third-party extensions… SillyBunny will validate each one and show a report when it finishes.';
+            setActionBusy(refs.syncButton, true);
+            renderSillyTavernExtensionSyncReport(null);
+            setServerAdminMessage(refs.note, runningNote);
+
+            const result = await requestFolderAction('/api/users/import-sillytavern/extensions', folder, runningNote);
             const warningCount = Number(result?.warningCount ?? 0) || 0;
             const failedCount = Number(result?.failedCount ?? 0) || 0;
             const needsAttention = warningCount + failedCount > 0;
@@ -438,8 +481,12 @@ export function createImporterUiController({
             setServerAdminMessage(refs.note, error.message || 'Failed to sync third-party extensions from that folder.', 'danger');
             toastr.error(error.message || 'Failed to sync third-party extensions from that folder', 'Sync Extensions');
         } finally {
-            folder.close();
-            setActionBusy(refs.syncButton, false);
+            folder?.close();
+            if (running) {
+                setActionBusy(refs.syncButton, false);
+            } else {
+                setSillyTavernImportBusy(false);
+            }
         }
     }
 

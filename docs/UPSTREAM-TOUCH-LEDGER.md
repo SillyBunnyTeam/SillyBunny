@@ -5829,15 +5829,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/middleware/multerMonkeyPatch.js` [`getUploadMiddleware()`: `createUpload()`, `uploadAnySize`, `ENOSPC` branch]; `src/endpoints/users-private.js` [`ENOSPC` branch of `/import-sillytavern/folder` and `/import-sillytavern/zip`]; `default/config.yaml` [comment on `uploads.maxFileSizeMb`] |
+| File | `src/middleware/multerMonkeyPatch.js` [`getUploadMiddleware()`: `createUpload()`, `uploadAnySize`, `ENOSPC` branch]; `src/endpoints/users-private.js` [`ENOSPC` branch of `/import-sillytavern/folder`, `/import-sillytavern/extensions` and `/import-sillytavern/zip`]; `default/config.yaml` [comment on `uploads.maxFileSizeMb`] |
 | Area | File uploads: the file limit of a backup import. |
 | Divergence reason | Upstream limits every upload to 500 MB, so a large SillyTavern backup could not be imported. An admin can change the limit, so for an admin it only blocked their own restore. It still protects a shared server from its other accounts. |
 | Target seam | `src/middleware/uploadStorage.js` (`mayExceedUploadLimit()`, `STORAGE_FULL_MESSAGE`). |
-| Adapter shape | A second multer with `fileSize: Infinity` takes the requests that `mayExceedUploadLimit()` accepts: a `POST` to `/api/users/import-sillytavern/zip` from an admin. The text field limit stays. An `ENOSPC` error of an upload or of either import is answered with 507 and `STORAGE_FULL_MESSAGE`. |
+| Adapter shape | A second multer with `fileSize: Infinity` takes the requests that `mayExceedUploadLimit()` accepts: a `POST` to `/api/users/import-sillytavern/zip` from an admin. The text field limit stays. An `ENOSPC` error of an upload or of any of the three import routes is answered with 507 and `STORAGE_FULL_MESSAGE`. |
 | Protecting tests | `tests/unit/server/upload-backup-import-limit.test.js` (an admin and a member above the limit, another route, a full disk); `tests/unit/data/users-backup-zip-failures.test.js` and `tests/unit/server/users-import-sillytavern.test.js` (a full disk during an import). |
 | Validation | 2026-12-27: the unit tests; root lint; ZIP imports of 0.6 and 2.5 GB and a full disk on Bun and Node.js. |
 | Rollback path | Remove `uploadAnySize`, `mayExceedUploadLimit()`, the three `ENOSPC` branches, `STORAGE_FULL_MESSAGE` and the comment in `default/config.yaml`. Backups above the limit are then refused again. No data changes. |
-| Last reviewed | 2026-12-27 |
+| Last reviewed | 2026-12-27, PR #1250 |
 | Owner | Server runtime and provider backend integrator. |
 
 ### `src/endpoints/extensions.js` - bundled global extensions without `.git`

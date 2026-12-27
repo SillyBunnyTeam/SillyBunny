@@ -161,6 +161,7 @@ function runBridgeScript({ isSubframe = false, uniqueDocs = false } = {}) {
     vm.runInNewContext(shellBridgeSource, sandbox);
     return {
         sandbox,
+        bridge,
         posted,
         style,
         windowListeners,
@@ -725,7 +726,7 @@ describe('ThemeBar color/luminance sync and haptic bridge', () => {
 
 describe('Android ACTION_SEND share target bridge', () => {
     test('shell-bridge.js answers each folder request once, and reports the progress of a copy', async () => {
-        const { sandbox, posted, sendFromNative, windowListeners } = runBridgeScript();
+        const { sandbox, bridge, posted, sendFromNative, windowListeners } = runBridgeScript();
         const { folders } = sandbox[ANDROID_HOST_SYMBOL];
         const doc = 'ab'.repeat(16);
 
@@ -752,6 +753,14 @@ describe('Android ACTION_SEND share target bridge', () => {
         const hidden = folders.pick();
         for (const fn of windowListeners.get('pagehide') ?? []) fn(new FakeEvent('pagehide'));
         expect(await hidden).toMatchObject({ state: 'cancelled' });
+
+        const throwingProgress = folders.copy('account', () => { throw new Error('boom'); });
+        sendFromNative({ t: 'folder', state: 'copying', done: 1, total: 2 });
+        sendFromNative({ t: 'folder', state: 'copied', path: '/data/copy2' });
+        expect(await throwingProgress).toMatchObject({ state: 'copied', path: '/data/copy2' });
+
+        bridge.postMessage = () => { throw new Error('detached'); };
+        expect(await folders.pick()).toMatchObject({ state: 'cancelled' });
     });
 
     test('shell-bridge.js buffers share payloads before onShare, validates MIME, and still caps non-share control messages', () => {

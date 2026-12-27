@@ -73,7 +73,7 @@ export function getUploadMiddleware(uploadsPath, storage) {
     const maxFileSizeMb = Number(getConfigValue('uploads.maxFileSizeMb', 500, 'number'));
     const fileSize = maxFileSizeMb > 0 ? maxFileSizeMb * MEGABYTE : Infinity;
     const fieldSize = Math.min(fileSize, MAX_FIELD_SIZE);
-    const createUpload = (/** @type {number} */ fileSize) => multer({ ...(storage ? { storage } : { dest: uploadsPath }), limits: { fieldSize, fileSize } }).single('avatar');
+    const createUpload = (/** @type {number} */ maxFileSize) => multer({ ...(storage ? { storage } : { dest: uploadsPath }), limits: { fieldSize, fileSize: maxFileSize } }).single('avatar');
     const upload = createUpload(fileSize);
     const uploadAnySize = createUpload(Infinity);
 

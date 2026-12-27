@@ -359,16 +359,39 @@ describe('sillybunny-tabs/importer-ui', () => {
 
             expect(folders.copy).toHaveBeenCalledWith('account', expect.any(Function));
             expect(setServerAdminMessage).toHaveBeenCalledWith(built.note, `Copying files… ${(1200).toLocaleString()} of ${(3400).toLocaleString()}. Keep SillyBunny open until it finishes.`);
+            expect(setServerAdminMessage).toHaveBeenCalledWith(built.note, FOLDER_NOTE);
             expect(sent).toEqual({ sourcePath: '/data/copy' });
             expect(folders.release).toHaveBeenCalledTimes(1);
             expect(built.folderButton.disabled).toBe(false);
         });
 
-        test('syncs the extensions, and names the folder of the user in the report', async () => {
+        test('releases the Android staging copy before wait and reload on successful folder import', async () => {
+            jest.spyOn(console, 'error').mockImplementation(() => {});
+            const { built, wait } = createHarness();
+            mockOpenAlert.mockResolvedValueOnce('import');
+            mockFetchWithCsrfRetry.mockResolvedValueOnce({
+                ok: true,
+                status: 200,
+                text: async () => JSON.stringify({ message: 'Imported 2 data sections from /data/copy.' }),
+            });
+
+            built.folderButton.click();
+            await flushTicks(12);
+
+            expect(folders.release).toHaveBeenCalledTimes(1);
+            expect(wait).toHaveBeenCalledWith(700);
+            expect(folders.release.mock.invocationCallOrder[0]).toBeLessThan(wait.mock.invocationCallOrder[0]);
+        });
+
+        test('syncs the extensions, and names the folder of the user in the report and warnings', async () => {
             const { built } = createHarness();
             mockOpenAlert.mockResolvedValueOnce('sync');
             const held = holdRequest();
-            held.succeed({ message: 'Synced 1 of 1 from /data/copy.', results: [{ name: 'tool', status: 'ready' }] });
+            held.succeed({
+                message: 'Synced 1 of 1 from /data/copy.',
+                warningCount: 1,
+                results: [{ name: 'tool', status: 'warning', warnings: ['Skipped link under /data/copy/extensions/tool'] }],
+            });
             for (const method of ['groupCollapsed', 'table', 'groupEnd']) jest.spyOn(console, method).mockImplementation(() => {});
 
             built.syncButton.click();
@@ -376,6 +399,8 @@ describe('sillybunny-tabs/importer-ui', () => {
 
             expect(folders.copy).toHaveBeenCalledWith('extensions', expect.any(Function));
             expect(built.reportSummary.textContent).toBe('Synced 1 of 1 from SillyTavern/data/default-user.');
+            expect(built.reportList.textContent).toContain('SillyTavern/data/default-user/extensions/tool');
+            expect(built.reportList.textContent).not.toContain('/data/copy');
             expect(folders.release).toHaveBeenCalledTimes(1);
         });
 

@@ -63,8 +63,10 @@
     const post = (payload) => {
         try {
             bridge.postMessage(JSON.stringify({ ...payload, doc }));
+            return true;
         } catch {
             // Native side detached or destroyed.
+            return false;
         }
     };
 
@@ -144,12 +146,18 @@
     const requestFolder = (message, onProgress) => new Promise((resolve) => {
         answerFolderRequest({ state: 'cancelled' });
         folderRequest = { resolve, onProgress };
-        post(message);
+        if (!post(message)) {
+            answerFolderRequest({ state: 'cancelled' });
+        }
     });
 
     const handleFolderMessage = ({ state, name, path, reason, done, total }) => {
         if (state === 'copying') {
-            folderRequest?.onProgress?.(Number(done), Number(total));
+            try {
+                folderRequest?.onProgress?.(Number(done), Number(total));
+            } catch {
+                // Keep waiting for copy completion even if a progress callback throws.
+            }
             return;
         }
         answerFolderRequest({ state, name, path, reason });

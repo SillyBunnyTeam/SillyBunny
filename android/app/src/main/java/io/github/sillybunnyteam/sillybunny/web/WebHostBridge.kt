@@ -35,7 +35,6 @@ internal enum class HostHapticKind {
     LONG_PRESS,
 }
 
-/** What the web UI asks for when it imports a SillyTavern folder. */
 internal sealed interface HostFolderRequest {
     data object Pick : HostFolderRequest
     data class Copy(val part: FolderPart) : HostFolderRequest
@@ -222,12 +221,11 @@ internal class WebHostBridge(
         return true
     }
 
-    /** Answers the folder request of the active app document. */
     fun sendFolderState(state: FolderState) {
         val reply = replyProxy ?: return
         val json = JSONObject().put("t", "folder")
         when (state) {
-            is FolderState.Picked -> json.put("state", "picked").put("name", state.name.takeLast(MAX_FOLDER_NAME_CHARS))
+            is FolderState.Picked -> json.put("state", "picked").put("name", state.name.filterNot(Char::isISOControl).takeLast(MAX_FOLDER_NAME_CHARS))
             FolderState.Cancelled -> json.put("state", "cancelled")
             is FolderState.Copying -> json.put("state", "copying").put("done", state.done).put("total", state.total)
             is FolderState.Copied -> json.put("state", "copied").put("path", state.path)
@@ -235,6 +233,7 @@ internal class WebHostBridge(
                 "reason",
                 when (state.reason) {
                     FolderFailure.NOT_FOUND -> "notFound"
+                    FolderFailure.NO_EXTENSIONS -> "noExtensions"
                     FolderFailure.SEVERAL -> "several"
                     FolderFailure.STORAGE -> "storage"
                     FolderFailure.UNREADABLE -> "unreadable"

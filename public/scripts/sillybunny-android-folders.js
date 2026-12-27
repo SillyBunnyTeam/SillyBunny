@@ -2,6 +2,7 @@ const ANDROID_HOST_API = Symbol.for('sillybunny.androidHost');
 
 const FAILURES = {
     notFound: 'No SillyTavern user data was found there. Point to the app folder, its data folder, or a specific user folder.',
+    noExtensions: 'No third-party extensions folder was found in that SillyTavern account.',
     several: 'Multiple SillyTavern user folders were found. Please point to the exact user folder you want to import.',
     storage: 'Not enough free storage.',
 };
@@ -26,7 +27,6 @@ export function picksImportFolder() {
 }
 
 /**
- * Lets the user pick a SillyTavern folder on the device.
  * @param {'account' | 'extensions'} part What `open()` copies for the server.
  * @returns {Promise<ImportFolder | null>} Null when the user picks none.
  * @throws {Error} When the folder holds no account, with a message for the user.
@@ -37,6 +37,7 @@ export async function pickImportFolder(part) {
     if (!picked) {
         return null;
     }
+    let closed = false;
     return {
         name: picked.name,
         open: async (onProgress) => {
@@ -46,12 +47,15 @@ export async function pickImportFolder(part) {
             }
             return copied.path;
         },
-        close: () => folders.release(),
+        close: () => {
+            if (closed) return;
+            closed = true;
+            folders.release();
+        },
     };
 }
 
 /**
- * A folder that the server can read by the path that the user typed.
  * @param {string} path
  * @returns {ImportFolder}
  */

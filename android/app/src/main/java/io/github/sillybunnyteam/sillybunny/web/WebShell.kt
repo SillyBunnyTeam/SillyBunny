@@ -48,7 +48,6 @@ import io.github.sillybunnyteam.sillybunny.BuildConfig
 import io.github.sillybunnyteam.sillybunny.R
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
 import io.github.sillybunnyteam.sillybunny.web.files.FolderImport
-import io.github.sillybunnyteam.sillybunny.web.files.FolderState
 import java.util.Locale
 import java.util.WeakHashMap
 
@@ -166,7 +165,7 @@ internal class WebShell(
     @Volatile
     private var openRouterArmed = false
 
-    private val folderImport = FolderImport(this.appContext, report = { sendFolderState(it) })
+    private val folderImport = FolderImport(this.appContext, report = { hostBridge.sendFolderState(it) })
 
     private val hostBridge = WebHostBridge(
         appContext = this.appContext,
@@ -307,8 +306,6 @@ internal class WebShell(
         }
     }
 
-    private fun sendFolderState(state: FolderState) = hostBridge.sendFolderState(state)
-
     fun exitFullscreen() {
         val current = fullscreen ?: return
         fullscreen = null
@@ -361,6 +358,7 @@ internal class WebShell(
             LaunchCookieContainment.app = null
         }
         teardownWebView()
+        folderImport.shutdown()
         popups.toList().forEach(::destroyPopup)
         handler.removeCallbacksAndMessages(null)
         session = null

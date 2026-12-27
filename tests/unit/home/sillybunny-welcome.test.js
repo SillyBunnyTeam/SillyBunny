@@ -388,8 +388,8 @@ describe('importing from SillyTavern', () => {
     describe('from a folder that the Android app picks', () => {
         const pickedFolder = (open = async () => '/data/copy') => ({ name: 'SillyTavern/data/default-user', open: jest.fn(open), close: jest.fn() });
 
-        test('names the picked folder, and copies it only after the user confirms', async () => {
-            const { importer, confirm, request } = setup();
+        test('names the picked folder, copies it only after confirmation, and releases before reload', async () => {
+            const { importer, confirm, request, reload } = setup();
             const folder = pickedFolder();
 
             const result = await importer.importPickedFolder(async () => folder);
@@ -397,8 +397,23 @@ describe('importing from SillyTavern', () => {
             expect(confirm).toHaveBeenCalledWith('SillyTavern/data/default-user');
             expect(confirm.mock.invocationCallOrder[0]).toBeLessThan(folder.open.mock.invocationCallOrder[0]);
             expect(request).toHaveBeenCalledWith('/api/users/import-sillytavern/folder', { body: { sourcePath: '/data/copy' } });
-            expect(folder.close).toHaveBeenCalledTimes(1);
+            expect(folder.close.mock.invocationCallOrder[0]).toBeLessThan(reload.mock.invocationCallOrder[0]);
             expect(result.status).toBe('imported');
+        });
+
+        test('rejects a concurrent picked-folder import without calling pick', async () => {
+            let resolvePick;
+            const firstPick = jest.fn(() => new Promise((resolve) => { resolvePick = resolve; }));
+            const secondPick = jest.fn(async () => pickedFolder());
+            const { importer } = setup({ confirmed: false });
+
+            const first = importer.importPickedFolder(firstPick);
+            const second = await importer.importPickedFolder(secondPick);
+            resolvePick(null);
+            await first;
+
+            expect(second).toEqual({ status: 'busy' });
+            expect(secondPick).not.toHaveBeenCalled();
         });
 
         test('sets no marker while the copy runs, because a page that ends then has imported nothing', async () => {

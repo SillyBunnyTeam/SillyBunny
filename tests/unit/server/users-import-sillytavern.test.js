@@ -6,6 +6,7 @@ import path from 'node:path';
 import archiver from 'archiver';
 
 import { DEFAULT_USER, UPLOADS_DIRECTORY } from '../../../src/constants.js';
+import { STORAGE_FULL_MESSAGE } from '../../../src/middleware/uploadStorage.js';
 import { readReply, startAccountServer } from '../../support/util/user-account-harness.js';
 
 const harness = await startAccountServer();
@@ -352,6 +353,24 @@ describe('POST /api/users/import-sillytavern/extensions', () => {
         expect(body.results[0]).toMatchObject({ name: 'first', status: 'failed', copiedFiles: 0, error: 'copy failure' });
         expect(body.results[1]).toMatchObject({ name: 'second', status: 'ready' });
         expect(fs.existsSync(targetFile('extensions', 'second', 'index.js'))).toBe(true);
+        expect(fs.readdirSync(targetFile('extensions')).filter(name => name.includes('-sync-'))).toEqual([]);
+    });
+
+    test('answers 507 and stops syncing when disk space runs out', async () => {
+        writeTree(extensionRoot, {
+            'first/manifest.json': JSON.stringify({ js: 'index.js' }),
+            'first/index.js': 'export {};',
+            'second/manifest.json': JSON.stringify({ js: 'index.js' }),
+            'second/index.js': 'export {};',
+        });
+        const diskFull = Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
+        const copyFile = jest.spyOn(fs.promises, 'copyFile').mockRejectedValueOnce(diskFull);
+
+        const reply = await readReply(await syncExtensions(sourceBase));
+        copyFile.mockRestore();
+
+        expect(reply).toEqual({ status: 507, body: { error: STORAGE_FULL_MESSAGE } });
+        expect(fs.existsSync(targetFile('extensions', 'second', 'index.js'))).toBe(false);
         expect(fs.readdirSync(targetFile('extensions')).filter(name => name.includes('-sync-'))).toEqual([]);
     });
 

@@ -18,7 +18,7 @@ import { SETTINGS_FILE, USER_DIRECTORY_TEMPLATE } from '../constants.js';
 import { endAllUserSessions } from '../users.js';
 import { checkForNewContent, CONTENT_TYPES } from './content-manager.js';
 import { SECRETS_FILE } from './secrets.js';
-import { color, Cache, getConfigValue, ensureDirectory, normalizeZipEntryPath, recoverFileWritesInDirectorySync } from '../util.js';
+import { color, Cache, getConfigValue, normalizeZipEntryPath, recoverFileWritesInDirectorySync } from '../util.js';
 import { ENTITY_DATE_ADDED_FILE, importEntityDateAdded } from '../entity-date-added.js';
 import { ENTITY_LAST_CHAT_FILE, importEntityLastChat } from '../entity-last-chat.js';
 import { isPathInside } from '../path-containment.js';
@@ -310,7 +310,7 @@ async function copyDirectoryTree(sourceDirectory, destinationDirectory, {
             continue;
         }
 
-        ensureDirectory(path.dirname(destinationPath));
+        await fsPromises.mkdir(path.dirname(destinationPath), { recursive: true });
         await fsPromises.copyFile(sourcePath, destinationPath);
         copiedFiles++;
         // SillyBunny: count the file for the import progress log.
@@ -370,7 +370,7 @@ async function copyAllowedFolderContents(sourceRoot, targetRoot, canRead, onFile
             continue;
         }
 
-        ensureDirectory(path.dirname(destinationPath));
+        await fsPromises.mkdir(path.dirname(destinationPath), { recursive: true });
         await fsPromises.copyFile(sourcePath, destinationPath);
         copiedEntries++;
         // SillyBunny: count the copied file for the import progress log.
@@ -524,6 +524,9 @@ async function syncThirdPartyExtension(sourcePath, targetPath, protectedRoots) {
             },
         };
     } catch (error) {
+        if (error?.code === 'ENOSPC') {
+            throw error;
+        }
         return {
             name: extensionName,
             displayName: extensionName,
@@ -798,7 +801,12 @@ async function writeZipEntries(zipFilePath, targetRoot, basePath, onFileImported
                 }
 
                 if (entry.fileName.endsWith('/')) {
-                    ensureDirectory(path.join(targetRoot, relativePath));
+                    try {
+                        fs.mkdirSync(path.join(targetRoot, relativePath), { recursive: true });
+                    } catch (dirError) {
+                        finalize(dirError);
+                        return;
+                    }
                     zipfile.readEntry();
                     return;
                 }
@@ -810,7 +818,14 @@ async function writeZipEntries(zipFilePath, targetRoot, basePath, onFileImported
                     }
 
                     const destinationPath = path.join(targetRoot, relativePath);
-                    ensureDirectory(path.dirname(destinationPath));
+                    try {
+                        fs.mkdirSync(path.dirname(destinationPath), { recursive: true });
+                    } catch (dirError) {
+                        readStream.on('error', () => { });
+                        readStream.destroy();
+                        finalize(dirError);
+                        return;
+                    }
 
                     if (relativePath === ENTITY_DATE_ADDED_FILE || relativePath === ENTITY_LAST_CHAT_FILE) {
                         const chunks = [];
@@ -1124,6 +1139,9 @@ router.post('/import-sillytavern/extensions', requireAdminMiddleware, async (req
         return response.json(syncReport);
     } catch (error) {
         console.error('SillyTavern extension sync failed:', error);
+        if (error?.code === 'ENOSPC') {
+            return response.status(507).json({ error: STORAGE_FULL_MESSAGE });
+        }
         return response.status(400).json({ error: error.message || 'Failed to sync third-party extensions from that SillyTavern folder.' });
     }
 });

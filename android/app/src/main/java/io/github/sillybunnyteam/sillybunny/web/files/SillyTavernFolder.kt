@@ -22,7 +22,6 @@ internal interface FolderSource {
     fun open(file: FolderEntry): InputStream
 }
 
-/** The folder that the user picked with `ACTION_OPEN_DOCUMENT_TREE`. */
 internal class DocumentTree(private val resolver: ContentResolver, private val tree: Uri) : FolderSource {
     override val root: FolderEntry by lazy(LazyThreadSafetyMode.NONE) {
         val id = DocumentsContract.getTreeDocumentId(tree)
@@ -38,20 +37,25 @@ internal class DocumentTree(private val resolver: ContentResolver, private val t
 
     private fun query(uri: Uri): List<FolderEntry> = ask {
         resolver.query(uri, COLUMNS, null, null, null)?.use { cursor ->
+            val extras = cursor.extras
             // A cloud provider can answer with the part of a folder that it already knows.
-            if (cursor.extras.getBoolean(DocumentsContract.EXTRA_LOADING) || cursor.extras.getString(DocumentsContract.EXTRA_ERROR) != null) {
+            if (extras?.getBoolean(DocumentsContract.EXTRA_LOADING) == true || extras?.getString(DocumentsContract.EXTRA_ERROR) != null) {
                 throw IOException("The folder is not complete on this device")
             }
+            // Providers may ignore the requested projection and return columns in their default order.
+            val idIndex = cursor.getColumnIndex(Document.COLUMN_DOCUMENT_ID)
+            if (idIndex < 0) throw IOException("The folder's app returned no document id")
+            val nameIndex = cursor.getColumnIndex(Document.COLUMN_DISPLAY_NAME)
+            val mimeIndex = cursor.getColumnIndex(Document.COLUMN_MIME_TYPE)
+            val sizeIndex = cursor.getColumnIndex(Document.COLUMN_SIZE)
             buildList {
                 while (cursor.moveToNext()) {
-                    add(
-                        FolderEntry(
-                            id = cursor.getString(0),
-                            name = cursor.getString(1).orEmpty(),
-                            isFolder = cursor.getString(2) == Document.MIME_TYPE_DIR,
-                            size = if (cursor.isNull(3)) 0 else cursor.getLong(3).coerceAtLeast(0),
-                        ),
-                    )
+                    val id = if (cursor.isNull(idIndex)) null else cursor.getString(idIndex)
+                    if (id.isNullOrEmpty()) continue
+                    val name = if (nameIndex >= 0 && !cursor.isNull(nameIndex)) cursor.getString(nameIndex).orEmpty() else ""
+                    val isFolder = mimeIndex >= 0 && !cursor.isNull(mimeIndex) && cursor.getString(mimeIndex) == Document.MIME_TYPE_DIR
+                    val size = if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex).coerceAtLeast(0L) else 0L
+                    add(FolderEntry(id = id, name = name, isFolder = isFolder, size = size))
                 }
             }
         }
@@ -85,6 +89,41 @@ internal object SillyTavernFolder {
         "OpenAI Settings",
         "themes",
         "extensions",
+    )
+
+    /** Kept equal to `IMPORTABLE_RELATIVE_PATHS` in `src/endpoints/users-private.js`; `android-folder-import.test.js` compares them. */
+    val IMPORTABLE_TOP_LEVEL = setOf(
+        "settings.json",
+        "secrets.json",
+        "entity-date-added.json",
+        "entity-last-chat.json",
+        "thumbnails",
+        "worlds",
+        "user",
+        "User Avatars",
+        "groups",
+        "group chats",
+        "chats",
+        "characters",
+        "backgrounds",
+        "NovelAI Settings",
+        "KoboldAI Settings",
+        "OpenAI Settings",
+        "TextGen Settings",
+        "themes",
+        "movingUI",
+        "extensions",
+        "instruct",
+        "context",
+        "QuickReplies",
+        "assets",
+        "vectors",
+        "backups",
+        "sysprompt",
+        "reasoning",
+        "InChatAgents",
+        "InChatAgentGroups",
+        "conversations",
     )
 
     sealed interface Result {

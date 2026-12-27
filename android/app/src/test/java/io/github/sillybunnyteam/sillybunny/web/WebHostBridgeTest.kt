@@ -371,7 +371,7 @@ class WebHostBridgeTest {
         val replies = mutableListOf<JSONObject>()
         requireNotNull(platform.listener).onMessage("""{"t":"ready","doc":"d1"}""", appUri, true) { replies += JSONObject(it) }
 
-        bridge.sendFolderState(FolderState.Picked("SillyTavern/data/default-user"))
+        bridge.sendFolderState(FolderState.Picked("SillyTavern\u0000/\u0007data/default-user"))
         bridge.sendFolderState(FolderState.Copying(3, 40))
         bridge.sendFolderState(FolderState.Copied("/data/copy"))
         FolderFailure.entries.forEach { bridge.sendFolderState(FolderState.Failed(it)) }
@@ -380,7 +380,7 @@ class WebHostBridgeTest {
         assertEquals("SillyTavern/data/default-user", replies[0].getString("name"))
         assertEquals(3 to 40, replies[1].getInt("done") to replies[1].getInt("total"))
         assertEquals("/data/copy", replies[2].getString("path"))
-        assertEquals(listOf("notFound", "several", "storage", "unreadable"), replies.drop(3).map { it.getString("reason") })
+        assertEquals(listOf("notFound", "noExtensions", "several", "storage", "unreadable"), replies.drop(3).map { it.getString("reason") })
         bridge.detach()
     }
 }

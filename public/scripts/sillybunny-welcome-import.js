@@ -30,6 +30,42 @@ const ZIP_ENDPOINT = '/api/users/import-sillytavern/zip';
 export function createSillyTavernImport({ request, confirm, reload, markImportPending, clearImportPending }) {
     let busy = false;
 
+    function rewriteSourcePath(text, sourcePath, displayName) {
+        if (typeof text !== 'string' || !sourcePath || sourcePath === displayName) return text;
+        return text.replaceAll(sourcePath, () => displayName);
+    }
+
+    /**
+     * @param {string} sourceName What the user is asked to confirm.
+     * @param {string} endpoint
+     * @param {() => Promise<{ body: unknown, useFormData?: boolean }>} prepare Runs after the user confirms.
+     * @param {(() => void) | undefined} onStart
+     * @param {(() => void) | undefined} [onBeforeReload]
+     * @returns {Promise<ImportResult>}
+     */
+    async function runUnlocked(sourceName, endpoint, prepare, onStart, onBeforeReload) {
+        if (!(await confirm(sourceName))) {
+            return { status: 'cancelled' };
+        }
+        let sourcePath = '';
+        try {
+            onStart?.();
+            const options = await prepare();
+            if (options?.body && typeof options.body === 'object' && 'sourcePath' in options.body && typeof options.body.sourcePath === 'string') {
+                sourcePath = options.body.sourcePath;
+            }
+            markImportPending();
+            const result = await request(endpoint, options);
+            onBeforeReload?.();
+            reload();
+            return { status: 'imported', message: rewriteSourcePath(result?.message ?? '', sourcePath, sourceName) };
+        } catch (error) {
+            clearImportPending();
+            const message = error instanceof Error ? error.message : String(error);
+            return { status: 'failed', message: rewriteSourcePath(message, sourcePath, sourceName) };
+        }
+    }
+
     /**
      * @param {string} sourceName What the user is asked to confirm.
      * @param {string} endpoint
@@ -43,20 +79,7 @@ export function createSillyTavernImport({ request, confirm, reload, markImportPe
         }
         busy = true;
         try {
-            if (!(await confirm(sourceName))) {
-                return { status: 'cancelled' };
-            }
-            try {
-                onStart?.();
-                const options = await prepare();
-                markImportPending();
-                const result = await request(endpoint, options);
-                reload();
-                return { status: 'imported', message: result?.message ?? '' };
-            } catch (error) {
-                clearImportPending();
-                return { status: 'failed', message: error instanceof Error ? error.message : String(error) };
-            }
+            return await runUnlocked(sourceName, endpoint, prepare, onStart);
         } finally {
             busy = false;
         }
@@ -68,19 +91,25 @@ export function createSillyTavernImport({ request, confirm, reload, markImportPe
      * @returns {Promise<ImportResult>}
      */
     async function importPickedFolder(pick, { onStart } = {}) {
-        let folder;
-        try {
-            folder = await pick();
-        } catch (error) {
-            return { status: 'failed', message: error instanceof Error ? error.message : String(error) };
+        if (busy) {
+            return { status: 'busy' };
         }
-        if (!folder) {
-            return { status: 'cancelled' };
-        }
+        busy = true;
+        let folder = null;
         try {
-            return await run(folder.name, FOLDER_ENDPOINT, async () => ({ body: { sourcePath: await folder.open() } }), onStart);
+            try {
+                folder = await pick();
+            } catch (error) {
+                return { status: 'failed', message: error instanceof Error ? error.message : String(error) };
+            }
+            if (!folder) {
+                return { status: 'cancelled' };
+            }
+            // Release the Android staging copy before reload triggers pagehide/abandon.
+            return await runUnlocked(folder.name, FOLDER_ENDPOINT, async () => ({ body: { sourcePath: await folder.open() } }), onStart, () => folder.close());
         } finally {
-            folder.close();
+            folder?.close();
+            busy = false;
         }
     }
 

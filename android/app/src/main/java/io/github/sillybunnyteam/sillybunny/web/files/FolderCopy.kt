@@ -6,11 +6,12 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.CancellationException
 
-/** The part of an account that an import needs. */
 internal enum class FolderPart { ACCOUNT, EXTENSIONS }
 
 /** The device has no room for the copy and for the import that follows it. */
 internal class StorageFullException(cause: Throwable? = null) : IOException("Not enough free storage", cause)
+
+internal class MissingExtensionsException : IOException("No third-party extensions folder was found")
 
 /**
  * Copies [account] of [source] into [target], a new folder of the app. Blocking; what a failed copy wrote stays, for the
@@ -30,16 +31,26 @@ internal class FolderCopy(
 ) {
     private class Planned(val file: FolderEntry, val target: File)
 
+    private var visitedEntries = 0
+
     fun run() {
         val files = mutableListOf<Planned>()
         makeFolder(target)
         when (part) {
-            FolderPart.ACCOUNT -> plan(account, target, 0, files)
-            FolderPart.EXTENSIONS -> source.children(account).find { it.isFolder && it.name == EXTENSIONS }?.let {
-                plan(it, childOf(target, it.name), 0, files)
+            FolderPart.ACCOUNT -> plan(account, target, 0, setOf(account.id), SillyTavernFolder.IMPORTABLE_TOP_LEVEL, files)
+            FolderPart.EXTENSIONS -> {
+                val extensions = source.children(account).find { it.isFolder && it.name == EXTENSIONS }
+                    ?: throw MissingExtensionsException()
+                plan(extensions, childOf(target, extensions.name), 0, setOf(account.id, extensions.id), null, files)
             }
         }
-        if (files.sumOf { it.file.size } * COPIES > usableBytes()) throw StorageFullException()
+        var plannedBytes = 0L
+        val budget = usableBytes().coerceAtLeast(0L) / COPIES
+        for (planned in files) {
+            val size = planned.file.size.coerceAtLeast(0L)
+            if (size > budget - plannedBytes) throw StorageFullException()
+            plannedBytes += size
+        }
 
         val buffer = ByteArray(BUFFER_BYTES)
         files.forEachIndexed { index, planned ->
@@ -48,7 +59,14 @@ internal class FolderCopy(
         }
     }
 
-    private fun plan(folder: FolderEntry, target: File, depth: Int, files: MutableList<Planned>) {
+    private fun plan(
+        folder: FolderEntry,
+        target: File,
+        depth: Int,
+        ancestors: Set<String>,
+        allowedTopLevel: Set<String>?,
+        files: MutableList<Planned>,
+    ) {
         checkCancelled()
         // A provider can follow links, and a link to a parent folder has no end.
         if (depth > MAX_DEPTH) throw IOException("The folder is too deep: ${folder.name}")
@@ -60,7 +78,14 @@ internal class FolderCopy(
             // A provider can hold two files of one name, and the second would replace the first.
             if (!names.add(child.name)) throw IOException("Two files are named ${child.name}")
             val childTarget = childOf(target, child.name)
-            if (child.isFolder) plan(child, childTarget, depth + 1, files) else files += Planned(child, childTarget)
+            if (depth == 0 && allowedTopLevel != null && child.name !in allowedTopLevel) continue
+            if (++visitedEntries > MAX_ENTRIES) throw IOException("The folder has too many entries")
+            if (child.isFolder) {
+                if (child.id in ancestors) throw IOException("The folder contains a link loop: ${child.name}")
+                plan(child, childTarget, depth + 1, ancestors + child.id, null, files)
+            } else {
+                files += Planned(child, childTarget)
+            }
         }
     }
 
@@ -104,6 +129,7 @@ internal class FolderCopy(
     private companion object {
         const val COPIES = 2
         const val MAX_DEPTH = 32
+        const val MAX_ENTRIES = 250_000
         const val BUFFER_BYTES = 128 * 1024
         const val EXTENSIONS = "extensions"
         const val GIT = ".git"

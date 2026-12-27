@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import express from 'express';
@@ -46,11 +47,12 @@ async function start(storage) {
 /**
  * @param {string} url
  * @param {string} user
+ * @param {string} [method]
  */
-async function upload(url, user) {
+async function upload(url, user, method = 'POST') {
     const body = new FormData();
     body.append('avatar', new Blob([OVER_THE_LIMIT]), 'backup.zip');
-    const response = await fetch(url, { method: 'POST', headers: { 'x-test-user': user }, body });
+    const response = await fetch(url, { method, headers: { 'x-test-user': user }, body });
     return { status: response.status, text: await response.text() };
 }
 
@@ -87,5 +89,38 @@ describe('a backup import above uploads.maxFileSizeMb', () => {
 
     test('names a full disk instead of a server error', async () => {
         expect(await upload(await start(fullDisk) + BACKUP_IMPORT, 'admin')).toEqual({ status: 507, text: 'Not enough free storage.' });
+    });
+
+    test('keeps the upload limit on non-POST requests to the backup import path', async () => {
+        expect((await upload(server + BACKUP_IMPORT, 'admin', 'PUT')).status).toBe(413);
+    });
+
+    test('removes the partial upload file when storage fails with ENOSPC', async () => {
+        const isolatedUploads = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'sillybunny-enospc-cleanup-'));
+        const writeSpy = jest.spyOn(fs, 'createWriteStream').mockImplementationOnce(/** @type {any} */ ((filePath) => {
+            const stream = fs.createWriteStream(filePath);
+            stream.once('finish', () => {
+                stream.emit('error', Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC', syscall: 'write' }));
+            });
+            return stream;
+        }));
+        try {
+            const storage = createUploadStorage(isolatedUploads);
+            const baseRemove = storage._removeFile.bind(storage);
+            const removeSpy = jest.fn((req, file, cb) => baseRemove(req, file, cb));
+            storage._removeFile = removeSpy;
+
+            const error = await new Promise((resolve) => {
+                storage._handleFile(/** @type {any} */ ({}), /** @type {any} */ ({
+                    stream: Readable.from(['partial']),
+                }), resolve);
+            });
+            expect(error?.code).toBe('ENOSPC');
+            expect(removeSpy).toHaveBeenCalledTimes(1);
+            expect(fs.readdirSync(isolatedUploads)).toEqual([]);
+        } finally {
+            writeSpy.mockRestore();
+            fs.rmSync(isolatedUploads, { recursive: true, force: true });
+        }
     });
 });

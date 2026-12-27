@@ -31,7 +31,6 @@ import java.io.InputStream
 import java.util.ArrayDeque
 import java.util.concurrent.Executor
 
-/** Picking a SillyTavern folder: which account is found, what is copied, and when the copy is deleted. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29, 37])
 class FolderImportTest {
@@ -84,6 +83,7 @@ class FolderImportTest {
         "data/cookie-secret.txt" to "secret",
         "data/_storage/item" to "item",
         "data/default-user/settings.json" to "{}",
+        "data/default-user/backup.zip" to "old-backup",
         "data/default-user/chats/Ada/first chat.jsonl" to "hello",
         "data/default-user/worlds/" to "",
         "data/default-user/extensions/tool/manifest.json" to "{}",
@@ -126,6 +126,15 @@ class FolderImportTest {
         import.pickAndAnswer()
         import.copy(FolderPart.EXTENSIONS)
         assertEquals(setOf("extensions/tool/manifest.json"), filesIn(copy))
+    }
+
+    @Test
+    fun anExtensionSyncWithoutAnExtensionsFolderFailsWithNoExtensions() {
+        val import = import(Tree("ada", mapOf("settings.json" to "{}")))
+        import.pickAndAnswer()
+        import.copy(FolderPart.EXTENSIONS)
+        assertEquals(FolderState.Failed(FolderFailure.NO_EXTENSIONS), states.last())
+        assertEquals(emptyList<String>(), copies)
     }
 
     @Test
@@ -189,11 +198,14 @@ class FolderImportTest {
     @Test
     fun aCopyThatIsNotFinishedEndsWithItsPageAndTellsNothing() {
         for (end in listOf(FolderImport::release, FolderImport::abandon)) {
+            states.clear()
             val import = import(Tree("SillyTavern", install), worker = Executor(steps::add))
             import.pickAndAnswer()
-            steps.remove().run()
-            import.copy(FolderPart.ACCOUNT)
+            while (steps.isNotEmpty()) steps.remove().run()
+            assertEquals(listOf(FolderState.Picked("SillyTavern/data/default-user")), states)
             states.clear()
+            import.copy(FolderPart.ACCOUNT)
+            assertEquals(1, steps.size)
             end(import)
             while (steps.isNotEmpty()) steps.remove().run()
             assertTrue(states.isEmpty())
@@ -236,6 +248,20 @@ class FolderImportTest {
     }
 
     @Test
+    fun hugeReportedSizesDoNotOverflowTheStorageCheck() {
+        val source = object : FolderSource {
+            override val root = FolderEntry("root", "ada", true, 0)
+            override fun children(folder: FolderEntry) = listOf(
+                FolderEntry("1", "settings.json", false, Long.MAX_VALUE / 2 + 1),
+            )
+            override fun open(file: FolderEntry): InputStream = ByteArrayInputStream(ByteArray(1))
+        }
+        assertThrows(StorageFullException::class.java) {
+            FolderCopy(source, source.root, staging, FolderPart.ACCOUNT, { 1_000_000L }, { false }, { _, _ -> }).run()
+        }
+    }
+
+    @Test
     fun aNameThatLeavesTheFolderIsRefused() {
         for (name in listOf("..", ".", "", "a/b", "a\u0000b")) {
             val source = object : FolderSource {
@@ -266,7 +292,11 @@ class FolderImportTest {
     fun aLinkToAParentFolderEndsTheCopy() {
         val source = object : FolderSource {
             override val root = FolderEntry("root", "ada", true, 0)
-            override fun children(folder: FolderEntry) = listOf(FolderEntry("root", "again", true, 0))
+            override fun children(folder: FolderEntry) = if (folder.id == "root") {
+                listOf(FolderEntry("chats", "chats", true, 0))
+            } else {
+                listOf(FolderEntry("root", "again", true, 0))
+            }
             override fun open(file: FolderEntry): InputStream = error("no files")
         }
         assertThrows(IOException::class.java) {
@@ -274,18 +304,19 @@ class FolderImportTest {
         }
     }
 
-    /** The provider of another app, over the two queries and the open that [DocumentTree] makes. */
     class Provider : android.content.ContentProvider() {
         override fun onCreate() = true
 
         override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?) = when (uri.lastPathSegment) {
-            "children" -> MatrixCursor(checkNotNull(projection)).apply {
-                addRow(arrayOf<Any?>("home/a.txt", "a.txt", "text/plain", null))
-                addRow(arrayOf<Any?>("home/chats", "chats", Document.MIME_TYPE_DIR, 4096L))
+            "children" -> MatrixCursor(arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_MIME_TYPE, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_LAST_MODIFIED, Document.COLUMN_SIZE)).apply {
+                addRow(arrayOf<Any?>("home/a.txt", "text/plain", "a.txt", 1_700_000_000_000L, null))
+                addRow(arrayOf<Any?>("home/chats", Document.MIME_TYPE_DIR, "chats", 1_700_000_000_000L, 4096L))
             }
             "loading" -> MatrixCursor(checkNotNull(projection)).apply { extras = Bundle().apply { putBoolean(DocumentsContract.EXTRA_LOADING, true) } }
             "failed" -> MatrixCursor(checkNotNull(projection)).apply { extras = Bundle().apply { putString(DocumentsContract.EXTRA_ERROR, "offline") } }
-            "home" -> MatrixCursor(checkNotNull(projection)).apply { addRow(arrayOf<Any?>("home", "Home", Document.MIME_TYPE_DIR, null)) }
+            "home" -> MatrixCursor(arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_MIME_TYPE, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_SIZE)).apply {
+                addRow(arrayOf<Any?>("home", Document.MIME_TYPE_DIR, "Home", null))
+            }
             else -> throw IllegalStateException("provider bug")
         }
 
