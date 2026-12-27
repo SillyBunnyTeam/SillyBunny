@@ -60,6 +60,10 @@ for (const phone of [false, true]) {
             await expect(container.locator('.gg-action-button:visible').first()).toBeVisible();
             await page.evaluate(() => window.SillyTavern.getContext().executeSlashCommandsWithOptions('/inputhistory-config key=showArrowButtons false'));
             await expect(history).toHaveCount(1);
+            await page.evaluate(() => window.SillyTavern.getContext().executeSlashCommandsWithOptions('/inputhistory-config key=showHistoryButton false'));
+            await expect(history).toHaveCount(0);
+            await page.evaluate(() => window.SillyTavern.getContext().executeSlashCommandsWithOptions('/inputhistory-config key=showHistoryButton true'));
+            await expect(history).toHaveCount(1);
             await openPage(page, 'right:interface');
             await expect(barSwitch).toBeChecked();
             await barSwitch.uncheck();
