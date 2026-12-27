@@ -112,8 +112,9 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
             await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
             const search = page.locator('#sb-universal-search input');
             await search.fill('Thumbnail Quality');
-            await expect(page.locator('.sb-search-result')).not.toHaveCount(0);
-            await expect(page.locator('.sb-search-result').first()).toContainText('Quality');
+            const thumbnails = page.getByRole('group', { name: 'Customize · Thumbnails', exact: true });
+            const quality = thumbnails.getByRole('option').filter({ has: page.locator('strong', { hasText: /^Quality$/ }) });
+            await expect(quality).toBeVisible();
             expect(adminRequests).toHaveLength(0);
             await search.fill('config.yaml');
             await search.fill('no-such-startup-setting-982734');
