@@ -66,6 +66,7 @@ inEngines(() => {
             // The row inputs of these pages stay in the document when another page opens, so one read per theme covers them.
             await openPage(page, 'right:data-security');
             await openPage(page, 'right:messages');
+            await openPage(page, 'right:replies');
             const rowInputs = {
                 entry: '#sb-import-path-input',
                 'spin row': '#auto_swipe_minimum_length',

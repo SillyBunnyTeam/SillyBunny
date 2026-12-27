@@ -788,7 +788,13 @@ export async function importTabsModule(options = {}) {
         'scripts/sillybunny-background-gallery.js': { initBackgroundGallery: jest.fn(async () => {}) },
         'scripts/sillybunny-server-tools.js': {
             createServerTools: jest.fn(() => ({
-                buildServerAdminPanel: jest.fn(async () => true),
+                buildServerAdminPanel: jest.fn(async (tabId = 'server') => ({
+                    id: tabId,
+                    panel: document.createElement('div'),
+                    button: null,
+                    searchRoot: document.createElement('div'),
+                    onActivate: jest.fn(),
+                })),
                 buildConsoleLogsPanel: jest.fn(() => ({
                     id: 'console-logs',
                     panel: document.createElement('div'),

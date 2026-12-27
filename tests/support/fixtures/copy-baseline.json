@@ -1999,7 +1999,6 @@
         {"surface":"header.list.prompt","role":"heading","text":"${} active · ${} tokens","expected":"${} Active · ${} Tokens","target":"header.sb-list-header.sb-prompt-list-header > div.sb-list-header__titles"},
         {"surface":"header.list.worldinfo","role":"heading","text":"${} entries · ${} active","expected":"${} Entries · ${} Active","target":"header.sb-list-header.sb-wi-list-header > button.sb-list-header__title-button.sb-wi-book-switcher > div.sb-list-header__titles"},
         {"surface":"header.list.worldinfo","state":"selection-mode","role":"heading","text":"${} selected","expected":"${} Selected","target":"header.sb-wi-selection-header.sb-selection-header-host > div.sb-selection-header > h2.sb-selection-title"},
-        {"surface":"header.settings.sidebar","state":"search-open","role":"tooltip","text":"Change or modify the appearance of the SillyBunny graphical shell","expected":"","target":"nav#sb-settings-tab-list > button.sb-settings-tab"},
         {"surface":"header.topbar.icons-only","role":"accessible name","text":"${}. Tap to return to the chat.","expected":"","target":"div#sb-topbar-title.sb-brand-title"},
         {"surface":"header.topbar.icons-only","state":"long-title","role":"accessible name","text":"${}. Tap to return to the chat.","expected":"","target":"div#sb-topbar-title.sb-brand-title"},
         {"surface":"header.topbar.icons-only","state":"search-open","role":"accessible name","text":"${}. Tap to return to the chat.","expected":"","target":"div#sb-topbar-title.sb-brand-title"},

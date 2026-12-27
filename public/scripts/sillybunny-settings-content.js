@@ -35,13 +35,12 @@ const SB_SETTINGS_TAB_SECTIONS = Object.freeze({
 });
 
 /**
- * Header-adjacent controls that describe the server or the account rather than the UI shell.
+ * Header-adjacent controls that describe account, language, and saved user data rather than the UI shell.
  *
  * They are authored in `#user-settings-block`'s header rows because that is where the markup
- * happened to sit, but Language, Account, Usage Stats, Version, the cache controls, Download Backup,
- * and Settings Snapshots all act on saved data or the backend, so they read as Data
- * content. They move in this order, ahead of Import & Restore. The groups are built when the tab
- * opens (`presentDataSecurity`), not by the section order of this file.
+ * happened to sit, so Language, Account, Usage Stats, Version, the cache controls, Download Backup,
+ * and Settings Snapshots move into Data in this order, ahead of Import & Restore. The groups are built
+ * when the tab opens (`presentDataSecurity`), not by the section order of this file.
  */
 const SB_DATA_SECURITY_SECTIONS = Object.freeze([
     '#UI-language-block',
@@ -966,7 +965,7 @@ function detach(element) {
 /**
  * Resolves a section selector to the element that should actually move.
  *
- * Most selectors name the section directly. The streaming and sound controls resolve to a checkbox
+ * Most selectors name the section directly. The sound controls resolve to a checkbox
  * inside a `<label class="checkbox_label">`, and it is the label that reads as a settings row, so
  * the closest one is returned instead, because moving the bare input would strand its label text.
  *
@@ -1003,7 +1002,7 @@ function resolveSectionTarget(scope, selector) {
  * responsible for leaving it in the document but unpainted.
  *
  * @param {HTMLElement} originalContent wrapper holding the original settings markup
- * @returns {(Record<string, HTMLElement> & {missing: string[]})|null}
+ * @returns {(Record<string, HTMLElement|string[]> & { dataSecurity: HTMLElement, missing: string[] })|null}
  */
 export function splitUserSettingsContent(originalContent) {
     const contentBlock = originalContent?.querySelector?.('#user-settings-block-content');

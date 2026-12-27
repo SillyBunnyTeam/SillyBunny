@@ -468,7 +468,7 @@ inEngines(() => {
             await closeSettingsPageThroughUi(page);
             await checkpoint('Backend · closed');
 
-            await visitSection('Customize', 'right', ['appearance', 'extensions', 'interface', 'messages', 'data-security', 'logs']);
+            await visitSection('Customize', 'right', ['appearance', 'backgrounds', 'interface', 'bars', 'chat-style', 'messages', 'replies', 'characters-prompts', 'extensions', 'data-security', 'thumbnails', 'server', 'logs']);
             await page.keyboard.press('Escape');
             await expect(settingsPage).toHaveAttribute('hidden', '');
             await checkpoint('Customize · closed');

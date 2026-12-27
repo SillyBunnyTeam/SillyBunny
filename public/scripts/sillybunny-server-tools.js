@@ -939,7 +939,9 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
         state.thumbnailRecommended = data?.recommended ?? state.thumbnailRecommended;
         state.thumbnailRecommendedMobile = data?.recommendedMobile ?? state.thumbnailRecommendedMobile;
         state.thumbnailSettingsLoaded = true;
-        setServerAdminMessage(refs.thumbnailNote, 'Thumbnail settings loaded. Saving applies to new thumbnails immediately.', 'neutral');
+        if (!draft.size) {
+            setServerAdminMessage(refs.thumbnailNote, 'Thumbnail settings loaded. Saving applies to new thumbnails immediately.', 'neutral');
+        }
     }
 
     async function refreshThumbnailDraft(request, expectedRevision) {
@@ -1009,7 +1011,7 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
     async function refreshServerAdminPanel({ forceConfig = false, thumbnailsOnly = false } = {}) {
         const state = getServerAdminState();
         const refs = getServerAdminRefs();
-        const shouldLoadConfig = forceConfig || !state.configLoaded;
+        const shouldLoadConfig = !thumbnailsOnly && (forceConfig || !state.configLoaded);
         const shouldLoadThumbnails = forceConfig || !state.thumbnailSettingsLoaded;
 
         if (!refs || state.busy || state.restarting) {
@@ -1018,7 +1020,9 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
 
         state.busy = true;
         updateServerAdminInteractivity();
-        setServerAdminMessage(refs.statusNote, 'Loading server status…');
+        if (!thumbnailsOnly) {
+            setServerAdminMessage(refs.statusNote, 'Loading server status…');
+        }
         if (shouldLoadConfig) {
             refs.configState.textContent = state.configLoaded ? 'Refreshing…' : 'Loading…';
             refs.configState.dataset.state = 'loading';

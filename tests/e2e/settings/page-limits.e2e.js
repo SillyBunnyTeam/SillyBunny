@@ -18,8 +18,10 @@ async function countGroups(panel) {
         return collectSearchGroups(root).map(group => ({
             name: group.title,
             count: group.rows.reduce((sum, { element }) => {
-                const rows = element.querySelectorAll('.ds-row');
-                return sum + (rows.length ? [...rows].filter(visible).length : Number(visible(element)));
+                const nestedRows = [...element.querySelectorAll('.ds-row')].filter(row => !row.querySelector('.ds-row'));
+                const visibleNested = nestedRows.filter(visible).length;
+                if (visibleNested) return sum + visibleNested;
+                return sum + Number((!nestedRows.length || element.matches('.ds-row')) && visible(element));
             }, 0),
         }));
     });

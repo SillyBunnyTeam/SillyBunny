@@ -440,7 +440,7 @@ function loadControllerOrReport(load, label) {
     return load().catch(error => reportLazyModuleFailure(label, error));
 }
 
-/** Appearance holds raw upstream rows until its module has regrouped them, and the settings passes must not reshape them first. */
+/** The split Customize pages hold raw upstream rows until the Appearance module has regrouped them, so settings passes wait. */
 function isSettingsSplitPending(tabId) {
     return Object.hasOwn(SB_USER_SETTINGS_CONTAINER_IDS, tabId) && appearanceModule === null;
 }
@@ -810,7 +810,7 @@ function invalidateUserSettingsTabSearchIndexes() {
 /**
  * Every root that holds Customize settings content, in the order a user sees them.
  *
- * Each Customize tab has its own container, so the three containers are the live roots.
+ * Each split Customize tab has its own container, so those containers are the live roots.
  * The legacy block is kept on the list last because it stays in the document and third-party
  * drawers still append into it; it has no settings left, so it contributes nothing in practice.
  *

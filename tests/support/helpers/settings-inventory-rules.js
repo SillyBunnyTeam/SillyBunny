@@ -22,7 +22,7 @@ const SKIP_SELECTORS = Object.freeze({
 
 /**
  * What a page has when it has finished loading, for the pages that fill themselves from the server after the page's own
- * ready selector is there. Until then every control of Server is disabled and its branch select does not exist.
+ * ready selector is there. Until then Thumbnails and Server controls are disabled and the branch select does not exist.
  */
 const READY_EXTRAS = Object.freeze({
     'settings.customize.thumbnails': ['[data-sb-panel="thumbnails"] button:has-text("Save Thumbnails"):enabled'],
