@@ -84,6 +84,7 @@ async function bootPersonaTabShell({ useRealDynamicStyles = false, listAvatarsIm
                 setPersonaEditorAdapter: setAdapter,
                 usePersona: jest.fn(async () => {}),
             },
+            'scripts/sillybunny-persona-memory.js': { isPersonaMemoryOn: () => true },
             'scripts/sillybunny-delete-confirm.js': { confirmDestructiveAction: jest.fn(async () => false) },
             'scripts/popup.js': {
                 Popup: jest.fn(),

@@ -37,7 +37,6 @@ describe('the prefetch of the workspace', () => {
         failFirstImport = false;
         chrome = {
             disableConversationModeForCurrentCharacter: jest.fn(),
-            getDefaultConversationAvatar: jest.fn(() => 'default.png'),
             openConversationWorkspaceForAvatar: jest.fn(async () => true),
             selectConversation: jest.fn(async () => true),
         };

@@ -1028,7 +1028,9 @@ async function openRecentConversationChat(avatarId, groupId = '', chatId = '', {
     try {
         setConversationWelcomeOpeningSuppressed(true);
         const conversationModule = await import('./sillybunny-conversation.js');
-        const opened = await conversationModule.openConversationWorkspaceForAvatar?.(avatarId, {
+        // SillyBunny: open Home Conversation chats under Conversation mode's own persona rather than Roleplay's.
+        const openConversation = conversationModule.openWelcomeConversation ?? conversationModule.openConversationWorkspaceForAvatar;
+        const opened = await openConversation?.(avatarId, {
             chatId,
             groupId: groupId || null,
             showToast: false,

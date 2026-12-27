@@ -1160,8 +1160,6 @@
         "public/scripts/personas.js": {
             "fc791f427876": "getCharaFilename,",
             "393c6b14bfea": "- uuidv4,",
-            "7e967e28d74d": "import { isMobile } from './RossAscends-mods.js';",
-            "5c10a2935137": "const PERSONA_APPENDICES_METADATA_KEY = 'persona_appendices';",
             "92e42f5a7447": "const avatarUrl = getThumbnailUrlForViewport('persona', avatarId, isFi",
             "017eaf2c5671": "* @param {object} [options] SillyBunny list-readiness options.",
             "ac5ebe1d6393": "* @param {boolean} [refreshOverwrite=false] Whether to refresh an over",
@@ -1171,13 +1169,11 @@
             "65fa51268825": "const description = String(power_user.persona_description ?? $('#perso",
             "e5d147267a86": "const descriptor = power_user.persona_descriptions?.[user_avatar];",
             "757987eb0e04": "syncPersonaDescriptionFromDescriptor();",
-            "10da1d8e7ff9": "- power_user.persona_description = descriptor.description ?? '';",
             "8473c7f78f93": "appendices: [],",
             "ccd57d7b7480~2": "appendices: [],",
             "8996476f9d2a": "const appendixMetadata = getLegacyPersonaAppendicesMetadata();",
             "d5f660aee31c": "if (avatarId === user_avatar) {",
             "221a0780e2aa": "appendices: [],",
-            "757987eb0e04~2": "syncPersonaDescriptionFromDescriptor();",
             "9acaa95850b6": "appendices: getPersonaAppendices(avatarId).map(appendix => ({ ...appen",
             "88fb5b817d4c": "await refreshPersonaAvatar(avatarId);",
             "3963d04ba751": "const avatarMatch = Object.entries(power_user.personas).find(([avatar,"
