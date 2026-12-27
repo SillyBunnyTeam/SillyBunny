@@ -90,7 +90,7 @@ inEngines(() => {
             await expect(page.locator('#sb-settings-page')).toBeVisible();
             await openPage(page, 'characters:persona');
             const editor = page.locator('#sb-settings-content');
-            const searchToggle = editor.locator('.sb-persona-list-header').getByRole('button', { name: 'Search', exact: true });
+            const searchToggle = editor.locator('.sb-persona-list').getByRole('button', { name: 'Search', exact: true });
             await expect(searchToggle).toBeVisible();
             expect(await page.evaluate(() => document.activeElement?.matches('input, textarea') ?? false)).toBe(false);
 

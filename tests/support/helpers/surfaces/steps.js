@@ -10,10 +10,10 @@ import { pageLabel, settle } from './settle.js';
 import { fixture as LOGIT_BIAS } from './needs/logit-bias.js';
 
 export async function openArchiveFromHeader(page, keyboard = false) {
-    const drawer = page.locator('.sb-character-list:not(.sb-character-list--preparing) #sbca_drawer_button');
+    const drawer = page.locator('#rm_characters_block .sb-character-list:not(.sb-character-list--preparing) #sbca_drawer_button');
     await drawer.waitFor({ state: 'attached' });
     const folded = !await drawer.isVisible();
-    const opener = folded ? page.locator('.sb-character-list__header [data-action-id="more"]') : drawer;
+    const opener = folded ? page.locator('#rm_characters_block .sb-character-list__header [data-action-id="more"]') : drawer;
     const activate = control => keyboard ? control.press('Enter') : control.click();
     await activate(opener);
     if (folded) await activate(page.getByRole('menuitem', { name: 'Chat Archive', exact: true }));

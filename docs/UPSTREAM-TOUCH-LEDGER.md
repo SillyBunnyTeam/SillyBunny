@@ -424,6 +424,37 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
+### `public/index.html` - section markers of the Characters window
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`.sb-character-shell-nav-markers` in `#right-nav-panel`] |
+| Area | Sections of the Characters window: Characters, Groups, Personas, Editor, World Info, Import. |
+| Divergence reason | Upstream has one panel with a character list and an editor. SillyBunny splits it into sections, and lists personas beside characters and groups. |
+| Target seam | `SB_CHARACTER_PANEL_TABS` in `public/scripts/sillybunny-settings-subpage-descriptors.js` (names and order); `public/scripts/sillybunny-tabs/character-panel.js` (pages); `public/scripts/sillybunny-persona-list.js` and `public/scripts/sillybunny-persona-editor.js` (persona pages). |
+| Adapter shape | One hidden button for each section, in the order and with the names of `SB_CHARACTER_PANEL_TABS`. The code finds a button by its `data-sb-character-tab`. |
+| Protecting tests | `tests/unit/settings/sillybunny-settings-descriptors.test.js` (names, order and markers); `tests/unit/settings/sillybunny-tabs-character-panel.test.js`; `tests/unit/editors/sillybunny-persona-tab-mount.test.js`. |
+| Validation | 2026-12-27: lint, full unit suite and the persona e2e specs. |
+| Rollback path | Put the persona button back between World Info and Import, and change the descriptor in the same way. |
+| Last reviewed | 2026-12-27, personas list rework. |
+| Owner | UI shell integrator. |
+
+### `public/scripts/tags.js` and `public/scripts/personas.js` - favorites and tags of personas
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/tags.js` [`getTag` in the export list; `refreshTagManagementFilters()` (`sb:tags-changed` dispatch); `onTagsPruneClick()`, `removeTagById()`, `onTagDeleteClick()` and `onTagRestoreFileSelect()` read live persona tags and refresh filters]; `public/scripts/personas.js` [`updatePersonaDescriptors()`; `duplicatePersona()` copies `fav` and `tags`] |
+| Area | Favorites and shared tags in the list of personas. |
+| Divergence reason | Upstream tags characters and groups only, and Prune deletes the assignments of every other key. Personas keep `fav` and `tags` in their own record, so the code that deletes, merges, prunes and restores tags has to read those records too. |
+| Target seam | `public/scripts/sillybunny-persona-labels.js` (reads, writes and draws them); `public/scripts/sillybunny-persona-filters.js` (filter row). |
+| Adapter shape | Three marked loops in `tags.js` go over `power_user.persona_descriptions`: Prune counts tag ids on live `power_user.personas` as used, a deleted tag leaves them or gives way to the tag it is merged into, and a restored tag with a new id replaces the old id. `refreshTagManagementFilters()` redraws filter transports and dispatches `sb:tags-changed` after restore, prune and delete. `updatePersonaDescriptors()` changes records, saves, and emits `PERSONA_UPDATED`. |
+| Protecting tests | `tests/unit/lists/sillybunny-tag-manager.test.js` (upstream bridge; Restore over a tag); `tests/unit/lists/sillybunny-persona-labels.test.js`; `tests/unit/editors/sillybunny-persona-model.test.js` (duplication); `tests/e2e/lists/persona-list.e2e.js`. |
+| Validation | 2026-12-27: lint, the related unit suites and the personas list e2e spec. |
+| Rollback path | Take the marked lines out of both files and remove the two modules with their calls. Saved `fav` and `tags` keys are ignored by upstream. |
+| Last reviewed | 2026-12-27, personas list rework. |
+| Owner | Persona and tag integrator. |
+
+
 ### `public/scripts/personas.js` - chat persona memory
 
 | Field | Value |

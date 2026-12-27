@@ -128,7 +128,7 @@ async function openPersonaEditor(page) {
         const { openPersonaEditor } = await import('/scripts/sillybunny-persona-editor.js');
         if (!await openPersonaEditor({ avatarId })) throw new Error('The running instance needs a current persona');
     });
-    const entry = page.locator('#PersonaManagement .sb-persona-editor .sb-persona-entry');
+    const entry = page.locator('.sb-persona-editor .sb-persona-entry');
     await expect(entry).toBeVisible();
     return entry;
 }

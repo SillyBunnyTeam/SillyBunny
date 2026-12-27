@@ -109,7 +109,7 @@ const CHARACTER = {
     cancel: '#sb_character_editor_cancel',
     scroller: '#form_create .sb-editor-sheet__content',
 };
-const CHARACTER_LIST = '.sb-character-list[data-mounted="true"]';
+const CHARACTER_LIST = '#rm_characters_block .sb-character-list[data-mounted="true"]';
 
 /** Turns Quick Edit off, which the editor keeps in the account settings, so that every open shows all sections. */
 async function leaveQuickEdit(page) {
@@ -149,7 +149,7 @@ async function openCharacterEditor(page, character = FIXTURES.character) {
 async function openCharacterCreate(page) {
     await page.locator('#sb_character_editor_back').click();
     await shown(page, CHARACTER_LIST);
-    await page.locator('.sb-character-list [data-action-id="new"]').click();
+    await page.locator('#rm_characters_block .sb-character-list [data-action-id="new"]').click();
     await page.locator('#right-nav-panel[data-menu-type="create"]').waitFor();
     await shown(page, '#sb_character_editor_header');
     await settle(page);
@@ -241,21 +241,20 @@ const previewState = ({ modes, toggle, pane }) => ({
     },
 });
 
-/** Opens a persona in the detail pane. */
+/** A persona in the Editor tab. */
 const PERSONA = {
-    root: '#PersonaManagement .sb-persona-entry',
-    dirty: '#PersonaManagement .sb-persona-entry-dirty:not([hidden])',
-    cancel: '#PersonaManagement .sb-persona-entry-cancel',
-    back: '#PersonaManagement .sb-persona-detail-back',
-    name: '#PersonaManagement .sb-persona-entry-name',
-    description: '#PersonaManagement .sb-persona-entry-textarea',
-    body: '#PersonaManagement .sb-persona-entry-body',
+    root: '.sb-persona-editor .sb-persona-entry',
+    dirty: '.sb-persona-editor .sb-persona-entry-dirty:not([hidden])',
+    cancel: '.sb-persona-editor .sb-persona-entry-cancel',
+    back: '.sb-persona-editor .sb-persona-detail-back',
+    name: '.sb-persona-editor .sb-persona-entry-name',
+    description: '.sb-persona-editor .sb-persona-entry-textarea',
+    body: '.sb-persona-editor .sb-persona-entry-body',
 };
 
 async function openPersonaDetail(page) {
     await clearOverlays(page);
     await discardEdits(page, PERSONA);
-    await openPage(page, 'characters:persona');
     await leaveDetail(page, PERSONA.back);
     await page.evaluate(async avatarId => {
         const { openPersonaEditor } = await import('/scripts/sillybunny-persona-editor.js');
@@ -694,10 +693,10 @@ export const surfaces = [
             leaveState({
                 make: makePersonaDirty,
                 dirty: PERSONA.dirty,
-                leave: page => leaveDirtyDetail(page, { back: PERSONA.back, otherRow: `#PersonaManagement .sb-persona-row:not([data-avatar-id="${FIXTURES.persona.avatar}"])` }),
+                leave: page => leaveDirtyDetail(page, { back: PERSONA.back }),
             }),
         ],
-        masks: ['#PersonaManagement .sb-persona-entry-tokens', '#PersonaManagement .sb-editor-tokens--row'],
+        masks: ['.sb-persona-editor .sb-persona-entry-tokens', '.sb-persona-editor .sb-editor-tokens--row'],
         needs: ['persona', 'persona-appendices'],
         sources: [`${SCRIPTS}/sillybunny-persona-detail.js`, `${CSS}/sillybunny-persona-detail.css`],
         primaryFlow: true,

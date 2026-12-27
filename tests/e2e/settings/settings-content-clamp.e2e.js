@@ -520,13 +520,13 @@ inEngines(() => {
                     ['characters', '#right-nav-panel .sb-character-list'],
                     ['groups', '#right-nav-panel .sb-character-list'],
                     ['world-info', '#right-nav-panel .sb-wi-editor'],
-                    ['persona', '#right-nav-panel .sb-persona-editor'],
+                    ['persona', '#right-nav-panel .sb-persona-list'],
                 ]) {
                     await openCharactersTab(page, tab);
                     await checkWide(`Characters:${tab}`, selector);
                 }
 
-                await page.locator('#right-nav-panel .sb-persona-row').first().click();
+                await page.locator('#right-nav-panel .sb-persona-row [aria-label="Edit"]').first().click();
                 await expect(page.locator('#right-nav-panel .sb-persona-entry')).toBeVisible();
                 await checkWide('Persona detail', '#right-nav-panel .sb-persona-editor');
 
