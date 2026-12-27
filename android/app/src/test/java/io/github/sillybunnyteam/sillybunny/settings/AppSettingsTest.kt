@@ -53,6 +53,33 @@ class AppSettingsTest {
     }
 
     @Test
+    fun fullScreenDefaultsOffPersistsAndLeavesTheTitleBarSettingAlone() {
+        AppSettings(context).showTitleBar = true
+        assertFalse(AppSettings(context).fullScreen)
+        AppSettings(context).fullScreen = true
+        assertTrue(AppSettings(context).fullScreen)
+        assertTrue(AppSettings(context).showTitleBar)
+        AppSettings(context).fullScreen = false
+        assertFalse(AppSettings(context).fullScreen)
+    }
+
+    @Test
+    fun fullScreenUpdatesReportOnlyItsOwnChanges() = runBlocking {
+        val seen = mutableListOf<Boolean>()
+        val settings = AppSettings(context)
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { settings.fullScreenUpdates().toList(seen) }
+        yield()
+        AppSettings(context).showTitleBar = false
+        yield()
+        AppSettings(context).fullScreen = true
+        yield()
+        AppSettings(context).fullScreen = false
+        yield()
+        collector.cancelAndJoin()
+        assertEquals(listOf(false, true, false), seen)
+    }
+
+    @Test
     fun runtimeEngineDefaultsToBunAndPersistsNodeSelection() {
         assertEquals(RuntimeEngine.BUN, AppSettings(context).runtimeEngine)
         AppSettings(context).runtimeEngine = RuntimeEngine.NODE

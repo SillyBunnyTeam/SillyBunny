@@ -4,6 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
 import android.os.SystemClock
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.StaleObjectException
@@ -40,13 +45,14 @@ internal class SmokeUi(private val device: UiDevice, private val context: Contex
     /**
      * Waits for [tag], scrolling the screen's scrollable column to one end and back meanwhile. An end is where a
      * scroll leaves the tagged elements where they were: [UiObject2.scroll] reports the end only through a scroll
-     * event, which a Compose column does not send, so its result would turn back after every scroll.
+     * event, which a Compose column does not send, so its result would turn back after every scroll. An element
+     * under the navigation bar counts as not there yet, because the system takes a tap on it.
      */
     fun find(tag: String, timeoutMillis: Long = 10_000): UiObject2? {
         val deadline = SystemClock.uptimeMillis() + timeoutMillis
         var direction = Direction.DOWN
         while (true) {
-            device.wait(Until.findObject(By.res(tag)), POLL_MILLIS)?.let { return it }
+            device.wait(Until.findObject(By.res(tag)), POLL_MILLIS)?.takeIf(::takesTaps)?.let { return it }
             if (SystemClock.uptimeMillis() >= deadline) return null
             val column = device.findObject(By.scrollable(true)) ?: continue
             val before = taggedLayout()
@@ -58,6 +64,22 @@ internal class SmokeUi(private val device: UiDevice, private val context: Contex
             if (taggedLayout() == before) {
                 direction = if (direction == Direction.DOWN) Direction.UP else Direction.DOWN
             }
+        }
+    }
+
+    /** Whether a tap on the middle of [target] reaches the app and not a system bar over its window. */
+    private fun takesTaps(target: UiObject2): Boolean {
+        var bottom = Int.MAX_VALUE
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull()
+            val decor = activity?.window?.decorView ?: return@runOnMainSync
+            val system = ViewCompat.getRootWindowInsets(decor)?.getInsets(WindowInsetsCompat.Type.tappableElement())
+            bottom = decor.height - (system?.bottom ?: 0)
+        }
+        return try {
+            target.visibleCenter.y < bottom
+        } catch (_: StaleObjectException) {
+            false
         }
     }
 
