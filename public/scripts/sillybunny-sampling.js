@@ -15,7 +15,7 @@ import { samplingWireSubtitle } from './sillybunny-sampling-wire.js';
  */
 
 /** The row rules of the entity lists: the sampler order and the logit bias entries are rows of that pattern. */
-const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=a2a472f2bb', id: 'deferred-entity-list-css' };
+const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' };
 
 /** The sheet has to apply before the Sampling page shows its lists, or their rows change look when it arrives. */
 export function loadSamplingStyles() {

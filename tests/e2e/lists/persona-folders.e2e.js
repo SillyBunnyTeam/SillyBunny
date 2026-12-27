@@ -8,7 +8,7 @@ import { inEngines } from '../../support/engines.js';
 test.setTimeout(90000);
 
 // Uploads and deletes are stubbed, so no avatar file is written or removed on the server these tests run against.
-test.beforeEach(({ page }) => bootWithPersonas(page));
+test.beforeEach(({ page }) => bootWithPersonas(page, { settings: settings => { settings.power_user.reduced_motion = false; } }));
 
 const savedFolders = page => savedSettings(page).findLast(payload => payload.power_user?.sb_folders)?.power_user.sb_folders;
 const storedFolders = page => page.evaluate(async () => structuredClone((await import('/scripts/power-user.js')).power_user.sb_folders));

@@ -1895,10 +1895,7 @@ async function onViewTagsListClick() {
             backup: onTagsBackupClick,
             restore: onBackupRestoreClick,
             prune: onTagsPruneClick,
-            delete: async row => {
-                await onTagDeleteClick.call(row);
-                refreshTagManagementFilters();
-            },
+            delete: row => onTagDeleteClick.call(row),
             // SillyBunny: bulk Delete of the Tag Manager's selection mode.
             deleteMany: deleteTagsById,
             folder: row => onTagAsFolderClick.call(row),
@@ -1909,9 +1906,12 @@ async function onViewTagsListClick() {
     });
 }
 
-// SillyBunny: live tag actions refresh all filter transports (and their observed menus)
+// SillyBunny: live tag actions refresh all filter transports (and their observed menus) and notify Persona views immediately.
 function refreshTagManagementFilters() {
     for (const type of new Set(Object.values(tag_filter_type))) printTagFilters(type);
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('sb:tags-changed'));
+    }
 }
 
 // SillyBunny: immediate actions retain upstream persistence and reprint timing
@@ -2036,7 +2036,7 @@ async function onTagRestoreFileSelect(e) {
     }
 
     // SillyBunny: a tag that was overwritten can have another id now, which the records of personas follow.
-    for (const descriptor of Object.values(power_user.persona_descriptions)) {
+    for (const descriptor of Object.values(power_user.persona_descriptions ?? {})) {
         if (Array.isArray(descriptor?.tags)) descriptor.tags = descriptor.tags.map(id => idToActualTagIdMap.get(id) ?? id).filter(onlyUnique);
     }
 
@@ -2083,6 +2083,7 @@ async function onTagRestoreFileSelect(e) {
     $('#tag_view_restore_input').val('');
     printCharactersDebounced();
     saveSettingsDebounced();
+    refreshTagManagementFilters(); // SillyBunny: update Persona views immediately after restoring tags.
 
     // Reprint the tag management popup, without having it to be opened again
     const tagContainer = $('#tag_view_list .tag_view_list_tags');
@@ -2109,8 +2110,11 @@ function onTagsBackupClick() {
 
 async function onTagsPruneClick() {
     // Get tags which have zero tag map entries
-    // SillyBunny: personas keep the ids of their tags in their own record.
-    const allTagsInTagMaps = new Set([...Object.values(tag_map), ...Object.values(power_user.persona_descriptions).map(descriptor => descriptor?.tags ?? [])].flat());
+    // SillyBunny: personas keep the ids of their tags in their own record; count only live personas so prune matches Tag Manager.
+    const personaTagLists = Object.entries(power_user.persona_descriptions ?? {})
+        .filter(([avatarId]) => Object.hasOwn(power_user.personas ?? {}, avatarId))
+        .map(([, descriptor]) => descriptor?.tags ?? []);
+    const allTagsInTagMaps = new Set([...Object.values(tag_map), ...personaTagLists].flat());
     const tagsToPrune = tags.filter(tag => !allTagsInTagMaps.has(tag.id));
 
     // Get tag maps referring to deleted entities
@@ -2139,6 +2143,7 @@ async function onTagsPruneClick() {
 
     printCharactersDebounced();
     saveSettingsDebounced();
+    refreshTagManagementFilters(); // SillyBunny: update Persona views immediately after pruning tags.
 
     // Reprint the tag management popup, without having it to be opened again
     const tagContainer = $('#tag_view_list .tag_view_list_tags');
@@ -2305,7 +2310,7 @@ function removeTagById(id, mergeTagId = null) {
     }
 
     // SillyBunny: personas keep the ids of their tags in their own record.
-    for (const descriptor of Object.values(power_user.persona_descriptions)) {
+    for (const descriptor of Object.values(power_user.persona_descriptions ?? {})) {
         if (!descriptor?.tags?.includes(id)) continue;
         descriptor.tags = descriptor.tags.filter(x => x !== id && x !== mergeTagId);
         if (mergeTagId) descriptor.tags.push(mergeTagId);
@@ -2388,6 +2393,7 @@ async function onTagDeleteClick() {
 
     printCharactersDebounced();
     saveSettingsDebounced();
+    refreshTagManagementFilters(); // SillyBunny: update Persona views immediately after deleting or merging a tag.
 
     applyCharacterTagsToMessageDivs();
 }

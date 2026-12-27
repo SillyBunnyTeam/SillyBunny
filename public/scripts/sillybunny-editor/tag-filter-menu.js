@@ -174,7 +174,8 @@ export function createTagRow({ field, id = '', applied, add, remove, manage = nu
         const ids = applied();
         const tags = allTags();
         byId = new Map(tags.map(tag => [tag.id, tag]));
-        if (reorder || select.options.length !== tags.length) {
+        const staleNames = [...select.options].some(option => byId.get(option.value)?.name !== option.textContent);
+        if (reorder || select.options.length !== tags.length || staleNames) {
             const rest = tags.filter(tag => !ids.includes(tag.id)).sort((a, b) => a.name.localeCompare(b.name));
             select.replaceChildren(...[...ids.map(id => byId.get(id)).filter(Boolean), ...rest].map(tag => new Option(tag.name, tag.id)));
         }
@@ -221,8 +222,13 @@ export function createTagRow({ field, id = '', applied, add, remove, manage = nu
     };
     fill({ reorder: true });
     showNames();
-    // Reorder before the row's own handlers open the picker.
+    // Reorder before the row's own pointer or keyboard handlers open the picker.
     row.row.addEventListener('click', () => fill({ reorder: true }), true);
+    row.row.addEventListener('keydown', event => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
+            fill({ reorder: true });
+        }
+    }, true);
     return {
         ...row,
         setDisabled(disabled) {

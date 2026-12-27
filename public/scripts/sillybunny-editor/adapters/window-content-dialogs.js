@@ -6,7 +6,7 @@ import { createSelectRow } from '../select-row.js';
 import { getActionLabel } from '../tooltip-text.js';
 
 // The admin user rows are shared entity rows. This sheet is a panel sheet, which the idle activation skips, so the Admin Panel has to request it itself.
-const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=a2a472f2bb', id: 'deferred-entity-list-css' };
+const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' };
 
 /**
  * Resolves when the entity row sheet applies. A failed load resolves too, so the Admin Panel opens unstyled instead of not at all.

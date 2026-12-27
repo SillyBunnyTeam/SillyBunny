@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openPicker } from '../../support/helpers/open-picker.js';
 import { openPage } from '../../support/app/open.js';
 import { inEngines } from '../../support/engines.js';
 import { declareSearchDismissTests } from '../../support/helpers/list-search-dismiss.js';
@@ -109,21 +110,22 @@ inEngines(() => {
                 const entry = personaEntry(page);
                 const tagRow = entry.locator('[data-sb-editor-field="tags"]');
                 await tagRow.locator('.ds-select-row__trigger').click();
-                const picker = page.locator('.sb-picker:visible, .sb-picker-sheet:visible').last();
-                await picker.getByRole('combobox').or(picker.getByRole('searchbox')).fill('Harbour');
-                await picker.getByRole('option', { name: 'Create Tag Harbour' }).click();
+                const tagEditorPicker = openPicker(page, Boolean(use.isMobile));
+                await tagEditorPicker.getByRole('combobox').or(tagEditorPicker.getByRole('searchbox')).fill('Harbour');
+                await tagEditorPicker.getByRole('option', { name: 'Create Tag Harbour' }).click();
                 await expect(tagRow.locator('.ds-row-subtitle')).toHaveText('Harbour');
                 await page.keyboard.press('Escape');
-                await expect(picker).toBeHidden();
+                await expect(tagEditorPicker).toBeHidden();
                 await expect(entry.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
                 await entry.getByRole('button', { name: 'Back', exact: true }).click();
 
                 await expect(row(page, ANN).locator('.ds-tag-chips .tag')).toHaveText('Harbour');
                 await personaList(page).getByRole('button', { name: 'Show Tag List', exact: true }).click();
-                await picker.getByRole('option', { name: 'Harbour', exact: true }).click();
+                const filterPicker = openPicker(page, Boolean(use.isMobile));
+                await filterPicker.getByRole('option', { name: 'Harbour', exact: true }).click();
                 await expect(personaList(page).getByRole('listitem')).toHaveCount(1);
                 await page.keyboard.press('Escape');
-                await expect(picker).toBeHidden();
+                await expect(filterPicker).toBeHidden();
 
                 await personaListButton(page, 'more').click();
                 await page.getByRole('menuitem', { name: 'Manage Tags', exact: true }).click();
@@ -256,7 +258,7 @@ test.describe('Personas tab', () => {
         await personaListButton(page, 'sort').click();
         await page.getByRole('menuitemradio', { name: 'Favorites', exact: true }).click();
         await expect(list.getByRole('listitem').first()).toHaveAccessibleName(cleo.name);
-        const star = list.getByRole('button', { name: 'Show only favorites', exact: true });
+        const star = list.getByRole('button', { name: 'Show Only Favorites', exact: true });
         await star.click();
         await expect(list.getByRole('listitem')).toHaveCount(1);
         await star.click();

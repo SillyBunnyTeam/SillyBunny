@@ -25,10 +25,6 @@ export function personaDraftKey(avatarId) {
     return `sb-persona-editor-draft-${getCurrentUserHandle() || 'default'}-${encodeURIComponent(avatarId || 'new-persona')}`;
 }
 
-/**
- * @param {PersonaChange} change
- * @param {string} [avatarId]
- */
 function refresh(change, avatarId) {
     return Promise.all([...views].map(view => view.refresh(change, avatarId)));
 }
@@ -51,12 +47,13 @@ function connect() {
         return refresh('persona', avatarId);
     });
     subscribe(event_types.SETTINGS_UPDATED, () => refresh('persona'));
+    if (typeof window !== 'undefined') {
+        const onTagsChanged = () => { void refresh('persona'); };
+        window.addEventListener('sb:tags-changed', onTagsChanged);
+        subscriptions.push(() => window.removeEventListener('sb:tags-changed', onTagsChanged));
+    }
 }
 
-/**
- * @param {PersonaView} view
- * @returns {() => void} Unregisters the view.
- */
 export function registerPersonaView(view) {
     views.add(view);
     if (views.size === 1) connect();

@@ -180,11 +180,21 @@ test.describe('character list and editor header icon parity', () => {
 
             await openPage(page, 'characters:persona');
             const personaButtons = page.locator('#PersonaManagement .sb-character-list__header .sb-header-icon-button');
-            await expect(personaButtons).toHaveCount(4);
+            await expect(personaButtons).toHaveCount(5);
             for (let index = 0; index < await personaButtons.count(); index++) {
                 const button = personaButtons.nth(index);
                 await expect(button).toBeEnabled();
-                await expect.poll(() => readHeaderHover(button)).toEqual(await expectedHover(button, archiveRadius));
+                const splitPart = await button.evaluate(node => {
+                    const split = node.closest('.sb-split-button');
+                    if (!split) return 'standalone';
+                    return node === split.firstElementChild ? 'start' : 'end';
+                });
+                const expectedRadius = {
+                    standalone: archiveRadius,
+                    start: `${archiveRadius} 0px 0px ${archiveRadius}`,
+                    end: `0px ${archiveRadius} ${archiveRadius} 0px`,
+                }[splitPart];
+                await expect.poll(() => readHeaderHover(button)).toEqual(await expectedHover(button, expectedRadius));
             }
 
             await openPage(page, 'characters:world-info');

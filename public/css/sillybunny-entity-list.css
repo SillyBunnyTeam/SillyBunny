@@ -758,6 +758,10 @@ body.reduced-motion .sb-folder-row .ds-entity-row__chevron {
     .ds-tag-filter .sb-tag-filter-menu-button:hover {
         background: var(--sb-flat-hover-bg);
     }
+
+    .ds-tag-filter .sb-tag-filter-menu-button.is-favorites.is-active:hover {
+        background: color-mix(in srgb, var(--sb-color-warning) 22%, transparent);
+    }
     .ds-tag-chips .tag:hover {
         background: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
         border-color: var(--sb-shell-border);
@@ -826,6 +830,10 @@ body.reduced-motion .sb-folder-row .ds-entity-row__chevron {
 
 .ds-tag-filter .sb-tag-filter-menu-button:active {
     background: var(--sb-flat-active-bg);
+}
+
+.ds-tag-filter .sb-tag-filter-menu-button.is-favorites.is-active:active {
+    background: color-mix(in srgb, var(--sb-color-warning) 28%, transparent);
 }
 
 @media (pointer: coarse) {

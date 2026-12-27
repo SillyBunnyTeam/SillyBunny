@@ -16,9 +16,9 @@ const sessions = new WeakMap();
 /**
  * Boots the app with settings saves and avatar files kept from the server.
  * @param {import('@playwright/test').Page} page
- * @param {{ library?: { avatar: string, name: string, title?: string, description?: string }[] }} [options] `library` adds personas to the one of the account.
+ * @param {{ library?: { avatar: string, name: string, title?: string, description?: string }[], settings?: (settings: Record<string, any>) => void }} [options] `library` adds personas to the one of the account.
  */
-export async function bootWithPersonas(page, { library = [] } = {}) {
+export async function bootWithPersonas(page, { library = [], settings: configureSettings } = {}) {
     const session = { saved: [], avatars: new Set(library.map(({ avatar }) => avatar)) };
     sessions.set(page, session);
     await page.route('**/api/settings/save', route => {
@@ -46,6 +46,7 @@ export async function bootWithPersonas(page, { library = [] } = {}) {
     await bootApp(page, {
         writes: 'stubbed',
         settings: settings => {
+            configureSettings?.(settings);
             for (const { avatar, name, title = '', description = '' } of library) {
                 settings.power_user.personas = { ...settings.power_user.personas, [avatar]: name };
                 settings.power_user.persona_descriptions = {
@@ -60,11 +61,9 @@ export async function bootWithPersonas(page, { library = [] } = {}) {
 export const savedSettings = page => sessions.get(page).saved;
 export const sessionAvatars = page => sessions.get(page).avatars;
 
-/** The Personas tab. */
 export const personaList = page => page.locator('#PersonaManagement .sb-persona-list');
-/** A header button of the Personas tab, by the id of its action: `search`, `new`, `sort` or `more`. */
+/** A header button of the Personas tab, by the id of its action: `search`, `new`, `view`, `sort` or `more`. */
 export const personaListButton = (page, id) => personaList(page).locator(`.sb-character-list__header [data-action-id="${id}"]`);
-/** The persona that the Editor tab shows. */
 export const personaEntry = page => page.locator('.sb-persona-editor .sb-persona-entry');
 
 export async function currentPersona(page) {

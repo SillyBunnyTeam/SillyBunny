@@ -3,7 +3,7 @@ import { t } from './i18n.js';
 import { getPersonaRecord } from './personas.js';
 import { LAYOUT_MOBILE_QUERY } from './sillybunny-editor/breakpoints.js';
 import { isListEditorCollapsed } from './sillybunny-editor/list-shell.js';
-import { confirmEditorLeave, registerEditorNavigation } from './sillybunny-editor/navigation.js';
+import { confirmActiveEditorLeave, confirmEditorLeave, registerEditorNavigation } from './sillybunny-editor/navigation.js';
 import { objectNavigation } from './sillybunny-editor/object-navigation.js';
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 import { subscribe as subscribeFolders } from './sillybunny-folders.js';
@@ -12,6 +12,8 @@ import { registerPersonaView } from './sillybunny-persona-views.js';
 
 const OPEN_TIMEOUT_MS = 5000;
 const mountedEditors = new WeakMap();
+/** @type {Set<{ isOpen: () => boolean, hasDetail: () => boolean, currentAvatarId: () => string|null, close: () => void }>} */
+const activeEditors = new Set();
 
 /**
  * Mounts the persona page of the Editor tab, which shows one persona, or a new one, at a time.
@@ -137,25 +139,33 @@ export function mountPersonaEditor(host) {
     const unsubscribeFolders = subscribeFolders(({ scope }) => {
         if (!scope || scope === 'personas') detail?.refresh('folders');
     });
-    // The Editor tab follows the open chat again once the user has left the persona and opened another chat.
+    // A chat change closes the persona only after the user has left it, whereas opening a character or group editor claims the Editor tab immediately.
     const onChatChanged = () => { if (!isOpen()) close(); };
+    const onEntityEditorActive = () => { close(); };
     eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
+    window.addEventListener('sb:entity-editor-active', onEntityEditorActive);
 
     const controller = {
         open,
         close,
+        isOpen,
+        hasDetail: () => Boolean(detail),
+        currentAvatarId: () => location?.id ?? null,
         destroy() {
             close();
+            activeEditors.delete(controller);
             observer.disconnect();
             unregisterNavigation();
             unregisterView();
             unsubscribeFolders();
             eventSource.removeListener(event_types.CHAT_CHANGED, onChatChanged);
+            window.removeEventListener('sb:entity-editor-active', onEntityEditorActive);
             root.remove();
             mountedEditors.delete(host);
         },
     };
     mountedEditors.set(host, controller);
+    activeEditors.add(controller);
     return controller;
 }
 
@@ -166,13 +176,28 @@ export function mountPersonaEditor(host) {
  */
 export async function openPersonaEditor({ avatarId = null, section, isCurrent = () => true } = {}) {
     if (!isCurrent()) return false;
+    if (avatarId && !getPersonaRecord(avatarId)) return false;
+    const alreadyShowing = [...activeEditors].some(editor => editor.isOpen() && editor.currentAvatarId() === avatarId);
+    if (!alreadyShowing && (!await confirmActiveEditorLeave() || !isCurrent())) return false;
     const showPage = globalThis.SillyBunnyShell?.showPersonaEditor;
     if (!showPage) throw new Error('The Characters shell is not ready.');
     let timer;
     const expired = new Promise(resolve => { timer = setTimeout(resolve, OPEN_TIMEOUT_MS, false); });
+    const hasOpenDetail = () => [...activeEditors].some(editor => editor.hasDetail());
     try {
-        const page = await Promise.race([showPage(), expired]);
-        return page && isCurrent() ? await page.open({ avatarId, section, isCurrent }) : false;
+        let page;
+        try {
+            page = await Promise.race([showPage(), expired]);
+        } catch (error) {
+            if (isCurrent() && !hasOpenDetail()) globalThis.SillyBunnyShell?.releasePersonaEditor?.();
+            throw error;
+        }
+        const opened = page && isCurrent() ? await page.open({ avatarId, section, isCurrent }) : false;
+        if (isCurrent() && !opened && !page?.hasDetail?.() && !hasOpenDetail()) {
+            globalThis.SillyBunnyShell?.releasePersonaEditor?.();
+            if (page) globalThis.SillyBunnyShell?.openTab?.('characters', 'editor');
+        }
+        return opened;
     } finally {
         clearTimeout(timer);
     }

@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { createI18nMock } from '../../support/util/i18n-mock.js';
-import { jest, describe, test, expect, beforeEach } from '@jest/globals';
+import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
 const power_user = {};
 const saveSettingsDebounced = jest.fn();
@@ -22,10 +22,18 @@ const switches = () => [...document.querySelectorAll('#host [role="switch"]')];
 
 beforeEach(async () => {
     closed?.();
+    closed = undefined;
     await Promise.resolve();
     jest.clearAllMocks();
     delete power_user.sb_persona_chat_memory;
     document.body.innerHTML = `<div id="host"></div><div id="upstream">${UPSTREAM.map(id => `<label><input id="${id}" type="checkbox"></label>`).join('')}</div>`;
+});
+
+afterEach(async () => {
+    closed?.();
+    closed = undefined;
+    await Promise.resolve();
+    document.body.replaceChildren();
 });
 
 describe('Persona Settings', () => {

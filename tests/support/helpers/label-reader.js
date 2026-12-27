@@ -171,6 +171,7 @@ export const POSITIONAL_HELPERS = {
     'public/scripts/sillybunny-character-list.js': { makeMenuItem: menuItem, actionButton: tooltip, menu: menuTitle },
     'public/scripts/sillybunny-folder-manager.js': { rowButton: tooltip },
     'public/scripts/sillybunny-persona-detail.js': { iconButton: tooltip, button },
+    'public/scripts/sillybunny-persona-filters.js': { filterButton: tooltip },
     'public/scripts/sillybunny-persona-list.js': { menuItem, menu: menuTitle, rowButton: button },
     'public/scripts/sillybunny-prompt-editor.js': { menuItem, menu: menuTitle, headerIconButton: tooltip, button, actionButton: tooltip, rowButton: tooltip, property: rowTitle, segmented: rowTitle, switchControl: rowTitle, group: heading },
     'public/scripts/sillybunny-tag-manager.js': { item: menuItem, rowButton: tooltip, openMenu: { index: 2, role: 'heading' } },
