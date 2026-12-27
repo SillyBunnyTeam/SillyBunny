@@ -235,10 +235,8 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         manage: () => document.querySelector('#rm_characters_block .manageTags')?.click(),
     });
     const inUse = createPropertyRow({ label: t`Current Persona`, field: 'inUse', value: draft.name });
-    const useLabel = t`Use This Persona`;
-    const use = createButtonRow({ label: useLabel, field: 'use', icon: 'circle-check', onActivate: () => { void runImmediate(() => usePersona(currentId)); } });
     const defaultPersona = createSwitchRow({ label: t`Default Persona`, field: 'default', onChange: enabled => { void runImmediate(() => setPersonaDefault(currentId, enabled)); } });
-    const identitySection = createPrefGroup({ title: t`Identity`, field: 'section-identity', rows: [identityAvatar, title, folder, tagRow, inUse, use, defaultPersona] });
+    const identitySection = createPrefGroup({ title: t`Identity`, field: 'section-identity', rows: [identityAvatar, title, folder, tagRow, inUse, defaultPersona] });
     identitySection.section.dataset.sbSection = 'identity';
     body.append(identitySection.section);
 
@@ -579,8 +577,6 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         changeImage.disabled = disabled;
         inUse.setVisible(states.inUse);
         inUse.setValue(record?.name ?? '');
-        use.setVisible(!states.inUse);
-        use.setDisabled(disabled);
         defaultPersona.setValue(states.default);
         defaultPersona.setDisabled(disabled);
         refreshFolderRow(record);
@@ -651,7 +647,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
     function actionSections() {
         const states = getPersonaEditorStates(currentId);
         return [{ items: [
-            { label: useLabel, icon: 'fa-solid fa-circle-check', disabled: states.inUse, onSelect: () => { void runImmediate(() => usePersona(currentId)); } },
+            { label: t`Use This Persona`, icon: 'fa-solid fa-circle-check', disabled: states.inUse, onSelect: () => { void runImmediate(() => usePersona(currentId)); } },
             { label: t`Change Persona Image`, icon: 'fa-solid fa-image', onSelect: () => changePersonaImage(currentId) },
             { label: t`Create Character Card From Persona`, icon: 'fa-solid fa-address-card', onSelect: () => { void runImmediate(() => convertPersonaToCharacter(currentId)); } },
             ...(states.inUse ? [{ label: t`Click to Set User Name for All Messages`, icon: 'fa-solid fa-sync', onSelect: () => document.getElementById('sync_name_button')?.click() }] : []),
