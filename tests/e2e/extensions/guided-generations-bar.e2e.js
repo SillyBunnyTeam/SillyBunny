@@ -34,7 +34,7 @@ for (const phone of [false, true]) {
             await openQuietChatForSmoke(page, {
                 writes: 'stubbed',
                 settings(settings) {
-                    settings.extension_settings['guided-generations'] = {};
+                    delete settings.extension_settings['guided-generations'];
                     settings.extension_settings.inputHistory = {};
                     settings.extension_settings.quickReplyV2 = { isEnabled: false };
                 },

@@ -119,13 +119,15 @@ describe('Guided Generations settings migration', () => {
 
     test.each([
         ['a new install', undefined, undefined, false],
-        ['a stored visible bar', true, undefined, true],
-        ['a stored hidden bar', false, undefined, false],
+        ['a stored visible bar', { showActionButtonContainer: true }, undefined, true],
+        ['a stored hidden bar', { showActionButtonContainer: false }, undefined, false],
+        ['settings from a version without the preference', { integrateQrBar: true }, undefined, true],
+        ['a migrated fork from a version without the preference', { _migrated: true }, {}, true],
         ['the fork without a preference', undefined, {}, true],
         ['the fork with a hidden bar', undefined, { showActionButtonContainer: false }, false],
-        ['a native preference and stale fork settings', false, { showActionButtonContainer: true }, false],
+        ['a native preference and stale fork settings', { showActionButtonContainer: false }, { showActionButtonContainer: true }, false],
     ])('sets the action bar for %s', async (_, stored, fork, expected) => {
-        if (stored !== undefined) extensionSettings['guided-generations'] = { showActionButtonContainer: stored };
+        if (stored) extensionSettings['guided-generations'] = stored;
         if (fork) extensionSettings['GuidedGenerations-Extension'] = fork;
 
         const { defaultSettings, loadSettings } = await import('../../../public/scripts/extensions/guided-generations/index.js');
@@ -134,7 +136,7 @@ describe('Guided Generations settings migration', () => {
 
         expect(extensionSettings['guided-generations'].showActionButtonContainer).toBe(expected);
         expect(defaultSettings.showActionButtonContainer).toBe(false);
-        expect(saveSettingsDebounced).toHaveBeenCalledTimes(fork ? 1 : 0);
+        expect(saveSettingsDebounced).toHaveBeenCalledTimes(fork && !stored?._migrated ? 1 : 0);
     });
 
     test('starting hidden keeps integrated Quick Replies visible and respects disabling integration', async () => {

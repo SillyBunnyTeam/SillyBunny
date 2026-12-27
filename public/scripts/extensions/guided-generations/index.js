@@ -84,8 +84,10 @@ function getSettings() {
 }
 
 function loadSettings() {
-    const existing = extension_settings[extensionName] ?? {};
-    const settings = Object.assign({}, defaultSettings, existing);
+    const stored = extension_settings[extensionName];
+    const existing = stored ?? {};
+    // Settings from a version without this key belong to a user who always saw the bar.
+    const settings = Object.assign({}, defaultSettings, { showActionButtonContainer: Boolean(stored) }, existing);
     let changed = false;
 
     if (extension_settings[oldExtensionKey] && !settings._migrated) {
