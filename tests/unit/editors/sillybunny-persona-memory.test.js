@@ -1,6 +1,16 @@
 /** @jest-environment jsdom */
-import { jest, describe, test, expect } from '@jest/globals';
+import { jest, describe, test, expect, afterEach } from '@jest/globals';
 import { importPersonasModule } from '../../support/util/personas-module-harness.js';
+
+const WORKSPACE_LISTENER_KEY = Symbol.for('sillybunny.personaMemoryWorkspaceListener');
+
+afterEach(() => {
+    const listener = window[WORKSPACE_LISTENER_KEY];
+    if (listener) {
+        window.removeEventListener('sb:conversation-workspace-state-changed', listener);
+        delete window[WORKSPACE_LISTENER_KEY];
+    }
+});
 
 const A = 'persona-a.png';
 const B = 'persona-b.png';
@@ -307,5 +317,109 @@ describe('Conversation mode', () => {
         await app.select(C);
         await app.workspace(false);
         expect(app.persona()).toBe(A);
+    });
+
+    test('missing remembered avatar file never auto-locks the prior persona and still falls through precedence', async () => {
+        const app = await start({ persona_auto_lock: true });
+        app.files.splice(app.files.indexOf(A), 1);
+        app.connect(C);
+
+        await app.openChat('chat-1', [wroteAs(A)]);
+
+        expect(app.persona()).toBe(C);
+        expect(app.chat_metadata.persona).toBe(C);
+    });
+
+    test('missing locked avatar file unlocks cleanly without premature greeting retriggers, toasts, or auto-locking the prior persona', async () => {
+        const app = await start({ persona_auto_lock: true });
+        app.files.splice(app.files.indexOf(A), 1);
+
+        await app.openChat('chat-1', [GREETING, wroteAs(C)], { persona: A });
+
+        expect(app.persona()).toBe(C);
+        expect(app.chat_metadata).toEqual({});
+        expect(app.greetingsRedone()).toBe(0);
+        expect(app.toasts()).toEqual([]);
+    });
+
+    test('closing Conversation mode onto a locked Roleplay chat selects the locked persona with no spurious temporary-lock toast', async () => {
+        const app = await start();
+        await app.openChat('chat-1', [wroteAs(A)]);
+        await app.workspace(true);
+        await app.select(B);
+        await app.openChat('chat-2', [GREETING], { persona: C });
+        app.mocks.toastr.info.mockClear();
+        app.mocks.toastr.success.mockClear();
+
+        await app.workspace(false);
+
+        expect(app.persona()).toBe(C);
+        expect(app.mocks.toastr.info).not.toHaveBeenCalled();
+    });
+
+    test('re-opening Conversation mode while returnRoleplayPersona awaits avatars does not overwrite Conversation persona', async () => {
+        const app = await start();
+        await app.openChat('chat-1', [wroteAs(A)]);
+        await app.workspace(true);
+        await app.select(B);
+        await app.openChat('chat-2', [GREETING]);
+
+        const release = app.delayAvatars();
+        await app.workspace(false);
+        await app.workspace(true);
+        await app.select(C);
+        release();
+        await settle();
+
+        expect(app.persona()).toBe(C);
+        expect(app.memory.getConversationModePersona()).toBe(C);
+    });
+
+    test('entering Conversation mode while a Roleplay avatar fetch is in flight does not overwrite Conversation persona', async () => {
+        const app = await start();
+        const release = app.delayAvatars();
+
+        const opening = app.openChat('chat-1', [wroteAs(A)]);
+        await settle();
+        expect(app.persona()).toBe(A);
+
+        await app.workspace(true);
+        await app.select(C);
+        expect(app.memory.getConversationModePersona()).toBe(C);
+
+        release();
+        await opening;
+        expect(app.persona()).toBe(C);
+        expect(app.memory.getConversationModePersona()).toBe(C);
+    });
+
+    test('closing Conversation mode after another empty chat opened behind it does not redo greeting with the old persona', async () => {
+        const app = await start();
+        app.connect(C);
+        await app.openChat('chat-1', [wroteAs(A)]);
+        app.mocks.script.createOrEditCharacter.mockClear();
+
+        await app.workspace(true);
+        await app.select(B);
+        await app.openChat('chat-2', [GREETING]);
+        await app.workspace(false);
+
+        expect(app.persona()).toBe(C);
+        expect(app.greetingsRedone()).toBe(1);
+    });
+
+    test('closing Conversation mode onto Home restores the held persona without triggering default persona lock or toast', async () => {
+        const app = await start({ default_persona: C, persona_auto_lock: true });
+        await app.openChat('chat-1', [wroteAs(A)]);
+        app.mocks.toastr.success.mockClear();
+
+        await app.workspace(true);
+        await app.select(B);
+        await app.openChat(undefined, []);
+        await app.workspace(false);
+
+        expect(app.persona()).toBe(A);
+        expect(app.chat_metadata).toEqual({});
+        expect(app.toasts()).toEqual([]);
     });
 });

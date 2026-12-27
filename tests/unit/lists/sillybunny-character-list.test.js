@@ -695,15 +695,18 @@ describe('shared Characters/Groups list', () => {
         expect(action('Sort')).toBeUndefined();
         expect(action('Search')).toBeDefined();
         const listMenu = menu;
+        const previousSize = sizes.characters;
+        sizes.characters = 200;
         const rowsShown = action('Rows Shown…');
         menu = null;
         rowsShown.onSelect();
         await settle();
         expect(menu.sections.map(({ title, items }) => [title, items.map(({ label, checked }) => [label, checked])]))
-            .toEqual([['Rows Shown', [['10', true], ['25', false], ['50', false], ['100', false], ['250', false]]]]);
+            .toEqual([['Rows Shown', [['25', false], ['50', false], ['100', false], ['200', true], ['250', false]]]]);
         action('100').onSelect();
         await settle();
         expect(setListPageSize).toHaveBeenCalledWith('characters', 100);
+        sizes.characters = previousSize;
         menu = listMenu;
         const viewOptions = action('View Options');
         // The action menu closes before it calls onSelect, so the same trigger can open the next menu.

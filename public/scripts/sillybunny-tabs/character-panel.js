@@ -467,7 +467,6 @@ export function createCharacterPanelController({
         return revealPromise;
     }
 
-    /** The Editor tab, on the persona that it was opened for. */
     function openCharacterPersonaEditorTab() {
         setLastTab('editor');
         setCharacterPanelMenuType(getCharacterPanel(), 'persona_edit');

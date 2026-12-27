@@ -194,6 +194,8 @@ afterEach(() => {
     mounted?.destroy();
     jest.useRealTimers();
     jest.restoreAllMocks();
+    delete globalThis.matchMedia;
+    delete globalThis.ResizeObserver;
     delete globalThis.SillyBunnyShell;
     document.body.replaceChildren();
 });

@@ -753,6 +753,7 @@ describe('tag manager upstream bridge', () => {
                 'orphan.png': ['beta'],
             },
         });
+        app.power_user.personas = { 'me.png': 'Me', 'you.png': 'You', 'plain.png': 'Plain' };
         const personaTags = app.power_user.persona_descriptions = { 'me.png': { tags: ['personaOnly', 'alpha'] }, 'you.png': { tags: ['alpha', 'beta'] }, 'plain.png': {} };
         tagsModule.tags.push({ id: 'personaOnly', name: 'Persona only', color: '', color2: '', folder_type: 'NONE', sort_order: 4 });
         tagsModule.initTags();

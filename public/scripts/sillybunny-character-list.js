@@ -24,7 +24,7 @@ import { characterSubtitleParts, groupMemberSubtitle, SUBTITLE_NOTES_PREVIEW_LIM
 export { buildGroupMemberIndex };
 
 const CHARACTER_LIST_STYLESHEETS = Object.freeze([
-    { href: 'css/sillybunny-entity-list.css?v=a2a472f2bb', id: 'deferred-entity-list-css' },
+    { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-editor-shell.css?v=9409f7cb5c', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
     { href: 'css/sillybunny-character-list.css?v=9318f0c22f', id: 'deferred-character-list-css' },
@@ -1437,7 +1437,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         for (const child of [...rowsContainer.children]) {
             if (!child.hasAttribute('data-sb-list-key')) child.remove();
         }
-        // A folder opening reveals its own rows, so the list-wide change motion would play over it.
+        // A folder moves its own rows on open and close, so the list-wide change motion would play over it.
         if (listVisible && !viewChanged && !revealActiveOnRender && !folderMotion.pending && state.rows.size > 0 && !isVirtualized(pageRows.length) && pageRows.length + (hiddenEntry ? 1 : 0) <= 50 && Date.now() >= typingUntil && state.lastQuery === search.query) animateListChange(rowsContainer, updateRows, { key: entityRowMotionKey });
         else updateRows();
         decorateSelection();

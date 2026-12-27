@@ -292,7 +292,7 @@ export async function openWorldInfoEntries(page, name) {
 export const PERSONAS = '#PersonaManagement';
 export const personaSearch = { input: `${PERSONAS} .sb-persona-search`, toggle: `${PERSONAS} [data-action-id="search"]`, rows: `${PERSONAS} .sb-persona-row` };
 
-/** Shows the Personas list. From `persona-list.e2e.js` (`openList`). */
+/** Shows the Personas list. From `persona-pages.js` (`openPersonaList`). */
 export async function openPersonaList(page) {
     await closeOverlays(page);
     await openPage(page, 'characters:persona');

@@ -37,6 +37,7 @@ async function boot({ useRealDynamicStyles = false } = {}) {
             'scripts/sillybunny-folders.js': { subscribe: jest.fn(() => jest.fn()) },
             'scripts/sillybunny-editor/object-navigation.js': { objectNavigation: { back: jest.fn(({ fallback }) => fallback()) } },
             'scripts/sillybunny-editor/navigation.js': {
+                confirmActiveEditorLeave: jest.fn(async () => true),
                 confirmEditorLeave: jest.fn(async () => true),
                 registerEditorNavigation: jest.fn(registration => { editorRegistrations.push(registration); return jest.fn(); }),
                 characterTabGuardSelector: tab => `guard-${tab}`,

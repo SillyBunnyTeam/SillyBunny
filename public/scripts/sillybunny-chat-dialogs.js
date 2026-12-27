@@ -6,7 +6,7 @@ import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { bindListFocus } from './sillybunny-editor/list-focus.js';
 
 // The rows are shared entity rows, which this deferred panel sheet draws. The idle activation skips panel sheets, so the dialog requests it.
-const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=a2a472f2bb', id: 'deferred-entity-list-css' };
+const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' };
 
 /** Resolves when the row sheet applies. A failed load resolves too, so the dialog opens unstyled instead of not at all. */
 async function loadChatHistoryStyles() {

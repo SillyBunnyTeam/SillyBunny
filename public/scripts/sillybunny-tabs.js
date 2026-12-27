@@ -5257,10 +5257,19 @@ function bindCharacterDrawerStateObserver() {
 
         if (mutations.some(mutation => mutation.attributeName === 'data-menu-type')) {
             const menuType = panel.dataset.menuType;
-            if (ENTITY_EDITOR_MENU_TYPES.includes(menuType)) personaEditorRequested = false;
+            const entityEditorActive = ENTITY_EDITOR_MENU_TYPES.includes(menuType);
+            if (entityEditorActive) {
+                personaEditorRequested = false;
+            }
             if (characterPanelController) {
                 characterPanelController.syncForMenuType(menuType);
+                if (entityEditorActive) {
+                    window.dispatchEvent(new CustomEvent('sb:entity-editor-active'));
+                }
             } else {
+                if (entityEditorActive) {
+                    window.dispatchEvent(new CustomEvent('sb:entity-editor-active'));
+                }
                 const targetTab = getCharacterTabIdForMenuType(menuType);
                 if (characterPanelPendingTab && targetTab !== characterPanelPendingTab) {
                     characterPanelActionToken++;
@@ -6414,7 +6423,6 @@ function getPersonaSearchEntries(tabState) {
     return entries;
 }
 
-/** The switches of the Persona Settings dialog, which is not in the page until it opens. */
 function getPersonaSettingsSearchEntries(tabState) {
     return SB_PERSONA_SETTINGS.map(({ label, subtitle = '' }) => ({
         element: null,
@@ -6567,7 +6575,12 @@ async function revealSearchMatch(shellKey, match) {
 
     // Entries with a custom action (e.g. persona results) bypass DOM scrolling
     if (typeof match.action === 'function') {
-        match.action();
+        try {
+            await match.action();
+        } catch (error) {
+            console.error('[SillyBunny] Could not open search result.', error);
+            globalThis.toastr?.error?.(error?.message || t`Could not open this page.`);
+        }
         return;
     }
 
@@ -7962,7 +7975,7 @@ function initAll() {
                 if (tabId && isMobileViewport() && sbSettingsState.open) setSettingsMobileContentView(true);
             }
         },
-        /** Shows the persona page of the Editor tab. @returns {Promise<object|false>} Its controller, or false when another page was opened meanwhile. */
+        /** @returns {Promise<object|false>} Persona editor controller, or false when another page was opened meanwhile. */
         showPersonaEditor() {
             personaEditorRequested = true;
             openCharacterPanelTab('editor');

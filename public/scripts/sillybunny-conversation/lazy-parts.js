@@ -117,7 +117,7 @@ export function openConversationWorkspaceForAvatar(avatar, options) {
 /**
  * Opens the workspace for the `sb:open-conversation-workspace` event, which names the conversation or leaves it to the
  * default, and may name the chat and the persona.
- * @param {{ avatar?: string, chatId?: string, groupId?: string|null, personaId?: string, showToast?: boolean }|null} detail
+ * @param {{ avatar?: string, chatId?: string, groupId?: string|null, personaId?: string, showToast?: boolean, enable?: boolean }|null} detail
  */
 export function openConversationWorkspaceFromRequest(detail) {
     return withWorkspace(workspace => workspace.openRequestedConversation(detail));

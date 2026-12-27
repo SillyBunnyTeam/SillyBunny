@@ -37,10 +37,11 @@ export function createPersonaFilters({ onChange, onManageTags }) {
 
     const element = document.createElement('div');
     element.className = 'sb-character-list__filters ds-tag-filter';
-    const star = filterButton(t`Show only favorites`, 'star', 'is-favorites');
+    const star = filterButton(t`Show Only Favorites`, 'star', 'is-favorites');
     const tagButton = filterButton(t`Show Tag List`, 'tags');
     const count = document.createElement('span');
     count.className = 'sb-tag-filter-menu-count';
+    count.setAttribute('aria-hidden', 'true');
     tagButton.append(count);
     element.append(star, tagButton);
 
@@ -66,6 +67,10 @@ export function createPersonaFilters({ onChange, onManageTags }) {
         tagStates.clear();
     });
 
+    const closeTagPicker = () => {
+        if (isPickerOpen(tagButton)) closePicker({ animate: false, restoreFocus: false });
+    };
+
     star.addEventListener('click', () => change(() => { favorites = nextState(favorites); }));
     tagButton.addEventListener('click', () => {
         picker = openPicker({
@@ -87,16 +92,16 @@ export function createPersonaFilters({ onChange, onManageTags }) {
     return {
         element,
         clear,
+        closePicker: closeTagPicker,
         get isActive() { return Boolean(favorites) || tagStates.size > 0; },
-        /** @param {string[]} avatarIds The personas of the list, whose tags the menu offers. */
         setPersonas(avatarIds) {
             offered = [...new Set(avatarIds.flatMap(getPersonaTags))];
             for (const id of tagStates.keys()) {
                 if (!offered.some(tag => tag.id === id)) tagStates.delete(id);
             }
             sync();
+            if (picker && isPickerOpen(tagButton)) picker.refresh(tagPickerItems(offered));
         },
-        /** @param {string} avatarId */
         matches(avatarId) {
             if (favorites && isPersonaFavorite(avatarId) !== (favorites === 'selected')) return false;
             if (!tagStates.size) return true;

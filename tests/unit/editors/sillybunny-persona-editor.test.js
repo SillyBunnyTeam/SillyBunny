@@ -31,9 +31,10 @@ const confirmEditorLeave = jest.fn(async ({ session }) => {
     session[answer]();
     return true;
 });
+const confirmActiveEditorLeave = jest.fn(async () => (registration?.isActive() ? confirmEditorLeave(registration) : true));
 const unregister = jest.fn();
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/navigation.js', () => ({
-    confirmEditorLeave, registerEditorNavigation: value => { registration = value; return unregister; },
+    confirmActiveEditorLeave, confirmEditorLeave, registerEditorNavigation: value => { registration = value; return unregister; },
 }));
 const back = jest.fn(async ({ fallback }) => fallback());
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/object-navigation.js', () => ({ objectNavigation: { back } }));
@@ -84,6 +85,8 @@ beforeEach(() => {
 
 afterEach(() => {
     editor.destroy();
+    delete globalThis.matchMedia;
+    delete globalThis.ResizeObserver;
     delete globalThis.SillyBunnyShell;
     document.body.replaceChildren();
 });
@@ -135,6 +138,7 @@ describe('opening a persona', () => {
         let showPage;
         globalThis.SillyBunnyShell.showPersonaEditor.mockImplementationOnce(() => new Promise(resolve => { showPage = resolve; }));
         const slowPage = openPersonaEditor({ avatarId: A, isCurrent: () => current });
+        await Promise.resolve();
         current = false;
         showPage(editor);
         await expect(slowPage).resolves.toBe(false);
@@ -277,5 +281,52 @@ describe('the open page', () => {
         expect(unregister).toHaveBeenCalledTimes(1);
         expect([adapter, folderListener]).toEqual([null, null]);
         expect(root()).toBeNull();
+    });
+
+    test('openPersonaEditor checks record existence and active-editor dirty guard before switching to the Editor tab', async () => {
+        await expect(openPersonaEditor({ avatarId: 'missing.png' })).resolves.toBe(false);
+        expect(globalThis.SillyBunnyShell.showPersonaEditor).not.toHaveBeenCalled();
+
+        confirmActiveEditorLeave.mockResolvedValueOnce(false);
+        await expect(openPersonaEditor({ avatarId: A })).resolves.toBe(false);
+        expect(globalThis.SillyBunnyShell.showPersonaEditor).not.toHaveBeenCalled();
+    });
+
+    test('openPersonaEditor releases the persona editor page when mounting fails or returns false with no detail', async () => {
+        globalThis.SillyBunnyShell.openTab = jest.fn();
+        globalThis.SillyBunnyShell.showPersonaEditor.mockResolvedValueOnce(false);
+        await expect(openPersonaEditor({ avatarId: A })).resolves.toBe(false);
+        expect(globalThis.SillyBunnyShell.releasePersonaEditor).toHaveBeenCalledTimes(1);
+        expect(globalThis.SillyBunnyShell.openTab).not.toHaveBeenCalled();
+
+        // Superseded request must not clear personaEditorRequested for the newer caller.
+        let current = true;
+        globalThis.SillyBunnyShell.showPersonaEditor.mockImplementationOnce(async () => {
+            current = false;
+            return editor;
+        });
+        await expect(openPersonaEditor({ avatarId: A, isCurrent: () => current })).resolves.toBe(false);
+        expect(globalThis.SillyBunnyShell.releasePersonaEditor).toHaveBeenCalledTimes(1);
+
+        globalThis.SillyBunnyShell.showPersonaEditor.mockRejectedValueOnce(new Error('css failed'));
+        await expect(openPersonaEditor({ avatarId: A })).rejects.toThrow('css failed');
+        expect(globalThis.SillyBunnyShell.releasePersonaEditor).toHaveBeenCalledTimes(2);
+
+        // Cleanly resolved showPage whose open() fails restores the Editor tab instead of leaving it blank.
+        globalThis.SillyBunnyShell.showPersonaEditor.mockImplementationOnce(async () => {
+            delete records[A];
+            return editor;
+        });
+        await expect(openPersonaEditor({ avatarId: A })).resolves.toBe(false);
+        expect(globalThis.SillyBunnyShell.releasePersonaEditor).toHaveBeenCalledTimes(3);
+        expect(globalThis.SillyBunnyShell.openTab).toHaveBeenCalledWith('characters', 'editor');
+    });
+
+    test('sb:entity-editor-active closes an open persona editor immediately', async () => {
+        await openPersonaEditor({ avatarId: A });
+        expect(editor.hasDetail()).toBe(true);
+        window.dispatchEvent(new CustomEvent('sb:entity-editor-active'));
+        expect(details[0].destroy).toHaveBeenCalledTimes(1);
+        expect(editor.hasDetail()).toBe(false);
     });
 });

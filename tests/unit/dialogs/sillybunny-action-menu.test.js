@@ -946,3 +946,34 @@ describe('the arrow keys of a popover that opts in with arrowKeys', () => {
         expect(document.activeElement).toBe(one);
     });
 });
+
+describe('mobile sheet section headings', () => {
+    test('hides a single section heading that repeats the sheet title and clears aria-labelledby', () => {
+        mobileMatches = true;
+        openActionMenu({
+            trigger: trigger(),
+            title: 'Rows Shown',
+            sections: [{ title: 'Rows Shown', items: [{ label: '25', kind: 'radio', checked: true, onSelect() {} }] }],
+        });
+
+        const heading = document.querySelector('.sb-action-menu-section-title');
+        expect(heading.hidden).toBe(true);
+        expect(heading.parentElement.hasAttribute('aria-labelledby')).toBe(false);
+    });
+
+    test('keeps section headings and aria-labelledby in a multi-section sheet', () => {
+        mobileMatches = true;
+        openActionMenu({
+            trigger: trigger(),
+            title: 'View Options',
+            sections: [
+                { title: 'View Options', items: [{ label: 'List', kind: 'radio', checked: true, onSelect() {} }] },
+                { title: 'Sort', items: [{ label: 'A-Z', kind: 'radio', checked: true, onSelect() {} }] },
+            ],
+        });
+
+        const headings = [...document.querySelectorAll('.sb-action-menu-section-title')];
+        expect(headings.map(heading => heading.hidden)).toEqual([false, false]);
+        expect(headings.every(heading => heading.parentElement.getAttribute('aria-labelledby') === heading.id)).toBe(true);
+    });
+});

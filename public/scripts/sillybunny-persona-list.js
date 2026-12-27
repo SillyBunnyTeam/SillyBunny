@@ -176,7 +176,7 @@ export function mountPersonaList(container) {
         clearLabel: t`Clear Entry`, variant: 'bar', inputClassName: 'sb-persona-search',
         placeholder: t`Search…`, label: t`Search`, clearOnEscape: false,
     });
-    const searchField = element('div', 'sb-list-search-bar');
+    const searchField = element('div', 'sb-character-list__search sb-list-search-bar');
     searchField.hidden = true;
     searchField.append(searchEntry.element);
     const searchStatus = element('div', 'sb-character-list__search-status');
@@ -222,7 +222,7 @@ export function mountPersonaList(container) {
         const transport = selector => () => document.querySelector(selector)?.click();
         menu(trigger, t`Personas`, [
             { items: viewControl.hidden ? [menuItem(t`View Options`, 'arrow-down-wide-short', () => openViewMenu(trigger, { folded: true }))] : [] },
-            { items: [menuItem(t`Select`, 'check-double', () => selection.enter(null, trigger), { disabled: bulkBusy || !allIds.length })] },
+            { items: [menuItem(t`Select`, 'check-double', () => selection.enter(null, trigger), { disabled: bulkBusy || !visibleRowKeys().length })] },
             { items: [
                 menuItem(t`Manage Tags`, 'tags', manageTags),
                 menuItem(t`Clear All Filters`, 'filter-circle-xmark', filters.clear, { disabled: !filters.isActive }),
@@ -308,18 +308,16 @@ export function mountPersonaList(container) {
 
     const existingSelected = () => selection.selectedKeys.filter(avatarId => getPersonaRecord(avatarId));
 
-    async function bulkAction(action) {
+    async function bulkAction(action, actionId = null) {
         const avatarIds = existingSelected();
         if (bulkBusy || !avatarIds.length) return;
         bulkBusy = true;
-        selectionBar.inert = true;
-        selectionBar.setAttribute('aria-busy', 'true');
+        selection.setBusy(true, actionId);
         try {
             if (await action(avatarIds) !== false) selection.exit();
         } finally {
             bulkBusy = false;
-            selectionBar.inert = false;
-            selectionBar.removeAttribute('aria-busy');
+            selection.setBusy(false);
         }
     }
 
@@ -525,6 +523,7 @@ export function mountPersonaList(container) {
     /** Selection mode hides which persona is in use, and takes the folders and the rows' own buttons out of use. */
     function syncSelection() {
         const active = selection.isActive;
+        if (active) filters.closePicker();
         for (const row of rowsContainer.children) {
             if (rowEntry(row)?.kind === 'folder') {
                 row.inert = active;
@@ -575,6 +574,7 @@ export function mountPersonaList(container) {
         if (destroyed || !allIds.includes(avatarId)) return false;
         if (!shownIds.includes(avatarId)) {
             search.setQuery('', { notify: false });
+            search.close({ focus: false, animate: false });
             filters.clear();
         }
         const folderId = getFolderId('personas', avatarId);
@@ -615,7 +615,6 @@ export function mountPersonaList(container) {
         }
     }
 
-    /** @returns {PersonaListState} */
     function captureState() {
         return {
             query: search.query, batches, scrollTop: box.scrollTop,
@@ -623,7 +622,6 @@ export function mountPersonaList(container) {
         };
     }
 
-    /** A list that is off screen redraws when it is shown again. */
     function refresh(change) {
         if (destroyed) return Promise.resolve();
         queueChange(change);
@@ -632,19 +630,20 @@ export function mountPersonaList(container) {
         return refreshing;
     }
 
+    const visibleRowKeys = () => [...rowsContainer.children].map(row => row.dataset.avatarId).filter(Boolean);
     const selection = createSelectionMode({
         root: section, list: rowsContainer, header: selectionHeader, actionBar: selectionBar,
         rowSelector: '.sb-persona-row', getKey: row => row.dataset.avatarId,
-        getAllKeys: () => shownIds, iconOnlyAtNarrow: true,
-        getRangeKeys: () => [...rowsContainer.children].map(row => row.dataset.avatarId).filter(Boolean),
-        canEnter: () => !bulkBusy && allIds.length > 0,
+        iconOnlyAtNarrow: true,
+        getRangeKeys: visibleRowKeys,
+        canEnter: () => !bulkBusy && visibleRowKeys().length > 0,
         openRowMenu: (row, how) => openRowMenu(how.trigger, row.dataset.avatarId, how),
         actions: [
-            { id: 'favorite', label: t`Favorite`, icon: 'fa-solid fa-star', onActivate: () => run(() => bulkAction(favoriteSelected)) },
+            { id: 'favorite', label: t`Favorite`, icon: 'fa-solid fa-star', onActivate: () => run(() => bulkAction(favoriteSelected, 'favorite')) },
             { id: 'tag', label: t`Tag`, icon: 'fa-solid fa-tags', onActivate: tagSelected },
             { id: 'folder', label: t`Move to Folder`, icon: 'fa-solid fa-folder', onActivate: moveSelected },
-            { id: 'duplicate', label: t`Duplicate`, icon: 'fa-solid fa-copy', onActivate: () => run(() => bulkAction(duplicateSelected)) },
-            { id: 'delete', label: t`Delete`, icon: 'fa-solid fa-trash', danger: true, onActivate: () => run(() => bulkAction(deleteSelected)) },
+            { id: 'duplicate', label: t`Duplicate`, icon: 'fa-solid fa-copy', onActivate: () => run(() => bulkAction(duplicateSelected, 'duplicate')) },
+            { id: 'delete', label: t`Delete`, icon: 'fa-solid fa-trash', danger: true, onActivate: () => run(() => bulkAction(deleteSelected, 'delete')) },
         ],
         onChange: syncSelection, onExit: syncSelection,
     });
@@ -676,7 +675,6 @@ export function mountPersonaList(container) {
     });
 
     const controller = {
-        /** Settles when the personas are listed and drawn. */
         ready: null,
         reveal,
         /** Draws what changed while the page was hidden, before it is shown. */
@@ -687,11 +685,16 @@ export function mountPersonaList(container) {
                 queueChange('states');
                 if (restoreState) {
                     search.setQuery(restoreState.query, { notify: false });
+                    if (restoreState.query) search.open({ focus: false, animate: false });
+                    else search.close({ focus: false, animate: false });
                     batches = restoreState.batches;
-                } else {
-                    loadBatchOf(Object.keys(power_user.personas).find(avatarId => getPersonaEditorStates(avatarId).inUse));
                 }
                 await applyPendingChanges();
+                if (!restoreState) {
+                    const before = batches;
+                    loadBatchOf(Object.keys(power_user.personas).find(avatarId => getPersonaEditorStates(avatarId).inUse));
+                    if (batches !== before) render();
+                }
             } finally { revealing = false; }
         },
         /** The page is on screen: Back returns to where the user was, any other way shows the persona in use. */

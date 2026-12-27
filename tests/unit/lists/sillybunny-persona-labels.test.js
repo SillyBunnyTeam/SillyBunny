@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
-import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const power_user = {};
 const allTags = [];
@@ -33,6 +33,10 @@ beforeEach(() => {
     allTags.splice(0, Infinity, { id: 'noir', name: 'Noir' }, { id: 'hero', name: 'Hero' }, { id: 'secret', name: 'Secret', is_hidden_on_character_card: true });
     power_user.personas = { 'a.png': 'Ann', 'b.png': 'Ben' };
     power_user.persona_descriptions = { 'a.png': { title: 'A baker', tags: ['noir', 'gone', 'hero'] } , 'b.png': { extension: { kept: true } } };
+});
+
+afterEach(() => {
+    delete globalThis.$;
 });
 
 describe('favorites and tags of personas', () => {

@@ -246,9 +246,10 @@ export function getListPageSize(view) {
 }
 
 /**
- * Persists a view's page size. The paginator applies its size before requesting a render.
+ * Persists a view's row count, clamps values below the minimum, resets page to 1, and redraws when the view is active.
  * @param {'characters'|'groups'} view
  * @param {number} size
+ * @returns {Promise<void>}
  */
 export function setListPageSize(view, size) {
     assertView(view);
@@ -256,7 +257,7 @@ export function setListPageSize(view, size) {
     if (!Number.isInteger(parsedSize) || parsedSize <= 0) {
         throw new RangeError(`Invalid character list page size: ${size}`);
     }
-    accountStorage.setItem(PAGE_SIZE_KEYS[view], String(parsedSize));
+    accountStorage.setItem(PAGE_SIZE_KEYS[view], String(readListRowCount(parsedSize)));
     viewState.get(view).page = 1;
     return view === activeView ? scheduleRender() : Promise.resolve();
 }

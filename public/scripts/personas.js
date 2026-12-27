@@ -130,6 +130,10 @@ export const personasFilter = new FilterHelper(debounce(getUserAvatars, debounce
 /** @type {string} The last loaded chat id to remember for persona loading */
 let personaLastLoadedChatId = null;
 
+// SillyBunny: tracks active chat-persona loads so manual switches or newer chats supersede in-flight avatar fetches.
+let personaLoadGeneration = 0;
+
+
 // SillyBunny: getters, because the modules that this file shares an import cycle with may load after it.
 initPersonaMemory({
     getPersona: () => user_avatar,
@@ -376,13 +380,19 @@ export function initUserAvatar(avatar) {
  * @param {object} [options] Optional settings
  * @param {boolean} [options.toastPersonaNameChange=true] Whether to show a toast when the persona name is changed
  * @param {boolean} [options.navigateToCurrent=false] Whether to navigate to the current persona after setting the avatar
- * SillyBunny: the two options below are false when the chat itself named the persona, so that opening a chat does not write to it.
+ * SillyBunny: internal chat-load and fallback options prevent writing to a chat, retriggering greetings, or firing temporary-lock toasts prematurely.
  * @param {boolean} [options.autoLock=true] Whether the auto-lock setting applies
  * @param {boolean} [options.refreshGreeting=true] Whether a chat with only a greeting gets it again with the persona's name
+ * @param {boolean} [options.fromChatLoad=false] Whether called internally by `loadPersonaForCurrentChat`
+ * @param {boolean} [options.toastTemporaryLock=true] Whether to show the temporary-persona notice
  */
-export async function setUserAvatar(imgfile, { toastPersonaNameChange = true, navigateToCurrent = false, autoLock = true, refreshGreeting = true } = {}) {
+export async function setUserAvatar(imgfile, { toastPersonaNameChange = true, navigateToCurrent = false, autoLock = true, refreshGreeting = true, fromChatLoad = false, toastTemporaryLock = true } = {}) {
     const currentUserAvatar = user_avatar;
     user_avatar = imgfile && typeof imgfile === 'string' ? imgfile : $(this).attr('data-avatar-id');
+    // SillyBunny: a manual persona switch supersedes any in-flight chat persona load.
+    if (!fromChatLoad) {
+        personaLoadGeneration++;
+    }
     if (currentUserAvatar === user_avatar) {
         return;
     }
@@ -390,7 +400,7 @@ export async function setUserAvatar(imgfile, { toastPersonaNameChange = true, na
     updatePersonaUIStates({ navigateToCurrent: navigateToCurrent });
     // SillyBunny: a switch in Conversation mode leaves the Roleplay chat behind it alone.
     const greetingIsStale = refreshGreeting && !isRoleplayPersonaKept();
-    selectCurrentPersona({ toastPersonaNameChange: toastPersonaNameChange, autoLock: autoLock && !isRoleplayPersonaHeld() });
+    selectCurrentPersona({ toastPersonaNameChange: toastPersonaNameChange, autoLock: autoLock && !isRoleplayPersonaHeld(), toastTemporaryLock: toastTemporaryLock });
     if (greetingIsStale) await retriggerFirstMessageOnEmptyChat();
     saveSettingsDebounced();
     $('.zoomed_avatar[forchar]').remove();
@@ -1354,11 +1364,12 @@ async function renamePersona(avatarId) {
  * Selects the persona with the currently set avatar ID by updating the user name and persona description, and updating the locked persona if the setting is enabled.
  * @param {object} [options={}] - Optional settings
  * @param {boolean} [options.toastPersonaNameChange=true] - Whether to show a toast when the persona name is changed
- * SillyBunny: a persona that the chat remembers, or that Conversation mode uses, must not lock the chat.
+ * SillyBunny: a persona that the chat remembers, or that Conversation mode uses, must not lock the chat or fire a temporary-lock toast.
  * @param {boolean} [options.autoLock=true] - Whether the auto-lock setting applies
+ * @param {boolean} [options.toastTemporaryLock=true] - Whether to show the temporary-persona notice
  * @returns {Promise<void>}
  */
-async function selectCurrentPersona({ toastPersonaNameChange = true, autoLock = true } = {}) {
+async function selectCurrentPersona({ toastPersonaNameChange = true, autoLock = true, toastTemporaryLock = true } = {}) {
     const personaName = power_user.personas[user_avatar];
     if (personaName) {
         const shouldAutoLock = autoLock && power_user.persona_auto_lock && user_avatar !== chat_metadata.persona;
@@ -1411,7 +1422,8 @@ async function selectCurrentPersona({ toastPersonaNameChange = true, autoLock = 
         }
 
         // As the last step, inform user if the persona is only temporarily chosen
-        if (power_user.persona_show_notifications && !isPersonaPanelOpen()) {
+        // SillyBunny: internal fallback switches stay silent while the real chat persona is still being resolved.
+        if (toastTemporaryLock && power_user.persona_show_notifications && !isPersonaPanelOpen()) {
             const temporary = getPersonaTemporaryLockInfo();
             if (temporary.isTemporary) {
                 toastr.info(t`This persona is only temporarily chosen. Click for more info.`, t`Temporary Persona`, {
@@ -2073,25 +2085,46 @@ function getPersonaTemporaryLockInfo() {
  */
 async function loadPersonaForCurrentChat({ doRender = false } = {}) {
     const currentChatId = getCurrentChatId();
+    // SillyBunny: while Conversation mode holds Roleplay's persona, only recover from a deleted active avatar without touching Roleplay's chat persona.
+    if (isRoleplayPersonaKept()) {
+        const userAvatars = await getUserAvatars(doRender);
+        if (userAvatars.length && !userAvatars.includes(user_avatar)) {
+            await setUserAvatar(userAvatars[0], { toastPersonaNameChange: false, navigateToCurrent: true, autoLock: false, refreshGreeting: false, fromChatLoad: true, toastTemporaryLock: false });
+        }
+        syncPersonaDescriptionFromDescriptor();
+        updatePersonaUIStates();
+        return false;
+    }
     if (currentChatId === personaLastLoadedChatId) return;
     personaLastLoadedChatId = currentChatId;
 
     // SillyBunny: what the chat itself says is applied before the avatar list is requested, so that a message sent meanwhile has the right persona.
+    const loadGeneration = ++personaLoadGeneration;
+    const isStaleLoad = () => loadGeneration !== personaLoadGeneration || getCurrentChatId() !== currentChatId || isRoleplayPersonaKept();
     const personaBefore = user_avatar;
     const personaOfChat = findPersonaOfChat();
     if (personaOfChat) {
-        const isLocked = personaOfChat === chat_metadata.persona;
-        await setUserAvatar(personaOfChat, { toastPersonaNameChange: false, navigateToCurrent: true, autoLock: isLocked, refreshGreeting: isLocked });
+        await setUserAvatar(personaOfChat, { toastPersonaNameChange: false, navigateToCurrent: true, autoLock: false, refreshGreeting: false, fromChatLoad: true, toastTemporaryLock: false });
+        if (isStaleLoad()) {
+            return false;
+        }
     }
 
     // Cache persona list to check if they exist
     const userAvatars = await getUserAvatars(doRender);
+    // SillyBunny: abort if another chat, a manual switch, or Conversation mode took over while fetching avatars.
+    if (isStaleLoad()) {
+        return false;
+    }
 
     // Check if the user avatar is set and exists in the list of user avatars
     if (userAvatars.length && !userAvatars.includes(user_avatar)) {
         console.log(`User avatar ${user_avatar} not found in user avatars list, pick the first available one`);
-        // SillyBunny: a chat can name a persona whose file is gone, so the one before it comes first.
-        await setUserAvatar(userAvatars.includes(personaBefore) ? personaBefore : userAvatars[0], { toastPersonaNameChange: false, navigateToCurrent: true });
+        // SillyBunny: a chat can name a persona whose file is gone, so the one before it comes first without locking, retriggering the greeting, or showing a temporary-lock toast.
+        await setUserAvatar(userAvatars.includes(personaBefore) ? personaBefore : userAvatars[0], { toastPersonaNameChange: false, navigateToCurrent: true, autoLock: false, refreshGreeting: false, fromChatLoad: true, toastTemporaryLock: false });
+        if (isStaleLoad()) {
+            return false;
+        }
     }
 
     // Define a persona for this chat
@@ -2173,7 +2206,8 @@ async function loadPersonaForCurrentChat({ doRender = false } = {}) {
                 }
 
                 // The answer belongs to the chat it was asked for
-                if (getCurrentChatId() !== currentChatId) {
+                // SillyBunny: abort if a newer chat, manual switch, or Conversation mode superseded this prompt.
+                if (isStaleLoad()) {
                     return false;
                 }
             }
@@ -2204,12 +2238,27 @@ async function loadPersonaForCurrentChat({ doRender = false } = {}) {
     }
 
     // Persona avatar found, select it
-    // SillyBunny: a remembered persona is applied in silence, and a lock may have been applied already, before the avatar list.
+    // SillyBunny: a remembered persona is applied in silence, and a lock may have been pre-applied before the avatar list.
     if (connectType === 'memory') {
-        await setUserAvatar(chatPersona, { toastPersonaNameChange: false, navigateToCurrent: true, autoLock: false, refreshGreeting: false });
+        await setUserAvatar(chatPersona, { toastPersonaNameChange: false, navigateToCurrent: true, autoLock: false, refreshGreeting: false, fromChatLoad: true, toastTemporaryLock: false });
+        if (isStaleLoad()) {
+            return false;
+        }
     } else if (chatPersona && (user_avatar !== chatPersona || personaBefore !== chatPersona)) {
         const willAutoLock = power_user.persona_auto_lock && user_avatar !== chat_metadata.persona && !isRoleplayPersonaHeld();
-        await setUserAvatar(chatPersona, { toastPersonaNameChange: false, navigateToCurrent: true });
+        if (user_avatar !== chatPersona) {
+            await setUserAvatar(chatPersona, { toastPersonaNameChange: false, navigateToCurrent: true, fromChatLoad: true });
+        } else {
+            if (willAutoLock) {
+                await lockPersona('chat');
+            }
+            if (!isRoleplayPersonaKept()) {
+                await retriggerFirstMessageOnEmptyChat();
+            }
+        }
+        if (isStaleLoad()) {
+            return false;
+        }
 
         if (power_user.persona_show_notifications) {
             let message = t`Auto-selected persona based on ${connectType} connection.<br />Your messages will now be sent as ${escapeHtml(power_user.personas[chatPersona])}.`;
@@ -2221,6 +2270,9 @@ async function loadPersonaForCurrentChat({ doRender = false } = {}) {
     } else if (chatPersona && power_user.persona_auto_lock && !chat_metadata.persona && !isRoleplayPersonaHeld()) { // SillyBunny: not for a persona of Conversation mode.
         // Even if it's the same persona, we still might need to auto-lock to chat if that's enabled
         await lockPersona('chat');
+        if (isStaleLoad()) {
+            return false;
+        }
     }
 
     syncPersonaDescriptionFromDescriptor();
@@ -3818,7 +3870,7 @@ export async function initPersonas() {
         }
     });
     eventSource.on(event_types.CHAT_CHANGED, updatePersonaUIStates);
-    // SillyBunny: a Roleplay chat that opens behind Conversation mode gets its persona when the workspace closes.
+    // SillyBunny: remember Conversation mode's persona on switch, and defer Roleplay chat persona loads while Conversation mode is open.
     eventSource.on(event_types.PERSONA_CHANGED, rememberConversationPersona);
     eventSource.on(event_types.CHAT_CHANGED, () => isRoleplayPersonaKept() ? undefined : loadPersonaForCurrentChat());
     eventSource.on(event_types.CHAT_CHANGED, () => {

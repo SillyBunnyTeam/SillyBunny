@@ -8,11 +8,12 @@
  */
 
 const CONVERSATION_PERSONA_KEY = 'ConversationMode_LastPersona';
+const WORKSPACE_LISTENER_KEY = Symbol.for('sillybunny.personaMemoryWorkspaceListener');
 
 /**
  * @typedef {object} PersonaHost
  * @property {() => string} getPersona The active persona.
- * @property {(personaId: string, options: { autoLock: boolean, refreshGreeting: boolean }) => Promise<void>} setPersona Changes it without a toast.
+ * @property {(personaId: string, options: { autoLock: boolean, refreshGreeting: boolean, toastTemporaryLock?: boolean }) => Promise<void>} setPersona Changes it without a toast.
  * @property {() => Promise<unknown>} loadChatPersona Chooses the persona of the open Roleplay chat again.
  * @property {() => { id: string|undefined, messages: ChatMessage[], lockedPersona: string|undefined }} getChat The open Roleplay chat.
  * @property {(source: string) => { type: string|null, file: string }|null} parseAvatarSource
@@ -23,14 +24,15 @@ const CONVERSATION_PERSONA_KEY = 'ConversationMode_LastPersona';
 /** @type {PersonaHost|null} */
 let host = null;
 let conversationOpen = false;
+let returnGeneration = 0;
 /** @type {{ personaId: string, chatId: string|undefined }|null} */
 let heldRoleplay = null;
 
-const isKnownPersona = personaId => Boolean(personaId) && Object.hasOwn(host.settings.personas ?? {}, personaId);
+const isKnownPersona = personaId => Boolean(host && personaId) && Object.hasOwn(host.settings.personas ?? {}, personaId);
 
-/** Settings from before the switch existed have no value, which means on. */
+/** Missing values default to on so existing saved settings keep chat memory enabled. */
 export function isPersonaMemoryOn() {
-    return host.settings.sb_persona_chat_memory !== false;
+    return host?.settings?.sb_persona_chat_memory !== false;
 }
 
 /**
@@ -40,6 +42,9 @@ export function isPersonaMemoryOn() {
  * @returns {string} Empty when no message names one.
  */
 export function findLastWrittenPersona(messages, exists = isKnownPersona) {
+    if (!host || !Array.isArray(messages)) {
+        return '';
+    }
     for (let index = messages.length - 1; index >= 0; index--) {
         const source = messages[index]?.is_user ? host.parseAvatarSource(messages[index].force_avatar) : null;
         if (source?.type === 'persona' && exists(source.file)) {
@@ -49,8 +54,10 @@ export function findLastWrittenPersona(messages, exists = isKnownPersona) {
     return '';
 }
 
-/** The persona that the open chat names itself: the one that is locked to it, or else the one that it remembers. */
 export function findPersonaOfChat() {
+    if (!host) {
+        return '';
+    }
     const { lockedPersona, messages } = host.getChat();
     if (isKnownPersona(lockedPersona)) {
         return lockedPersona;
@@ -70,16 +77,20 @@ export function isRoleplayPersonaKept() {
 
 /** Call before Conversation mode changes the active persona. */
 export function holdRoleplayPersona() {
+    if (!host) {
+        return;
+    }
     heldRoleplay ??= { personaId: host.getPersona(), chatId: host.getChat().id };
 }
 
-/** Gives Roleplay its persona back. Does nothing while the workspace is open. */
+/** Does nothing while the Conversation workspace is open, so exit paths can call it unconditionally. */
 export function returnRoleplayPersona() {
-    if (!heldRoleplay || conversationOpen) {
+    if (!heldRoleplay || conversationOpen || !host) {
         return;
     }
     const { personaId, chatId } = heldRoleplay;
     const { id, lockedPersona } = host.getChat();
+    const generation = ++returnGeneration;
     heldRoleplay = null;
     if (!isPersonaMemoryOn()) {
         if (isKnownPersona(lockedPersona)) {
@@ -88,24 +99,43 @@ export function returnRoleplayPersona() {
         return;
     }
     const sameChat = chatId === id;
-    if (isKnownPersona(personaId)) {
-        void host.setPersona(personaId, { autoLock: false, refreshGreeting: !sameChat });
-        if (sameChat) {
+    if (sameChat || !id) {
+        if (isKnownPersona(personaId)) {
+            void host.setPersona(personaId, { autoLock: false, refreshGreeting: false, toastTemporaryLock: false });
             return;
         }
+        if (id) {
+            void host.loadChatPersona();
+        }
+        return;
     }
-    void host.loadChatPersona();
+    // Load the new Roleplay chat's own persona first so locked/connected greetings refresh once with no spurious fallback toast.
+    void (async () => {
+        try {
+            const personaBeforeLoad = host.getPersona();
+            const selected = await host.loadChatPersona();
+            if (selected || generation !== returnGeneration || conversationOpen || heldRoleplay !== null || host.getChat().id !== id || host.getPersona() !== personaBeforeLoad) {
+                return;
+            }
+            if (isKnownPersona(personaId)) {
+                await host.setPersona(personaId, { autoLock: false, refreshGreeting: false, toastTemporaryLock: false });
+            }
+        } catch (error) {
+            console.warn('Persona memory: failed to restore Roleplay persona', error);
+        }
+    })();
 }
 
-/** The persona that Conversation mode opens with when nothing names one. */
 export function getConversationModePersona() {
+    if (!host) {
+        return '';
+    }
     const personaId = isPersonaMemoryOn() ? host.storage.getItem(CONVERSATION_PERSONA_KEY) : '';
     return isKnownPersona(personaId) ? personaId : host.getPersona();
 }
 
-/** Call when the active persona has changed. */
 export function rememberConversationPersona() {
-    if (conversationOpen && isPersonaMemoryOn()) {
+    if (host && conversationOpen && isPersonaMemoryOn()) {
         host.storage.setItem(CONVERSATION_PERSONA_KEY, host.getPersona());
     }
 }
@@ -113,8 +143,18 @@ export function rememberConversationPersona() {
 /** @param {PersonaHost} personaHost */
 export function initPersonaMemory(personaHost) {
     host = personaHost;
-    // Every conversation that opens sends this event again.
-    window.addEventListener('sb:conversation-workspace-state-changed', (event) => {
+    conversationOpen = false;
+    heldRoleplay = null;
+    returnGeneration = 0;
+    // Every conversation that opens sends this event again; replace any prior listener so repeated mounts do not leak.
+    if (typeof window === 'undefined') {
+        return () => {};
+    }
+    const previous = window[WORKSPACE_LISTENER_KEY];
+    if (previous) {
+        window.removeEventListener('sb:conversation-workspace-state-changed', previous);
+    }
+    const onWorkspaceState = (event) => {
         conversationOpen = event.detail?.open === true;
         if (conversationOpen) {
             holdRoleplayPersona();
@@ -122,5 +162,13 @@ export function initPersonaMemory(personaHost) {
         } else {
             returnRoleplayPersona();
         }
-    });
+    };
+    window[WORKSPACE_LISTENER_KEY] = onWorkspaceState;
+    window.addEventListener('sb:conversation-workspace-state-changed', onWorkspaceState);
+    return () => {
+        window.removeEventListener('sb:conversation-workspace-state-changed', onWorkspaceState);
+        if (window[WORKSPACE_LISTENER_KEY] === onWorkspaceState) {
+            delete window[WORKSPACE_LISTENER_KEY];
+        }
+    };
 }
