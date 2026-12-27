@@ -542,7 +542,7 @@ async function presentAppearancePage() {
 
 function loadServerTools() {
     serverToolsPromise ??= loadServerToolsModule().then(module => module.createServerTools({
-        createElement, createShellPanel, hasServerReturnedAfterRestart, isShellOpen, isShellTabOpen, setButtonDisabled,
+        createElement, createShellPanel, getSillyTavernContext, hasServerReturnedAfterRestart, isShellOpen, isShellTabOpen, setButtonDisabled,
         setServerAdminMessage, setServerAdminPill, wait, waitForAuthorizedRequestHeaders,
     })).catch(error => {
         serverToolsPromise = undefined;

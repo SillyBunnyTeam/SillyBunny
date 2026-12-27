@@ -3,6 +3,7 @@
  */
 /* global globalThis */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import * as yaml from 'yaml';
 import { fileURLToPath } from 'node:url';
 
 const pub = relative => fileURLToPath(new URL(`../../../public/${relative}`, import.meta.url));
@@ -25,11 +26,13 @@ function jsonResponse(data, status = 200) {
     };
 }
 
-async function mountServerToolsForBranchSwitch(switchBranchResponse) {
+async function mountServerTools({ switchBranchResponse, respond, clearCache = false } = {}) {
     const openAlert = jest.fn().mockResolvedValue('switch');
     const setServerAdminMessage = jest.fn();
     const origFetch = globalThis.fetch;
-    const mockFetch = jest.fn(async url => {
+    const mockFetch = jest.fn(async (url, options) => {
+        const reply = respond?.(url, JSON.parse(options?.body ?? '{}'));
+        if (reply) return reply;
         if (url === '/api/server-admin/status') {
             return jsonResponse({
                 runtime: 'Node.js',
@@ -37,6 +40,7 @@ async function mountServerToolsForBranchSwitch(switchBranchResponse) {
                 installType: 'git',
                 version: { pkgVersion: '1.0.0', gitBranch: 'staging' },
                 repository: {
+                    canUpdate: true,
                     supported: true,
                     isRepo: true,
                     branch: 'staging',
@@ -46,6 +50,7 @@ async function mountServerToolsForBranchSwitch(switchBranchResponse) {
                 },
             });
         }
+        if (url === '/api/server-admin/update') return jsonResponse({ updated: true });
         if (url === '/api/server-admin/branches') {
             return jsonResponse({ branches: ['staging', 'release'] });
         }
@@ -79,10 +84,7 @@ async function mountServerToolsForBranchSwitch(switchBranchResponse) {
 
     jest.resetModules();
     await jest.unstable_mockModule(pub('lib.js'), () => ({
-        yaml: {
-            parse: () => ({}),
-            parseDocument: () => ({ errors: [], get: () => false }),
-        },
+        yaml,
     }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/dialog.js'), () => ({ openAlert }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/list-shell.js'), () => ({ loadListEditorStyles: jest.fn(async () => {}) }));
@@ -107,8 +109,9 @@ async function mountServerToolsForBranchSwitch(switchBranchResponse) {
             return { panel, scroller };
         },
         hasServerReturnedAfterRestart: () => true,
+        getSillyTavernContext: () => ({ powerUserSettings: { auto_clear_cache_on_update: clearCache } }),
         isShellOpen: () => true,
-        isShellTabOpen: () => true,
+        isShellTabOpen: (_shell, tab) => current === tab,
         setButtonDisabled(btn, disabled) {
             if (btn instanceof HTMLButtonElement) {
                 btn.disabled = Boolean(disabled);
@@ -122,13 +125,25 @@ async function mountServerToolsForBranchSwitch(switchBranchResponse) {
         waitForAuthorizedRequestHeaders: async () => ({ 'Content-Type': 'application/json' }),
     });
 
+    let current = 'server';
     const serverPanel = tools.buildServerAdminPanel();
     document.body.appendChild(serverPanel.panel);
     serverPanel.onActivate();
     await flushAsync(40);
 
     const branchSelect = serverPanel.panel.querySelector('#sb-branch-select');
-    return { branchSelect, toastr, setServerAdminMessage };
+    const thumbnails = tools.buildServerAdminPanel('thumbnails');
+    const host = document.createElement('section');
+    host.replaceChildren(...thumbnails.panel.childNodes);
+    document.body.append(host);
+    const activate = tab => {
+        current = tab;
+        if (tab === 'server') serverPanel.onActivate();
+        if (tab === 'thumbnails') thumbnails.onActivate();
+    };
+    const click = field => document.querySelector(`[data-sb-editor-field="${field}"]`).click();
+    const quality = document.querySelector('.ds-row[data-sb-editor-field="thumbnail-quality"] input');
+    return { branchSelect, toastr, setServerAdminMessage, mockFetch, openAlert, activate, click, quality };
 }
 
 afterEach(() => {
@@ -144,7 +159,7 @@ afterEach(() => {
 describe('Server Tools switch-branch stashPopWarning UI', () => {
     test('displays stashPopWarning in toast and inline update note on 202 response', async () => {
         const warningText = 'Auto-stashed changes could not be restored after switching branch: stash conflict. Your changes remain in git stash.';
-        const { branchSelect, toastr, setServerAdminMessage } = await mountServerToolsForBranchSwitch(() => jsonResponse({
+        const { branchSelect, toastr, setServerAdminMessage } = await mountServerTools({ switchBranchResponse: () => jsonResponse({
             ok: true,
             branch: 'release',
             stashed: true,
@@ -152,7 +167,7 @@ describe('Server Tools switch-branch stashPopWarning UI', () => {
             stashPopWarning: warningText,
             restarting: true,
             message: 'Switched to branch "release". Restarting SillyBunny now.',
-        }, 202));
+        }, 202) });
 
         branchSelect.value = 'release';
         branchSelect.dispatchEvent(new Event('change', { bubbles: true }));
@@ -168,11 +183,11 @@ describe('Server Tools switch-branch stashPopWarning UI', () => {
 
     test('displays auto-stash warning in toast and inline update note on 500 error response', async () => {
         const warningText = 'Auto-stashed changes could not be restored after switching branch failed: stash conflict. Your changes remain in git stash.';
-        const { branchSelect, toastr, setServerAdminMessage } = await mountServerToolsForBranchSwitch(() => jsonResponse({
+        const { branchSelect, toastr, setServerAdminMessage } = await mountServerTools({ switchBranchResponse: () => jsonResponse({
             error: 'checkout failed',
             stashed: true,
             stashPopWarning: warningText,
-        }, 500));
+        }, 500) });
 
         branchSelect.value = 'release';
         branchSelect.dispatchEvent(new Event('change', { bubbles: true }));
@@ -185,5 +200,82 @@ describe('Server Tools switch-branch stashPopWarning UI', () => {
             `checkout failed\n${warningText}`,
             'danger',
         );
+    });
+});
+
+describe('Server and Thumbnails share config.yaml', () => {
+    test.each([true, false])('Update & Restart respects the stored cache choice (%s) before Data opens', async clearCache => {
+        const { click, mockFetch } = await mountServerTools({ clearCache });
+        const clear = jest.fn();
+        window.SillyBunnyClearFrontendCache = clear;
+        activeCleanups.push(() => delete window.SillyBunnyClearFrontendCache);
+        expect(document.getElementById('auto_clear_cache_on_update')).toBeNull();
+        click('update-restart');
+        await flushAsync(40);
+        expect(mockFetch).toHaveBeenCalledWith('/version', expect.anything());
+        expect(clear).toHaveBeenCalledTimes(Number(clearCache));
+    });
+
+    test.each(['config-save', 'auto-stash'])('%s advances the thumbnail revision without losing staged inputs or masking a conflict', async field => {
+        const saves = [];
+        let revision = 1;
+        const { click, activate, quality, toastr } = await mountServerTools({ respond(url, body) {
+            if (url.endsWith('/config/save')) return jsonResponse({ lastModifiedMs: ++revision });
+            if (url.endsWith('/thumbnail-settings/get') && revision > 1) {
+                return jsonResponse({ lastModifiedMs: revision, settings: { enabled: true, quality: 100 }, mobileSettings: { enabled: true, quality: 72 } });
+            }
+            if (url.endsWith('/thumbnail-settings/save')) {
+                saves.push(body);
+                if (body.expectedLastModifiedMs !== revision) return jsonResponse({ error: 'File changed' }, 409);
+                return jsonResponse({ ...body, lastModifiedMs: ++revision });
+            }
+        } });
+        activate('thumbnails');
+        quality.value = '58';
+        activate('server');
+        await flushAsync(40);
+        if (field === 'auto-stash') document.getElementById('auto_stash_before_pull').click();
+        else click(field);
+        await flushAsync(40);
+        activate('thumbnails');
+        click('thumbnail-save');
+        await flushAsync(40);
+        expect(saves[0]).toMatchObject({ expectedLastModifiedMs: 2, settings: { quality: 58 }, mobileSettings: { quality: 72 } });
+        expect(toastr.error).not.toHaveBeenCalled();
+        revision++;
+        click('thumbnail-save');
+        await flushAsync(40);
+        expect(toastr.error).toHaveBeenCalledWith('File changed', 'Thumbnails');
+    });
+
+    test('Reload File keeps unsaved thumbnail edits', async () => {
+        const { click, activate, quality } = await mountServerTools();
+        activate('thumbnails');
+        quality.value = '55';
+        activate('server');
+        await flushAsync(40);
+        click('config-reload');
+        await flushAsync(40);
+        expect(quality.value).toBe('55');
+    });
+
+    test.each([['thumbnail-save', true], ['thumbnail-clear', true], ['thumbnail-clear', false]])('opening Server during %s defers its status request while still open (%s)', async (field, stay) => {
+        let finish;
+        const pending = new Promise(resolve => { finish = resolve; });
+        const { activate, click, openAlert, mockFetch } = await mountServerTools({ respond: url => {
+            if (url.endsWith('/thumbnail-settings/save') || url.endsWith('/clear-cache')) return pending;
+        } });
+        const count = () => mockFetch.mock.calls.filter(([url]) => url.endsWith('/status')).length;
+        openAlert.mockResolvedValue('clear');
+        activate('thumbnails');
+        click(field);
+        await flushAsync(40);
+        activate('server');
+        await flushAsync(40);
+        expect(count()).toBe(1);
+        if (!stay) activate('thumbnails');
+        finish(jsonResponse({ lastModifiedMs: 2 }));
+        await flushAsync(60);
+        expect(count()).toBe(stay ? 2 : 1);
     });
 });
