@@ -30,6 +30,7 @@ const GROUP_BODY_SELECTOR = '.ds-pref-group, .sb-settings-category-body';
 // Lists of entities have their own filter, and a list that is a row of the page is not a boxed list of settings.
 const ENTITY_LIST_SELECTOR = '.ds-entity-list, .sb-wi-list-box, [role="list"]';
 const EXCLUDED_SELECTOR = '.sb-search-result, .sb-legacy-search-hidden, .sb-theme-card, [data-sb-copy-placeholder]';
+const ROW_LABEL_SELECTOR = '.ds-row-label, .ds-row-entry__title, .range-block-title';
 const NON_ROW_SELECTOR = 'script, style, template, [data-sb-copy-placeholder]';
 const HEADER_SELECTOR = ':scope > :is(.ds-pref-group-header, .sb-settings-category-header, .sb-settings-flat-header, .inline-drawer-toggle)';
 const HEADING_SELECTOR = '.ds-pref-group-heading, .sb-settings-category-title, h3, h4, b';
@@ -201,7 +202,7 @@ export function isHiddenWithin(element, root) {
     return false;
 }
 
-function collectRow(element) {
+function applyRowAliases(element) {
     const keys = [element.id, `field:${element.dataset.sbEditorField}`, `sampler:${element.dataset.sbSamplerId}`];
     for (const control of element.querySelectorAll('[id]')) keys.push(control.id);
     const aliases = keys.filter(key => Object.hasOwn(SB_SETTINGS_ROW_ALIASES, key)).map(key => SB_SETTINGS_ROW_ALIASES[key]);
@@ -210,7 +211,31 @@ function collectRow(element) {
         const names = [...new Set([...parseAliases(previous), ...aliases.flatMap(parseAliases)])].join('|');
         if (previous !== names) element.setAttribute(ALIAS_ATTRIBUTE, names);
     }
+}
+
+function collectRow(element) {
+    applyRowAliases(element);
     return { element, text: '', match: false, available: false };
+}
+
+/**
+ * The settings of a row, each with its label. Most rows hold one. A wrapper from upstream holds several, and each of them is
+ * the largest part of the wrapper that has only the one label.
+ * @param {HTMLElement} row
+ * @returns {{element: HTMLElement, label: HTMLElement}[]}
+ */
+export function splitRowSettings(row) {
+    const labels = Array.from(row.querySelectorAll(ROW_LABEL_SELECTOR))
+        .filter(label => label.textContent.trim() && !label.closest('.ds-row-expander-content') && !label.parentElement.closest(ROW_LABEL_SELECTOR));
+    if (labels.length < 2) return labels.map(label => ({ element: row, label }));
+    return labels.map(label => {
+        let element = label;
+        while (element.parentElement !== row && !labels.some(other => other !== label && element.parentElement.contains(other))) {
+            element = element.parentElement;
+        }
+        applyRowAliases(element);
+        return { element, label };
+    });
 }
 
 /**

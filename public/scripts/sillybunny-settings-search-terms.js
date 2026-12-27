@@ -23,7 +23,7 @@ export const SB_SETTINGS_ROW_ALIASES = Object.freeze({
     waifuMode: 'waifu mode',
     'sb-bottom-bar-scale-input': 'input bar|composer size',
     'sb-desktop-bottom-bar-visible-input': 'hide bar|toolbar',
-    'sb-desktop-gg-bar-visible-input': 'hide bar|toolbar|input bar',
+    'sb-desktop-gg-bar-visible-input': 'hide bar|toolbar|input bar|input history|previous messages',
     restore_user_input: 'draft',
     enable_md_hotkeys: 'markdown shortcuts',
     data_maid_button: 'data maid',
@@ -36,7 +36,5 @@ export const SB_SETTINGS_ROW_ALIASES = Object.freeze({
     prefer_character_jailbreak: 'jailbreak',
     prefer_character_prompt: 'system prompt',
     account_button: 'login|password',
-    'field:thumbnail-size-avatar': 'avatar size',
-    'field:thumbnail-size-mobile-avatar': 'avatar size',
     'field:console-log-verbose': 'debug mode',
 });

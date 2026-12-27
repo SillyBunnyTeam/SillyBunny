@@ -16,7 +16,7 @@ import {
 import { SB_SUBPAGE_STORE_CLASS } from '../sillybunny-settings-subpage.js';
 import {
     collectSearchGroups, getRowSearchText, isHiddenWithin, isRowMatch,
-    normalizeSearchText, textMatchesAll, tokenizeQuery,
+    normalizeSearchText, splitRowSettings, textMatchesAll, tokenizeQuery,
 } from '../sillybunny-settings-search.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { collectEntitySearchEntries, primeWorldInfoSearchCache } from '../sillybunny-search-entities.js';
@@ -277,6 +277,12 @@ export function createUniversalSearchController({
             entries.push(pageEntry);
         }
         const indexed = new Set();
+        const isInsideIndexed = element => {
+            for (let node = element; node && node !== searchRoot; node = node.parentElement) {
+                if (indexed.has(node)) return true;
+            }
+            return false;
+        };
         if (!tabState.searchNoRows) {
             for (const group of collectSearchGroups(searchRoot)) {
                 const title = group.heading && group.title ? getSearchLabelText(group.heading).trim() : '';
@@ -288,9 +294,8 @@ export function createUniversalSearchController({
                         dedupeKey: getSearchEntryDedupeKey(tabState, title, title),
                     });
                 }
-                for (const { element } of group.rows) {
-                    const label = element.querySelector('.ds-row-label, .ds-row-entry__title, .range-block-title');
-                    const displayText = label && clampText(getSearchLabelText(label), 110);
+                for (const { element, label } of group.rows.flatMap(row => splitRowSettings(row.element))) {
+                    const displayText = clampText(getSearchLabelText(label), 110);
                     if (!displayText) continue;
                     indexed.add(element);
                     const sectionLabel = title || tabState.label;
@@ -328,7 +333,7 @@ export function createUniversalSearchController({
             }
 
             // A nested control in a closed expander needs its own destination so that the jump opens it.
-            if (!element.closest('.ds-row-expander-content') && indexed.has(element.closest('.ds-pref-group > *, .sb-settings-category-body > *, .ds-pref-group-header, .sb-settings-category-header, .sb-settings-flat-header, .inline-drawer-toggle'))) continue;
+            if (!element.closest('.ds-row-expander-content') && isInsideIndexed(element)) continue;
 
             // The title carries the category description in search; indexing its wrapper adds a second result.
             if (includeCategoryTitles && element.matches('.sb-settings-category-header, .sb-settings-flat-header, .inline-drawer-toggle')
@@ -436,6 +441,10 @@ export function createUniversalSearchController({
 
         const searchTerms = normalizedQuery.split(' ').filter(Boolean);
         const tokens = tokenizeQuery(query);
+        // A match inside a word counts here, for compound words and for languages that put no spaces between words.
+        // The text of a setting has its accents taken off as the tokens have; the text of an entity keeps them.
+        const isFoundInside = ({ searchText }) => searchTerms.every(term => searchText.includes(term))
+            || tokens.every(token => searchText.includes(token));
         const matches = new Map();
         const availableByEntry = new WeakMap();
         const shells = getShells();
@@ -459,13 +468,11 @@ export function createUniversalSearchController({
                 for (const entry of [...(tabState.id === 'agents' ? [] : tabState.searchIndex), ...extraEntries]) {
                     // Match first: the visibility check walks ancestors with `getComputedStyle`, and the
                     // memo only covers repeated rows, so this filter is what keeps a keystroke cheap.
-                    if (entry.action) {
-                        if (!searchTerms.every(term => entry.searchText.includes(term))) continue;
-                    } else if (entry.groupText !== undefined) {
+                    if (!isFoundInside(entry)) {
+                        if (entry.groupText === undefined || !isRowMatch(entry.searchText, entry.groupText, tokens)) continue;
                         // One heading represents a match on the group alone, not one result per child.
-                        if (textMatchesAll(entry.groupText, tokens) && !textMatchesAll(entry.searchText, tokens)) continue;
-                        if (!isRowMatch(entry.searchText, entry.groupText, tokens)) continue;
-                    } else if (!entry.groupText && !searchTerms.every(term => entry.searchText.includes(term))) continue;
+                        if (textMatchesAll(entry.groupText, tokens)) continue;
+                    }
                     if (!isSearchEntryAvailable(entry, tabState, availableByEntry)) continue;
 
                     // Whether the hit names a section rather than a control. The universal search panel
