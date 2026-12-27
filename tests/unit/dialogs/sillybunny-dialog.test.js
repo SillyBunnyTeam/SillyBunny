@@ -13,7 +13,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.j
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/picker.js', () => ({ closePicker, openPicker: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
-const { openDialog, openAlert, getTopmostDialog, hostOverlayLayer, bindSheetGestures, bindHeaderLayout, createIconButton } = await import('../../../public/scripts/sillybunny-editor/dialog.js');
+const { openDialog, openAlert, getTopmostDialog, hostOverlayLayer, bindSheetGestures, bindHeaderLayout, bindKeyboardInset, createIconButton } = await import('../../../public/scripts/sillybunny-editor/dialog.js');
 const { createSelectionMode } = await import('../../../public/scripts/sillybunny-editor/selection-mode.js');
 const { OVERLAY_SHEET_QUERY, LAYOUT_MOBILE_QUERY } = await import('../../../public/scripts/sillybunny-editor/breakpoints.js');
 
@@ -52,6 +52,55 @@ describe('breakpoints', () => {
     test('the overlay sheet query is the AdwDialog condition and layout stays at 768px', () => {
         expect(OVERLAY_SHEET_QUERY).toBe('(max-width: 450px), (max-height: 360px)');
         expect(LAYOUT_MOBILE_QUERY).toBe('(max-width: 768px)');
+    });
+});
+
+describe('bindKeyboardInset', () => {
+    // Safari on iOS takes the pan off `innerHeight`; `clientHeight` of the root keeps the height of the layout viewport.
+    test.each([
+        [0, 310],
+        [153, 157],
+        [310, 0],
+    ])('on iOS, a pan of %ipx leaves %ipx under the keyboard', (offsetTop, inset) => {
+        const replaced = [
+            [window, 'innerHeight', 714 - offsetTop],
+            [window, 'visualViewport', Object.assign(new EventTarget(), { width: 402, height: 404, offsetTop, offsetLeft: 0, scale: 1 })],
+            [document.documentElement, 'clientHeight', 714],
+        ].map(([target, name, value]) => {
+            const original = Object.getOwnPropertyDescriptor(target, name);
+            Object.defineProperty(target, name, { configurable: true, value });
+            return () => (original ? Object.defineProperty(target, name, original) : delete target[name]);
+        });
+        const host = document.createElement('dialog');
+        let unbind;
+        try {
+            unbind = bindKeyboardInset(host);
+            expect(host.style.getPropertyValue('--sb-dialog-keyboard-inset')).toBe(`${inset}px`);
+        } finally {
+            unbind?.();
+            replaced.forEach(restore => restore());
+        }
+    });
+
+    test('a pinch-zoom leaves the dialog inset at 0px', () => {
+        const replaced = [
+            [window, 'innerHeight', 844],
+            [window, 'visualViewport', Object.assign(new EventTarget(), { width: 195, height: 422, offsetTop: 0, offsetLeft: 0, scale: 2 })],
+            [document.documentElement, 'clientHeight', 844],
+        ].map(([target, name, value]) => {
+            const original = Object.getOwnPropertyDescriptor(target, name);
+            Object.defineProperty(target, name, { configurable: true, value });
+            return () => (original ? Object.defineProperty(target, name, original) : delete target[name]);
+        });
+        const host = document.createElement('dialog');
+        let unbind;
+        try {
+            unbind = bindKeyboardInset(host);
+            expect(host.style.getPropertyValue('--sb-dialog-keyboard-inset')).toBe('0px');
+        } finally {
+            unbind?.();
+            replaced.forEach(restore => restore());
+        }
     });
 });
 

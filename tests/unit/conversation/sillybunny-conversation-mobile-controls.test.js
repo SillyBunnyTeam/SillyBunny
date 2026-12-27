@@ -95,11 +95,21 @@ describe('Conversation mobile controls', () => {
         expect(pagesSelectors.join(' ')).not.toMatch(/composer-(more|attach|actions)/);
         expect(getDeclarations(media, PAGES)).toMatchObject({
             border: '0',
-            height: 'calc(var(--sb-shell-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important',
+            '--sb-conv-viewport-height': 'var(--sb-keyboard-viewport-height, 100dvh)',
+            height: 'calc(var(--sb-conv-viewport-height) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important',
         });
         expect(getDeclarations(media, `body:not(.movingUI) ${PAGES}`)).toMatchObject({
             border: '0',
-            height: 'calc(var(--sb-shell-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important',
+            '--sb-conv-viewport-height': 'var(--sb-keyboard-viewport-height, 100dvh)',
+            height: 'calc(var(--sb-conv-viewport-height) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important',
+        });
+        const mobilePagesMedia = findMediaRule(query => query === '(max-width: 768px), (pointer: coarse) and (max-height: 450px)');
+        expect(mobilePagesMedia).toBeDefined();
+        expect(getDeclarations(mobilePagesMedia, PAGES)).toMatchObject({
+            '--sb-conv-viewport-height': 'var(--sb-shell-viewport-height, 100dvh)',
+        });
+        expect(getDeclarations(mobilePagesMedia, `body:not(.movingUI) ${PAGES}`)).toMatchObject({
+            '--sb-conv-viewport-height': 'var(--sb-shell-viewport-height, 100dvh)',
         });
         expect(getDeclarations(media, PAGES)).not.toHaveProperty('position');
         expect(getDeclarations(media, `${PAGES} .sb-conversation-composer`)).toMatchObject({
@@ -233,7 +243,7 @@ describe('Conversation mobile controls', () => {
         expect(getRuleDeclarations('#sheld[data-sb-conversation-mode=\'on\'] .sb-conversation-search-bar').background).toBe('var(--sb-conv-sidebar-bg)');
         expect(getRuleDeclarations('#sheld[data-sb-conversation-mode=\'on\'] .sb-conversation-composer').padding).toBe('8px 12px');
         expect(getRuleDeclarations('#sheld[data-sb-conversation-mode=\'on\']')['border-radius']).toBe('0');
-        expect(getRuleDeclarations('#sheld[data-sb-conversation-mode=\'on\']').height).toBe('calc(100dvh - var(--sb-topbar-layout-offset, var(--topBarBlockSize)))');
+        expect(getRuleDeclarations('#sheld[data-sb-conversation-mode=\'on\']').height).toBe('calc(var(--sb-keyboard-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize)))');
         expect(css).not.toMatch(/\.sb-conversation-message\[data-role='user'\] \.sb-conversation-message-actions/);
         expect(getRuleDeclarations('.sb-conversation-message-actions').transform).toBe('translate(0, calc(6px - 100%))');
         expect(getRuleDeclarations('.sb-conversation-message-actions')).toMatchObject({

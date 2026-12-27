@@ -844,20 +844,35 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
-### `public/script.js`, `public/scripts/RossAscends-mods.js` and `public/style.css` - chat render lifecycle
+### `public/script.js` and `public/style.css` - chat render lifecycle
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [exported compatibility functions that delegate to the lifecycle module; the Show More and Show Newer buttons in a `role="article"` host (`ensureChatHistoryWindowControl`, `removeChatHistoryWindowControl`, `showMoreMessages`, `showNewerMessages`); `scrollChatElementToBottom` (`shouldHoldChatAtTop()` early return); `chatRenderLifecycleRolloutCache` and `globalThis.__sbResetChatRenderLifecycleRolloutCache`; `chatScroll`; the readers and writers of upstream's `scrollLock`: `StreamingProcessor` stream start (`chatScroll.streamStarted()`) and stream progress (`chatScroll.streamProgress()`, called at the start of `onProgressStreaming`, and the function that it returns, called at its end); the init `chatScroll.attach()` call; `clearChat` (`chatCleared()`); the `pagehide` `chatScroll.dispose()`]; `public/scripts/RossAscends-mods.js` [resize compensation skips while `shouldHoldChatAtTop()`]; `public/style.css` [`content-visibility: auto` on laid-out history] |
+| File | `public/script.js` [exported compatibility functions that delegate to the lifecycle module; the Show More and Show Newer buttons in a `role="article"` host (`ensureChatHistoryWindowControl`, `removeChatHistoryWindowControl`, `showMoreMessages`, `showNewerMessages`); `scrollChatElementToBottom` (`shouldHoldChatAtTop()` early return); `chatRenderLifecycleRolloutCache` and `globalThis.__sbResetChatRenderLifecycleRolloutCache`; `chatScroll`; the readers and writers of upstream's `scrollLock`: `StreamingProcessor` stream start (`chatScroll.streamStarted()`) and stream progress (`chatScroll.streamProgress()`, called at the start of `onProgressStreaming`, and the function that it returns, called at its end); the init `chatScroll.attach()` call; `clearChat` (`chatCleared()`); the `pagehide` `chatScroll.dispose()`]; `public/style.css` [`content-visibility: auto` on laid-out history] |
 | Area | Chat lifecycle. |
 | Divergence reason | SillyBunny adds mobile batching, bottom pinning, manual-scroll suppression, long-chat anchoring, streaming DOM throttles, `#167` scroll stability and `#911` off-screen message skipping (`content-visibility`; swipe refreshes that touch only changed buttons). |
 | Target seam | `public/scripts/chat-render-lifecycle/`; `public/scripts/sillybunny-home/greeting-art-opening.js` (`shouldHoldChatAtTop`) for the greeting picture's opening hold. |
-| Adapter shape | `script.js` keeps the exported compatibility functions and delegates initial-load bottom landing, scroll decisions, scheduling, scroll intent and state, anchoring, off-screen tracking and update batching to the lifecycle module. `scrollChatElementToBottom` returns early while `shouldHoldChatAtTop()` holds a greeting-only Reisen or Tewi chat at its top; `force` does not skip it. The resize compensation in `RossAscends-mods.js` skips while held. `script.js` creates the rollout cache (`isChatRenderLifecycleRolloutEnabled`, the global reset), `chatScroll` (`createChatScrollGuard()`: the scroll flags, upstream's `scrollLock` among them, the load lock, manual-scroll suppression and the pins), which also binds the `#chat` and shell wheel listeners and owns the scroll handler. |
+| Adapter shape | `script.js` keeps the exported compatibility functions and delegates initial-load bottom landing, scroll decisions, scheduling, scroll intent and state, anchoring, off-screen tracking and update batching to the lifecycle module. `scrollChatElementToBottom` returns early while `shouldHoldChatAtTop()` holds a greeting-only Reisen or Tewi chat at its top; `force` does not skip it. `script.js` creates the rollout cache (`isChatRenderLifecycleRolloutEnabled`, the global reset), `chatScroll` (`createChatScrollGuard()`: the scroll flags, upstream's `scrollLock` among them, the load lock, manual-scroll suppression and the pins), which also binds the `#chat` and shell wheel listeners and owns the scroll handler. |
 | Protecting tests | `tests/unit/chat/chat-render-lifecycle-message-rendering.test.js` (delegation, unload; the Show More button stands in an article); `tests/unit/chat/chat-render-lifecycle-mobile-scroll.test.js` (touch window, pins); `tests/unit/chat/chat-render-lifecycle-load-lock.test.js` (load lock, scroll lock); `tests/unit/chat/chat-render-lifecycle-wheel-routing.test.js` (listener order, wheel, viewport); `tests/unit/chat/chat-render-lifecycle-rollout-switch.test.js` (rollout switch); `tests/unit/chat/chat-render-lifecycle-keyboard-viewport.test.js` (keyboard open); `tests/unit/chat/chat-render-lifecycle-tap-grace.test.js` (tap grace); `tests/unit/chat/chat-render-lifecycle-stream-progress.test.js` (chunk follow); `tests/unit/chat/chat-render-lifecycle-stream-start.test.js` (stream start); `tests/unit/art/sillybunny-greeting-art-opening.test.js` (opening hold). |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | Disable affected lifecycle routes with the permanent device-local kill switch while the routed implementation is corrected. Reverting `chatScroll` itself requires restoring the inline scroll flags and `#chat` listeners in `public/script.js` from git. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Refactor integrator. |
+
+### `public/scripts/RossAscends-mods.js` - chat resize scroll guard
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/RossAscends-mods.js` [`chatBlockResizeObserver` keeps `wasScrollAtBottom` pinning alongside upstream's `isScrollAtBottom` guard and skips resize compensation on mobile or while `shouldHoldChatAtTop()` is true] |
+| Area | Chat resize scroll compensation. |
+| Divergence reason | A greeting-only Reisen or Tewi chat held at its top has no bottom distance to keep, and shrinking or growing `#chat` for an on-screen keyboard must leave the newest message pinned at the bottom without shifting scroll upward. |
+| Target seam | `public/scripts/sillybunny-home/greeting-art-opening.js` (`shouldHoldChatAtTop`); none: permanent hook (resize guard in `chatBlockResizeObserver`). |
+| Adapter shape | `chatBlockResizeObserver` in `RossAscends-mods.js` pins `#chat` to the bottom when `wasScrollAtBottom` is true and `!shouldHoldChatAtTop()`, and keeps upstream's `!isScrollAtBottom` check together with `!isMobile()` and `!shouldHoldChatAtTop()` before adjusting `scrollTop` by `deltaHeight`. |
+| Protecting tests | `tests/unit/art/sillybunny-greeting-art-opening.test.js` (opening hold); `tests/e2e/mobile/mobile-keyboard-visible-viewport.e2e.js` (phone keyboard open); `tests/e2e/mobile/wide-keyboard-viewport.e2e.js` (tablet keyboard close). |
+| Validation | 2026-12-27: root and tests lint, focused unit tests and wide keyboard E2E spec verified. |
+| Rollback path | Remove the `wasScrollAtBottom` branch, `!isMobile()` and `!shouldHoldChatAtTop()` guards from `chatBlockResizeObserver` in `public/scripts/RossAscends-mods.js`, leaving upstream's `isScrollAtBottom` check. |
+| Last reviewed | 2026-12-27, PR #1238 |
+| Owner | UI shell and mobile integrator. |
 
 ### `public/script.js` - generation lifecycle
 

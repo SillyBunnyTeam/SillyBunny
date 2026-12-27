@@ -814,7 +814,8 @@ export function resolveMobileViewportKeyboardSyncPlan() {
 
 /**
  * Whether a coordinator frame came only from the visual viewport (the keyboard rising or falling, a pan, a pinch,
- * a host IME inset) while the layout viewport kept its size. A window resize or a rotation takes the full plan.
+ * a host IME inset) or a focus transition that flips browser keyboard state while the layout viewport kept its size.
+ * A window resize or a rotation takes the full plan.
  * @param {object} [meta] Coordinator frame metadata.
  * @returns {boolean}
  */
@@ -829,7 +830,7 @@ export function isKeyboardOnlyViewportChange(meta) {
         return false;
     }
 
-    return Array.from(sources).every(source => source === 'visualViewport');
+    return Array.from(sources).every(source => source === 'visualViewport' || source === 'focus');
 }
 
 /**
