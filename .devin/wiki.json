@@ -139,7 +139,7 @@
         },
         {
             "title": "World Info and personas",
-            "purpose": "Lorebooks and how their entries are scanned and inserted (`public/scripts/world-info.js`, `src/endpoints/worldinfo.js`), the World Info editor (`public/scripts/sillybunny-world-info-editor.js`), and personas (`public/scripts/personas.js`, `public/scripts/sillybunny-persona-editor.js`)."
+            "purpose": "Lorebooks and how their entries are scanned and inserted (`public/scripts/world-info.js`, `src/endpoints/worldinfo.js`), the World Info editor (`public/scripts/sillybunny-world-info-editor.js`), and personas (`public/scripts/personas.js`, `public/scripts/sillybunny-persona-list.js`, `public/scripts/sillybunny-persona-editor.js`)."
         },
         {
             "title": "Conversation mode",
