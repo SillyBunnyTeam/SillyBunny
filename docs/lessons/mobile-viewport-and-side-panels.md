@@ -1,6 +1,6 @@
 # Mobile viewport, touch and side panels
 
-**Read this when you change:** `public/scripts/viewport-coordinator.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, `public/scripts/mobile-shell-lifecycle/`, `public/scripts/sillybunny-action-menu.js`, `public/scripts/browser-fixes.js`, `public/css/sillybunny-mobile-shell.css`, `public/css/sillybunny-mobile-navigation.css`, `public/scripts/sillybunny-editor/touch-focus.js`, `public/scripts/sillybunny-haptics.js`, `public/scripts/sillybunny-editor/side-panel.js`, `public/scripts/sillybunny-editor/breakpoints.js`, `public/css/sillybunny-side-panel.css`, `public/css/sillybunny-theme.css`.
+**Read this when you change:** `public/scripts/viewport-coordinator.js`, `public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, `public/scripts/mobile-shell-lifecycle/`, `public/scripts/sillybunny-action-menu.js`, `public/scripts/browser-fixes.js`, `public/css/sillybunny-mobile-shell.css`, `public/css/sillybunny-mobile-navigation.css`, `public/css/sillybunny-tabs/`, `public/css/sillybunny-conversation.css`, `public/scripts/sillybunny-editor/touch-focus.js`, `public/scripts/sillybunny-haptics.js`, `public/scripts/sillybunny-editor/side-panel.js`, `public/scripts/sillybunny-editor/breakpoints.js`, `public/css/sillybunny-side-panel.css`, `public/css/sillybunny-theme.css`.
 
 ## Reading the visible viewport and the keyboard
 
