@@ -3,6 +3,8 @@ package io.github.sillybunnyteam.sillybunny.app
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
 import android.os.Looper
+import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
 import android.view.View
 import android.view.accessibility.AccessibilityManager
 import android.webkit.WebChromeClient
@@ -460,6 +462,55 @@ class HiddenTitleBarTest {
     }
 
     @Test
+    fun f11TurnsFullScreenOnAndOffOnceForEachPress() {
+        showWeb(titleBar = true)
+        assertTrue(press(KeyEvent.KEYCODE_F11))
+        assertTrue(!systemBarsRequested())
+        assertTrue(!barShown())
+        assertTrue("a held key repeats", press(KeyEvent.KEYCODE_F11, repeat = 1))
+        assertTrue(!systemBarsRequested())
+        assertTrue(press(KeyEvent.KEYCODE_F11))
+        assertTrue(systemBarsRequested())
+        assertTrue(barShown())
+        assertTrue(!AppSettings(context).fullScreen)
+    }
+
+    @Test
+    fun ctrlCommaOpensSettingsWhileTheTitleBarIsHidden() {
+        showWeb(titleBar = false)
+        assertTrue("a comma is text for the page", !press(KeyEvent.KEYCODE_COMMA))
+        assertTrue(!press(KeyEvent.KEYCODE_COMMA, KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON))
+        compose.onNodeWithTag(SettingsTags.MAIN).assertDoesNotExist()
+        assertTrue(press(KeyEvent.KEYCODE_COMMA, KeyEvent.META_CTRL_ON))
+        compose.onNodeWithTag(SettingsTags.MAIN).assertExists()
+
+        assertTrue("Settings leaves the keys alone", !press(KeyEvent.KEYCODE_F11))
+        assertTrue(!AppSettings(context).fullScreen)
+        assertEquals("and does not list them", emptyList<String>(), listedShortcuts())
+    }
+
+    @Test
+    fun theSystemsListOfShortcutsNamesTheKeysOfTheWebRoute() {
+        showWeb(titleBar = true)
+        assertEquals(
+            listOf(context.getString(R.string.settings_full_screen), context.getString(R.string.app_open_settings)),
+            listedShortcuts(),
+        )
+    }
+
+    @Test
+    fun aVideoKeepsTheKeysWhileItIsFullscreen() {
+        showWeb(titleBar = true)
+        enterFullscreen()
+        assertTrue(!press(KeyEvent.KEYCODE_F11))
+        assertTrue(!AppSettings(context).fullScreen)
+        checkNotNull(scenario).onActivity { platform.views.single().chrome.onHideCustomView() }
+        compose.waitForIdle()
+        assertTrue(press(KeyEvent.KEYCODE_F11))
+        assertTrue(AppSettings(context).fullScreen)
+    }
+
+    @Test
     fun touchExplorationKeepsTheBarDockedWhateverTheSettingIs() {
         val accessibility = shadowOf(context.getSystemService(AccessibilityManager::class.java))
         showWeb(titleBar = false)
@@ -538,6 +589,22 @@ class HiddenTitleBarTest {
         assertEquals(TitleBarColors(Color.White, Color(0xFF1E1E1E), Color(0f, 0f, 6f / 255f, 0.12f)), light)
         val dark = HostHeaderColors(backgroundArgb = 0xFF2E2E32.toInt(), foregroundArgb = 0xFFFFFFFF.toInt()).toTitleBarColors()
         assertEquals(Color(0f, 0f, 6f / 255f, 0.36f), dark.shade)
+    }
+
+    /** Sends a key to the activity as the system does. Returns whether it was taken: the page of these tests takes none. */
+    private fun press(keyCode: Int, modifiers: Int = 0, repeat: Int = 0): Boolean {
+        var taken = false
+        checkNotNull(scenario).onActivity { activity ->
+            taken = activity.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, keyCode, repeat, modifiers))
+        }
+        compose.waitForIdle()
+        return taken
+    }
+
+    private fun listedShortcuts(): List<String> {
+        val groups = mutableListOf<KeyboardShortcutGroup>()
+        checkNotNull(scenario).onActivity { it.onProvideKeyboardShortcuts(groups, null, 0) }
+        return groups.flatMap { group -> group.items.map { it.label.toString() } }
     }
 
     private fun setThemeBar(themeBar: HostThemeBar) {

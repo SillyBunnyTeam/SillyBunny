@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
@@ -81,6 +82,7 @@ import io.github.sillybunnyteam.sillybunny.firstrun.FirstRunScreen
 import io.github.sillybunnyteam.sillybunny.repair.LeftoverFoldersScreen
 import io.github.sillybunnyteam.sillybunny.repair.RepairScreen
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
+import io.github.sillybunnyteam.sillybunny.settings.AppSettings
 import io.github.sillybunnyteam.sillybunny.settings.LogShareDialog
 import io.github.sillybunnyteam.sillybunny.settings.LogShareState
 import io.github.sillybunnyteam.sillybunny.settings.SettingsCallbacks
@@ -550,6 +552,14 @@ private fun WebHost(
     var revealed by remember { mutableStateOf(false) }
     LaunchedEffect(fullscreen, docked) { revealed = false }
     val openInBrowser = { onOpenInBrowser(session) }
+    val context = LocalContext.current
+    val settings = remember(context) { AppSettings(context) }
+    // A fullscreen view of the page, such as a video, keeps its keys.
+    WebKeys(
+        enabled = !fullscreen,
+        onToggleFullScreen = { settings.fullScreen = !settings.fullScreen },
+        onOpenSettings = onOpenSettings,
+    )
     val titleBarColors = shell.hostThemeBar?.header?.toTitleBarColors()
     CompositionLocalProvider(
         LocalFullScreen provides fullScreen,
