@@ -253,7 +253,7 @@ async function openCharacterList(page) {
     await page.locator('#sb-character-toggle').focus();
     await pressKey(page, 'Enter');
     await openPage(page, 'characters:characters');
-    await expect(page.locator('.sb-character-list [data-action-id="more"]')).toBeVisible();
+    await expect(page.locator('#rm_characters_block .sb-character-list [data-action-id="more"]')).toBeVisible();
 }
 
 /** Chooses a row of the action menu that the opener just pressed, with Enter on the row. */
@@ -266,7 +266,7 @@ async function chooseMenuItem(page, name) {
 }
 
 async function openCharacterListMenu(page) {
-    const trigger = page.locator('.sb-character-list [data-action-id="more"]');
+    const trigger = page.locator('#rm_characters_block .sb-character-list [data-action-id="more"]');
     await trigger.focus();
     await pressKey(page, 'Enter');
     return trigger;

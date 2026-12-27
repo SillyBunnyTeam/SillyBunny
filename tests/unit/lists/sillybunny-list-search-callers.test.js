@@ -56,7 +56,7 @@ describe('lists that close an empty search when focus leaves it', () => {
             'extensions/in-chat-agents/ui/agent-list.js',
             'sillybunny-character-list.js',
             'sillybunny-editor/dialog.js',
-            'sillybunny-persona-editor.js',
+            'sillybunny-persona-list.js',
             'sillybunny-prompt-editor.js',
             'sillybunny-world-info-editor.js',
         ]);

@@ -217,13 +217,13 @@ for (const viewport of VIEWPORTS) {
 test.describe('Persona editor Escape', () => {
     async function openPersonaEditorPage(page) {
         await openPage(page, 'characters:persona');
-        await expect(page.locator('#PersonaManagement .sb-persona-editor')).toBeVisible();
+        await expect(page.locator('#PersonaManagement .sb-persona-list')).toBeVisible();
         await page.evaluate(async () => {
             const { user_avatar } = await import('./scripts/personas.js');
             const { openPersonaEditor } = await import('./scripts/sillybunny-persona-editor.js');
             if (!await openPersonaEditor({ avatarId: user_avatar })) throw new Error('Could not open the current persona');
         });
-        const entry = page.locator('#PersonaManagement .sb-persona-entry');
+        const entry = page.locator('.sb-persona-editor .sb-persona-entry');
         await expect(entry).toBeVisible();
         return entry;
     }

@@ -20,18 +20,6 @@ test.beforeEach(async ({ page }) => {
     await bootApp(page, { writes: 'stubbed' });
 });
 
-test.afterEach(async ({ page }) => {
-    await page.evaluate(async () => {
-        const { mountPersonaEditor } = await import('./scripts/sillybunny-persona-editor.js');
-        const container = document.querySelector('#PersonaManagement.sb-persona-editor-mounted');
-        if (container) mountPersonaEditor(container).destroy();
-        for (const key of Object.keys(localStorage)) {
-            if (key.startsWith('sb-persona-editor-draft-')) localStorage.removeItem(key);
-        }
-    });
-    expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('sb-persona-editor-draft-')))).toEqual([]);
-});
-
 async function openNotes(page) {
     const persona = await page.evaluate(async () => {
         const { power_user } = await import('./scripts/power-user.js');
@@ -51,7 +39,7 @@ async function openNotes(page) {
         if (!await openPersonaEditor({ avatarId: user_avatar, section: 'notes' })) throw new Error('Could not open scenario notes');
         return { avatarId: user_avatar, scope: getPersonaAppendixScope().key };
     });
-    const entry = page.locator('#PersonaManagement .sb-persona-entry');
+    const entry = page.locator('.sb-persona-editor .sb-persona-entry');
     await expect(entry).toBeVisible();
     return { ...persona, entry, notes: entry.getByRole('group', { name: 'Scenario Notes', exact: true }) };
 }

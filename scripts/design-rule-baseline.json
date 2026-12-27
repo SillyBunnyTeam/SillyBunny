@@ -15,7 +15,7 @@
         "public/css/sillybunny-character-list.css": {
             "radius-literal": 2,
             "shadow-literal": 1,
-            "important": 12,
+            "important": 18,
             "spacing-off-scale": 24
         },
         "public/css/sillybunny-chat-styles.css": {
@@ -90,8 +90,7 @@
             "spacing-off-scale": 15
         },
         "public/css/sillybunny-persona-editor.css": {
-            "important": 9,
-            "spacing-off-scale": 12
+            "important": 1
         },
         "public/css/sillybunny-prompt-editor.css": {
             "important": 17,

@@ -193,7 +193,7 @@ export async function openHeaderAction(page, { scope, action, more = 'more', lab
 // Characters and Groups
 // ---------------------------------------------------------------------------------------------------------------------
 
-export const CHARACTER_LIST = '.sb-character-list[data-mounted="true"]';
+export const CHARACTER_LIST = '#rm_characters_block .sb-character-list[data-mounted="true"]';
 
 /**
  * Shows the Characters or the Groups list with its search, tag filter, grid view, selection and folder state reset. From
@@ -205,7 +205,7 @@ export async function openCharacterListView(page, view) {
     await dismissDialogs(page);
     await page.evaluate(view => window.SillyBunnyShell.openTab('characters', view), view);
     await page.locator(`${CHARACTER_LIST}[data-view="${view}"]`).waitFor({ state: 'visible' });
-    await clickIfShown(page, '.sb-character-list .sb-selection-cancel');
+    await clickIfShown(page, '#rm_characters_block .sb-character-list .sb-selection-cancel');
     await page.evaluate(async () => {
         const app = await import('/script.js');
         const folders = await import('/scripts/sillybunny-folders.js');
@@ -231,23 +231,23 @@ export async function openCharacterListView(page, view) {
         await app.printCharacters(false);
         tags.printTagFilters(tags.tag_filter_type.character);
     });
-    if (await page.locator('.sb-character-list__search').first().isVisible()) {
-        await page.locator('.sb-character-list [data-action-id="search"]').first().evaluate(button => button.click());
-        await page.locator('.sb-character-list__search').first().waitFor({ state: 'hidden' });
+    if (await page.locator('#rm_characters_block .sb-character-list__search').first().isVisible()) {
+        await page.locator('#rm_characters_block .sb-character-list [data-action-id="search"]').first().evaluate(button => button.click());
+        await page.locator('#rm_characters_block .sb-character-list__search').first().waitFor({ state: 'hidden' });
     }
-    await shown(page, `.sb-character-list ${view === 'groups' ? '.group_select' : '.character_select'}`);
+    await shown(page, `#rm_characters_block .sb-character-list ${view === 'groups' ? '.group_select' : '.character_select'}`);
     await settle(page);
 }
 
-export const characterSearch = { input: '#character_search_bar', toggle: '.sb-character-list [data-action-id="search"]' };
+export const characterSearch = { input: '#character_search_bar', toggle: '#rm_characters_block .sb-character-list [data-action-id="search"]' };
 
 /** Selection mode of the Characters or Groups list, with the first two rows selected. */
 export async function selectCharacterRows(page, rowSelector) {
-    await chooseMenuItem(page, '.sb-character-list [data-action-id="more"]', 'Select');
-    await shown(page, '.sb-character-list__selection-header .sb-selection-header');
-    await page.locator(`.sb-character-list ${rowSelector} .ch_name`).nth(0).click();
-    await page.locator(`.sb-character-list ${rowSelector} .ch_name`).nth(1).click();
-    await shown(page, '.sb-character-list__selection-bar [data-action-id="folder"], .sb-character-list__selection-bar [data-action-id="tag"]');
+    await chooseMenuItem(page, '#rm_characters_block .sb-character-list [data-action-id="more"]', 'Select');
+    await shown(page, '#rm_characters_block .sb-character-list__selection-header .sb-selection-header');
+    await page.locator(`#rm_characters_block .sb-character-list ${rowSelector} .ch_name`).nth(0).click();
+    await page.locator(`#rm_characters_block .sb-character-list ${rowSelector} .ch_name`).nth(1).click();
+    await shown(page, '#rm_characters_block .sb-character-list__selection-bar [data-action-id="folder"], #rm_characters_block .sb-character-list__selection-bar [data-action-id="tag"]');
     await settle(page);
 }
 
@@ -290,13 +290,12 @@ export async function openWorldInfoEntries(page, name) {
 // ---------------------------------------------------------------------------------------------------------------------
 
 export const PERSONAS = '#PersonaManagement';
-export const personaSearch = { input: `${PERSONAS} .sb-persona-search`, toggle: `${PERSONAS} .sb-persona-list-header button[aria-label="Search"]`, rows: `${PERSONAS} .sb-persona-row` };
+export const personaSearch = { input: `${PERSONAS} .sb-persona-search`, toggle: `${PERSONAS} [data-action-id="search"]`, rows: `${PERSONAS} .sb-persona-row` };
 
-/** Shows the Persona list. From `persona-editor.e2e.js` (`openList`). */
+/** Shows the Personas list. From `persona-pages.js` (`openPersonaList`). */
 export async function openPersonaList(page) {
     await closeOverlays(page);
     await openPage(page, 'characters:persona');
-    await leaveDetail(page, `${PERSONAS} .sb-persona-detail-back`);
     await shown(page, `${PERSONAS} .sb-persona-row`);
     await clearSearch(page, personaSearch);
     await settle(page);
@@ -362,7 +361,7 @@ export async function closeManager(page, root) {
 export async function openManager(page, { item, root }) {
     await closeManager(page, root);
     await openCharacterListView(page, 'characters');
-    await chooseMenuItem(page, '.sb-character-list [data-action-id="more"]', item);
+    await chooseMenuItem(page, '#rm_characters_block .sb-character-list [data-action-id="more"]', item);
     await shown(page, root);
     await settled(page, root);
 }
