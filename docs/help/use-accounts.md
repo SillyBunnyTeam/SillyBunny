@@ -10,10 +10,10 @@ We suggest backing up your data first, and reading the [SillyTavern Multi-User p
 
 ## Steps
 
-1. Open **Customize ▸ Data & Security**, then select **config.yaml Editor**.
+1. Open **Customize ▸ Server**, then select **config.yaml Editor**.
 2. Change `enableUserAccounts: false` to `enableUserAccounts: true`.
 3. Select **Save & Restart**.
-4. Once the page loads again, open **Customize ▸ Data & Security**, then select **Admin Panel**.
+4. Once the page loads again, open **Customize ▸ Data**, then select **Admin Panel**.
 5. Select **New User**. Type a name, a handle, and a password, then select **Create**.
 
 To set your own password, select **Account**, then select **Change Password**. We recommend doing this first.
