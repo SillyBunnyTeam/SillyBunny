@@ -1917,16 +1917,6 @@ export function ensureConversationChrome() {
         sheld.appendChild(pickerBackdrop);
     }
 
-    if (!(document.getElementById(CHROME_IDS.personaPicker) instanceof HTMLElement)) {
-        const personaPicker = document.createElement('div');
-        personaPicker.id = CHROME_IDS.personaPicker;
-        personaPicker.className = 'sb-conversation-picker sb-conversation-persona-picker';
-        personaPicker.setAttribute('role', 'listbox');
-        personaPicker.setAttribute('aria-label', 'Choose Persona');
-        personaPicker.hidden = true;
-        sheld.appendChild(personaPicker);
-    }
-
     if (!(document.getElementById(CHROME_IDS.userStatusPicker) instanceof HTMLElement)) {
         const statusPicker = document.createElement('div');
         statusPicker.id = CHROME_IDS.userStatusPicker;
