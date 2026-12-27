@@ -217,6 +217,16 @@ describe('POST /api/users/import-sillytavern/folder', () => {
         expect(readTargetJson('settings.json')).toEqual({ imported: false });
     });
 
+    test('answers 507 and names the full disk when a file does not fit', async () => {
+        writeTree(sourceBase, { 'settings.json': '{"imported":true}' });
+        const copyFile = jest.spyOn(fs.promises, 'copyFile').mockRejectedValueOnce(Object.assign(new Error('ENOSPC: no space left on device, copyfile'), { code: 'ENOSPC', syscall: 'copyfile' }));
+
+        const reply = await readReply(await importFolder(sourceBase));
+        copyFile.mockRestore();
+
+        expect(reply).toEqual({ status: 507, body: { error: 'Not enough free storage.' } });
+    });
+
     test('writes a start line and an end line with the number of copied files to the server console', async () => {
         writeTree(sourceBase, {
             'settings.json': '{"imported":true}',

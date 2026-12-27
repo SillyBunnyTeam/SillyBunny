@@ -23,6 +23,7 @@ import { ENTITY_DATE_ADDED_FILE, importEntityDateAdded } from '../entity-date-ad
 import { ENTITY_LAST_CHAT_FILE, importEntityLastChat } from '../entity-last-chat.js';
 import { isPathInside } from '../path-containment.js';
 import { createImportPartialName, movePartialFileIntoPlace, runImportAfterSweepingPartialFiles } from '../import-partial-files.js';
+import { STORAGE_FULL_MESSAGE } from '../middleware/uploadStorage.js';
 // SillyBunny: SillyTavern imports write their progress to the server console.
 import { startImportProgressLog } from '../sillybunny-import-progress.js';
 // SillyBunny: advance the content-mode cache-clear generation when third-party extensions are synced in-process.
@@ -1093,6 +1094,9 @@ router.post('/import-sillytavern/folder', requireAdminMiddleware, async (request
         });
     } catch (error) {
         console.error('SillyTavern folder import failed:', error);
+        if (error?.code === 'ENOSPC') {
+            return response.status(507).json({ error: STORAGE_FULL_MESSAGE });
+        }
         return response.status(400).json({ error: error.message || 'Failed to import that SillyTavern folder.' });
     }
 });
@@ -1145,6 +1149,9 @@ router.post('/import-sillytavern/zip', async (request, response) => {
         });
     } catch (error) {
         console.error('SillyTavern ZIP import failed:', error);
+        if (error?.code === 'ENOSPC') {
+            return response.status(507).json({ error: STORAGE_FULL_MESSAGE });
+        }
         // An error with a syscall comes from the operating system, so the server could not read the upload or write the account. Its message also holds a server path.
         if (error?.syscall) {
             return response.status(500).json({ error: ZIP_IMPORT_FAILED });

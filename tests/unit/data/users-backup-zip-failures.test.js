@@ -274,6 +274,15 @@ describe('POST /api/users/import-sillytavern/zip, a rename into place that the f
         expect(fs.readdirSync(path.dirname(memberFile(CHAT)))).toEqual([path.basename(CHAT)]);
     });
 
+    test('answers 507 and names the full disk when a file does not fit', async () => {
+        const refused = refuseRenameOver(memberFile(CHAT), 'ENOSPC');
+
+        const reply = await importZip(await createZip({ ...SETTINGS, [CHAT]: 'from the archive' }));
+
+        expect(refused.count).toBe(1);
+        expect(reply).toEqual({ status: 507, body: { error: 'Not enough free storage.' } });
+    });
+
     describeWithFileModes('where files have POSIX modes', () => {
         test('keeps the owner-only permission bits of secrets.json when the import replaces it, and no setuid bit', async () => {
             fs.mkdirSync(harness.userRoot(OPEN_MEMBER.handle), { recursive: true });
