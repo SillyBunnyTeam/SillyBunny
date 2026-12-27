@@ -239,6 +239,28 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun fullScreenIsOffByDefaultPersistsAndSuspendsTheTitleBarSwitchWithoutChangingIt() {
+        var generation by mutableIntStateOf(0)
+        val dependencies = fakeDependencies(context)
+        compose.setContent {
+            MaterialTheme { key(generation) { SettingsScreen(dependencies, SettingsCallbacks(), onNavigateUp = {}) } }
+        }
+        compose.onNodeWithText("Full screen").assertExists()
+        entry(SettingsTags.SHOW_TITLE_BAR).assertIsEnabled().assertIsOn()
+
+        entry(SettingsTags.FULL_SCREEN).assertIsOff().performClick().assertIsOn()
+        assertTrue(AppSettings(context).fullScreen)
+        entry(SettingsTags.SHOW_TITLE_BAR).assertIsNotEnabled().assertIsOn()
+        assertTrue(AppSettings(context).showTitleBar)
+
+        generation++
+        entry(SettingsTags.SHOW_TITLE_BAR).assertIsNotEnabled()
+        entry(SettingsTags.FULL_SCREEN).assertIsOn().performClick().assertIsOff()
+        assertFalse(AppSettings(context).fullScreen)
+        entry(SettingsTags.SHOW_TITLE_BAR).assertIsEnabled().assertIsOn()
+    }
+
+    @Test
     fun appUpdatesSwitchAndCheckNowGoThroughTheUpdater() {
         val updates = FakeUpdateControls()
         show(fakeDependencies(context, updates = updates))
@@ -402,6 +424,7 @@ class SettingsScreenTest {
             SettingsTags.UPDATE_CHANNEL,
             SettingsTags.CHECK_NOW,
             SettingsTags.RUNTIME,
+            SettingsTags.FULL_SCREEN,
             SettingsTags.SHOW_TITLE_BAR,
             SettingsTags.BATTERY,
             SettingsTags.VIEW_LOGS,

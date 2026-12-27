@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -59,6 +62,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
@@ -78,6 +82,7 @@ import io.github.sillybunnyteam.sillybunny.firstrun.FirstRunScreen
 import io.github.sillybunnyteam.sillybunny.repair.LeftoverFoldersScreen
 import io.github.sillybunnyteam.sillybunny.repair.RepairScreen
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
+import io.github.sillybunnyteam.sillybunny.settings.AppSettings
 import io.github.sillybunnyteam.sillybunny.settings.LogShareDialog
 import io.github.sillybunnyteam.sillybunny.settings.LogShareState
 import io.github.sillybunnyteam.sillybunny.settings.SettingsCallbacks
@@ -86,6 +91,7 @@ import io.github.sillybunnyteam.sillybunny.settings.SettingsLogsScreen
 import io.github.sillybunnyteam.sillybunny.settings.SettingsScreen
 import io.github.sillybunnyteam.sillybunny.settings.rememberLogShareState
 import io.github.sillybunnyteam.sillybunny.web.HostHeaderColors
+import io.github.sillybunnyteam.sillybunny.web.LocalFullScreen
 import io.github.sillybunnyteam.sillybunny.web.LocalTitleBarUnderStatusBar
 import io.github.sillybunnyteam.sillybunny.web.retainedWebShell
 import kotlin.math.PI
@@ -437,7 +443,12 @@ private fun ServerFrame(
  * and side insets; the content below it takes the rest, the keyboard included.
  */
 @Composable
-internal fun AppBar(onOpenSettings: () -> Unit, onOpenInBrowser: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun AppBar(
+    onOpenSettings: () -> Unit,
+    onOpenInBrowser: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    insets: WindowInsets = WindowInsets.safeDrawing,
+) {
     val colors = LocalTitleBarColors.current ?: defaultTitleBarColors()
     val headerBg = colors.background
     val headerShade = colors.shade
@@ -456,7 +467,7 @@ internal fun AppBar(onOpenSettings: () -> Unit, onOpenInBrowser: (() -> Unit)?, 
                     )
                 }
                 .testTag(AppTags.BAR)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .height(BAR_HEIGHT)
                 .padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -511,7 +522,8 @@ internal fun HostHeaderColors.toTitleBarColors(): TitleBarColors {
 
 /**
  * The web route. The bar is docked above the page, or, when the user hid it, slides over the page for a moment after
- * a swipe down from the top. Web fullscreen (video, for example) hides it either way, so the page gets the whole
+ * a swipe down from the top. The Full screen setting hides it and the system bars; the system shows its bars for the
+ * same swipe. Web fullscreen (video, for example) hides the bar whatever the settings are, so the page gets the whole
  * window.
  */
 @Composable
@@ -533,14 +545,24 @@ private fun WebHost(
             components.pendingShare.compareAndSet(sharePayload, null)
         }
     }
-    val fullscreen = shell.fullscreen != null
-    val docked = rememberTitleBarDocked() && !fullscreen
-    val hideable = !docked && !fullscreen
+    val webFullscreen = shell.fullscreen != null
+    val fullScreen = rememberFullScreen()
+    val docked = rememberTitleBarDocked(fullScreen) && !webFullscreen
+    val hideable = !docked && !webFullscreen
     var revealed by remember { mutableStateOf(false) }
-    LaunchedEffect(fullscreen, docked) { revealed = false }
+    LaunchedEffect(webFullscreen, docked, fullScreen) { revealed = false }
     val openInBrowser = { onOpenInBrowser(session) }
+    val context = LocalContext.current
+    val settings = remember(context) { AppSettings(context) }
+    // A fullscreen view of the page, such as a video, keeps its keys.
+    WebKeys(
+        enabled = !webFullscreen,
+        onToggleFullScreen = { settings.fullScreen = !settings.fullScreen },
+        onOpenSettings = onOpenSettings,
+    )
     val titleBarColors = shell.hostThemeBar?.header?.toTitleBarColors()
     CompositionLocalProvider(
+        LocalFullScreen provides fullScreen,
         LocalTitleBarUnderStatusBar provides (docked || (revealed && hideable)),
         LocalTitleBarColors provides titleBarColors,
     ) {
@@ -551,7 +573,12 @@ private fun WebHost(
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .topEdgeSwipe(enabled = hideable, onTouchDown = { revealed = false }, onSwipe = { revealed = true }),
+                        .topEdgeSwipe(
+                            enabled = hideable,
+                            fromEdge = fullScreen,
+                            onTouchDown = { revealed = false },
+                            onSwipe = { revealed = true },
+                        ),
                 ) {
                     // The bar's top inset is the web view's own when no bar is docked.
                     components.webContent(session, if (docked) Modifier.consumeWindowInsets(BAR_INSETS) else Modifier)
@@ -572,6 +599,7 @@ private fun WebHost(
                         revealed = false
                     },
                     modifier = barModifier,
+                    insets = REVEALED_BAR_INSETS,
                 )
             }
         }
@@ -595,6 +623,14 @@ private fun OriginChangedDialog(onDismiss: () -> Unit) {
 }
 
 private val BAR_HEIGHT = 48.dp
+
+/**
+ * The safe area as it is with the system bars shown. In full screen the system draws its bars over the app for the swipe
+ * that reveals the title bar, without a change of the insets, so the title bar keeps their room free.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+private val REVEALED_BAR_INSETS: WindowInsets
+    @Composable get() = WindowInsets.safeDrawing.union(WindowInsets.systemBarsIgnoringVisibility)
 
 /** What [AppBar] takes from the safe area, so the content below it does not pad for the status bar again. */
 private val BAR_INSETS: WindowInsets
