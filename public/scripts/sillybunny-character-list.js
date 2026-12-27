@@ -1437,7 +1437,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         for (const child of [...rowsContainer.children]) {
             if (!child.hasAttribute('data-sb-list-key')) child.remove();
         }
-        // A folder opening reveals its own rows, so the list-wide change motion would play over it.
+        // A folder moves its own rows on open and close, so the list-wide change motion would play over it.
         if (listVisible && !viewChanged && !revealActiveOnRender && !folderMotion.pending && state.rows.size > 0 && !isVirtualized(pageRows.length) && pageRows.length + (hiddenEntry ? 1 : 0) <= 50 && Date.now() >= typingUntil && state.lastQuery === search.query) animateListChange(rowsContainer, updateRows, { key: entityRowMotionKey });
         else updateRows();
         decorateSelection();

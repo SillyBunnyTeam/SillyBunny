@@ -581,9 +581,11 @@ export function openActionMenu({ trigger, sections, title = translate('Message A
         frame.title.textContent = title;
         frame.subtitle.textContent = subtitle;
         frame.subtitle.hidden = !subtitle;
-        // A section with the name of its menu is named by the sheet's own title.
-        for (const heading of menu.querySelectorAll('.sb-action-menu-section-title')) {
-            heading.hidden = heading.textContent === title;
+        // A single-section menu with the sheet's own title needs no duplicate heading or group label.
+        const headings = menu.querySelectorAll('.sb-action-menu-section-title');
+        if (!menu.querySelector('[role="separator"]') && headings.length === 1 && headings[0].textContent === title) {
+            headings[0].hidden = true;
+            headings[0].parentElement?.removeAttribute('aria-labelledby');
         }
         frame.body.replaceChildren(menu);
         hostOverlayLayer(frame.backdrop, frame.element);

@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import { selectSampleCharacter } from '../../support/helpers/chat-scroll-regression-helpers.js';
 import { getCharacterAvatars } from '../../support/helpers/conversation-list-steps.js';
@@ -10,11 +11,22 @@ test.describe.configure({ timeout: 120000 });
 
 const GROUP = 'qa-persona-memory-group';
 const MODE_BUTTON = '#sb-mode-toggle';
+const savedChats = new Map();
 
-/**
- * The app with three personas of its own, Ann in use. Chats are saved for real and settings are kept in the test, so that
- * chats can be reopened and the page reloaded.
- */
+test.afterEach(async ({ page }) => {
+    if (!savedChats.size) return;
+    try {
+        const { request } = page.context();
+        const { token } = await (await request.get('/csrf-token')).json();
+        for (const { avatar_url, chatfile } of savedChats.values()) {
+            await request.post('/api/chats/delete', { headers: { 'X-CSRF-Token': token }, data: { chatfile, avatar_url } });
+        }
+    } finally {
+        savedChats.clear();
+    }
+});
+
+/** Chats are saved for real and settings are kept in the test, so that chats can be reopened and the page reloaded. */
 async function start(page) {
     const personas = { ann: uniquePersona(), ben: uniquePersona(), cat: uniquePersona() };
     let groupReads = 0;
@@ -25,6 +37,15 @@ async function start(page) {
     });
     // fetch() sends the save to the server, where fallback() would hand it to the stub of bootApp(). The app opens only a chat that the server lists.
     await page.route('**/api/chats/save', async (route) => {
+        const request = route.request();
+        const buffer = request.postDataBuffer();
+        if (buffer) {
+            const body = JSON.parse((request.headers()['content-encoding'] === 'gzip' ? gunzipSync(buffer) : buffer).toString());
+            if (body?.avatar_url && body?.file_name) {
+                const file = String(body.file_name).replace(/\.jsonl$/, '');
+                savedChats.set(`${body.avatar_url}\0${file}`, { avatar_url: body.avatar_url, chatfile: `${file}.jsonl` });
+            }
+        }
         const saved = await fetchBodyOrSkip(route, response => response.body());
         if (saved) await route.fulfill({ response: saved.response, body: saved.body });
     });
@@ -81,7 +102,6 @@ test('a chat opens as the persona that last wrote in it, also after a reload and
     await openChat(page, first);
     expect(await activePersona(page)).toBe(personas.ann);
 
-    // A switch that no message was sent with belongs to nobody's chat.
     await select(page, personas.cat);
     await openChat(page, second);
     expect(await activePersona(page)).toBe(personas.ben);
@@ -135,7 +155,6 @@ test('Roleplay and Conversation mode each come back with their own persona', asy
     await expect(page.locator('#sb_conversation_timeline')).toContainText('Ben, is that you?');
     await chooseMode(page, 'Roleplay');
 
-    // A notification names its persona.
     await selectSampleCharacter(page);
     await expect.poll(() => activePersona(page)).toBe(personas.ann);
     await page.evaluate(async ({ avatar, personaId }) => (await import('/scripts/sillybunny-conversation/notifications.js')).openConversationFromNotification(avatar, { personaId }), { avatar: seraphina, personaId: personas.cat });

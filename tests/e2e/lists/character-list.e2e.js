@@ -112,9 +112,9 @@ async function showView(page, view) {
  */
 const finishMotion = page => page.evaluate(() => document.getAnimations().forEach(animation => animation.finish()));
 
-async function prepareList(page, viewport) {
+async function prepareList(page, viewport, { settings } = {}) {
     await page.setViewportSize(viewport);
-    await bootApp(page, { writes: 'stubbed' });
+    await bootApp(page, { writes: 'stubbed', settings });
     await page.addStyleTag({ content: `${TOAST_CONTAINERS} { display: none !important; }` });
     await showView(page, 'characters');
     await page.evaluate(async () => {
@@ -940,12 +940,19 @@ inEngines(() => {
             else await expect(page.locator('.sb-action-menu-section-title')).toHaveText(['View', 'Sort']);
             await page.keyboard.press('Escape');
 
-            await header.getByRole('button', { name: 'More…' }).click();
+            const moreButton = header.getByRole('button', { name: 'More…' });
+            await moreButton.click();
             await page.getByRole('menuitem', { name: 'Rows Shown…', exact: true }).click();
             await expect(page.getByRole('menuitemradio')).toHaveText(['25', '50', '100', '250']);
             // On a phone the sheet's title names the choices, on the desktop the heading in the menu does.
             await expect(page.getByText('Rows Shown', { exact: true }).filter({ visible: true })).toHaveCount(1);
-            await page.keyboard.press('Escape');
+            await page.getByRole('menuitemradio', { name: '50', exact: true }).click();
+            await expect(listRows(page, 'characters')).toHaveCount(28);
+            await expect(moreButton).toBeFocused();
+            expect(await page.evaluate(async () => {
+                const { accountStorage } = await import('/scripts/util/AccountStorage.js');
+                return [accountStorage.getItem('Characters_PerPage'), accountStorage.getItem('Groups_PerPage')];
+            })).toEqual(['50', '25']);
 
             await showView(page, 'groups');
             const subtitle = listRows(page, 'groups').first().locator('.ds-entity-row__subtitle');
@@ -975,8 +982,8 @@ inEngines(() => {
     test.describe('folder headers in list and grid view', () => {
         test.use({ viewport: { width: 1440, height: 900 } });
 
-        async function addFolder(page) {
-            await prepareList(page, { width: 1440, height: 900 });
+        async function addFolder(page, options = {}) {
+            await prepareList(page, { width: 1440, height: 900 }, options);
             await page.evaluate(async () => {
                 const app = await import('/script.js');
                 const folders = await import('/scripts/sillybunny-folders.js');
@@ -992,7 +999,7 @@ inEngines(() => {
         for (const grid of [false, true]) {
             test(`a folder opens and closes in one motion in ${grid ? 'grid' : 'list'} view`, async ({ page }) => {
                 await page.emulateMedia({ reducedMotion: 'no-preference' });
-                await addFolder(page);
+                await addFolder(page, { settings: settings => { settings.power_user.reduced_motion = false; } });
                 if (grid) await list(page).getByRole('button', { name: 'Grid View', exact: true }).click();
                 // A short list is the one that has a motion of its own, which must not play after the folder's.
                 await page.evaluate(async () => {

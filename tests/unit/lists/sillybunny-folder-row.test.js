@@ -96,6 +96,16 @@ describe('folder motion', () => {
         expect(plays).toHaveLength(2);
     });
 
+    test('reveal after a close never plays an opening animation even if members stay in the DOM', () => {
+        const motion = createFolderMotion();
+        motion.toggle(header, true, jest.fn());
+        plays.forEach(entry => entry.options.onEnd());
+        expect(motion.pending).toBe(true);
+        motion.reveal(container);
+        expect(motion.pending).toBe(false);
+        expect(plays).toHaveLength(2);
+    });
+
     test('opening measures the rows while they are drawn, not at their placeholder height', () => {
         const motion = createFolderMotion();
         for (const row of container.querySelectorAll('.is-folder-member')) {

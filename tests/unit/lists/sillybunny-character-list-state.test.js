@@ -165,8 +165,11 @@ describe('character list state', () => {
         await setListPage('groups', 1);
         expect(render).toHaveBeenCalledTimes(2);
         expect(accountItems.get('Groups_PerPage')).toBe('250');
+        await setListPageSize('groups', 10);
+        expect(accountItems.get('Groups_PerPage')).toBe('25');
+        expect(getListPageSize('groups')).toBe(25);
         await setListPage('characters', 2);
-        expect(render).toHaveBeenCalledTimes(2);
+        expect(render).toHaveBeenCalledTimes(3);
     });
 
     test('rejects invalid state at the API boundary and ignores corrupt persisted settings', () => {

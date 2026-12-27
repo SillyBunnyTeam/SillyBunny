@@ -454,15 +454,16 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-27, personas list rework. |
 | Owner | Persona and tag integrator. |
 
+
 ### `public/scripts/personas.js` - chat persona memory
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/personas.js` [`setUserAvatar()` and `selectCurrentPersona()`, options `autoLock` and `refreshGreeting`; `loadPersonaForCurrentChat()`; `getPersonaTemporaryLockInfo()`; `getPersonasOfCurrentChat()`; the `CHAT_CHANGED` listener in `initPersonas()`] |
-| Area | Which persona a chat opens with; the auto-lock; the temporary persona notice. |
+| File | `public/scripts/personas.js` [top-level `sillybunny-persona-memory.js` import, `initPersonaMemory()`, and `personaLoadGeneration`; `setUserAvatar()` (`autoLock`, `refreshGreeting`, `fromChatLoad`, `toastTemporaryLock`); `selectCurrentPersona()` (`autoLock`, `toastTemporaryLock`); `loadPersonaForCurrentChat()`; `getPersonaTemporaryLockInfo()`; `getPersonasOfCurrentChat()`; `PERSONA_CHANGED` and `CHAT_CHANGED` listeners in `initPersonas()`] |
+| Area | Which persona a chat opens with; the auto-lock; the temporary persona notice; Conversation-mode isolation. |
 | Divergence reason | A chat opens as the persona that last wrote in it, and a switch in Conversation mode does not reach the Roleplay chat behind it. |
 | Target seam | `public/scripts/sillybunny-persona-memory.js`, which `personas.js` hands what it needs of the app when it loads. |
-| Adapter shape | `loadPersonaForCurrentChat()` applies the chat's lock or its last writer before it asks for the avatar list, then checks both against the list; the last writer comes between the lock and the character's connections. The two options are false for a remembered persona, so opening a chat shows no toast and writes nothing. With `sb_persona_chat_memory` off, upstream's order applies. `getPersonasOfCurrentChat()` also reads thumbnail URLs, the form that messages store. |
+| Adapter shape | Top-level `initPersonaMemory()` wires host callbacks into `sillybunny-persona-memory.js`. `setUserAvatar()` gates greeting refresh on `!isRoleplayPersonaKept()`, passes `autoLock && !isRoleplayPersonaHeld()` and `toastTemporaryLock` to `selectCurrentPersona()`, and bumps `personaLoadGeneration` unless `fromChatLoad` is true. While `isRoleplayPersonaKept()` is true, `loadPersonaForCurrentChat()` checks `getUserAvatars()` and silently falls back to `userAvatars[0]` if `user_avatar` disappeared; otherwise it pre-applies chat locks or last writers silently, aborts stale loads, falls back silently to `personaBefore`, and checks last writer before connections. `getPersonaTemporaryLockInfo()` suppresses default-mismatch notices with memory on and chat-lock notices while held; `getPersonasOfCurrentChat()` parses thumbnails; `initPersonas()` wires `PERSONA_CHANGED` and guards `CHAT_CHANGED` on `!isRoleplayPersonaKept()`. |
 | Protecting tests | `tests/unit/editors/sillybunny-persona-memory.test.js`; `tests/e2e/chat/persona-chat-memory.e2e.js`. |
 | Validation | 2026-12-27: both suites passed, and the browser suite failed without the change. |
 | Rollback path | Take the marked lines out of `personas.js` and remove the memory module, its calls in `sillybunny-conversation/` and the switch in `sillybunny-persona-settings.js`. |
@@ -3731,12 +3732,12 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/welcome-screen.js` [`PinnedChatsManager.getKey()`; recent chat fields; `getRecentChats()`; Home open, rename and delete calls] |
 | Area | Home Recent Chats rows of Conversation Mode: pin key, open, rename and delete. |
 | Divergence reason | Home lists recent chats of Conversation mode among those of roleplay. A conversation chat is no file in `chats/`, so a row names it by conversation id and chat id and pins it under a key built from them. Home waits briefly for the conversation list. |
-| Target seam | `public/scripts/sillybunny-conversation/` (`loadConversationWelcomeChats()`, `openConversationWorkspaceForAvatar()`, `renameConversationChat()`, `deleteConversationWelcomeChat()`); `public/scripts/sillybunny-home/focus.js` (`readRecentChatIdentity()`); `public/scripts/templates/sillybunnyHome.html`. |
-| Adapter shape | A recent chat of a conversation carries `conversation_id` and `conversation_chat_id`; the template writes `data-conversation-id` and `data-conversation-chat-id`. `PinnedChatsManager.getKey()` returns `conversation_<conversationId>_<chatId>`. `getRecentChats()` awaits `loadConversationWelcomeChats()`, which waits three seconds at most. Open and delete await the Conversation functions. Home helper parameters are named `chatId`. |
+| Target seam | `public/scripts/sillybunny-conversation/` (`loadConversationWelcomeChats()`, `openWelcomeConversation()`, `openConversationWorkspaceForAvatar()`, `renameConversationChat()`, `deleteConversationWelcomeChat()`); `public/scripts/sillybunny-home/focus.js` (`readRecentChatIdentity()`); `public/scripts/templates/sillybunnyHome.html`. |
+| Adapter shape | A recent chat of a conversation carries `conversation_id` and `conversation_chat_id`; the template writes `data-conversation-id` and `data-conversation-chat-id`. `PinnedChatsManager.getKey()` returns `conversation_<conversationId>_<chatId>`. `getRecentChats()` awaits `loadConversationWelcomeChats()`, which waits three seconds at most. Open calls `openWelcomeConversation()` (falling back to `openConversationWorkspaceForAvatar()`) so Home uses Conversation mode's persona; rename and delete await the Conversation functions. Home helper parameters are named `chatId`. |
 | Protecting tests | `tests/unit/home/sillybunny-home-recent-chat.test.js`; `tests/unit/home/sillybunny-home-focus.test.js`; `tests/unit/conversation/sillybunny-conversation-settings-store.test.js` (recent chat fields); `tests/e2e/home/home-assistants.e2e.js`; `tests/e2e/home/home-layout.e2e.js`; `tests/e2e/home/home-state.e2e.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Validation | 2026-12-27: focused Home, conversation and persona-memory unit/E2E suites passed. |
 | Rollback path | Revert the marked conversation hunks in `welcome-screen.js` (the two fields, the pin key, the awaited `loadConversationWelcomeChats()`, open and delete calls), the matching template attributes and `readRecentChatIdentity()`. Roll back with the conversation storage entry. Pins already moved stop matching. No stored data changes. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-27, persona chat memory PR. |
 | Owner | UI overhaul integrator. |
 
 ### `src/endpoints/characters.js` - conversations of a deleted or renamed card
