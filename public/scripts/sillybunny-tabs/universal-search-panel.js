@@ -15,8 +15,8 @@ import {
 } from '../sillybunny-settings-content.js';
 import { SB_SUBPAGE_STORE_CLASS } from '../sillybunny-settings-subpage.js';
 import {
-    collectSearchGroups, getRowSearchText, isHiddenWithin, isRowMatch,
-    normalizeSearchText, splitRowSettings, textMatchesAll, tokenizeQuery,
+    collectSearchGroups, getRowSearchText, isHiddenWithin,
+    normalizeSearchText, splitRowSettings, tokenizeQuery,
 } from '../sillybunny-settings-search.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { collectEntitySearchEntries, primeWorldInfoSearchCache } from '../sillybunny-search-entities.js';
@@ -180,6 +180,7 @@ function createPageSearchEntry(tabState) {
     const heading = tabState.panel?.querySelector(`.${SB_FLAT_SECTION_HEADER_CLASS}, h3, h4, .standoutHeader`);
     const searchText = normalizeSearchText([
         tabState.label,
+        tabState.id,
         ...(tabState.searchAliases ?? []),
     ].join(' '));
     if (searchText.length < 3) {
@@ -290,7 +291,7 @@ export function createUniversalSearchController({
                     indexed.add(group.header);
                     entries.push({
                         element: group.heading, displayText: title, sectionLabel: title, searchText: group.text,
-                        tabId: tabState.id, tabLabel: tabState.label, headingMatch: true,
+                        tabId: tabState.id, tabLabel: tabState.label, headingMatch: true, rows: group.rows,
                         dedupeKey: getSearchEntryDedupeKey(tabState, title, title),
                     });
                 }
@@ -412,6 +413,7 @@ export function createUniversalSearchController({
         // Keep both device variants indexed so resizing can reveal the newly available controls.
         const unavailableDevice = isMobileViewport() ? '.sb-desktop-setting' : '.sb-mobile-setting';
         if (entry.element instanceof HTMLElement && entry.element.closest(unavailableDevice)) return false;
+        if (entry.rows) return entry.rows.some(row => !isHiddenWithin(row.element, tabState.searchRoot));
         if (entry.groupText !== undefined) return !isHiddenWithin(entry.element, tabState.searchRoot);
         if (!['sampling', 'prompting', 'editor'].includes(tabState.id)) return true;
         if (!(entry.element instanceof HTMLElement) || !tabState.searchRoot.contains(entry.element)) return false;
@@ -443,8 +445,11 @@ export function createUniversalSearchController({
         const tokens = tokenizeQuery(query);
         // A match inside a word counts here, for compound words and for languages that put no spaces between words.
         // The text of a setting has its accents taken off as the tokens have; the text of an entity keeps them.
-        const isFoundInside = ({ searchText }) => searchTerms.every(term => searchText.includes(term))
-            || tokens.every(token => searchText.includes(token));
+        const isIn = text => searchTerms.every(term => text.includes(term))
+            || (tokens.length > 0 && tokens.every(token => text.includes(token)));
+        const isMatch = ({ searchText, groupText }) => isIn(searchText)
+            // The heading of a group stands for a match on the group alone, so its settings do not repeat it.
+            || (groupText !== undefined && !isIn(groupText) && isIn(`${groupText} ${searchText}`));
         const matches = new Map();
         const availableByEntry = new WeakMap();
         const shells = getShells();
@@ -468,11 +473,7 @@ export function createUniversalSearchController({
                 for (const entry of [...(tabState.id === 'agents' ? [] : tabState.searchIndex), ...extraEntries]) {
                     // Match first: the visibility check walks ancestors with `getComputedStyle`, and the
                     // memo only covers repeated rows, so this filter is what keeps a keystroke cheap.
-                    if (!isFoundInside(entry)) {
-                        if (entry.groupText === undefined || !isRowMatch(entry.searchText, entry.groupText, tokens)) continue;
-                        // One heading represents a match on the group alone, not one result per child.
-                        if (textMatchesAll(entry.groupText, tokens)) continue;
-                    }
+                    if (!isMatch(entry)) continue;
                     if (!isSearchEntryAvailable(entry, tabState, availableByEntry)) continue;
 
                     // Whether the hit names a section rather than a control. The universal search panel

@@ -6546,6 +6546,10 @@ async function revealSearchMatch(shellKey, match) {
         return;
     }
 
+    // The rows that the sidebar search filtered out may hold the destination.
+    if (settingsSidebarSearch?.isActive()) {
+        setSettingsSidebarSearchOpen(false);
+    }
     if (shellKey === 'characters') {
         openCharacterPanelTab(match.tabId);
     } else {

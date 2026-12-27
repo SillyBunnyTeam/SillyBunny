@@ -26,7 +26,7 @@ const destinations = [
         ['context size', 'Context Size (tokens)'], ['max tokens', 'Max Response Length (tokens)'],
         ['reply length', 'Max Response Length (tokens)'], ['autosave', 'Autosave Presets'],
     ]],
-    ['left:sampling', 'Backend · Sampling', [['creativity', 'Temperature'], ['penalty frÉq', 'Frequency Penalty']]],
+    ['left:sampling', 'Backend · Sampling', [['creativity', 'Temperature'], ['penalty frÉq', 'Frequency Penalty'], ['neutralise samplers', 'Neutralize Samplers']]],
     ['left:context', 'Backend · Formatting', [['stop sequences', 'Custom Stopping Strings']]],
 ];
 
@@ -103,6 +103,26 @@ inEngines(() => {
             const { input, options } = await openTopBarSearch(page);
             await input.fill('idth');
             await expect(options.filter({ hasText: 'Page Width' }).first()).toBeVisible({ timeout: 15000 });
+            await input.fill('clarity argin');
+            await expect(options.filter({ hasText: 'Margin Size' })).toHaveCount(1);
+        });
+
+        test('the top bar leaves out a group whose settings the backend hides', async ({ page }) => {
+            const { input, options } = await openTopBarSearch(page);
+            await input.fill('padding');
+            await expect(page.locator('#sb-universal-search-results').locator('[role="option"], .sb-search-empty').first()).toBeVisible({ timeout: 15000 });
+            await expect(options.filter({ hasText: 'Tokenizer & Padding' })).toHaveCount(0);
+        });
+
+        test('a jump from the top bar shows a setting that the sidebar search had filtered out', async ({ page }) => {
+            const field = await openSearch(page, 'right:appearance');
+            await field.fill('dark mode');
+            await expect(page.locator('#chat_width_slider')).toBeHidden();
+            const { input, options } = await openTopBarSearch(page);
+            await input.fill('page width');
+            await options.filter({ hasText: 'Page Width' }).first().click();
+            await expect(page.locator('#chat_width_slider')).toBeInViewport();
+            await expect(field).toHaveValue('');
         });
 
         test('a search with no local match opens the other section by keyboard and keeps the query', async ({ page }) => {

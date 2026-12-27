@@ -448,6 +448,7 @@ export function createSidebarSearch(adapter) {
     let applying = false;
     let lastRevealKey = '';
     let cachedShellKey = null;
+    let preparedShell = null;
     /** @type {Map<HTMLElement, SearchGroup[]>} */
     const rootGroupsCache = new Map();
 
@@ -547,7 +548,11 @@ export function createSidebarSearch(adapter) {
         // Let the local results paint before building the unopened pages. Only the latest query needs a count.
         requestAnimationFrame(() => setTimeout(async () => {
             if (!isCurrent()) return;
-            await adapter.ensureReady(other);
+            // Nothing changes the pages of the other shell while this one is open, so they are built once.
+            if (preparedShell !== other) {
+                await adapter.ensureReady(other);
+                preparedShell = other;
+            }
             if (!isCurrent()) return;
             const visibility = matchNames(other);
             matchContents(other, visibility);
@@ -698,6 +703,7 @@ export function createSidebarSearch(adapter) {
         rawQuery = '';
         lastRevealKey = '';
         cachedShellKey = null;
+        preparedShell = null;
         rootGroupsCache.clear();
         clearTimeout(revealTimer);
         stopObserving();
