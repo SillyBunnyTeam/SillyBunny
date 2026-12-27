@@ -3449,9 +3449,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `public/scripts/sillybunny-action-menu.js` (menu layers, Escape from outside); the `#tts_media_control` markup. |
 | Adapter shape | One marked guard in each of the two delayed-focus callbacks returns early while focus is in `[role="menu"]`, `[role="listbox"]`, `.sb-action-popover`, `.sb-action-sheet`, `.sbGreetingArt` or `dialog[open]` (so closing the greeting picture viewer with Escape keeps focus on its opener, and a dialog that opens inside the wait keeps the focus it was given). One marked class on the TTS control: `fa-solid fa-circle-play` from the start. |
 | Protecting tests | `tests/e2e/dialogs/quick-switcher.e2e.js`; `tests/unit/dialogs/sillybunny-action-menu.test.js`; `tests/e2e/dialogs/composer-menu-sheets.e2e.js`; `tests/audit/surface-audit.e2e.js` (`menu.composer.wand`); `tests/e2e/art/greeting-art.e2e.js` (delayed autofocus); `tests/e2e/dialogs/dialogs-accessibility.e2e.js` (greeting picture viewer, Escape). |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Validation | 2026-12-27: quick-switcher and action-menu suites passed. |
 | Rollback path | Delete the two marked early-return guards in the delayed-focus callbacks of `getChat()` and `getTemporaryChat()`. In `addAudioControl()`, remove `fa-solid fa-circle-play` from the `#tts_media_control` class. Revert the related assertions in the protecting tests. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-27, quick switcher PR. |
 | Owner | UI overhaul integrator. |
 
 ### `public/style.css`, `public/css/select2-overrides.css` and the Quick Reply and Regex extensions - type-ahead lists and list overlays
@@ -5839,6 +5839,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Restore upstream's tint, border, light colours, glows and button rules in `public/css/streaming-display.css`, and remove `.streaming-display` from the forced-colours edge list. Streaming state, generation requests and saved settings remain unchanged. |
 | Last reviewed | 2026-12-22, PR #1205 review fixes |
 | Owner | UI shell and streaming integrator. |
+
+### `public/scripts/power-user.js` - isolated `sortEntitiesList` opt-out from global search sort
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/power-user.js` [`sortEntitiesList()`: `forceSearch === null` check] |
+| Area | Entity sorting for isolated lists such as the Quick Switcher. |
+| Divergence reason | Upstream `sortEntitiesList()` falls back to `#character_sort_order option[data-field="search"]` whenever `forceSearch` is falsy, which makes isolated callers sort by the character panel's active search scores. |
+| Target seam | `public/scripts/sillybunny-switcher/library.js` (`sortEntitiesList(items, null, null, sortSettings)`). |
+| Adapter shape | Passing `forceSearch === null` skips reading `#character_sort_order option[data-field="search"]` while `true` and `false` keep upstream behaviour for the character list and group sorts. |
+| Protecting tests | `tests/unit/lists/sillybunny-character-list-sort.test.js`; `tests/unit/dialogs/sillybunny-switcher-library.test.js`. |
+| Validation | 2026-12-27: unit tests (`sillybunny-character-list-sort`, `sillybunny-switcher-library`, `upstream-markers`, `upstream-touch-ledger-format`) and Quick Switcher E2E passed. |
+| Rollback path | Restore upstream's fallback to `#character_sort_order option[data-field="search"]` when `forceSearch` is falsy, and pass `false` in `library.js`. No user data changes. |
+| Last reviewed | 2026-12-27, PR #1245 review fixes |
+| Owner | UI shell and quick switcher integrator. |
 
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?

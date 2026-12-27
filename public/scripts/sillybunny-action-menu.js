@@ -500,13 +500,13 @@ function watchVisualViewport() {
     };
 }
 
-function setTriggerExpanded(trigger, expanded) {
+function setTriggerExpanded(trigger, expanded, controlsId = MENU_ID) {
     if (!trigger) {
         return;
     }
     trigger.setAttribute('aria-expanded', String(expanded));
-    if (expanded) {
-        trigger.setAttribute('aria-controls', MENU_ID);
+    if (expanded && controlsId) {
+        trigger.setAttribute('aria-controls', controlsId);
     } else {
         trigger.removeAttribute('aria-controls');
     }
@@ -645,9 +645,9 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         throw new TypeError('openPopover requires a trigger and content element');
     }
     initialize();
-    if (open?.trigger === trigger) {
+    if (open?.trigger === trigger && open.custom) {
         closeActionMenu({ restoreFocus: true });
-        return { close: () => closeActionMenu({ restoreFocus: true }), reposition() {}, get isOpen() { return isActionMenuOpen(trigger); } };
+        return { close: () => closeActionMenu({ restoreFocus: true }), reposition() {}, get isOpen() { return false; } };
     }
     closeActionMenu({ animate: false, restoreFocus: false });
     let resolvedInitialFocus = false;
@@ -673,16 +673,16 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         frame.body.replaceChildren(content);
         hostOverlayLayer(frame.backdrop, frame.element);
         if (arrowKeys) frame.element.addEventListener('keydown', handleControlsKeydown);
-        open = { kind: 'sheet', frame, trigger, keyboard: false, initialFocus: getInitialFocus, onClose, trackTrigger, arrowKeys, returnFocusTo };
+        open = { kind: 'sheet', frame, trigger, keyboard: false, custom: true, initialFocus: getInitialFocus, onClose, trackTrigger, arrowKeys, returnFocusTo };
         if (trackTrigger) {
-            setTriggerExpanded(trigger, true);
+            setTriggerExpanded(trigger, true, null);
         }
         frame.controller.open();
         // A prompt of one field, opened by a tap, takes the focus in the tap's own task: iOS opens the keyboard for no later focus.
         if (getInitialFocus && avoidsAutoTextFocus()) {
             focusOnlyTextEntry(content, getInitialFocus());
         }
-        return { close: () => closeActionMenu({ restoreFocus: true }), reposition() {}, get isOpen() { return open?.trigger === trigger; } };
+        return { close: () => closeActionMenu({ restoreFocus: true }), reposition() {}, get isOpen() { return open?.frame === frame; } };
     }
 
     const popover = document.createElement('div');
@@ -704,7 +704,7 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
     open = { kind: 'popover', trigger, popover, keyboard: false, custom: true, initialFocus: getInitialFocus, onClose, bounds, alignment, trackTrigger, arrowKeys, returnFocusTo };
     watchVisualViewport();
     if (trackTrigger) {
-        setTriggerExpanded(trigger, true);
+        setTriggerExpanded(trigger, true, null);
     }
     animateIn(popover, [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], {
         duration: MOTION_FAST,
@@ -725,7 +725,7 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         reposition() {
             if (open?.popover === popover) positionPopover(popover, trigger, null, bounds, alignment);
         },
-        get isOpen() { return open?.trigger === trigger; },
+        get isOpen() { return open?.popover === popover; },
     };
 }
 

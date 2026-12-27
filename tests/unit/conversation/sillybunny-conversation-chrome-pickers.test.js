@@ -127,7 +127,6 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/personas.js', () => ({
     getActiveConversationPersonaAppendixIds: () => [],
     getConversationPersonaAppendices: () => [],
-    getPersonaOptions: () => [{ avatarId: 'pilot.png', personaName: 'Ikari', subtitle: 'Pilot' }],
     getUserPersonaStatus: () => '',
     getUserStatus: () => 'online',
     setActiveConversationPersonaAppendixIds: jest.fn(),

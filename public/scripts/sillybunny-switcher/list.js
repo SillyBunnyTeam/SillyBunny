@@ -69,6 +69,7 @@ export function createSwitcherList({ notes, onPick, onLeave, onResize }) {
     let view = '';
     let limit = BATCH_SIZE;
     let notesOpen = false;
+    let destroyed = false;
     /** The folder that holds the current item is open for this visit, without a change of the stored state. */
     let visitedFolder = null;
 
@@ -90,7 +91,12 @@ export function createSwitcherList({ notes, onPick, onLeave, onResize }) {
         node.setAttribute('role', 'treeitem');
         node.dataset.sbListKey = key;
         const row = { key, node, run };
-        node.addEventListener('click', run);
+        // Keep focus in the search field when pressing a row without blocking drags on the list's own scrollbar.
+        node.addEventListener('mousedown', event => event.preventDefault());
+        node.addEventListener('click', () => {
+            activate(row, { scroll: false });
+            run();
+        });
         node.addEventListener('pointermove', event => {
             if (event.pointerType === 'mouse' && active !== row) activate(row, { scroll: false });
         });
@@ -197,7 +203,6 @@ export function createSwitcherList({ notes, onPick, onLeave, onResize }) {
         for (const item of items) addItem(members, item);
     }
 
-    /** The switcher opens with the current item in the middle, between its neighbours. */
     function centerActive() {
         if (active) list.scrollTop = active.node.offsetTop - (list.clientHeight - active.node.offsetHeight) / 2;
     }
@@ -214,6 +219,7 @@ export function createSwitcherList({ notes, onPick, onLeave, onResize }) {
      * @param {string} [options.activeKey] The row to make active and to show.
      */
     function render({ keepPlace = false, activeKey = '' } = {}) {
+        if (destroyed) return;
         const words = queryWords(input.value);
         const wanted = activeKey || (keepPlace ? active?.key : '');
         const scrollTop = keepPlace ? list.scrollTop : 0;
@@ -231,6 +237,7 @@ export function createSwitcherList({ notes, onPick, onLeave, onResize }) {
             more.append(element('div', 'sb-switcher__title', t`Show More`));
         }
         list.hidden = !rows.length;
+        input.setAttribute('aria-expanded', String(rows.length > 0));
         status.replaceChildren(...(rows.length ? [] : [createStatusPage({
             state: words.length ? 'no-results' : 'empty', icon: words.length ? 'magnifying-glass' : 'user',
             title: words.length ? t`No Results Found` : switcherViews()[view].emptyTitle,
@@ -259,7 +266,7 @@ export function createSwitcherList({ notes, onPick, onLeave, onResize }) {
     }
 
     function handleKeydown(event) {
-        if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         const index = rows.indexOf(active);
         const target = { ArrowDown: index + 1, ArrowUp: index - 1, PageDown: index + ROWS_PER_PAGE_KEY, PageUp: index - ROWS_PER_PAGE_KEY }[event.key];
         if (target !== undefined) {
@@ -277,8 +284,6 @@ export function createSwitcherList({ notes, onPick, onLeave, onResize }) {
     }
 
     input.addEventListener('keydown', handleKeydown);
-    // A press on a row keeps the focus in the field.
-    list.addEventListener('mousedown', event => event.preventDefault());
 
     return {
         search, list, status, show,
@@ -286,6 +291,9 @@ export function createSwitcherList({ notes, onPick, onLeave, onResize }) {
         centerActive,
         handleKeydown,
         get view() { return view; },
-        destroy: () => search.destroy(),
+        destroy: () => {
+            destroyed = true;
+            search.destroy();
+        },
     };
 }

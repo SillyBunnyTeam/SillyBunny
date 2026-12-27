@@ -10,7 +10,7 @@
  * @property {boolean} favorite
  * @property {boolean} current
  * @property {string|null} folderId
- * @property {() => Element} avatar
+ * @property {() => Element|null} avatar
  *
  * @typedef {object} SwitcherFolder
  * @property {string} id

@@ -43,7 +43,7 @@ function personaItems() {
 function inListOrder(view, type, sources) {
     const sort = getListSort(view);
     const entities = sources.map((item, id) => ({ type, id, item }));
-    sortEntitiesList(entities, false, null, sort.order === 'random' ? { field: 'name', order: 'asc', rule: null } : sort);
+    sortEntitiesList(entities, null, null, sort.order === 'random' ? { field: 'name', order: 'asc', rule: null } : sort);
     return entities.map(({ item }) => item);
 }
 
@@ -52,7 +52,7 @@ function characterItems() {
     return inListOrder('characters', 'character', characters.filter(character => character?.avatar)).map(character => ({
         kind: 'characters', id: character.avatar, label: character.name, subtitle: getCharacterSubtitle(character),
         favorite: isFavorite(character.fav), current: character.avatar === current, folderId: getFolderId('characters', character.avatar),
-        avatar: () => createLazyImage(getThumbnailUrlForViewport('avatar', character.avatar)),
+        avatar: () => (character.avatar === 'none' ? null : createLazyImage(getThumbnailUrlForViewport('avatar', character.avatar))),
     }));
 }
 
@@ -86,6 +86,6 @@ export async function openItem({ kind, id, current }, showChat) {
     const options = { switchMenu: false, onAccepted: showChat };
     const opened = kind === 'groups'
         ? await openGroupById(id, options)
-        : await selectCharacterById(characters.findIndex(character => character.avatar === id), options);
+        : await selectCharacterById(characters.findIndex(character => character?.avatar === id), options);
     if (opened) rememberOpenedEntity(kind === 'groups' ? 'group' : 'character', id);
 }

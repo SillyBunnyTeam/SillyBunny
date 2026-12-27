@@ -1,11 +1,12 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/prefer-web-first-assertions -- Jest/jsdom assertions are synchronous. */
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { buildSections } from '../../../public/scripts/sillybunny-switcher/model.js';
 
-const pub = path => new URL(`../../../public/scripts/${path}`, import.meta.url).pathname;
+const pub = path => fileURLToPath(new URL(`../../../public/scripts/${path}`, import.meta.url));
 let items = [];
 let folders = [];
 const setFolderExpanded = jest.fn((view, id, expanded) => { folders = folders.map(folder => folder.id === id ? { ...folder, expanded } : folder); });
@@ -256,5 +257,30 @@ describe('the Scenario Notes', () => {
         open('characters');
         row('Lorcan').click();
         expect(onPick).toHaveBeenCalledTimes(1);
+    });
+
+    test('clicking a closed folder activates it before expanding, scrollbar mousedown stays unblocked, and aria-expanded tracks empty results', () => {
+        folders = [folder('f1', { name: 'Cast', expanded: false })];
+        items = [item('Alice', { current: true }), item('Dora', { folderId: 'f1' })];
+        open();
+        expect(activeRow()).toBe('Alice');
+        expect(list.search.input.getAttribute('aria-expanded')).toBe('true');
+
+        const listMouseDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+        list.list.dispatchEvent(listMouseDown);
+        expect(listMouseDown.defaultPrevented).toBe(false);
+
+        const folderRow = row('Cast');
+        const rowMouseDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+        folderRow.dispatchEvent(rowMouseDown);
+        expect(rowMouseDown.defaultPrevented).toBe(true);
+
+        folderRow.click();
+        expect(activeRow()).toBe('Cast');
+        expect(row('Dora')).toBeDefined();
+
+        search('no-such-match');
+        expect(list.list.hidden).toBe(true);
+        expect(list.search.input.getAttribute('aria-expanded')).toBe('false');
     });
 });

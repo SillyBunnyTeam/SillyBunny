@@ -3172,6 +3172,7 @@ function recordRoleplayIfChatShown() {
 
 function returnToChatSurface() {
     // Close every overlay surface without touching the active chat itself.
+    dismissSwitcher();
     window.dispatchEvent(new CustomEvent('sb:close-conversation-workspace'));
     recordRoleplayIfChatShown();
     closeShell('left');
@@ -9189,9 +9190,7 @@ function initModeToggle() {
     }
     document.documentElement.dataset.sbModeToggleBound = 'true';
     window.addEventListener('sb:conversation-workspace-state-changed', () => {
-        if (conversationState.conversationWorkspaceOpen) {
-            dismissSwitcher();
-        }
+        dismissSwitcher();
         syncModeToggleButton();
     });
     window.addEventListener(CONVERSATION_UNREAD_CHANGED_EVENT, syncModeUnread);
@@ -9315,9 +9314,10 @@ function initSettingsKeyboardShortcuts() {
 
         // It works in the message box too, because a persona is often changed in the middle of a message.
         if (key === 'j' && !event.shiftKey) {
-            event.preventDefault();
-            // A message that the user is writing gets the focus back.
-            if (!getTopmostDialog() || switcherLoader.current?.isSwitcherOpen()) void toggleSwitcher({ returnFocusTo: isEditable ? active : null });
+            if (!getTopmostDialog() || switcherLoader.current?.isSwitcherOpen()) {
+                event.preventDefault();
+                if (!event.repeat) void toggleSwitcher({ returnFocusTo: isEditable ? active : null });
+            }
             return;
         }
 

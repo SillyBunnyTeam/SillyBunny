@@ -13,9 +13,9 @@ import { openItem, switcherViews } from './library.js';
 import { createSwitcherList, icon } from './list.js';
 import { getSwitcherMode } from './modes.js';
 
-const REFRESH_EVENTS = [event_types.PERSONA_CHANGED, event_types.CHAT_CHANGED];
+const REFRESH_EVENTS = [event_types.PERSONA_CHANGED, event_types.PERSONA_UPDATED, event_types.CHAT_CHANGED];
 
-/** @type {{ isOpen: boolean }|null} */
+/** @type {{ close: () => void, reposition: () => void, readonly isOpen: boolean }|null} */
 let popover = null;
 
 export const isSwitcherOpen = () => Boolean(popover?.isOpen);
@@ -61,13 +61,14 @@ function createViewControl(views, onChoose) {
  * @param {HTMLElement} options.trigger The button that the switcher sits on.
  * @param {HTMLElement|null} options.returnFocusTo Where the focus returns, when that is not the trigger.
  * @param {'start'|'center'} options.alignment
+ * @param {boolean} [options.trackTrigger=true] Whether `openPopover` mirrors open state onto `trigger`.
  * @param {string} options.title
  * @param {('personas'|'characters'|'groups')[]} options.views
  * @param {import('./list.js').ScenarioNotes} options.notes
  * @param {(item: import('./model.js').SwitcherItem) => Promise<unknown>|void} [options.pick] Replaces what a pick does.
  * @param {() => void} options.showChat Closes the pages over the chat before another chat opens.
  */
-function openSwitcher({ trigger, returnFocusTo, alignment, title, views, notes, pick = null, showChat }) {
+function openSwitcher({ trigger, returnFocusTo, alignment, trackTrigger = true, title, views, notes, pick = null, showChat }) {
     const content = document.createElement('div');
     content.className = 'sb-switcher';
     content.tabIndex = -1;
@@ -87,7 +88,7 @@ function openSwitcher({ trigger, returnFocusTo, alignment, title, views, notes, 
     head.className = 'sb-switcher__head';
     if (views.length > 1) {
         head.append(createViewControl(views, (view, byPointer) => {
-            content.style.removeProperty('--sb-switcher-held-size');
+            if (!input.value) content.style.removeProperty('--sb-switcher-held-size');
             list.show(view);
             if (byPointer) focusField();
         }));
@@ -105,23 +106,31 @@ function openSwitcher({ trigger, returnFocusTo, alignment, title, views, notes, 
     }, { capture: true });
 
     // On a touch device the switcher itself takes the focus, because the field would open the keyboard. A key says that there is a
-    // hardware keyboard, so the field takes over.
+    // hardware keyboard, so the field takes over. Also block ArrowLeft/ArrowRight from bubbling to the document chat-swipe listener.
     content.addEventListener('keydown', event => {
-        if (event.target !== content || ['Tab', 'Escape'].includes(event.key) || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') event.stopPropagation();
+        if ((event.target !== content && event.target !== list.list) || ['Tab', 'Escape'].includes(event.key) || event.ctrlKey || event.metaKey || event.altKey) return;
         input.focus({ preventScroll: true });
         list.handleKeydown(event);
     });
 
     const refresh = () => list.refresh();
     list.show(views[0]);
-    popover = openPopover({
-        trigger, content, title, alignment, returnFocusTo,
+    const opened = openPopover({
+        trigger, content, title, alignment, returnFocusTo, trackTrigger,
         initialFocus: () => (avoidsAutoTextFocus() ? content : input),
         onClose: () => {
+            if (popover === opened) popover = null;
             for (const type of REFRESH_EVENTS) eventSource.removeListener(type, refresh);
             list.destroy();
         },
     });
+    if (!opened.isOpen) {
+        list.destroy();
+        popover = null;
+        return;
+    }
+    popover = opened;
     for (const type of REFRESH_EVENTS) eventSource.on(type, refresh);
     // The rows have a place to scroll to only now.
     list.centerActive();
@@ -131,8 +140,24 @@ function openSwitcher({ trigger, returnFocusTo, alignment, title, views, notes, 
 function isReachable(button) {
     if (!(button instanceof HTMLElement) || !button.getClientRects().length || button.closest('[inert]')) return false;
     const box = button.getBoundingClientRect();
-    const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-    return top !== null && button.contains(top);
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const top = document.elementFromPoint(x, y);
+    if (top !== null && button.contains(top)) return true;
+    // An active or exiting action sheet covers the viewport while mounted; openPopover replaces an active sheet and mounts above an exiting one.
+    if (top?.closest?.('.sb-action-sheet-backdrop, .sb-action-sheet') && typeof document.elementsFromPoint === 'function') {
+        const underneath = document.elementsFromPoint(x, y).find(node => !node.closest?.('.sb-action-sheet-backdrop, .sb-action-sheet'));
+        return underneath !== undefined && button.contains(underneath);
+    }
+    return false;
+}
+
+function fallbackAnchor() {
+    for (const id of ['sb-topbar-title', 'sb-topbar-primary', 'top-bar']) {
+        const candidate = document.getElementById(id);
+        if (candidate instanceof HTMLElement && candidate.getClientRects().length) return candidate;
+    }
+    return null;
 }
 
 /**
@@ -144,10 +169,20 @@ function isReachable(button) {
  * @param {() => boolean} [options.isCurrent] False once something else has closed the switcher that is being opened.
  */
 export async function openModeSwitcher({ showChat, returnFocusTo = null, isCurrent = () => true }) {
+    const priorFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     // WebKit applies a new stylesheet a frame or two after it has loaded, and the popover measures its content when it opens.
     const [{ trigger, ...mode }] = await Promise.all([getSwitcherMode(), whenStyled('sb-switcher', 'display', 'flex')]);
     if (!isCurrent()) return;
     const own = isReachable(trigger);
-    const anchor = own ? trigger : document.getElementById('sb-topbar-title');
-    if (anchor) openSwitcher({ ...mode, trigger: anchor, alignment: own ? 'start' : 'center', returnFocusTo, showChat });
+    const anchor = own ? trigger : fallbackAnchor();
+    if (anchor) {
+        openSwitcher({
+            ...mode,
+            trigger: anchor,
+            alignment: own ? 'start' : 'center',
+            trackTrigger: own,
+            returnFocusTo: returnFocusTo ?? (own ? null : priorFocus),
+            showChat,
+        });
+    }
 }

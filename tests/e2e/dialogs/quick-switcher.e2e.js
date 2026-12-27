@@ -82,7 +82,6 @@ inEngines(() => {
         const before = await switcher(page).boundingBox();
 
         await page.keyboard.type('ben');
-        // The folder of a match is open for the search, and the popover keeps its place under the pointer.
         await expect(page.getByRole('treeitem')).toHaveText([/^Travels/, /^Ben/]);
         expect(await switcher(page).boundingBox()).toEqual(before);
         await page.keyboard.press('Escape');
@@ -131,7 +130,6 @@ inEngines(() => {
         const [box, title] = [await switcher(page).boundingBox(), await page.locator('#sb-topbar-title').boundingBox()];
         expect(Math.abs((box.x + box.width / 2) - (title.x + title.width / 2))).toBeLessThanOrEqual(2);
 
-        // The arrow keys stay on the choice of the view; a press gives the focus back to the field.
         await page.getByRole('radio', { name: 'Personas' }).focus();
         await page.keyboard.press('ArrowRight');
         await expect(page.getByRole('radio', { name: 'Characters' })).toBeFocused();

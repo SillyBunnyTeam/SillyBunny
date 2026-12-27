@@ -1,8 +1,9 @@
 /** @jest-environment jsdom */
+import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { createI18nMock } from '../../support/util/i18n-mock.js';
 
-const pub = path => new URL(`../../../public/${path}`, import.meta.url).pathname;
+const pub = path => fileURLToPath(new URL(`../../../public/${path}`, import.meta.url));
 const characters = [];
 const groups = [];
 const power_user = { personas: {}, persona_descriptions: {}, persona_sort_order: 'asc' };
@@ -72,6 +73,16 @@ describe('what the switcher lists', () => {
         sort = { field: 'name', order: 'random', rule: null };
         readSections('characters');
         expect(sortEntitiesList.mock.calls.at(-1)[3]).toEqual({ field: 'name', order: 'asc', rule: null });
+    });
+
+    test('characters with avatar "none" return null avatar and sparse character holes are skipped safely', async () => {
+        characters.splice(0, characters.length, undefined, { name: 'Ghost', avatar: 'none' }, { name: 'Bram', avatar: 'm.png' });
+        const items = readSections('characters').flatMap(({ items: sectionItems }) => sectionItems);
+        expect(items.map(item => item.label)).toEqual(['Bram', 'Ghost']);
+        expect(items.find(item => item.label === 'Ghost').avatar()).toBeNull();
+
+        await openItem(items.find(item => item.label === 'Bram'), jest.fn());
+        expect(selectCharacterById).toHaveBeenCalledWith(2, expect.objectContaining({ switchMenu: false }));
     });
 });
 

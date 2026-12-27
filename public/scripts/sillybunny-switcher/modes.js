@@ -61,7 +61,6 @@ async function getConversationMode() {
     };
 }
 
-/** The mode of the chat that is open. */
 export async function getSwitcherMode() {
     return conversationState.conversationWorkspaceOpen ? getConversationMode() : getRoleplayMode();
 }
