@@ -64,6 +64,8 @@ async function showQuickReplies(page, labels) {
             return button;
         }));
     }, labels);
+    // The toggle shows a frame after the first button arrives.
+    await waitForAnimationFrames(page, 3);
     const trayToggle = page.locator('.sb-bottom-chat-tray-toggle');
     if (await trayToggle.isVisible() && await trayToggle.getAttribute('aria-expanded') !== 'true') {
         await trayToggle.click();
