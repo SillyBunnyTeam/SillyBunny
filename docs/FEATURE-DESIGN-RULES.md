@@ -62,7 +62,7 @@ Backend keeps these page limits. The Sampling group has a limit of 13 rows for C
 At a limit, in order:
 
 1. Put a new setting on the page of its subject while that page has room.
-2. If the page is full, move a group used only occasionally to a subpage, as GNOME Settings does with Night Light in Displays. The sidebar stays as it is.
+2. If the page is full, move a group used only occasionally to a subpage, as GNOME Settings does with Night Light in Displays. The subpage opens in the content pane, one level deep, with a Back button. It has no subpage of its own. The sidebar stays as it is.
 3. A new page needs a new subject. If Customize is full, merge two short pages of one category first.
 4. If none of these fits, the maintainers decide whether System becomes a section of its own beside Backend and Customize.
 
