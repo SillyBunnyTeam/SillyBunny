@@ -5,6 +5,8 @@ import {
     getVisibleViewportRect,
     isKeyboardOpen,
     isTextEntryElement,
+    isTextKeyboardOpen,
+    readViewportSnapshot,
     resetDefaultViewportCoordinator,
     setHostKeyboardInset,
 } from '../../../public/scripts/viewport-coordinator.js';
@@ -178,6 +180,31 @@ describe('isTextEntryElement', () => {
     });
 });
 
+describe('isTextKeyboardOpen', () => {
+    const field = document.createElement('textarea');
+    const button = document.createElement('button');
+    const read = viewport => readViewportSnapshot({ win: LAYOUT, doc: null, visualViewport: fakeViewport(viewport) });
+
+    afterEach(() => setHostKeyboardInset(0, { doc: null }));
+
+    test.each([
+        ['a field with a shorter viewport', { height: 500 }, field, true],
+        ['a field with a panned viewport', { offsetTop: 40 }, field, true],
+        ['a field with a full viewport', {}, field, false],
+        ['a field with a viewport that a browser bar shortens', { height: 844 - 60 }, field, false],
+        ['a field in a zoomed page', { height: 422, scale: 2 }, field, false],
+        ['a button with a shorter viewport', { height: 500 }, button, false],
+        ['no focus with a shorter viewport', { height: 500 }, null, false],
+    ])('%s', (_label, viewport, focused, expected) => {
+        expect(isTextKeyboardOpen(read(viewport), focused)).toBe(expected);
+    });
+
+    test('the Android host is believed at any height and without a field, because it reports only a keyboard', () => {
+        setHostKeyboardInset(40, { doc: null });
+        expect(isTextKeyboardOpen(read({}), null)).toBe(true);
+    });
+});
+
 describe('--sb-keyboard-inset in a browser', () => {
     let visualViewport;
     let frames;
@@ -248,6 +275,47 @@ describe('--sb-keyboard-inset in a browser', () => {
         expect(inset()).toBe('');
         focusField();
         expect(inset()).toBe('300px');
+    });
+
+    test('notifies subscribers when focus flips browser keyboard state, and stays quiet without a keyboard', () => {
+        const received = [];
+        const unsub = coordinator.subscribe((snapshot, meta) => received.push({ height: snapshot.height, types: [...meta.types] }));
+        try {
+            const plain = focusField();
+            runFrames();
+            expect(received).toEqual([]);
+            plain.blur();
+            runFrames();
+            expect(received).toEqual([]);
+
+            setKeyboard(544);
+            received.length = 0;
+
+            const field = focusField();
+            runFrames();
+            expect(received).toHaveLength(1);
+            expect(received[0].types).toContain('focusin');
+
+            received.length = 0;
+            field.blur();
+            runFrames();
+            expect(received).toHaveLength(1);
+            expect(received[0].types).toContain('focusout');
+        } finally {
+            unsub();
+        }
+    });
+
+    test('notifies on blur when a coordinator starts with a browser keyboard and focused field already active', () => {
+        unsubscribe();
+        const field = focusField();
+        visualViewport.height = 544;
+        const received = [];
+        unsubscribe = coordinator.subscribe((snapshot, meta) => received.push([...meta.types]));
+        field.blur();
+        runFrames();
+        expect(received).toHaveLength(1);
+        expect(received[0]).toContain('focusout');
     });
 
     test('moving focus from one field to another keeps the inset', () => {
