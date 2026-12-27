@@ -2544,6 +2544,10 @@ function createMiniDom() {
             this.targets = [];
             this.queue = [];
         }
+
+        takeRecords() {
+            return this.queue.splice(0);
+        }
     }
 
     const html = new MiniHTMLElement('html');

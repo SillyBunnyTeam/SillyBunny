@@ -3395,19 +3395,19 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
-### `public/index.html` - Guided Generations in Chat Actions
+### `public/index.html` - Bottom Bar and Guided Generations in Chat Actions
 
 | Field | Value |
 | --- | --- |
-| File | `public/index.html` [`#option_toggle_guided_generations` in `#options`; cache key of `css/sillybunny-mobile-navigation.css`] |
+| File | `public/index.html` [`#option_toggle_bottom_bar` and `#option_toggle_guided_generations` in `#options`; cache keys of `css/sillybunny-mobile-navigation.css` and `css/sillybunny-theme.css`] |
 | Area | Roleplay composer, Chat Actions and Extension Actions. |
-| Divergence reason | The Guided Generations bar starts hidden. The composer needs a way to show it on both layouts, and the phone tray must still hold Quick Replies. |
+| Divergence reason | Chat Actions toggles both the bottom chat bar and the default-hidden Guided Generations bar on both layouts, and the phone tray keeps Quick Replies accessible. |
 | Target seam | `public/scripts/extensions/guided-generations/index.js` (`syncBarVisibility`, `toggleBar`); `public/scripts/sillybunny-tabs/interface-settings-ui.js`; `public/scripts/sillybunny-mobile-bottom-bar.js`; `public/css/sillybunny-mobile-navigation.css`. |
-| Adapter shape | A marked `a.displayNone` directly after `#option_toggle_bottom_bar`, with the eye icon and a span with the Show Guided Generations translation key. Only the active extension reveals the item. Regenerate the stylesheet key with `npm run stamp:css`. |
-| Protecting tests | `tests/e2e/extensions/guided-generations-bar.e2e.js` (both layouts, Quick Replies, Input History, menu and switch); `tests/unit/server/stylesheet-cache-keys.test.js` (key). |
-| Validation | 2026-12-27: focused Guided Generations and Interface units and Chromium bar spec on desktop and phone. |
-| Rollback path | Remove the marked anchor, the menu binding and the menu updates in the extension. Restore the mobile tray selector and stylesheet together and run `npm run stamp:css`. Keep the stored preference. |
-| Last reviewed | 2026-12-27, feat/guided-bar-default-off |
+| Adapter shape | Two marked anchors in `#options`: `#option_toggle_bottom_bar` (Hide Bottom Bar) followed by `#option_toggle_guided_generations.displayNone` (Show Guided Generations, revealed only by the active extension). Regenerate stylesheet cache keys with `npm run stamp:css`. |
+| Protecting tests | `tests/e2e/extensions/guided-generations-bar.e2e.js` (both layouts, Quick Replies, Input History, menu and switch); `tests/unit/server/stylesheet-cache-keys.test.js` (keys). |
+| Validation | 2026-12-28: focused Guided Generations and Interface units and Chromium bar spec on desktop and phone. |
+| Rollback path | Remove the `#option_toggle_guided_generations` anchor and its extension handlers while keeping the marked `#option_toggle_bottom_bar` anchor, or remove both with their bottom-bar handlers. Restore the mobile tray stylesheet and run `npm run stamp:css`. |
+| Last reviewed | 2026-12-28, feat/guided-bar-default-off |
 | Owner | Roleplay composer maintainer. |
 
 ### `public/index.html`, `public/style.css`, `public/scripts/a11y.js` and the Stable Diffusion and Token Counter extensions - composer menus

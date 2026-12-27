@@ -231,7 +231,8 @@ html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'][data-sb-mobile-chat-bar
 }
 
 html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'][data-sb-mobile-tray-open] #send_form > #gg-action-button-container:not([hidden]),
-html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'][data-sb-mobile-tray-open] #send_form > .stih--buttons.stih--standalone:not(.stih--hidden) {
+html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'][data-sb-mobile-tray-open] #send_form > .stih--buttons.stih--standalone:not(.stih--hidden),
+html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'][data-sb-mobile-tray-open] #send_form > #qr--bar:has(.qr--button) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

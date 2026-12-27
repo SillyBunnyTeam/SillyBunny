@@ -134,17 +134,20 @@ SlashCommandParser.addCommandObject(SlashCommand.fromProps({ name: 'inputhistory
 
 const hideHistoryMenu = async () => {
     if (!historyMenu) return;
-    historyMenu.classList.remove('stih--active');
-    await delay(410);
-    historyMenu.remove();
+    const menu = historyMenu;
     historyMenu = null;
-    btnHistory.classList.remove('stih--hasMenu');
+    menu.classList.remove('stih--active');
+    btnHistory?.classList.remove('stih--hasMenu');
+    await delay(410);
+    menu.remove();
 };
 const showHistoryMenu = async () => {
     if (historyMenu) return hideHistoryMenu();
     btnHistory.classList.add('stih--hasMenu');
-    historyMenu = document.createElement('div'); {
-        historyMenu.classList.add('stih--history');
+    const menu = document.createElement('div');
+    historyMenu = menu;
+    {
+        menu.classList.add('stih--history');
         const renderItem = (c) => {
             const item = document.createElement('div'); {
                 item.classList.add('stih--item');
@@ -173,16 +176,18 @@ const showHistoryMenu = async () => {
                     ta.value = c;
                     ta.focus({ preventScroll: true });
                 });
-                historyMenu.append(item);
+                menu.append(item);
             }
         };
         for (const c of getInputHistory()) {
             renderItem(c);
         }
         await waitForFrame();
-        buttonWrap.append(historyMenu);
+        if (historyMenu !== menu) return;
+        buttonWrap.append(menu);
         await waitForFrame();
-        historyMenu.classList.add('stih--active');
+        if (historyMenu !== menu) return;
+        menu.classList.add('stih--active');
     }
 };
 const updateButtons = () => {
@@ -236,7 +241,7 @@ const updateButtons = () => {
     buttonWrap.classList.toggle('stih--hidden', !settings.showButtons || !(settings.showArrowButtons || settings.showHistoryButton));
     arrowsWrap.classList[settings.showArrowButtons ? 'remove' : 'add']('stih--hidden');
     btnHistory.classList[settings.showHistoryButton ? 'remove' : 'add']('stih--hidden');
-    if (!settings.showHistoryButton) hideHistoryMenu();
+    if (!settings.showButtons || !settings.showHistoryButton) hideHistoryMenu();
 };
 
 eventSource.on(event_types.APP_READY, async () => {
@@ -245,6 +250,10 @@ eventSource.on(event_types.APP_READY, async () => {
         console.error('Input History: Textarea #send_textarea not found.');
         return;
     }
+
+    document.addEventListener('sb:guided-generations-settings-changed', () => {
+        if (!extension_settings['guided-generations']?.showActionButtonContainer) hideHistoryMenu();
+    });
 
     ta.addEventListener('keydown', (evt) => {
         if (evt.altKey) {

@@ -58,9 +58,9 @@ for (const phone of [false, true]) {
             await revealActions(page, phone, container);
             await expect(history).toHaveCount(3);
             await expect(container.locator('.gg-action-button:visible').first()).toBeVisible();
-            await page.evaluate(() => window.SillyTavern.getContext().executeSlashCommandsWithOptions('/inputhistory-config key=showArrowButtons false'));
-            await expect(history).toHaveCount(1);
             await page.evaluate(() => window.SillyTavern.getContext().executeSlashCommandsWithOptions('/inputhistory-config key=showHistoryButton false'));
+            await expect(history).toHaveCount(2);
+            await page.evaluate(() => window.SillyTavern.getContext().executeSlashCommandsWithOptions('/inputhistory-config key=showArrowButtons false'));
             await expect(history).toHaveCount(0);
             await page.evaluate(() => window.SillyTavern.getContext().executeSlashCommandsWithOptions('/inputhistory-config key=showHistoryButton true'));
             await expect(history).toHaveCount(1);
@@ -98,6 +98,7 @@ for (const phone of [false, true]) {
                 await expect(button).toBeAttached();
                 await revealActions(page, phone, button);
                 await expect(page.locator(integrateQrBar ? '#gg-qr-container > #qr--bar' : '#send_form > #qr--bar')).toBeVisible();
+                await expect(page.locator('#nonQRFormItems')).toHaveCSS('border-top-width', '1px');
                 await expect(page.locator('.gg-action-button:visible, .stih--button:visible')).toHaveCount(0);
                 await page.locator('#gg_integrateQrBar').evaluate(input => input.click());
                 await expect(page.locator(integrateQrBar ? '#send_form > #qr--bar' : '#gg-qr-container > #qr--bar')).toBeVisible();

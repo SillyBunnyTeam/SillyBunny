@@ -64,11 +64,13 @@ async function showQuickReplies(page, labels) {
             return button;
         }));
     }, labels);
-    // The toggle shows a frame after the first button arrives.
-    await waitForAnimationFrames(page, 3);
-    const trayToggle = page.locator('.sb-bottom-chat-tray-toggle');
-    if (await trayToggle.isVisible() && await trayToggle.getAttribute('aria-expanded') !== 'true') {
-        await trayToggle.click();
+    if (await page.locator('html[data-sb-mobile-ui-mode="mobile"]').count() > 0) {
+        const trayToggle = page.locator('.sb-bottom-chat-tray-toggle');
+        // The tray toggle appears asynchronously after Quick Reply buttons enter #send_form.
+        await expect(trayToggle).toBeVisible();
+        if (await trayToggle.getAttribute('aria-expanded') !== 'true') {
+            await trayToggle.click();
+        }
     }
     await waitForAnimationFrames(page, 3);
 }

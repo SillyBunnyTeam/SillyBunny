@@ -85,9 +85,12 @@ function getSettings() {
 
 function loadSettings() {
     const stored = extension_settings[extensionName];
-    const existing = stored ?? {};
+    const hasStored = Boolean(stored && typeof stored === 'object');
+    const existing = hasStored ? stored : {};
     // Settings from a version without this key belong to a user who always saw the bar.
-    const settings = Object.assign({}, defaultSettings, { showActionButtonContainer: Boolean(stored) }, existing);
+    const settings = Object.assign({}, defaultSettings, existing, {
+        showActionButtonContainer: existing.showActionButtonContainer ?? hasStored,
+    });
     let changed = false;
 
     if (extension_settings[oldExtensionKey] && !settings._migrated) {
@@ -627,9 +630,10 @@ function startQrIntegration() {
     const sendForm = document.getElementById('send_form');
     const container = document.getElementById('gg-action-button-container');
     if (sendForm && container && typeof MutationObserver === 'function') {
-        qrObserver = new MutationObserver(records => {
+        qrObserver = new MutationObserver((records, observer) => {
             if (records.some(record => record.target === sendForm)) integrateQrBar();
             syncButtonRow(container);
+            observer.takeRecords();
         });
         qrObserver.observe(sendForm, { childList: true, subtree: false });
         qrObserver.observe(container, { childList: true, subtree: true, attributeFilter: ['class', 'hidden'] });
@@ -642,10 +646,15 @@ function syncBarVisibility() {
     if (!toggle) return;
 
     const visible = getSettings().showActionButtonContainer;
+    const icon = toggle.querySelector('i');
     const label = toggle.querySelector('span');
-    toggle.querySelector('i').className = `fa-lg fa-solid ${visible ? 'fa-eye-slash' : 'fa-eye'}`;
-    label.dataset.i18n = visible ? 'Hide Guided Generations' : 'Show Guided Generations';
-    label.textContent = visible ? t`Hide Guided Generations` : t`Show Guided Generations`;
+    if (icon instanceof HTMLElement) {
+        icon.className = `fa-lg fa-solid ${visible ? 'fa-eye-slash' : 'fa-eye'}`;
+    }
+    if (label instanceof HTMLElement) {
+        label.dataset.i18n = visible ? 'Hide Guided Generations' : 'Show Guided Generations';
+        label.textContent = visible ? t`Hide Guided Generations` : t`Show Guided Generations`;
+    }
     toggle.classList.remove('displayNone');
 }
 
@@ -664,6 +673,8 @@ export async function init() {
     startFlushGuideButtonUpdates();
     startQrIntegration();
     document.getElementById('option_toggle_guided_generations')?.addEventListener('click', toggleBar);
+    // Already-mounted listeners such as the Interface settings switch read the bar setting before loadSettings() resolves it.
+    document.dispatchEvent(new CustomEvent('sb:guided-generations-settings-changed'));
     document.addEventListener('sb:guided-generations-settings-changed', syncBarVisibility);
 
     // SillyBunny: re-populate profile/preset dropdowns when Connection Manager

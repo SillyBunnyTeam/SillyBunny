@@ -121,6 +121,8 @@ describe('Guided Generations settings migration', () => {
         ['a new install', undefined, undefined, false],
         ['a stored visible bar', { showActionButtonContainer: true }, undefined, true],
         ['a stored hidden bar', { showActionButtonContainer: false }, undefined, false],
+        ['settings with a null bar preference', { showActionButtonContainer: null }, undefined, true],
+        ['settings with an undefined bar preference', { showActionButtonContainer: undefined }, undefined, true],
         ['settings from a version without the preference', { integrateQrBar: true }, undefined, true],
         ['a migrated fork from a version without the preference', { _migrated: true }, {}, true],
         ['the fork without a preference', undefined, {}, true],
