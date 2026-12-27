@@ -23,9 +23,10 @@ import { personaSubtitle } from './sillybunny-entity-subtitles.js';
 import { getFolderId, getFolders, setFolder, setFolderExpanded, subscribe as subscribeFolders } from './sillybunny-folders.js';
 import { animateListChange } from './sillybunny-motion.js';
 import { createPersonaFilters } from './sillybunny-persona-filters.js';
-import { addPersonasTagByName, getPersonaTags, isPersonaFavorite, renderPersonaTags, setPersonasFavorite, setPersonasTag } from './sillybunny-persona-labels.js';
+import {
+    addPersonasTagByName, getPersonaTags, isPersonaFavorite, renderPersonaTags, setPersonasFavorite, setPersonasTag, tagPickerItems,
+} from './sillybunny-persona-labels.js';
 import { registerPersonaView } from './sillybunny-persona-views.js';
-import { tags } from './tags.js';
 import { accountStorage } from './util/AccountStorage.js';
 
 const ROW_COUNT_KEY = 'Personas_PerPage';
@@ -345,17 +346,16 @@ export function mountPersonaList(container) {
     function tagSelected() {
         const avatarIds = existingSelected();
         if (!avatarIds.length) return;
-        const items = () => tags.map(tag => ({ value: tag.id, label: tag.name })).sort((left, right) => left.label.localeCompare(right.label));
         const isApplied = tagId => avatarIds.every(avatarId => getPersonaTags(avatarId).some(tag => tag.id === tagId));
         const picker = openPicker({
-            trigger: selectionBar.querySelector('[data-action-id="tag"]'), title: t`Tag`, multiple: true, items: items(), bounds: section,
+            trigger: selectionBar.querySelector('[data-action-id="tag"]'), title: t`Tag`, multiple: true, items: tagPickerItems(), bounds: section,
             getItemState: tagId => (isApplied(tagId) ? 'selected' : null),
             onSelect: tagId => run(() => setPersonasTag(avatarIds, tagId, !isApplied(tagId))),
             create: {
                 label: text => t`Create Tag ${text}`,
                 onCreate: name => run(async () => {
                     await addPersonasTagByName(avatarIds, name);
-                    picker.refresh(items());
+                    picker.refresh(tagPickerItems());
                 }),
             },
         });
@@ -551,6 +551,13 @@ export function mountPersonaList(container) {
         }
     }
 
+    /** Rows that were never on screen have an estimated height, so the row moves once the ones around it are drawn. */
+    function showRow(row) {
+        const show = () => row?.scrollIntoView?.({ block: 'nearest' });
+        show();
+        requestAnimationFrame(() => requestAnimationFrame(show));
+    }
+
     /** Loads the batch that holds the persona. The list only grows, so this never hides a batch that was shown. */
     function loadBatchOf(avatarId) {
         const index = buildEntries().findIndex(entry => entry.avatarId === avatarId);
@@ -575,7 +582,7 @@ export function mountPersonaList(container) {
         loadBatchOf(avatarId);
         render();
         const row = rows.get(entityKey('persona', avatarId))?.row;
-        row?.scrollIntoView?.({ block: 'nearest' });
+        showRow(row);
         row?.focus({ preventScroll: true });
         return Boolean(row);
     }
@@ -692,7 +699,7 @@ export function mountPersonaList(container) {
             const state = restoreState;
             restoreState = null;
             if (!state) {
-                rowsContainer.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
+                showRow(rowsContainer.querySelector('[aria-current="true"]'));
                 return;
             }
             box.scrollTop = state.scrollTop;

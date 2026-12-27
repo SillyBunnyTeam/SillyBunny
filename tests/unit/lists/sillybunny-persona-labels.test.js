@@ -65,6 +65,14 @@ describe('favorites and tags of personas', () => {
         expect(allTags).toHaveLength(4);
     });
 
+    test('a picker offers the tags by name, each with a dot of its colour', () => {
+        allTags[0].color = 'red';
+        const items = labels.tagPickerItems();
+        expect(items.map(({ value, label }) => [value, label])).toEqual([['hero', 'Hero'], ['noir', 'Noir'], ['secret', 'Secret']]);
+        expect(items[1].icon.style.backgroundColor).toBe('red');
+        expect(labels.tagPickerItems([allTags[1]])).toHaveLength(1);
+    });
+
     test('a row leaves out the tags that are hidden on character cards', () => {
         record('a.png').tags = ['secret', 'hero'];
         const slot = document.createElement('div');

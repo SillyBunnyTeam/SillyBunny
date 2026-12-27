@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { closePicker, isPickerOpen, openPicker } from './sillybunny-editor/picker.js';
-import { getPersonaTags, isPersonaFavorite } from './sillybunny-persona-labels.js';
+import { getPersonaTags, isPersonaFavorite, tagPickerItems } from './sillybunny-persona-labels.js';
 
 /** What a press makes of a filter, as in the list of characters: show only these, leave these out, off. */
 const NEXT_STATE = { selected: 'excluded', excluded: undefined };
@@ -44,13 +44,6 @@ export function createPersonaFilters({ onChange, onManageTags }) {
     tagButton.append(count);
     element.append(star, tagButton);
 
-    const items = () => offered.map(tag => {
-        const dot = document.createElement('span');
-        dot.className = 'sb-tag-filter-menu-dot';
-        dot.style.backgroundColor = tag.color || 'var(--sb-muted-fg)';
-        return { value: tag.id, label: tag.name, icon: dot };
-    });
-
     function sync() {
         star.classList.toggle('is-active', favorites === 'selected');
         star.classList.toggle('is-excluded', favorites === 'excluded');
@@ -76,7 +69,7 @@ export function createPersonaFilters({ onChange, onManageTags }) {
     star.addEventListener('click', () => change(() => { favorites = nextState(favorites); }));
     tagButton.addEventListener('click', () => {
         picker = openPicker({
-            trigger: tagButton, title: t`Show Tag List`, multiple: true, items: items(), bounds: element.closest('.sb-character-list'),
+            trigger: tagButton, title: t`Show Tag List`, multiple: true, items: tagPickerItems(offered), bounds: element.closest('.sb-character-list'),
             getItemState: id => tagStates.get(id) ?? null,
             onSelect: id => change(() => {
                 const state = nextState(tagStates.get(id));
@@ -97,7 +90,7 @@ export function createPersonaFilters({ onChange, onManageTags }) {
         get isActive() { return Boolean(favorites) || tagStates.size > 0; },
         /** @param {string[]} avatarIds The personas of the list, whose tags the menu offers. */
         setPersonas(avatarIds) {
-            offered = [...new Map(avatarIds.flatMap(getPersonaTags).map(tag => [tag.id, tag])).values()].sort((left, right) => left.name.localeCompare(right.name));
+            offered = [...new Set(avatarIds.flatMap(getPersonaTags))];
             for (const id of tagStates.keys()) {
                 if (!offered.some(tag => tag.id === id)) tagStates.delete(id);
             }

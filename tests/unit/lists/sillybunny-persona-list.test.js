@@ -87,7 +87,6 @@ let picker;
 const openPicker = jest.fn(options => { picker = options; return { close: jest.fn(), refresh: jest.fn() }; });
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/picker.js', () => ({ openPicker, closePicker: jest.fn(), isPickerOpen: () => false }));
 const tags = [{ id: 'hero', name: 'Hero' }, { id: 'noir', name: 'Noir' }];
-await jest.unstable_mockModule('../../../public/scripts/tags.js', () => ({ tags }));
 let favorites;
 let personaTags;
 const setPersonasFavorite = jest.fn(async (ids, favorite) => {
@@ -100,6 +99,7 @@ const setPersonasTag = jest.fn(async (ids, tagId, applied) => {
 });
 const addPersonasTagByName = jest.fn(async () => {});
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-persona-labels.js', () => ({
+    tagPickerItems: (offered = tags) => offered.map(tag => ({ value: tag.id, label: tag.name })),
     isPersonaFavorite: id => favorites.has(id), getPersonaTags: id => tags.filter(tag => personaTags[id]?.includes(tag.id)),
     renderPersonaTags: (slot, id) => slot.replaceChildren(...(personaTags[id] ?? []).map(tag => Object.assign(document.createElement('span'), { className: 'tag', textContent: tag }))),
     setPersonasFavorite, setPersonasTag, addPersonasTagByName,

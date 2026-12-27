@@ -63,6 +63,16 @@ export function addPersonasTagByName(avatarIds, name) {
     return setPersonasTag(avatarIds, getTag(name, { createNew: true }).id, true);
 }
 
+/** The items of a picker of tags, in alphabetical order, each with the dot of its colour. */
+export function tagPickerItems(offered = tags) {
+    return offered.map(tag => {
+        const dot = document.createElement('span');
+        dot.className = 'sb-tag-filter-menu-dot';
+        dot.style.backgroundColor = tag.color || 'var(--sb-muted-fg)';
+        return { value: tag.id, label: tag.name, icon: dot };
+    }).sort((left, right) => left.label.localeCompare(right.label));
+}
+
 /** Draws the persona's tags in the tags slot of its row, as the lists of characters and groups draw theirs. */
 export function renderPersonaTags(slot, avatarId) {
     const shown = getPersonaTags(avatarId).filter(tag => !tag.is_hidden_on_character_card);

@@ -89,6 +89,47 @@ inEngines(() => {
                 await row(page, BEN).getByRole('button', { name: 'Edit', exact: true }).click();
                 await expect(entry.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(BEN.name);
             });
+
+            test('Grid View shows cards, stays through a reload, and its cards are used and edited as rows are', async ({ page }) => {
+                await openPersonaList(page);
+                await personaListButton(page, 'view').click();
+                await expect(personaList(page).locator('.sb-persona-list__rows')).toHaveCSS('display', 'grid');
+                await expect(personaListButton(page, 'view')).toHaveAccessibleName('List View');
+                await row(page, BEN).locator('.ds-entity-row__avatar').click();
+                await expect(row(page, BEN)).toHaveAttribute('aria-current', 'true');
+                const [avatar, name] = await Promise.all(['.ds-entity-row__avatar', '.ds-entity-row__title'].map(part => row(page, BEN).locator(part).boundingBox()));
+                expect(name.y).toBeGreaterThanOrEqual(avatar.y + avatar.height);
+                await personaListButton(page, 'view').click();
+                await expect(personaList(page).locator('.sb-persona-list__rows')).not.toHaveCSS('display', 'grid');
+            });
+
+            test('a tag from the editor shows on the row, filters the list, and the Tag Manager lists the persona under it', async ({ page }) => {
+                await openPersonaList(page);
+                await row(page, ANN).getByRole('button', { name: 'Edit', exact: true }).click();
+                const entry = personaEntry(page);
+                const tagRow = entry.locator('[data-sb-editor-field="tags"]');
+                await tagRow.locator('.ds-select-row__trigger').click();
+                const picker = page.locator('.sb-picker:visible, .sb-picker-sheet:visible').last();
+                await picker.getByRole('combobox').or(picker.getByRole('searchbox')).fill('Harbour');
+                await picker.getByRole('option', { name: 'Create Tag Harbour' }).click();
+                await expect(tagRow.locator('.ds-row-subtitle')).toHaveText('Harbour');
+                await page.keyboard.press('Escape');
+                await expect(picker).toBeHidden();
+                await expect(entry.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+                await entry.getByRole('button', { name: 'Back', exact: true }).click();
+
+                await expect(row(page, ANN).locator('.ds-tag-chips .tag')).toHaveText('Harbour');
+                await personaList(page).getByRole('button', { name: 'Show Tag List', exact: true }).click();
+                await picker.getByRole('option', { name: 'Harbour', exact: true }).click();
+                await expect(personaList(page).getByRole('listitem')).toHaveCount(1);
+                await page.keyboard.press('Escape');
+                await expect(picker).toBeHidden();
+
+                await personaListButton(page, 'more').click();
+                await page.getByRole('menuitem', { name: 'Manage Tags', exact: true }).click();
+                const tagId = await page.evaluate(async () => (await import('/scripts/tags.js')).tags.find(tag => tag.name === 'Harbour').id);
+                await expect(page.locator(`#tag_view_list .tag_view_item[id="${tagId}"] .tag_view_counter_value`)).toHaveText('1');
+            });
         });
     }
 });
@@ -121,7 +162,7 @@ test.describe('Personas tab', () => {
         await expect(row(page, ANN).locator('.ds-entity-row__subtitle')).toHaveText(ANN.title);
         await expect(row(page, BEN).locator('.ds-entity-row__subtitle')).toHaveText('A baker.');
         const names = await list.locator('.sb-character-list__header').getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')));
-        expect(names).toEqual(['Search', 'New', 'Sort', 'More…']);
+        expect(names).toEqual(['Search', 'New', 'Grid View', 'View Options', 'More…']);
         for (const child of await page.locator('#PersonaManagement > :not(.sb-persona-list)').all()) await expect(child).toBeHidden();
     });
 
@@ -167,7 +208,7 @@ test.describe('Personas tab', () => {
         await expect(list.locator('.sb-status-page__title')).toHaveText('No Results Found');
     });
 
-    test('Sort and Rows Shown change the list, and Select files the selected personas into a folder', async ({ page }) => {
+    test('the order and Rows Shown change the list, and Select files the selected personas into a folder', async ({ page }) => {
         await bootWithPersonas(page, { library: LIBRARY });
         const folderId = await page.evaluate(async () => (await import('/scripts/sillybunny-folders.js')).createFolder('personas', 'Cast').id);
         const list = await openPersonaList(page);
@@ -203,6 +244,25 @@ test.describe('Personas tab', () => {
             const { getFolderId } = await import('/scripts/sillybunny-folders.js');
             return ids.map(id => getFolderId('personas', id));
         }, LIBRARY.map(({ avatar }) => avatar))).toEqual([folderId, folderId, null]);
+    });
+
+    test('favorites have a star, come first in their own order, and are what the star of the filter row shows', async ({ page }) => {
+        await bootWithPersonas(page, { library: LIBRARY });
+        const list = await openPersonaList(page);
+        const cleo = LIBRARY[2];
+        await row(page, cleo).getByRole('button', { name: `Actions for ${cleo.name}`, exact: true }).click();
+        await page.getByRole('menuitemcheckbox', { name: 'Favorites', exact: true }).click();
+        await expect(row(page, cleo).getByRole('img', { name: 'Favorites', exact: true })).toBeVisible();
+        await personaListButton(page, 'sort').click();
+        await page.getByRole('menuitemradio', { name: 'Favorites', exact: true }).click();
+        await expect(list.getByRole('listitem').first()).toHaveAccessibleName(cleo.name);
+        const star = list.getByRole('button', { name: 'Show only favorites', exact: true });
+        await star.click();
+        await expect(list.getByRole('listitem')).toHaveCount(1);
+        await star.click();
+        await expect(row(page, cleo)).toHaveCount(0);
+        await star.click();
+        await expect(row(page, cleo)).toBeVisible();
     });
 
     test('after a persona is closed, the Editor tab shows the character of the chat again', async ({ page }) => {
