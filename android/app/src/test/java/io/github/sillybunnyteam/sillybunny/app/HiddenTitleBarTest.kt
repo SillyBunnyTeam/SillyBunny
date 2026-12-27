@@ -416,9 +416,11 @@ class HiddenTitleBarTest {
     fun aVideoThatLeavesFullscreenDoesNotEndFullScreen() {
         showWeb(titleBar = true, fullScreen = true)
         enterFullscreen()
+        compose.onNodeWithTag(WebScreenTags.FULLSCREEN).assertExists()
         assertTrue(!systemBarsRequested())
         checkNotNull(scenario).onActivity { platform.views.single().chrome.onHideCustomView() }
         compose.waitForIdle()
+        compose.onNodeWithTag(WebScreenTags.FULLSCREEN).assertDoesNotExist()
         assertTrue(!systemBarsRequested())
         assertTrue(!barShown())
     }
@@ -452,7 +454,8 @@ class HiddenTitleBarTest {
     fun inFullScreenAnAssistiveServiceStillGetsTheDockedBar() {
         shadowOf(context.getSystemService(AccessibilityManager::class.java)).setTouchExplorationEnabled(true)
         showWeb(titleBar = false, fullScreen = true)
-        assertTrue(barShown())
+        val bar = compose.onNodeWithTag(AppTags.BAR).fetchSemanticsNode().boundsInRoot
+        assertEquals("the page starts below the bar, so the bar is docked", bar.bottom, contentBounds().top, 0.5f)
         assertTrue(!systemBarsRequested())
     }
 
