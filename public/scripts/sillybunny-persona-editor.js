@@ -11,7 +11,7 @@ import { eventSource, event_types } from './events.js';
 import { openActionMenu, closeActionMenu, isActionMenuOpen } from './sillybunny-action-menu.js';
 import { isPickerOpen } from './sillybunny-editor/picker.js';
 import { createListEditor, LIST_EDITOR_STYLESHEET, EDITOR_CHROME_STYLESHEET } from './sillybunny-editor/list-shell.js';
-import { reconcileRows, rowEntry, bindListKeyboard } from './sillybunny-editor/list-rows.js';
+import { createRowCountItems, readListRowCount, reconcileRows, rowEntry, bindListKeyboard } from './sillybunny-editor/list-rows.js';
 import { createListSearch } from './sillybunny-editor/list-search.js';
 import { foldedHeaderItems, watchHeaderButton } from './sillybunny-editor/list-header.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
@@ -27,7 +27,6 @@ import { characterTabGuardSelector, registerEditorNavigation } from './sillybunn
 import { objectNavigation } from './sillybunny-editor/object-navigation.js';
 import { mountPersonaSettings } from './sillybunny-persona-settings.js';
 import { mountPersonaDetail, personaDraftKey } from './sillybunny-persona-detail.js';
-import { createRowCountItems, readListRowCount } from './sillybunny-editor/list-rows.js';
 
 const STYLESHEETS = [
     { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },

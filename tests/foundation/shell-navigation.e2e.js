@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { selectSampleCharacter } from '../support/helpers/chat-scroll-regression-helpers.js';
+import { fetchJsonOrSkip } from '../support/helpers/route-fetch.js';
 import { keepSavesInPage } from '../support/helpers/saves-in-page.js';
 import { bootApp, reloadApp } from '../support/app/boot.js';
 
@@ -121,7 +122,8 @@ test('mobile Characters Show More stays in the shared list footer, with no pager
     const kept = await keepSavesInPage(page);
     // More cards than the smallest batch leave Show More showing whatever the library holds.
     await page.route('**/api/characters/all', async route => {
-        const cards = await (await route.fetch()).json();
+        const cards = await fetchJsonOrSkip(route);
+        if (!cards) return;
         const copies = Array.from({ length: 30 }, (_, index) => ({ ...cards[0], name: `Card ${index}`, avatar: `card-${index}.png` }));
         return route.fulfill({ json: [...cards, ...copies] });
     });

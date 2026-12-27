@@ -4,7 +4,7 @@ import { openActionMenu } from './sillybunny-action-menu.js';
 import { createEntityRow, entityKey, entityRowMotionKey, limitTagChips, releaseTagChips } from './sillybunny-editor/entity-row.js';
 import { createListHeader, foldHeaderControl } from './sillybunny-editor/list-header.js';
 import { createListShowMore } from './sillybunny-editor/list-show-more.js';
-import { reconcileRows, bindListKeyboard, rowEntry } from './sillybunny-editor/list-rows.js';
+import { createRowCountItems, reconcileRows, bindListKeyboard, rowEntry } from './sillybunny-editor/list-rows.js';
 import { createListSearch } from './sillybunny-editor/list-search.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
@@ -19,7 +19,6 @@ import { animateListChange, prefersReducedMotion, stopMotion } from './sillybunn
 import { getFolders, getFolderId, setFolder, setFolderExpanded, subscribe as subscribeFolders } from './sillybunny-folders.js';
 import { rememberOpenedEntity } from './sillybunny-auto-load.js';
 import { buildGroupMemberIndex, resolveGroupRowData as resolveSharedGroupRowData } from './sillybunny-character-list-state.js';
-import { createRowCountItems } from './sillybunny-editor/list-rows.js';
 import { characterSubtitleParts, groupMemberSubtitle, SUBTITLE_NOTES_PREVIEW_LIMIT } from './sillybunny-entity-subtitles.js';
 
 export { buildGroupMemberIndex };
@@ -1460,7 +1459,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         for (const child of [...rowsContainer.children]) {
             if (!child.hasAttribute('data-sb-list-key')) child.remove();
         }
-        // A folder opening reveals its own rows, so the list-wide change motion would play over it.
+        // A folder moves its own rows on open and close, so the list-wide change motion would play over it.
         if (listVisible && !viewChanged && !revealActiveOnRender && !folderMotion.pending && state.rows.size > 0 && !isVirtualized(pageRows.length) && pageRows.length + (hiddenEntry ? 1 : 0) <= 50 && Date.now() >= typingUntil && state.lastQuery === search.query) animateListChange(rowsContainer, updateRows, { key: entityRowMotionKey });
         else updateRows();
         decorateSelection();

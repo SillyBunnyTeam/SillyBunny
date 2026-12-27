@@ -77,8 +77,8 @@ function animateMembers(rows, expanding, done) {
 export function createFolderMotion() {
     let pending = null;
     let busy = false;
-    const commitWithMotion = (header, commit) => {
-        pending = { folderId: header.dataset.folderId, until: performance.now() + REVEAL_WINDOW_MS };
+    const commitWithMotion = (header, expanding, commit) => {
+        pending = { folderId: header.dataset.folderId, expanding, until: performance.now() + REVEAL_WINDOW_MS };
         commit();
     };
     return {
@@ -100,22 +100,22 @@ export function createFolderMotion() {
                 return;
             }
             if (!expanded) {
-                commitWithMotion(header, commit);
+                commitWithMotion(header, true, commit);
                 return;
             }
             busy = true;
             setExpanded(header, false);
             animateMembers(members, false, () => {
                 busy = false;
-                commitWithMotion(header, commit);
+                commitWithMotion(header, false, commit);
             });
         },
-        /** Call after a render has added the rows: plays the reveal that an opening click asked for. */
+        /** Call after a render: clears pending folder motion and reveals newly opened rows. */
         reveal(container) {
             if (!pending) return;
-            const { folderId, until } = pending;
+            const { folderId, expanding, until } = pending;
             pending = null;
-            if (performance.now() > until || prefersReducedMotion()) return;
+            if (!expanding || performance.now() > until || prefersReducedMotion()) return;
             const header = [...container.children].find(row => row.classList.contains('sb-folder-row') && row.dataset.folderId === folderId);
             const members = header ? folderMembers(header) : [];
             if (members.length && members.length <= MEMBER_MOTION_LIMIT) animateMembers(members, true);
