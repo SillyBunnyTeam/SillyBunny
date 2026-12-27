@@ -424,6 +424,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
+### `public/scripts/personas.js` - chat persona memory
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/personas.js` [`setUserAvatar()` and `selectCurrentPersona()`, options `autoLock` and `refreshGreeting`; `loadPersonaForCurrentChat()`; `getPersonaTemporaryLockInfo()`; `getPersonasOfCurrentChat()`; the `CHAT_CHANGED` listener in `initPersonas()`] |
+| Area | Which persona a chat opens with; the auto-lock; the temporary persona notice. |
+| Divergence reason | A chat opens as the persona that last wrote in it, and a switch in Conversation mode does not reach the Roleplay chat behind it. |
+| Target seam | `public/scripts/sillybunny-persona-memory.js`, which `personas.js` hands what it needs of the app when it loads. |
+| Adapter shape | `loadPersonaForCurrentChat()` applies the chat's lock or its last writer before it asks for the avatar list, then checks both against the list; the last writer comes between the lock and the character's connections. The two options are false for a remembered persona, so opening a chat shows no toast and writes nothing. With `sb_persona_chat_memory` off, upstream's order applies. `getPersonasOfCurrentChat()` also reads thumbnail URLs, the form that messages store. |
+| Protecting tests | `tests/unit/editors/sillybunny-persona-memory.test.js`; `tests/e2e/chat/persona-chat-memory.e2e.js`. |
+| Validation | 2026-12-27: both suites passed, and the browser suite failed without the change. |
+| Rollback path | Take the marked lines out of `personas.js` and remove the memory module, its calls in `sillybunny-conversation/` and the switch in `sillybunny-persona-settings.js`. |
+| Last reviewed | 2026-12-27, persona chat memory PR. |
+| Owner | Persona and Conversation integrator. |
+
 ### `public/script.js` and `public/style.css` - toasts
 
 | Field | Value |

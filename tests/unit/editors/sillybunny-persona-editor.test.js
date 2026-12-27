@@ -53,6 +53,7 @@ await jest.unstable_mockModule('../../../public/scripts/personas.js', () => ({
     getPersonaEditorStates: id => states[id] ?? defaultState(), getPersonaRecord: id => records[id] ?? null,
     listPersonaAvatars: listAvatars, setPersonaEditorAdapter: setAdapter, usePersona,
 }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-persona-memory.js', () => ({ isPersonaMemoryOn: () => power_user.sb_persona_chat_memory !== false }));
 const accountStorage = { getItem: jest.fn(() => '5'), setItem: jest.fn() };
 await jest.unstable_mockModule('../../../public/scripts/util/AccountStorage.js', () => ({ accountStorage }));
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
@@ -1385,7 +1386,7 @@ describe('Persona settings transport adoption', () => {
         container.append(host);
         const settings = mountPersonaSettings({ host, onClose: jest.fn() });
         expect(host.querySelector('#persona_show_notifications')).toBe(input);
-        expect(host.querySelectorAll('input[role="switch"]')).toHaveLength(3);
+        expect(host.querySelectorAll('input[role="switch"]')).toHaveLength(4);
         expect(host.querySelector('h3')).not.toBeNull();
         expect(host.querySelector('[aria-label="Save"]')).toBeNull();
         input.click();
@@ -1399,6 +1400,27 @@ describe('Persona settings transport adoption', () => {
         expect(input.outerHTML).toBe(originalAttributes);
         input.click();
         expect(onChange).toHaveBeenCalledTimes(2);
+    });
+
+    test('the switch for chat memory is on without a saved value and saves a change', () => {
+        const mount = () => {
+            const host = document.createElement('div');
+            container.append(host);
+            const settings = mountPersonaSettings({ host, onClose: jest.fn() });
+            return { settings, input: host.querySelector('#sb_persona_chat_memory') };
+        };
+        try {
+            const first = mount();
+            expect(first.input.checked).toBe(true);
+            saveSettingsDebounced.mockClear();
+            first.input.click();
+            expect(power_user.sb_persona_chat_memory).toBe(false);
+            expect(saveSettingsDebounced).toHaveBeenCalledTimes(1);
+            first.settings.destroy();
+            expect(mount().input.checked).toBe(false);
+        } finally {
+            delete power_user.sb_persona_chat_memory;
+        }
     });
 
     test('Escape in a field keeps focus there when Back is hidden, closes outside fields, and stops propagation in both cases', () => {
