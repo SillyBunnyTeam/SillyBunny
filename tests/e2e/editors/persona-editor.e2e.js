@@ -156,14 +156,14 @@ test.describe('Persona editor', () => {
     }
 
     test('the list loads in batches behind a Show More row and has no pager', async ({ page }) => {
-        const extra = Array.from({ length: 8 }, (_, index) => `sb-page-size-${index}.png`);
+        const extra = Array.from({ length: 28 }, (_, index) => `sb-page-size-${index}.png`);
         for (const avatar of extra) sessions.get(page).createdAvatars.add(avatar);
         await reloadApp(page);
         await page.evaluate(async () => (await import('./scripts/util/AccountStorage.js')).accountStorage.setItem('Personas_PerPage', '5'));
         const editor = await openList(page);
         const total = await page.evaluate(async () => (await (await fetch('/api/avatars/get', { method: 'POST', headers: (await import('./script.js')).getRequestHeaders() })).json()).length);
-        expect(total).toBeGreaterThan(5);
-        await expect(editor.getByRole('listitem')).toHaveCount(5);
+        expect(total).toBeGreaterThan(25);
+        await expect(editor.getByRole('listitem')).toHaveCount(25);
         await expect(editor.locator('.sb-list-pagination')).toHaveCount(0);
 
         const showMore = editor.locator('.sb-list-show-more__button');
@@ -196,7 +196,7 @@ test.describe('Persona editor', () => {
         }, { avatarId: persona.avatarId, title: persona.descriptor.title ?? '' });
     });
 
-    test('Sort opens from the header, and Select files the selected personas into a folder', async ({ page }) => {
+    test('Sort and Rows Shown change the list, and Select files the selected personas into a folder', async ({ page }) => {
         const persona = await currentPersona(page);
         const folderId = await page.evaluate(async () => (await import('./scripts/sillybunny-folders.js')).createFolder('personas', 'Cast').id);
         const editor = await openList(page);
@@ -204,6 +204,14 @@ test.describe('Persona editor', () => {
         await expect(editor.locator('.sb-persona-search-field')).toBeHidden();
         const sort = editor.locator('.sb-persona-list-header > .sb-persona-sort-button');
         await expect(sort).toBeVisible();
+        const listMenu = editor.getByRole('button', { name: 'Persona Management', exact: true });
+        await listMenu.click();
+        await page.getByRole('menuitem', { name: 'Rows Shown…', exact: true }).click();
+        await expect(page.locator('.sb-action-menu-section-title')).toHaveText(['Rows Shown']);
+        await expect(page.getByRole('menuitemradio', { name: '50', exact: true })).toBeChecked();
+        await page.getByRole('menuitemradio', { name: '100', exact: true }).click();
+        await expect.poll(() => page.evaluate(async () => (await import('./scripts/util/AccountStorage.js')).accountStorage.getItem('Personas_PerPage'))).toBe('100');
+        await expect(listMenu).toBeFocused();
         await expect(sort).toHaveAttribute('aria-pressed', 'false');
         await sort.click();
         await page.getByRole('menuitemradio', { name: 'Z-A', exact: true }).click();

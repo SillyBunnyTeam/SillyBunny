@@ -4,7 +4,7 @@ import { openActionMenu } from './sillybunny-action-menu.js';
 import { createEntityRow, entityKey, entityRowMotionKey, limitTagChips, releaseTagChips } from './sillybunny-editor/entity-row.js';
 import { createListHeader, foldHeaderControl } from './sillybunny-editor/list-header.js';
 import { createListShowMore } from './sillybunny-editor/list-show-more.js';
-import { reconcileRows, bindListKeyboard, rowEntry } from './sillybunny-editor/list-rows.js';
+import { createRowCountItems, reconcileRows, bindListKeyboard, rowEntry } from './sillybunny-editor/list-rows.js';
 import { createListSearch } from './sillybunny-editor/list-search.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
@@ -1213,6 +1213,12 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         menu(trigger, t`View Options`, sections);
     }
 
+    function openRowCountMenu(trigger) {
+        const { view } = state;
+        const items = createRowCountItems(batchSizeOf(view), count => run(() => dataModules.state.setListPageSize(view, count)));
+        menu(trigger, t`Rows Shown`, [{ title: t`Rows Shown`, items }]);
+    }
+
     function syncSortState() {
         const sort = dataModules.state.getListSort?.(state.view) ?? {};
         const altered = sort.field !== 'name' || sort.order !== 'asc' || (sort.rule ?? null) !== null;
@@ -1244,6 +1250,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             makeMenuItem(t`Manage Tags`, 'tags', () => filter('.manageTags')?.click()),
             makeMenuItem(t`Clear All Filters`, 'filter-circle-xmark', () => filter('.clearAllFilters')?.click()),
         ] });
+        sections.push({ items: [makeMenuItem(t`Rows Shown…`, 'list-ol', () => openRowCountMenu(trigger))] });
         sections.push({ items: [makeMenuItem(t`Manage Folders`, 'folder', () => globalThis.SillyBunnyFolderManager?.open?.(state.view)
             ?? import('./sillybunny-folder-manager.js').then(module => module.openFolderManager(state.view)))] });
         sections.push({ items: [makeMenuItem(t`Import`, 'file-import', () => globalThis.SillyBunnyShell?.openTab?.('characters', 'import'))] });
@@ -1452,7 +1459,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         for (const child of [...rowsContainer.children]) {
             if (!child.hasAttribute('data-sb-list-key')) child.remove();
         }
-        // A folder opening reveals its own rows, so the list-wide change motion would play over it.
+        // A folder moves its own rows on open and close, so the list-wide change motion would play over it.
         if (listVisible && !viewChanged && !revealActiveOnRender && !folderMotion.pending && state.rows.size > 0 && !isVirtualized(pageRows.length) && pageRows.length + (hiddenEntry ? 1 : 0) <= 50 && Date.now() >= typingUntil && state.lastQuery === search.query) animateListChange(rowsContainer, updateRows, { key: entityRowMotionKey });
         else updateRows();
         decorateSelection();

@@ -1,11 +1,11 @@
 import { accountStorage } from './util/AccountStorage.js';
 import { FILTER_TYPES } from './filters.js';
+import { readListRowCount } from './sillybunny-editor/list-rows.js';
 
 const VIEWS = Object.freeze(['characters', 'groups']);
 const GROUP_SORT_STORAGE_KEY = 'GroupList_SortOrder';
 const DEFAULT_GROUP_SORT = Object.freeze({ field: 'name', order: 'asc' });
 const GROUP_SORT_FIELDS = new Set(['name', 'create_date', 'date_added', 'fav', 'date_last_chat', 'chat_size']);
-const DEFAULT_PAGE_SIZE = 50;
 const PAGE_SIZE_KEYS = Object.freeze({
     characters: 'Characters_PerPage',
     groups: 'Groups_PerPage',
@@ -242,14 +242,14 @@ export function getListSortOptions(view) {
  */
 export function getListPageSize(view) {
     assertView(view);
-    const storedSize = Number(accountStorage.getItem(PAGE_SIZE_KEYS[view]));
-    return Number.isInteger(storedSize) && storedSize > 0 ? storedSize : DEFAULT_PAGE_SIZE;
+    return readListRowCount(accountStorage.getItem(PAGE_SIZE_KEYS[view]));
 }
 
 /**
- * Persists a view's page size. The paginator applies its size before requesting a render.
+ * Persists a view's row count, clamps values below the minimum, resets page to 1, and redraws when the view is active.
  * @param {'characters'|'groups'} view
  * @param {number} size
+ * @returns {Promise<void>}
  */
 export function setListPageSize(view, size) {
     assertView(view);
@@ -257,7 +257,9 @@ export function setListPageSize(view, size) {
     if (!Number.isInteger(parsedSize) || parsedSize <= 0) {
         throw new RangeError(`Invalid character list page size: ${size}`);
     }
-    accountStorage.setItem(PAGE_SIZE_KEYS[view], String(parsedSize));
+    accountStorage.setItem(PAGE_SIZE_KEYS[view], String(readListRowCount(parsedSize)));
+    viewState.get(view).page = 1;
+    return view === activeView ? scheduleRender() : Promise.resolve();
 }
 
 /**
