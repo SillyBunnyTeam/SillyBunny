@@ -264,12 +264,12 @@ test.describe('the hover toolbar', () => {
 });
 
 test.describe('pickers', () => {
-    const openPersonaPicker = page => page.evaluate(async () => {
-        const { togglePersonaPicker } = await import('/scripts/sillybunny-conversation/pickers.js');
-        togglePersonaPicker(document.querySelector('[data-sb-conversation-action="open-persona-menu"]'));
+    const openStatusPicker = page => page.evaluate(async () => {
+        const { toggleUserStatusPicker } = await import('/scripts/sillybunny-conversation/pickers.js');
+        toggleUserStatusPicker(document.querySelector('[data-sb-conversation-action="open-persona-menu"]'));
     });
     const pickerBox = page => page.evaluate(() => {
-        const picker = document.querySelector('.sb-conversation-persona-picker');
+        const picker = document.querySelector('.sb-conversation-status-picker');
         const sheld = document.getElementById('sheld').getBoundingClientRect();
         const rect = picker.getBoundingClientRect();
         return { hidden: picker.hidden, width: rect.width, bottom: rect.bottom, sheldWidth: sheld.width, sheldBottom: sheld.bottom };
@@ -279,9 +279,9 @@ test.describe('pickers', () => {
         test.skip(isMobile, 'The mobile projects are already under the menu width.');
         await page.setViewportSize({ width: 600, height: 800 });
         await seedConversation(page);
-        await openPersonaPicker(page);
+        await openStatusPicker(page);
 
-        await expect(page.locator('.sb-conversation-persona-picker')).toBeVisible();
+        await expect(page.locator('.sb-conversation-status-picker')).toBeVisible();
         await expect.poll(async () => (await pickerBox(page)).width).toBeCloseTo((await pickerBox(page)).sheldWidth, 0);
         // The sheet slides up from below the chat area, so its edge is polled as its width is: one read can land mid-slide (798.8 against 800 in WebKit).
         await expect.poll(async () => (await pickerBox(page)).bottom, { message: 'docked to the bottom edge of the chat area' }).toBeCloseTo((await pickerBox(page)).sheldBottom, 0);
@@ -291,9 +291,9 @@ test.describe('pickers', () => {
     test('are popovers above the menu width', async ({ page, isMobile }) => {
         test.skip(isMobile, 'Desktop popover.');
         await seedConversation(page);
-        await openPersonaPicker(page);
+        await openStatusPicker(page);
 
-        await expect(page.locator('.sb-conversation-persona-picker')).toBeVisible();
+        await expect(page.locator('.sb-conversation-status-picker')).toBeVisible();
         const box = await pickerBox(page);
         expect(box.width, 'a popover is narrower than the chat area').toBeLessThan(box.sheldWidth * 0.7);
         await expect(page.locator('.sb-conversation-picker-backdrop[data-open="true"]')).toBeHidden();

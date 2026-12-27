@@ -3291,7 +3291,7 @@ const compareFunc = (first, second, sortSettings = power_user) => {
 /**
  * Sorts an array of entities based on the current sort settings
  * @param {any[]} entities An array of objects with an `item` property
- * @param {boolean} forceSearch Whether to force search sorting
+ * @param {boolean|null} forceSearch Whether to force search sorting (`null` ignores the global search-sort option)
  * @param {import('./filters.js').FilterHelper} [filterHelper=null] Filter helper to use
  * @param {{ sort_field?: string, sort_order?: string, sort_rule?: string|null, field?: string, order?: string, rule?: string|null }} [sortSettings=null] Optional isolated sort settings
  */
@@ -3307,7 +3307,8 @@ export function sortEntitiesList(entities, forceSearch, filterHelper = null, sor
         return;
     }
 
-    const isSearch = forceSearch || $('#character_sort_order option[data-field="search"]').is(':selected');
+    // SillyBunny: `forceSearch === null` opts out of the global character search sort option for isolated lists like the quick switcher.
+    const isSearch = forceSearch === true || (forceSearch !== null && $('#character_sort_order option[data-field="search"]').is(':selected'));
 
     if (!isSearch && sortSettings.sort_order === 'random') {
         shuffle(entities);

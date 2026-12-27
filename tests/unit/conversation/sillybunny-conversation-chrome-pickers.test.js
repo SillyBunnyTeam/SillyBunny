@@ -127,7 +127,6 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/personas.js', () => ({
     getActiveConversationPersonaAppendixIds: () => [],
     getConversationPersonaAppendices: () => [],
-    getPersonaOptions: () => [{ avatarId: 'pilot.png', personaName: 'Ikari', subtitle: 'Pilot' }],
     getUserPersonaStatus: () => '',
     getUserStatus: () => 'online',
     setActiveConversationPersonaAppendixIds: jest.fn(),
@@ -215,18 +214,9 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 const { CHROME_IDS } = await import('../../../public/scripts/sillybunny-conversation/constants.js');
 const { conversationState } = await import('../../../public/scripts/sillybunny-conversation/state.js');
 const { runConversationAction, setConversationInterfaceActive } = await import('../../../public/scripts/sillybunny-conversation/chrome.js');
-const { editUserPersonaStatus, renderConversationPersonaPicker, showConversationPicker, toggleConversationGroupPicker, toggleStartDirectConversationPicker } = await import('../../../public/scripts/sillybunny-conversation/pickers.js');
+const { editUserPersonaStatus, showConversationPicker, toggleConversationGroupPicker, toggleStartDirectConversationPicker } = await import('../../../public/scripts/sillybunny-conversation/pickers.js');
 
 describe('chrome.js and pickers.js regressions', () => {
-    test('the Conversation persona picker shows the shared persona subtitle', () => {
-        const picker = document.createElement('div');
-        picker.id = CHROME_IDS.personaPicker;
-        document.body.append(picker);
-        renderConversationPersonaPicker(picker);
-        expect(picker.querySelector('.sb-conversation-persona-option-name').textContent).toBe('Ikari');
-        expect(picker.querySelector('.sb-persona-option-description').textContent).toBe('Pilot');
-    });
-
     beforeEach(() => {
         jest.clearAllMocks();
         hideConversationPickersSpy.mockClear();

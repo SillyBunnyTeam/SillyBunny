@@ -193,7 +193,6 @@ describe('focus outlines', () => {
         ['sillybunny-message-actions.css', '.sb-action-menu-item:focus-visible'],
         ['sillybunny-editor-shell.css', '.sb-picker__option:focus-visible'],
         ['sillybunny-tabs.css', '.sb-mode-menu-item:focus-visible'],
-        ['sillybunny-tabs.css', '.sb-persona-option:focus-visible'],
     ])('%s: %s selects with a fill, not the inset ring', (name, selector) => {
         const declarations = declarationsOf(sheet(name), selector);
         expect(declarations).toContain('background: var(--sb-flat-selected-bg);');

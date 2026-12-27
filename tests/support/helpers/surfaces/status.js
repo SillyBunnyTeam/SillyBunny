@@ -1169,73 +1169,35 @@ const aboutUnknown = status({
     sources: [`${SCRIPTS}/sillybunny-about.js`],
 });
 
-// --- Persona picker and the Conversation workspace -----------------------------------------------------------------------
+// --- Quick switcher and the Conversation workspace -----------------------------------------------------------------------
 
-const PERSONA_PICKER = '#sb-persona-picker';
-const PERSONA_PICKER_EMPTY = `${PERSONA_PICKER} .sb-persona-option-empty .sb-status-page`;
-const PERSONA_NOTES_EMPTY = `${PERSONA_PICKER} .sb-persona-picker-appendices-empty`;
+const SWITCHER_EMPTY = '.sb-switcher .sb-status-page';
 
-/**
- * Opens the persona menu of the bottom chat bar, with no personas defined when `withoutPersonas` is set. `getChat()`
- * (`script.js`) clicks and focuses the message box a moment after a chat loads, and that click closes an open persona
- * menu, so the menu is opened once the box has the focus. A chat that the boot restored has had that focus already, and
- * nothing moves it again (the persona bubble holds it in about one boot in fifty): only a load that this step starts is
- * waited for, which is what `openAuditChatAfterFocus()` does.
- */
-async function openPersonaMenu(page, target, { withoutPersonas }) {
-    await openAuditChatAfterFocus(page);
-    await reveal(page, '#sb-persona-bubble', { hints: ['#sb-bottom-chat-bar'] });
-    await page.evaluate(() => {
-        // The notes are kept in the persona's descriptor in the account settings, so the page's copy of them is emptied.
-        const context = window.SillyTavern.getContext();
-        const descriptor = context.powerUserSettings.persona_descriptions?.[context.userAvatar];
-        if (descriptor) {
-            descriptor.appendices = [];
-        }
-    });
-    if (withoutPersonas) {
+const switcherEmpty = status({
+    id: 'switcher.empty',
+    title: 'Quick switcher: no personas defined',
+    component: 'shared',
+    overlay: true,
+    root: SWITCHER_EMPTY,
+    async open(page) {
+        // The composer takes the focus once the chat has loaded, and a popover closes when the focus leaves it.
+        await openAuditChatAfterFocus(page);
+        await reveal(page, '#sb-persona-bubble', { hints: ['#sb-bottom-chat-bar'] });
         await page.evaluate(() => {
             const settings = window.SillyTavern.getContext().powerUserSettings;
             // The persona events reload the list, so the property answers with no personas.
             Object.defineProperty(settings, 'personas', { configurable: true, enumerable: true, get: () => ({}), set: () => {} });
         });
-    }
-    // The app renders an open picker again on a persona or settings event, and a picker is hidden until the frame after it is built.
-    // A capture that finds it hidden opens its surface again, and the bubble would close the picker that is still there.
-    if (await page.locator(PERSONA_PICKER).count() === 0) {
         await page.locator('#sb-persona-bubble').click();
-    }
-    await reveal(page, target, { hints: ['#sb-persona-bubble', PERSONA_PICKER, '.sb-persona-options'] });
-    await settle(page);
-}
-
-async function closePersonaMenu(page, target) {
-    await page.evaluate(() => document.getElementById('sb-persona-picker')?.remove());
-    await page.locator(target).waitFor({ state: 'detached' });
-}
-
-const personaPickerEmpty = status({
-    id: 'persona-picker.empty',
-    title: 'Persona bubble menu: no personas defined',
-    component: 'shared',
-    overlay: true,
-    root: PERSONA_PICKER_EMPTY,
-    open: page => openPersonaMenu(page, PERSONA_PICKER_EMPTY, { withoutPersonas: true }),
-    close: page => closePersonaMenu(page, PERSONA_PICKER_EMPTY),
+        await reveal(page, SWITCHER_EMPTY, { hints: ['#sb-persona-bubble', '.sb-switcher'] });
+        await settle(page);
+    },
+    async close(page) {
+        await page.keyboard.press('Escape');
+        await page.locator(SWITCHER_EMPTY).waitFor({ state: 'detached' });
+    },
     needs: ['character', 'chat'],
-    sources: [`${SCRIPTS}/sillybunny-tabs/persona-picker.js`, STATUS_PAGE_SOURCE],
-});
-
-const personaPickerNoNotes = status({
-    id: 'persona-picker.no-notes',
-    title: 'Persona bubble menu: the active persona has no Scenario Notes',
-    component: 'own',
-    overlay: true,
-    root: PERSONA_NOTES_EMPTY,
-    open: page => openPersonaMenu(page, PERSONA_NOTES_EMPTY, { withoutPersonas: false }),
-    close: page => closePersonaMenu(page, PERSONA_NOTES_EMPTY),
-    needs: ['character', 'chat'],
-    sources: [`${SCRIPTS}/sillybunny-tabs/persona-picker.js`],
+    sources: [`${SCRIPTS}/sillybunny-switcher/list.js`, STATUS_PAGE_SOURCE],
 });
 
 const CONVERSATION_ON = '#sheld[data-sb-conversation-mode="on"]';
@@ -1352,36 +1314,6 @@ const conversationStartNoMatches = status({
         },
     }],
     close: leaveConversation,
-    needs: ['character'],
-    sources: [`${SCRIPTS}/sillybunny-conversation/pickers.js`, ...CONVERSATION_SOURCES],
-});
-
-const CONVERSATION_PERSONAS_EMPTY = '#sb_conversation_persona_picker .sb-status-page';
-
-const conversationPersonasEmpty = status({
-    id: 'conversation.personas-empty',
-    title: 'Conversation: the persona list with no personas defined',
-    component: 'shared',
-    root: CONVERSATION_PERSONAS_EMPTY,
-    async open(page) {
-        await openConversation(page, { thread: true });
-        await page.evaluate(() => {
-            const settings = window.SillyTavern.getContext().powerUserSettings;
-            // The persona events reload the list, so the property answers with no personas.
-            Object.defineProperty(settings, 'personas', { configurable: true, enumerable: true, get: () => ({}), set: () => {} });
-        });
-        const personaMenu = '[data-sb-conversation-action="open-persona-menu"]';
-        if (!await page.locator(personaMenu).first().isVisible()) {
-            // A phone keeps the user's footer on the Pals page.
-            await page.locator('[data-sb-conversation-action="toggle-list"]').first().click();
-        }
-        await chooseMenuItem(page, personaMenu, 'Switch Persona…');
-        await reveal(page, CONVERSATION_PERSONAS_EMPTY);
-        await settle(page);
-    },
-    close: leaveConversation,
-    // The round avatars of the Pals rail and the rail footer are cut from a downscaled picture, and the status dots are small circles: their edge pixels differ by a few levels between runs.
-    masks: ['.sb-conversation-participant-avatar', '.sb-conversation-status-dot', '#sb_conversation_rail_footer .sb-conversation-persona-button'],
     needs: ['character'],
     sources: [`${SCRIPTS}/sillybunny-conversation/pickers.js`, ...CONVERSATION_SOURCES],
 });
@@ -1727,14 +1659,12 @@ export const surfaces = [
     homeRecentFailed,
     homeOffline,
     aboutUnknown,
-    personaPickerEmpty,
-    personaPickerNoNotes,
+    switcherEmpty,
     conversationChoose,
     conversationNoMessages,
     conversationNoMatches,
     conversationListEmpty,
     conversationStartNoMatches,
-    conversationPersonasEmpty,
     logsEmpty,
     backgroundsChatEmpty,
     logprobsEmpty,

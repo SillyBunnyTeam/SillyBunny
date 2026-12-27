@@ -20,7 +20,8 @@ const VIEWPORT_SURFACE_SELECTOR = [
     '#sb-settings-page.sb-settings-page--content:not([hidden]) #sb-settings-content',
     '#sb-settings-page.sb-settings-page--content:not([hidden]) .sb-settings-active-root',
     '#sb-universal-search.is-open .sb-universal-search-panel',
-    '#sb-persona-picker',
+    '.sb-action-sheet:not([hidden])',
+    '.sb-action-popover:not([hidden])',
     '.options-content',
     '#extensionsMenu',
     '.ica--tpanel.is-open',
@@ -495,11 +496,11 @@ inEngines(() => {
             await expect(settingsPage).toHaveAttribute('hidden', '');
 
             await page.evaluate(() => document.getElementById('sb-persona-bubble')?.click());
-            await expect(page.locator('#sb-persona-picker')).toBeVisible();
-            await checkpoint('Persona picker · open');
+            await expect(page.locator('.sb-switcher')).toBeVisible();
+            await checkpoint('Quick Switcher · open');
             await page.evaluate(() => document.getElementById('sb-persona-bubble')?.click());
-            await expect(page.locator('#sb-persona-picker')).toHaveCount(0);
-            await checkpoint('Persona picker · closed');
+            await expect(page.locator('.sb-switcher')).toHaveCount(0);
+            await checkpoint('Quick Switcher · closed');
 
             for (const buttonId of ['options_button', 'extensionsMenuButton']) {
                 await page.evaluate(id => document.getElementById(id)?.click(), buttonId);

@@ -688,10 +688,8 @@ export function createBottomChatBarController(deps) {
         handleAutoNameChat,
         handleRenameChat,
         handleDeleteChat,
-        togglePersonaPicker,
-        dismissPersonaPicker,
-        cancelPendingPersonaPickerLoad,
-        refreshPersonaPicker,
+        toggleSwitcher,
+        dismissSwitcher,
     } = deps;
 
     const barState = {
@@ -718,13 +716,11 @@ export function createBottomChatBarController(deps) {
         eventSourceSubscriptions: [],
         boundToggleOption: null,
         windowBindingsAttached: false,
-        outsideClickBound: false,
         listenerAbort: null,
         fitObserver: null,
         modeObserver: null,
         fitFrame: 0,
         personaBubbleFrame: 0,
-        personaPickerRefreshPending: false,
         searchFocusFrame: 0,
         disposed: false,
         lifecycleGen: 0,
@@ -1239,7 +1235,7 @@ export function createBottomChatBarController(deps) {
         }
 
         if (!nextVisible) {
-            dismissPersonaPicker();
+            dismissSwitcher();
         }
 
         if (persist) {
@@ -1302,12 +1298,9 @@ export function createBottomChatBarController(deps) {
         return barState.listenerAbort.signal;
     }
 
-    function schedulePersonaBubbleUpdate(bubble = barState.personaBubble, { refreshPicker = false } = {}) {
+    function schedulePersonaBubbleUpdate(bubble = barState.personaBubble) {
         if (barState.disposed) {
             return;
-        }
-        if (refreshPicker) {
-            barState.personaPickerRefreshPending = true;
         }
         if (barState.personaBubbleFrame && typeof window.cancelAnimationFrame === 'function') {
             window.cancelAnimationFrame(barState.personaBubbleFrame);
@@ -1315,12 +1308,7 @@ export function createBottomChatBarController(deps) {
         barState.personaBubbleFrame = window.requestAnimationFrame(() => {
             barState.personaBubbleFrame = 0;
             if (barState.disposed) return;
-            const shouldRefreshPicker = barState.personaPickerRefreshPending;
-            barState.personaPickerRefreshPending = false;
             updatePersonaBubble(barState.personaBubble ?? bubble);
-            if (shouldRefreshPicker) {
-                refreshPersonaPicker();
-            }
         });
     }
 
@@ -1403,7 +1391,7 @@ export function createBottomChatBarController(deps) {
 
         const refresh = () => scheduleRefresh(0);
         const refreshPersona = () => {
-            schedulePersonaBubbleUpdate(barState.personaBubble, { refreshPicker: true });
+            schedulePersonaBubbleUpdate(barState.personaBubble);
         };
         const events = [
             eventTypes.APP_READY,
@@ -1451,11 +1439,11 @@ export function createBottomChatBarController(deps) {
 
         const personaBubble = createElement('button', {
             id: 'sb-persona-bubble',
-            attrs: { type: 'button', title: 'Switch Persona' },
+            attrs: { type: 'button', title: 'Switch Persona', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' },
         });
         personaBubble.addEventListener('click', (e) => {
             e.stopPropagation();
-            togglePersonaPicker();
+            toggleSwitcher();
         });
         updatePersonaBubble(personaBubble);
 
@@ -1544,31 +1532,6 @@ export function createBottomChatBarController(deps) {
         window.clearTimeout(barState.initialPersonaBubbleTimer);
         barState.initialPersonaBubbleTimer = window.setTimeout(() => updatePersonaBubble(personaBubble), 100);
 
-        if (!barState.outsideClickBound) {
-            document.addEventListener('click', (e) => {
-                // Only a click of the user dismisses the menu: the app clicks the message box itself a moment after a chat loads.
-                if (!e.isTrusted) {
-                    return;
-                }
-                const bubble = barState.personaBubble;
-                const clickedBubble = bubble instanceof HTMLElement && (e.target === bubble || bubble.contains(e.target));
-                if (clickedBubble) {
-                    return;
-                }
-                const picker = document.getElementById('sb-persona-picker');
-                if (picker) {
-                    if (!picker.contains(e.target)) {
-                        dismissPersonaPicker();
-                    }
-                    return;
-                }
-                // Cancel an in-flight lazy picker load when the user clicks outside before it mounts.
-                cancelPendingPersonaPickerLoad();
-            // Capture phase: the chat chip and other controls stop their clicks from bubbling to the document.
-            }, { capture: true, signal: getListenerSignal() });
-            barState.outsideClickBound = true;
-        }
-
         bindEvents();
         scheduleRefresh(0);
     }
@@ -1596,7 +1559,6 @@ export function createBottomChatBarController(deps) {
         barState.listenerAbort?.abort();
         barState.listenerAbort = null;
         barState.windowBindingsAttached = false;
-        barState.outsideClickBound = false;
         barState.scheduleFit = null;
         barState.widthCache = null;
         barState.fitObserver?.disconnect();
@@ -1607,7 +1569,6 @@ export function createBottomChatBarController(deps) {
         barState.buttonObserver = null;
         barState.fitFrame = 0;
         barState.personaBubbleFrame = 0;
-        barState.personaPickerRefreshPending = false;
         barState.searchFocusFrame = 0;
         barState.refreshTimer = 0;
         barState.refreshStale = false;

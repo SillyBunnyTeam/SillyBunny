@@ -18,6 +18,8 @@ If you'd like to stop a reply while your model writes it, press <kbd>Esc</kbd>.
 
 If you'd like a fresh chat with the same character, open **Chat Actions**, then select **Start new chat**. Don't worry about your old chat: SillyBunny keeps it, and you can return to it at any time.
 
+If you'd like to jump to another character or group, press <kbd>Ctrl</kbd>+<kbd>J</kbd> to open the **Quick Switcher**, or select your picture above the message box. SillyBunny then opens your latest chat with them. You can switch your persona from the same menu at any time without changing the current chat.
+
 If you'd rather chat in a messenger style, feel free to try Conversation mode instead. Select **Mode** in the top bar to switch.
 
 ## Troubleshooting

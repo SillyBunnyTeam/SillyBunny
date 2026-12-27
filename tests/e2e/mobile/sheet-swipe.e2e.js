@@ -338,50 +338,10 @@ inEngines(() => {
     }
 
     test.describe('Conversation pickers at 390×844', () => {
-        const PICKERS = [
-            { name: 'status picker', id: 'sb_conversation_user_status_picker' },
-            { name: 'persona picker', id: 'sb_conversation_persona_picker' },
-        ];
-
-        // Each opener fills the picker through the renderer that replaces its children.
-        async function openPicker(page, id) {
-            await addTrigger(page);
-            await page.evaluate(async pickerId => {
-                const pickers = await import('/scripts/sillybunny-conversation/pickers.js');
-                const trigger = document.getElementById('qa-sheet-trigger');
-                if (pickerId === 'sb_conversation_user_status_picker') pickers.toggleUserStatusPicker(trigger);
-                if (pickerId === 'sb_conversation_persona_picker') pickers.togglePersonaPicker(trigger);
-                // Counts how often the picker becomes hidden, so a double close shows.
-                const picker = document.getElementById(pickerId);
-                window.qaHides = 0;
-                new MutationObserver(records => {
-                    for (const record of records) if (record.oldValue === null && picker.hasAttribute('hidden')) window.qaHides += 1;
-                }).observe(picker, { attributes: true, attributeFilter: ['hidden'], attributeOldValue: true });
-            }, id);
-            const picker = page.locator(`#${id}`);
-            await expect(picker).toBeVisible();
-            return picker;
-        }
-
-        async function swipeClosed(page, picker) {
-            await expect.poll(() => picker.evaluate(node => node.getAnimations().length)).toBe(0);
-            await dragDown(page, picker.locator(':scope > .sb-dialog__handle'), 300);
-            await page.mouse.up();
-            await expect(picker).toBeHidden();
-            expect(await page.evaluate(() => window.qaHides)).toBe(1);
-        }
-
-        // Drags past the bottom edge of the viewport, as the surface tests above do.
-        test('the persona picker keeps one handle when its renderer wipes it while open, and one swipe closes it once', { tag: '@no-firefox' }, async ({ page, baseURL }) => {
-            await bootConversation(page, baseURL);
-            const picker = await openPicker(page, 'sb_conversation_persona_picker');
-            await expect(picker.locator(':scope > .sb-dialog__handle')).toHaveCount(1);
-            await page.evaluate(async () => {
-                const { renderConversationPersonaPicker } = await import('/scripts/sillybunny-conversation/pickers.js');
-                renderConversationPersonaPicker(document.getElementById('sb_conversation_persona_picker'));
-            });
-            await expect(picker.locator(':scope > .sb-dialog__handle')).toHaveCount(1);
-            await swipeClosed(page, picker);
+        const STATUS_PICKER = 'sb_conversation_user_status_picker';
+        const toggleStatusPicker = page => page.evaluate(async () => {
+            const { toggleUserStatusPicker } = await import('/scripts/sillybunny-conversation/pickers.js');
+            toggleUserStatusPicker(document.getElementById('qa-sheet-trigger'));
         });
 
         test('the New Conversation and New Group pickers share one sheet, and switching between them leaves one open', async ({ page, baseURL }) => {
@@ -401,37 +361,33 @@ inEngines(() => {
             await expect(page.locator('.sb-picker-sheet:not([hidden])')).toHaveCount(1);
         });
 
-        for (const { name, id } of PICKERS) {
-            test(`the ${name} slides out from the drag position and leaves clean state`, { tag: '@no-firefox' }, async ({ page, baseURL }) => {
-                await bootConversation(page, baseURL);
-                const picker = await openPicker(page, id);
-                const backdrop = page.locator('#sb_conversation_picker_backdrop');
-                await expect.poll(() => picker.evaluate(node => node.getAnimations().length)).toBe(0);
-                const restTop = await topOf(picker);
+        test('the status picker slides out from the drag position and leaves clean state', { tag: '@no-firefox' }, async ({ page, baseURL }) => {
+            await bootConversation(page, baseURL);
+            await addTrigger(page);
+            await toggleStatusPicker(page);
+            const picker = page.locator(`#${STATUS_PICKER}`);
+            await expect(picker).toBeVisible();
+            const backdrop = page.locator('#sb_conversation_picker_backdrop');
+            await expect.poll(() => picker.evaluate(node => node.getAnimations().length)).toBe(0);
+            const restTop = await topOf(picker);
 
-                await dragDown(page, picker.locator(':scope > .sb-dialog__handle'), 300);
-                await slowAnimations(page, 0.05);
-                await page.mouse.up();
-                expect(await topOf(picker)).toBeGreaterThanOrEqual(restTop + 250);
-                await expect(backdrop).toHaveAttribute('data-open', 'true');
-                await restoreAnimationSpeed(page);
+            await dragDown(page, picker.locator(':scope > .sb-dialog__handle'), 300);
+            await slowAnimations(page, 0.05);
+            await page.mouse.up();
+            expect(await topOf(picker)).toBeGreaterThanOrEqual(restTop + 250);
+            await expect(backdrop).toHaveAttribute('data-open', 'true');
+            await restoreAnimationSpeed(page);
 
-                await expect(picker).toBeHidden();
-                await expect(backdrop).toHaveAttribute('data-open', 'false');
-                expect(await backdrop.evaluate(node => node.style.opacity)).toBe('');
-                expect(await picker.evaluate(node => node.style.transform)).toBe('');
-                await expect(page.locator('#qa-sheet-trigger')).toBeFocused();
+            await expect(picker).toBeHidden();
+            await expect(backdrop).toHaveAttribute('data-open', 'false');
+            expect(await backdrop.evaluate(node => node.style.opacity)).toBe('');
+            expect(await picker.evaluate(node => node.style.transform)).toBe('');
+            await expect(page.locator('#qa-sheet-trigger')).toBeFocused();
 
-                await page.evaluate(async pickerId => {
-                    const pickers = await import('/scripts/sillybunny-conversation/pickers.js');
-                    const trigger = document.getElementById('qa-sheet-trigger');
-                    if (pickerId === 'sb_conversation_user_status_picker') pickers.toggleUserStatusPicker(trigger);
-                    if (pickerId === 'sb_conversation_persona_picker') pickers.togglePersonaPicker(trigger);
-                }, id);
-                await expect(picker).toBeVisible();
-                await expect.poll(() => picker.evaluate(node => node.getAnimations().length)).toBe(0);
-                expect(await topOf(picker)).toBe(restTop);
-            });
-        }
+            await toggleStatusPicker(page);
+            await expect(picker).toBeVisible();
+            await expect.poll(() => picker.evaluate(node => node.getAnimations().length)).toBe(0);
+            expect(await topOf(picker)).toBe(restTop);
+        });
     });
 });
