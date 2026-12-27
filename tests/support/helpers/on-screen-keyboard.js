@@ -23,8 +23,12 @@ export async function installAndroidHost(page) {
  */
 export async function setHostKeyboard(page, inset) {
     await page.evaluate(async px => {
-        const { setHostKeyboardInset } = await import('/scripts/viewport-coordinator.js');
-        setHostKeyboardInset(px);
+        const { HOST_KEYBOARD_INSET_EVENT, getHostKeyboardInset, setHostKeyboardInset } = await import('/scripts/viewport-coordinator.js');
+        const previousInset = getHostKeyboardInset();
+        const clamped = setHostKeyboardInset(px);
+        if (clamped !== previousInset) {
+            window.dispatchEvent(new CustomEvent(HOST_KEYBOARD_INSET_EVENT, { detail: { insetPx: clamped } }));
+        }
     }, inset);
 }
 

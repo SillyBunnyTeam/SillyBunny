@@ -4,7 +4,7 @@
     display: none;
     flex-direction: column;
     gap: 2px;
-    max-height: min(340px, calc(100dvh - var(--sb-topbar-layout-offset) - var(--sb-topbar-search-row-height) - 28px));
+    max-height: min(340px, calc(var(--sb-keyboard-viewport-height, 100dvh) - var(--sb-topbar-layout-offset) - var(--sb-topbar-search-row-height) - 28px));
     padding: 6px;
     overflow-y: auto;
     /* libadwaita popover: opaque popover layer and one popover shadow, whose ring draws the edge. */

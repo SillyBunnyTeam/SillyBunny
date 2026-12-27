@@ -37,7 +37,6 @@ const boxOf = locator => locator.evaluate(node => {
 });
 const bottomOf = async locator => (await boxOf(locator)).bottom;
 
-/** Puts a field at the lower edge of what scrolls it, as a user who taps it there finds it, and focuses it. */
 async function focusAtLowerEdge(field) {
     await field.evaluate(node => {
         node.scrollIntoView({ block: 'end' });
@@ -141,6 +140,27 @@ inEngines(() => {
                 await setHostKeyboard(page, KEYBOARD);
                 await expect.poll(() => bottomOf(panel)).toBeLessThanOrEqual(KEYBOARD_TOP);
                 await expect.poll(() => bottomOf(field)).toBeLessThan(KEYBOARD_TOP + 1);
+            });
+
+            test('a docked side panel moves with Visual Novel mode when the keyboard opens and closes', async ({ page }) => {
+                await installAndroidHost(page);
+                await openReadyChat(page, { writes: 'stubbed' });
+                await page.evaluate(() => {
+                    document.body.classList.add('waifuMode');
+                    window.SillyBunnySidePanels.openSidePanel('floatingPrompt', { opener: document.getElementById('send_textarea') });
+                });
+                const panel = page.locator('.sb-side-panel[data-sb-side-panel-id="floatingPrompt"]');
+                const shell = page.locator('#sheld');
+                await expect(panel).toBeVisible();
+                await expect(page.locator('body')).toHaveClass(/\bsb-has-docked-panel\b/);
+                const closedPanel = await boxOf(panel);
+
+                await setHostKeyboard(page, KEYBOARD);
+                await expect.poll(() => bottomOf(shell)).toBeCloseTo(KEYBOARD_TOP, 0);
+                await expect.poll(() => bottomOf(panel)).toBeCloseTo(KEYBOARD_TOP, 0);
+
+                await setHostKeyboard(page, 0);
+                await expect.poll(() => bottomOf(panel)).toBeCloseTo(closedPanel.bottom, 0);
             });
 
             test('the Conversation composer stays above the keyboard', async ({ page }) => {
@@ -250,6 +270,63 @@ inEngines(() => {
             await setSimulatedKeyboard(page, KEYBOARD);
             await waitForAnimationFrames(page, 4);
             expect(await boxOf(shell)).toEqual(closed);
+
+            await composer.focus();
+            await expect.poll(() => bottomOf(shell)).toBeLessThanOrEqual(KEYBOARD_TOP);
+            await composer.evaluate(node => node.blur());
+            await expect.poll(() => bottomOf(shell)).toBeCloseTo(closed.bottom, 0);
+        });
+
+        test('a docked side panel follows a panned tablet browser viewport', async ({ page }) => {
+            await installSimulatedVisualViewport(page);
+            await openReadyChat(page, { writes: 'stubbed' });
+            await page.evaluate(() => window.SillyBunnySidePanels.openSidePanel('floatingPrompt', { opener: document.getElementById('send_textarea') }));
+            const panel = page.locator('.sb-side-panel[data-sb-side-panel-id="floatingPrompt"]');
+            const shell = page.locator('#sheld');
+            await expect(panel).toBeVisible();
+            await page.locator('#send_textarea').focus();
+
+            await setSimulatedKeyboard(page, KEYBOARD);
+            await expect.poll(() => bottomOf(panel)).toBeLessThanOrEqual(KEYBOARD_TOP);
+
+            await setSimulatedKeyboard(page, KEYBOARD, { pan: 120 });
+            await expect.poll(async () => (await boxOf(panel)).top).toBeCloseTo((await boxOf(shell)).top, 0);
+            await expect.poll(() => bottomOf(panel)).toBeCloseTo(await bottomOf(shell), 0);
+        });
+
+        test('narrow Conversation pages above 768px ignore pinch-zoom and shrink for a keyboard', async ({ page }) => {
+            await installSimulatedVisualViewport(page);
+            const persona = uniquePersona();
+            await bootApp(page, {
+                writes: 'stubbed',
+                settings: settings => {
+                    settings.user_avatar = persona;
+                    settings.power_user.auto_connect = false;
+                },
+            });
+            const avatar = await page.evaluate(() => window.SillyTavern.getContext().characters.find(entry => /Seraphina/.test(entry?.name ?? '')).avatar);
+            await resetConversations(page);
+            await seedConversation(page, { avatar });
+            await page.evaluate(async avatar => {
+                document.documentElement.style.setProperty('--sheldWidth', '520px');
+                const { openConversationWorkspaceForAvatar } = await import('/scripts/sillybunny-conversation.js');
+                await openConversationWorkspaceForAvatar(avatar, { showToast: false });
+            }, avatar);
+            const shell = page.locator('#sheld');
+            await expect(shell).toHaveAttribute('data-sb-conversation-layout', 'pages');
+            const composer = page.locator('#sb_conversation_input');
+            await expect(composer).toBeVisible();
+            await composer.focus();
+            const closed = await boxOf(shell);
+
+            await setSimulatedZoom(page, 2);
+            await waitForAnimationFrames(page, 4);
+            expect(await boxOf(shell)).toEqual(closed);
+
+            await setSimulatedZoom(page, 1);
+            await setSimulatedKeyboard(page, KEYBOARD);
+            await expect.poll(() => bottomOf(shell)).toBeCloseTo(KEYBOARD_TOP, 0);
+            await expect.poll(() => bottomOf(composer)).toBeLessThanOrEqual(KEYBOARD_TOP);
         });
     });
 });

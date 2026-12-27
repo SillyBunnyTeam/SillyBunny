@@ -937,11 +937,11 @@ export function initRossMods() {
                 const threshold = 1;
                 const newHeight = chatBlock.offsetHeight;
                 const deltaHeight = newHeight - lastHeight;
+                // SillyBunny: an on-screen keyboard or banner resize must keep the newest message pinned at the bottom without shifting a mobile chat or a greeting-only chat held at its top.
                 const wasScrollAtBottom = Math.abs(chatBlock.scrollHeight - chatBlock.scrollTop - lastHeight) <= threshold;
                 const isScrollAtBottom = Math.abs(chatBlock.scrollHeight - chatBlock.scrollTop - newHeight) <= threshold;
 
-                // SillyBunny: a chat held at its top has no distance to the bottom to keep; a banner that shrinks it would push it off the top.
-                if (wasScrollAtBottom) {
+                if (wasScrollAtBottom && !shouldHoldChatAtTop()) {
                     chatBlock.scrollTop = chatBlock.scrollHeight;
                 } else if (!isScrollAtBottom && !isMobile() && !shouldHoldChatAtTop() && Math.abs(deltaHeight) > threshold) {
                     chatBlock.scrollTop -= deltaHeight;

@@ -152,6 +152,89 @@ describe('mobile keyboard focused-input scroll wiring', () => {
         expect(drawer.scrollTop).toBe(0);
     });
 
+    test('scrolls an inner scrollable editor pane ahead of a clipped panel wrapper, and ignores chat and dialogs', async () => {
+        loaded = await importTabsModule({ mobile: true, width: 390, height: 844 });
+        const flushRaf = installQueuedRaf();
+
+        const shellScroller = document.createElement('div');
+        shellScroller.className = 'sb-shell-panel-scroller';
+        shellScroller.style.overflowY = 'hidden';
+        Object.defineProperties(shellScroller, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } });
+        const subpageDetail = document.createElement('div');
+        subpageDetail.className = 'sb-subpage-detail';
+        subpageDetail.style.overflowY = 'auto';
+        Object.defineProperties(subpageDetail, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } });
+        const input = document.createElement('input');
+        subpageDetail.append(input);
+        shellScroller.append(subpageDetail);
+        document.body.append(shellScroller);
+        input.getBoundingClientRect = () => ({ top: 560, bottom: 600, left: 0, right: 200, width: 200, height: 40 });
+
+        loaded.setViewport({ width: 390, height: 844, vvHeight: 460, vvTop: 20 });
+        input.focus();
+        flushRaf();
+
+        expect(subpageDetail.scrollTop).toBe(600 - 480 + 16);
+        expect(shellScroller.scrollTop).toBe(0);
+
+        subpageDetail.scrollTop = 580;
+        input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        flushRaf();
+        expect(subpageDetail.scrollTop).toBe(600);
+        expect(shellScroller.scrollTop).toBe(0);
+
+        const outerPanel = document.createElement('div');
+        outerPanel.className = 'sb-shell-panel-scroller';
+        outerPanel.style.overflowY = 'auto';
+        Object.defineProperties(outerPanel, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } });
+        const shallowBox = document.createElement('div');
+        shallowBox.style.overflowY = 'auto';
+        Object.defineProperties(shallowBox, { scrollHeight: { value: 320 }, clientHeight: { value: 300 } });
+        const nestedInput = document.createElement('input');
+        shallowBox.append(nestedInput);
+        outerPanel.append(shallowBox);
+        document.body.append(outerPanel);
+        nestedInput.getBoundingClientRect = () => ({ top: 560, bottom: 600, left: 0, right: 200, width: 200, height: 40 });
+        nestedInput.focus();
+        flushRaf();
+        expect(shallowBox.scrollTop).toBe(20);
+        expect(outerPanel.scrollTop).toBe(600 - 480 + 16 - 20);
+
+        const sheld = document.createElement('div');
+        sheld.id = 'sheld';
+        const chat = document.createElement('div');
+        chat.id = 'chat';
+        chat.style.overflowY = 'auto';
+        Object.defineProperties(chat, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } });
+        const editBox = document.createElement('textarea');
+        chat.append(editBox);
+        const timeline = document.createElement('div');
+        timeline.className = 'sb-conversation-timeline';
+        timeline.style.overflowY = 'auto';
+        Object.defineProperties(timeline, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } });
+        const convEditBox = document.createElement('textarea');
+        convEditBox.className = 'sb-conversation-message-edit-textarea';
+        timeline.append(convEditBox);
+        sheld.append(chat, timeline);
+        const agentDetail = document.createElement('section');
+        agentDetail.className = 'sb-persona-entry ica-agent-detail';
+        const agentBody = document.createElement('div');
+        agentBody.className = 'sb-persona-entry-body';
+        agentBody.style.overflowY = 'auto';
+        Object.defineProperties(agentBody, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } });
+        const agentPrompt = document.createElement('textarea');
+        agentBody.append(agentPrompt);
+        agentDetail.append(agentBody);
+        document.body.append(sheld, agentDetail);
+
+        for (const [node, scroller] of [[editBox, chat], [convEditBox, timeline], [agentPrompt, agentBody]]) {
+            node.getBoundingClientRect = () => ({ top: 560, bottom: 600, left: 0, right: 200, width: 200, height: 40 });
+            node.focus();
+            flushRaf();
+            expect(scroller.scrollTop).toBe(0);
+        }
+    });
+
     test('does not scroll focused inputs when on a desktop viewport or when no keyboard is open', async () => {
         loaded = await importTabsModule({ mobile: false, width: 1440, height: 900 });
 
@@ -198,6 +281,21 @@ describe('the keyboard viewport of the layout above 768px', () => {
         expect(readViewport()).toEqual(['420px', '28px']);
 
         resize({ height: 768 });
+        expect(readViewport()).toEqual(['', '']);
+    });
+
+    test('updates on focusin after a browser resize and clears on blur without a resize', async () => {
+        const { flushRaf, resize } = await loadTablet();
+        resize({ height: 420, top: 28 });
+        expect(readViewport()).toEqual(['', '']);
+
+        const composer = document.getElementById('send_textarea');
+        composer.focus();
+        flushRaf();
+        expect(readViewport()).toEqual(['420px', '28px']);
+
+        composer.blur();
+        flushRaf();
         expect(readViewport()).toEqual(['', '']);
     });
 
@@ -249,56 +347,105 @@ describe('the keyboard viewport of the layout above 768px', () => {
     });
 
     describe('and the focused field', () => {
-        async function loadFieldInScroller() {
+        async function loadFieldInScroller({ fieldTop = 420, fieldHeight = 80 } = {}) {
             const { resize } = await loadTablet();
             jest.useFakeTimers();
+            const outerHost = document.createElement('div');
+            outerHost.className = 'sb-shell-panel-scroller';
+            outerHost.style.overflowY = 'auto';
+            Object.defineProperties(outerHost, { scrollHeight: { value: 1200 }, clientHeight: { value: 300 } });
             const scroller = document.createElement('div');
             scroller.style.overflowY = 'auto';
             const field = document.createElement('textarea');
-            field.scrollIntoView = jest.fn();
             scroller.append(field);
-            document.body.append(scroller);
+            outerHost.append(scroller);
+            document.body.append(outerHost);
             Object.defineProperties(scroller, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } });
-            Object.defineProperty(field, 'offsetHeight', { configurable: true, value: 80 });
+            Object.defineProperty(field, 'offsetHeight', { configurable: true, value: fieldHeight });
+            scroller.getBoundingClientRect = () => ({ top: 48, bottom: 348, left: 0, right: 400, width: 400, height: 300 });
+            field.getBoundingClientRect = () => ({ top: fieldTop, bottom: fieldTop + fieldHeight, left: 0, right: 360, width: 360, height: fieldHeight });
             field.focus();
-            return { field, resize };
+            return { field, outerHost, scroller, resize };
         }
 
-        test('is shown once, after the keyboard has stopped moving', async () => {
-            const { field, resize } = await loadFieldInScroller();
+        test('is shown once, after the keyboard has stopped moving, without scrolling outer hosts', async () => {
+            const { outerHost, scroller, resize } = await loadFieldInScroller();
             for (const height of [700, 560, 420]) {
                 resize({ height });
                 jest.advanceTimersByTime(16);
             }
-            expect(field.scrollIntoView).not.toHaveBeenCalled();
+            expect(scroller.scrollTop).toBe(0);
 
             jest.advanceTimersByTime(1000);
-            expect(field.scrollIntoView).toHaveBeenCalledTimes(1);
-            expect(field.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+            expect(scroller.scrollTop).toBe(500 - 348);
+            expect(outerHost.scrollTop).toBe(0);
         });
 
         test('shows its end when it is taller than its scroller', async () => {
-            const { field, resize } = await loadFieldInScroller();
-            Object.defineProperty(field, 'offsetHeight', { value: 500 });
+            const { scroller, resize } = await loadFieldInScroller({ fieldTop: 20, fieldHeight: 500 });
             resize({ height: 400 });
             jest.advanceTimersByTime(1000);
-            expect(field.scrollIntoView).toHaveBeenCalledWith({ block: 'end' });
+            expect(scroller.scrollTop).toBe(520 - 348);
         });
 
         test('stays where it is on a pan, such as the drag of a selection handle, and when the keyboard closes at once', async () => {
-            const { field, resize } = await loadFieldInScroller();
+            const { scroller, resize } = await loadFieldInScroller();
             resize({ height: 420 });
             jest.advanceTimersByTime(1000);
-            field.scrollIntoView.mockClear();
+            expect(scroller.scrollTop).toBe(500 - 348);
+            scroller.scrollTop = 0;
 
             resize({ height: 420, top: 60 });
             jest.advanceTimersByTime(1000);
-            expect(field.scrollIntoView).not.toHaveBeenCalled();
+            expect(scroller.scrollTop).toBe(0);
 
             resize({ height: 400 });
             resize({ height: 768 });
             jest.advanceTimersByTime(1000);
-            expect(field.scrollIntoView).not.toHaveBeenCalled();
+            expect(scroller.scrollTop).toBe(0);
+        });
+
+        test('leaves framed dialogs and coarse-touch inline message editors to their own keyboard handlers', async () => {
+            const { resize } = await loadTablet();
+            const originalMatchMedia = window.matchMedia;
+            jest.spyOn(window, 'matchMedia').mockImplementation(query => (
+                query === '(pointer: coarse)'
+                    ? { matches: true, media: query, addEventListener: () => {}, removeEventListener: () => {} }
+                    : originalMatchMedia(query)
+            ));
+            jest.useFakeTimers();
+
+            const dialog = document.createElement('dialog');
+            dialog.className = 'sb-dialog';
+            const dialogScroller = document.createElement('div');
+            dialogScroller.style.overflowY = 'auto';
+            Object.defineProperties(dialogScroller, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } });
+            dialogScroller.getBoundingClientRect = () => ({ top: 48, bottom: 348, left: 0, right: 400, width: 400, height: 300 });
+            const dialogField = document.createElement('textarea');
+            dialogField.getBoundingClientRect = () => ({ top: 420, bottom: 500, left: 0, right: 360, width: 360, height: 80 });
+            dialogScroller.append(dialogField);
+            dialog.append(dialogScroller);
+            document.body.append(dialog);
+            dialogField.focus();
+
+            resize({ height: 420 });
+            jest.advanceTimersByTime(1000);
+            expect(dialogScroller.scrollTop).toBe(0);
+
+            const chatScroller = document.createElement('div');
+            chatScroller.style.overflowY = 'auto';
+            Object.defineProperties(chatScroller, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } });
+            chatScroller.getBoundingClientRect = () => ({ top: 48, bottom: 348, left: 0, right: 400, width: 400, height: 300 });
+            const inlineEdit = document.createElement('textarea');
+            inlineEdit.className = 'edit_textarea';
+            inlineEdit.getBoundingClientRect = () => ({ top: 420, bottom: 500, left: 0, right: 360, width: 360, height: 80 });
+            chatScroller.append(inlineEdit);
+            document.body.append(chatScroller);
+            inlineEdit.focus();
+
+            resize({ height: 390 });
+            jest.advanceTimersByTime(1000);
+            expect(chatScroller.scrollTop).toBe(0);
         });
     });
 });
