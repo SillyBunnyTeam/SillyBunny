@@ -712,7 +712,7 @@ export const SB_CHARACTER_PANEL_DEFAULT_TAB = 'characters';
 
 /** The switches of the Persona Settings dialog, which Search finds without loading it. All but the first are SillyTavern's inputs. */
 export const SB_PERSONA_SETTINGS = Object.freeze([
-    { id: 'sb_persona_chat_memory', label: 'Persona for Each Chat', subtitle: 'TODO(copy)', isCopyPlaceholder: true },
+    { id: 'sb_persona_chat_memory', label: 'Persona for Each Chat', subtitle: 'Open each chat with the persona you last sent a message as' },
     { id: 'persona_show_notifications', label: 'Show notifications on switching personas' },
     {
         id: 'persona_allow_multi_connections', label: 'Allow multiple persona connections per character',
