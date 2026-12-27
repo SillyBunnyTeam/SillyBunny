@@ -8818,8 +8818,7 @@ let settingsSidebarSearch = null;
 // the row filter and the text marks; the shell only says what a page is made of and how to reveal a place in it.
 const loadSettingsSearchModule = createDeferredModule(new URL('./sillybunny-settings-search.js', import.meta.url));
 
-function getSettingsSearchRoots(tabId) {
-    const shellKey = sbSettingsState.activeShell;
+function getSettingsSearchRoots(tabId, shellKey) {
     if (shellKey === 'characters') {
         if (tabId === 'editor') {
             const editors = ['rm_ch_create_block', 'rm_group_chats_block'].map(id => document.getElementById(id)).filter(Boolean);
@@ -8839,8 +8838,7 @@ function getSettingsSearchRoots(tabId) {
     return root instanceof HTMLElement ? [root] : null;
 }
 
-function getSettingsSearchContentMatches(rawQuery) {
-    const shellKey = sbSettingsState.activeShell;
+function getSettingsSearchContentMatches(rawQuery, shellKey) {
     if (!shellKey) return [];
     const matches = [];
     const options = shellKey === 'characters'
@@ -8873,17 +8871,40 @@ async function whenSettingsTabReady(tabId) {
     await new Promise(resolve => window.requestAnimationFrame(resolve));
 }
 
+function showOtherSettingsResults(shellKey, tabId, count) {
+    const title = getShellConfig(shellKey).title;
+    const label = count === 1 ? t`Show in ${title}, ${count} matching setting` : t`Show in ${title}, ${count} matching settings`;
+    const button = createElement('button', {
+        id: 'sb-settings-other-results',
+        className: 'sb-settings-tab',
+        attrs: { type: 'button', 'aria-label': label },
+    });
+    button.append(
+        createElement('i', { className: 'fa-solid fa-arrow-right', attrs: { 'aria-hidden': 'true' } }),
+        createElement('span', { text: t`Show in ${title}` }),
+        createElement('span', { className: 'sb-settings-tab-badge', text: String(count), attrs: { 'aria-hidden': 'true' } }),
+    );
+    button.addEventListener('click', () => {
+        openSettingsPage(shellKey, tabId);
+        document.querySelector('#sb-settings-tab-list [aria-selected="true"]')?.focus();
+    });
+    document.getElementById('sb-settings-tab-list')?.after(button);
+}
+
 function createSettingsSearchAdapter() {
     return {
         getShellKey: () => sbSettingsState.activeShell,
         getTabList: () => document.getElementById('sb-settings-tab-list'),
-        getTabs: () => getSettingsPageTabs(sbSettingsState.activeShell).map(tab => ({ id: tab.id, label: tab.label, aliases: tab.searchAliases ?? [] })),
+        getTabs: shellKey => getSettingsPageTabs(shellKey).map(tab => ({ id: tab.id, label: tab.label, aliases: tab.searchAliases ?? [] })),
+        getOtherShell: key => isSettingsPageHosting(key) && ({ left: 'right', right: 'left' })[key],
+        showOtherResults: showOtherSettingsResults,
+        clearOtherResults: () => document.getElementById('sb-settings-other-results')?.remove(),
         getActiveTabId: () => sbSettingsState.activeTabId,
         getRoots: getSettingsSearchRoots,
         // The Characters pages are marked, not filtered, except the two settings pages that open in them.
         canHideRows: body => sbSettingsState.activeShell !== 'characters' || Boolean(body.closest('.sb-wi-settings, .sb-persona-settings')),
         getContentMatches: getSettingsSearchContentMatches,
-        ensureReady: () => prepareShellSearch(sbSettingsState.activeShell ? [sbSettingsState.activeShell] : []),
+        ensureReady: shellKey => prepareShellSearch(shellKey ? [shellKey] : []),
         whenTabReady: whenSettingsTabReady,
         changeSelector: '#main_api, #chat_completion_source, #textgen_type',
         pulse: pulseSearchTarget,

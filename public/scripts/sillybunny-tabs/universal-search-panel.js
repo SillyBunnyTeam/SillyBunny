@@ -14,6 +14,10 @@ import {
     SB_FLAT_SECTION_HEADER_CLASS,
 } from '../sillybunny-settings-content.js';
 import { SB_SUBPAGE_STORE_CLASS } from '../sillybunny-settings-subpage.js';
+import {
+    collectSearchGroups, getRowSearchText, isHiddenWithin, isRowMatch,
+    normalizeSearchText, textMatchesAll, tokenizeQuery,
+} from '../sillybunny-settings-search.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { collectEntitySearchEntries, primeWorldInfoSearchCache } from '../sillybunny-search-entities.js';
 import { personaSubtitle } from '../sillybunny-entity-subtitles.js';
@@ -174,9 +178,8 @@ function getSearchMatchKey(shellKey, entry) {
 
 function createPageSearchEntry(tabState) {
     const heading = tabState.panel?.querySelector(`.${SB_FLAT_SECTION_HEADER_CLASS}, h3, h4, .standoutHeader`);
-    const searchText = normalizeText([
+    const searchText = normalizeSearchText([
         tabState.label,
-        tabState.id,
         ...(tabState.searchAliases ?? []),
     ].join(' '));
     if (searchText.length < 3) {
@@ -273,6 +276,32 @@ export function createUniversalSearchController({
         if (pageEntry) {
             entries.push(pageEntry);
         }
+        const indexed = new Set();
+        if (!tabState.searchNoRows) {
+            for (const group of collectSearchGroups(searchRoot)) {
+                const title = group.heading && group.title ? getSearchLabelText(group.heading).trim() : '';
+                if (title) {
+                    indexed.add(group.header);
+                    entries.push({
+                        element: group.heading, displayText: title, sectionLabel: title, searchText: group.text,
+                        tabId: tabState.id, tabLabel: tabState.label, headingMatch: true,
+                        dedupeKey: getSearchEntryDedupeKey(tabState, title, title),
+                    });
+                }
+                for (const { element } of group.rows) {
+                    const label = element.querySelector('.ds-row-label, .ds-row-entry__title, .range-block-title');
+                    const displayText = label && clampText(getSearchLabelText(label), 110);
+                    if (!displayText) continue;
+                    indexed.add(element);
+                    const sectionLabel = title || tabState.label;
+                    entries.push({
+                        element, displayText, sectionLabel, searchText: getRowSearchText(element), groupText: group.text,
+                        tabId: tabState.id, tabLabel: tabState.label,
+                        dedupeKey: getSearchEntryDedupeKey(tabState, sectionLabel, displayText),
+                    });
+                }
+            }
+        }
         const excludedSelector = [
             '.sb-search-result',
             '.sb-legacy-search-hidden',
@@ -298,6 +327,9 @@ export function createUniversalSearchController({
                 continue;
             }
 
+            // A nested control in a closed expander needs its own destination so that the jump opens it.
+            if (!element.closest('.ds-row-expander-content') && indexed.has(element.closest('.ds-pref-group > *, .sb-settings-category-body > *, .ds-pref-group-header, .sb-settings-category-header, .sb-settings-flat-header, .inline-drawer-toggle'))) continue;
+
             // The title carries the category description in search; indexing its wrapper adds a second result.
             if (includeCategoryTitles && element.matches('.sb-settings-category-header, .sb-settings-flat-header, .inline-drawer-toggle')
                 && element.querySelector('.sb-settings-category-title')) {
@@ -319,7 +351,7 @@ export function createUniversalSearchController({
             }
 
             const sectionLabel = subpageLabel ?? getSearchSectionLabel(element, tabState.label);
-            const searchText = getSearchText(element, sectionLabel, includeCategoryTitles);
+            const searchText = normalizeSearchText(getSearchText(element, sectionLabel, includeCategoryTitles));
             const displayText = getSearchDisplayText(element, sectionLabel);
             const dedupeKey = getSearchEntryDedupeKey(tabState, sectionLabel, displayText);
             // Identical sampler explanations belong to separate live backend sections. Keep both
@@ -375,6 +407,7 @@ export function createUniversalSearchController({
         // Keep both device variants indexed so resizing can reveal the newly available controls.
         const unavailableDevice = isMobileViewport() ? '.sb-desktop-setting' : '.sb-mobile-setting';
         if (entry.element instanceof HTMLElement && entry.element.closest(unavailableDevice)) return false;
+        if (entry.groupText !== undefined) return !isHiddenWithin(entry.element, tabState.searchRoot);
         if (!['sampling', 'prompting', 'editor'].includes(tabState.id)) return true;
         if (!(entry.element instanceof HTMLElement) || !tabState.searchRoot.contains(entry.element)) return false;
         for (let element = entry.element; element && element !== tabState.searchRoot; element = element.parentElement) {
@@ -402,6 +435,7 @@ export function createUniversalSearchController({
         }
 
         const searchTerms = normalizedQuery.split(' ').filter(Boolean);
+        const tokens = tokenizeQuery(query);
         const matches = new Map();
         const availableByEntry = new WeakMap();
         const shells = getShells();
@@ -425,9 +459,13 @@ export function createUniversalSearchController({
                 for (const entry of [...(tabState.id === 'agents' ? [] : tabState.searchIndex), ...extraEntries]) {
                     // Match first: the visibility check walks ancestors with `getComputedStyle`, and the
                     // memo only covers repeated rows, so this filter is what keeps a keystroke cheap.
-                    if (!searchTerms.every(term => entry.searchText.includes(term))) {
-                        continue;
-                    }
+                    if (entry.action) {
+                        if (!searchTerms.every(term => entry.searchText.includes(term))) continue;
+                    } else if (entry.groupText !== undefined) {
+                        // One heading represents a match on the group alone, not one result per child.
+                        if (textMatchesAll(entry.groupText, tokens) && !textMatchesAll(entry.searchText, tokens)) continue;
+                        if (!isRowMatch(entry.searchText, entry.groupText, tokens)) continue;
+                    } else if (!entry.groupText && !searchTerms.every(term => entry.searchText.includes(term))) continue;
                     if (!isSearchEntryAvailable(entry, tabState, availableByEntry)) continue;
 
                     // Whether the hit names a section rather than a control. The universal search panel

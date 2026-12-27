@@ -470,6 +470,8 @@ export function createBackendPanelsController({
         for (const group of groups) {
             if (group.hidden) group.hidden = false;
         }
+        // An unopened page has no boxes. Search still needs its groups until activation can measure them.
+        if (!hasRenderedBox(formatting)) return;
         const empty = groups.filter(group => ![...group.querySelectorAll('input, select, textarea, button, .menu_button')]
             .some(control => control instanceof HTMLElement && hasRenderedBox(control)));
         for (const group of empty) group.hidden = true;
@@ -612,9 +614,11 @@ export function createBackendPanelsController({
             if (group.hidden !== hidden) group.hidden = hidden;
             if (hidesWhenEmpty && !hidden) measured.push(group);
         }
-        const emptyGroups = measured.filter(group => ![...group.querySelectorAll('input:not([type="hidden"]), select, textarea, button, .menu_button')]
-            .some(control => control instanceof HTMLElement && hasRenderedBox(control)));
-        for (const group of emptyGroups) group.hidden = true;
+        if (hasRenderedBox(panel)) {
+            const emptyGroups = measured.filter(group => ![...group.querySelectorAll('input:not([type="hidden"]), select, textarea, button, .menu_button')]
+                .some(control => control instanceof HTMLElement && hasRenderedBox(control)));
+            for (const group of emptyGroups) group.hidden = true;
+        }
         const tab = getShellState('left')?.tabs.get('prompting');
         if (tab) tab.searchIndex = null;
     }

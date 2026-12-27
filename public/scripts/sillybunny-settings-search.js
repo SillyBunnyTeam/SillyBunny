@@ -3,15 +3,15 @@
  * do not match hidden in the open page, the group that holds the first match pulsed and scrolled into
  * view, and the matched words marked through the CSS Custom Highlight API.
  *
- * The module loads when the sidebar search is first opened (`sillybunny-tabs.js`), so it is not part of
- * the startup chain. The page builders do not depend on it: a group carries its former names in
- * `data-sb-search-aliases`, and this module reads that attribute and nothing else about a page.
+ * Both searches load this module on demand so that the page builders do not need it at startup.
  *
  * What a page is made of: a group is a boxed list (`.ds-pref-group` or `.sb-settings-category-body`), its
  * title sits in the header that holds it, and each child of the list is one row. Rows are the unit of the
  * filter, of the count and of the highlight. Lists of entities (characters, lorebook entries, personas) are
  * data, not settings, and are left to their own list filters.
  */
+
+import { SB_SETTINGS_ROW_ALIASES } from './sillybunny-settings-search-terms.js';
 
 export const SETTINGS_SEARCH_HIGHLIGHT = 'sb-settings-search-text';
 export const ROW_FILTERED_CLASS = 'sb-settings-row--filtered';
@@ -80,7 +80,7 @@ export function tokenizeQuery(query) {
     return [...new Set(normalizeSearchText(query).split(' ').filter(Boolean))];
 }
 
-/** The names a group or a page carries besides its title, from the pipe-separated attribute value. */
+/** The names a row, group or page carries besides its title, from the pipe-separated attribute value. */
 export function parseAliases(value) {
     return String(value ?? '').split('|').map(alias => alias.trim()).filter(Boolean);
 }
@@ -154,7 +154,7 @@ export function findMatchRanges(text, tokens) {
  * @param {{includeClosed?: boolean}} [options] `includeClosed: false` leaves out the content of closed expanders.
  */
 export function getRowSearchText(element, { includeClosed = true } = {}) {
-    const parts = [];
+    const parts = parseAliases(element.getAttribute(ALIAS_ATTRIBUTE));
     const addAttributes = node => {
         for (const name of ATTRIBUTE_TEXT_NAMES) {
             const value = node.getAttribute(name);
@@ -193,12 +193,24 @@ function getHeadingText(element) {
  * Whether `element` or one of its ancestors up to `root` is not shown. A row that is not shown is not
  * searched: it belongs to another backend or another device, or waits on a setting that is off.
  */
-function isHiddenWithin(element, root) {
+export function isHiddenWithin(element, root) {
     for (let node = element; node && node !== root; node = node.parentElement) {
         if (node.hidden || node.classList.contains('displayNone')) return true;
-        if (getComputedStyle(node).display === 'none') return true;
+        if (!node.classList.contains(ROW_FILTERED_CLASS) && getComputedStyle(node).display === 'none') return true;
     }
     return false;
+}
+
+function collectRow(element) {
+    const keys = [element.id, `field:${element.dataset.sbEditorField}`, `sampler:${element.dataset.sbSamplerId}`];
+    for (const control of element.querySelectorAll('[id]')) keys.push(control.id);
+    const aliases = keys.filter(key => Object.hasOwn(SB_SETTINGS_ROW_ALIASES, key)).map(key => SB_SETTINGS_ROW_ALIASES[key]);
+    if (aliases.length) {
+        const previous = element.getAttribute(ALIAS_ATTRIBUTE);
+        const names = [...new Set([...parseAliases(previous), ...aliases.flatMap(parseAliases)])].join('|');
+        if (previous !== names) element.setAttribute(ALIAS_ATTRIBUTE, names);
+    }
+    return { element, text: '', match: false, available: false };
 }
 
 /**
@@ -249,11 +261,12 @@ export function collectSearchGroups(root) {
             body,
             header: header instanceof HTMLElement ? header : null,
             container,
+            heading,
             title,
             text: normalizeSearchText([title, description, ...aliases].join(' ')),
             rows: Array.from(body.children)
                 .filter(child => child instanceof HTMLElement && !child.matches(NON_ROW_SELECTOR))
-                .map(element => ({ element, text: '', match: false, available: false })),
+                .map(collectRow),
         });
     }
     return groups;
@@ -385,13 +398,13 @@ export function applyTextHighlights(elements, tokens) {
  * `adapter` is what the shell knows and the module does not:
  * - `getShellKey()`, `getTabList()`: the open shell, and the element that holds the page buttons
  *   (`.sb-settings-tab`, `data-sb-settings-tab`).
- * - `getTabs()`: `{id, label, aliases}` of each page of the open shell.
+ * - `getTabs(shellKey)`: `{id, label, aliases}` of each page of a shell.
  * - `getActiveTabId()`.
- * - `getRoots(tabId)`: the elements whose groups are searched, or `null` for a page that is not made of groups.
+ * - `getRoots(tabId, shellKey)`: the elements whose groups are searched, or `null` for a page that is not made of groups.
  * - `canHideRows(body)`: whether the rows of a group may be hidden (the Characters pages are only marked).
- * - `getContentMatches(rawQuery)`: `{tabId, key, searchText}` for what is found in other ways (entities, the
+ * - `getContentMatches(rawQuery, shellKey)`: `{tabId, key, searchText}` for what is found in other ways (entities, the
  *   pages that are not made of groups); the module checks each against the tokens.
- * - `ensureReady()`: resolves when every page is built. `whenTabReady(tabId)`: when a page is mounted and shown.
+ * - `ensureReady(shellKey)`: resolves when every page is built. `whenTabReady(tabId)`: when a page is mounted and shown.
  * - `isAvailable(element, root)`: optional, whether a row is shown on this device and backend.
  * - `changeSelector`: controls whose change shows other rows (the backend pickers).
  * - `pulse(element)`, `scroll(element)`, `expand(element)`: the shell's own reveal.
@@ -478,8 +491,46 @@ export function createSidebarSearch(adapter) {
         }
     }
 
-    function nameMatches(tab) {
-        return textMatchesAll(normalizeSearchText([tab.label, ...(tab.aliases ?? [])].join(' ')), tokens);
+    function matchNames(shellKey) {
+        const visibility = new Map();
+        for (const tab of adapter.getTabs(shellKey)) {
+            const byName = textMatchesAll(normalizeSearchText([tab.label, ...(tab.aliases ?? [])].join(' ')), tokens);
+            visibility.set(tab.id, { match: byName, byName, count: 0 });
+        }
+        return visibility;
+    }
+
+    function matchContents(shellKey, visibility) {
+        const entries = new Map();
+        for (const match of adapter.getContentMatches(rawQuery, shellKey)) {
+            if (!textMatchesAll(normalizeSearchText(match.searchText), tokens)) continue;
+            if (!entries.has(match.tabId)) entries.set(match.tabId, new Set());
+            entries.get(match.tabId).add(match.key);
+        }
+        for (const [id, state] of visibility) {
+            const roots = adapter.getRoots(id, shellKey);
+            if (roots) state.analysis = { roots, ...analyzeSearchRoots(roots, tokens, { isAvailable: adapter.isAvailable, getGroups: getCachedGroups }) };
+            state.count = (state.analysis?.count ?? 0) + (entries.get(id)?.size ?? 0);
+            state.match = state.byName || state.count > 0;
+        }
+    }
+
+    function scheduleOtherResults(current, shellKey) {
+        const other = adapter.getOtherShell?.(shellKey);
+        if (!other) return;
+        const isCurrent = () => current === request && adapter.getOtherShell(shellKey) === other;
+        // Let the local results paint before building the unopened pages. Only the latest query needs a count.
+        requestAnimationFrame(() => setTimeout(async () => {
+            if (!isCurrent()) return;
+            await adapter.ensureReady(other);
+            if (!isCurrent()) return;
+            const visibility = matchNames(other);
+            matchContents(other, visibility);
+            const matches = [...visibility].filter(([, state]) => state.match);
+            const count = matches.reduce((sum, [, state]) => sum + Math.max(1, state.count), 0);
+            const first = matches.find(([, state]) => state.byName) ?? matches[0];
+            if (first) adapter.showOtherResults(other, first[0], count);
+        }, 0));
     }
 
     const onBackendChange = event => {
@@ -549,13 +600,9 @@ export function createSidebarSearch(adapter) {
     async function run({ reveal = true, activeChanged = false } = {}) {
         const current = ++request;
         const shellKey = adapter.getShellKey();
-        const tabs = adapter.getTabs();
-        const visibility = new Map();
-        for (const tab of tabs) {
-            const byName = nameMatches(tab);
-            visibility.set(tab.id, { match: byName, byName, count: 0 });
-        }
-        const ready = Promise.resolve(adapter.ensureReady());
+        adapter.clearOtherResults?.();
+        const visibility = matchNames(shellKey);
+        const ready = Promise.resolve(adapter.ensureReady(shellKey));
         // Pages that are already built answer within the same task. Pages that are still loading (the first query)
         // keep the list as it is, so a query that only the pages' contents match does not flash the empty message.
         let built;
@@ -593,28 +640,12 @@ export function createSidebarSearch(adapter) {
         applying = true;
         try {
             restoreFilteredRows();
-            const analyses = new Map();
-            for (const tab of tabs) {
-                const roots = adapter.getRoots(tab.id);
-                if (roots) analyses.set(tab.id, { roots, ...analyzeSearchRoots(roots, tokens, { isAvailable: adapter.isAvailable, getGroups: getCachedGroups }) });
-            }
-            const entries = new Map();
-            for (const match of adapter.getContentMatches(rawQuery)) {
-                if (!textMatchesAll(normalizeSearchText(match.searchText), tokens)) continue;
-                if (!entries.has(match.tabId)) entries.set(match.tabId, new Set());
-                entries.get(match.tabId).add(match.key);
-            }
-            for (const tab of tabs) {
-                const state = visibility.get(tab.id);
-                state.count = (analyses.get(tab.id)?.count ?? 0) + (entries.get(tab.id)?.size ?? 0);
-                state.match = state.byName || state.count > 0;
-            }
+            matchContents(shellKey, visibility);
             renderTabs(visibility);
 
             const activeId = adapter.getActiveTabId();
-            const active = analyses.get(activeId);
             const activeState = visibility.get(activeId);
-            const shown = active && activeState?.match ? active : null;
+            const shown = activeState?.match ? activeState.analysis : null;
             if (shown) {
                 // A page that the search names (its name or an alias) shows all of its rows; the others show what matched.
                 if (!activeState.byName) {
@@ -633,6 +664,7 @@ export function createSidebarSearch(adapter) {
             structureObserver?.takeRecords();
             hiddenObserver?.takeRecords();
         }
+        scheduleOtherResults(current, shellKey);
     }
 
     function clear() {
@@ -644,6 +676,7 @@ export function createSidebarSearch(adapter) {
         rootGroupsCache.clear();
         clearTimeout(revealTimer);
         stopObserving();
+        adapter.clearOtherResults?.();
         adapter.getTabList()?.removeAttribute('aria-busy');
         restoreFilteredRows();
         clearTextHighlights();
