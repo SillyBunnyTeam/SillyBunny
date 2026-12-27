@@ -6,6 +6,7 @@ on:
       - staging
       - release
 
+# SillyBunny: inspects merged PR references via gh api on push without a SillyTavern repo guard, falls back to github.token when app credentials are unset, and pins newer action SHAs.
 permissions:
   contents: read
   issues: write

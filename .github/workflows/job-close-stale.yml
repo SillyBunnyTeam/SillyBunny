@@ -6,6 +6,7 @@ on:
   schedule:
     - cron: '0 0 * * *' # Runs every day at midnight UTC
 
+# SillyBunny: runs without a SillyTavern repo guard, falls back to github.token when app credentials are unset, keeps SillyBunny's stale wording and exemptions, and pins newer action SHAs.
 permissions:
   contents: read
   issues: write

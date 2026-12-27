@@ -3,6 +3,7 @@ name: ⚔️ Check Merge Conflicts
 on:
   # So that PRs touching the same files as the push are updated
   push:
+  # SillyBunny: replaces pull_request_target with scheduled and manual scans, omits the SillyTavern repo guard, falls back to github.token when app credentials are unset, comments on conflicts, and pins newer action SHAs.
   # Non-push events scan every open PR, so this clears `dirtyLabel` once conflicts are resolved,
   # including on fork PRs. Replaces `pull_request_target`, which GitHub blocks by default on public repos from 2026-11-02.
   schedule:

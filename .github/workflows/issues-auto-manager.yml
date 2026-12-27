@@ -2,6 +2,7 @@ name: 🛠️ Issues Manager
 
 on:
   issues:
+    # SillyBunny: keeps SillyBunny's YAML comment-config workflow, optional GitHub App token fallback to github.token, and newer pinned action SHAs.
     types: [opened, edited, labeled, unlabeled]
 
 permissions:
