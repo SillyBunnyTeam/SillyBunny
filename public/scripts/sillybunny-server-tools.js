@@ -960,7 +960,7 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
         return false;
     }
 
-    async function refreshServerAdminPanel({ includeConfig = false, forceConfig = false } = {}) {
+    async function refreshServerAdminPanel({ includeConfig = false, forceConfig = false, thumbnailsOnly = false } = {}) {
         const state = getServerAdminState();
         const refs = getServerAdminRefs();
         const shouldLoadConfig = includeConfig || forceConfig || !state.configLoaded;
@@ -978,7 +978,7 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
             refs.configState.dataset.state = 'loading';
         }
 
-        const statusPromise = requestServerAdmin('/api/server-admin/status');
+        const statusPromise = thumbnailsOnly ? null : requestServerAdmin('/api/server-admin/status');
         const configPromise = shouldLoadConfig ? requestServerAdmin('/api/server-admin/config/get') : null;
         const thumbnailPromise = shouldLoadThumbnails
             ? requestServerAdmin('/api/server-admin/config/thumbnail-settings/get')
@@ -1023,7 +1023,9 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
         }
 
         try {
-            const statusData = await statusPromise;
+            // A switch to Server during the shared load cannot start another refresh.
+            if (thumbnailsOnly && !isShellTabOpen('right', 'server')) return;
+            const statusData = await (statusPromise ?? requestServerAdmin('/api/server-admin/status'));
             renderServerAdminStatus(statusData);
         } catch (error) {
             const tone = error?.status === 403 ? 'warn' : 'danger';
@@ -1718,8 +1720,8 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
             return {
                 id, panel, searchRoot: column,
                 onActivate() {
-                    if (isShellOpen('right') && !state.busy && (id === 'server' || !state.thumbnailSettingsLoaded)) {
-                        void refreshServerAdminPanel({ includeConfig: !state.configLoaded });
+                    if (isShellOpen('right') && (id === 'server' || !state.thumbnailSettingsLoaded)) {
+                        void refreshServerAdminPanel({ thumbnailsOnly: id === 'thumbnails' });
                     }
                 },
             };

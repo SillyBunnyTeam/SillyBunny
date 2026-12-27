@@ -904,6 +904,8 @@ export function applySettingsSectionOrder(scope, tabId) {
     }
 
     const sources = new Set();
+    // Slider Mode hides the last two inputs after the theme groups may already have moved.
+    if (tabId === 'appearance') sources.add(root.querySelector('#UI-Theme-Block'));
     const placed = [];
 
     for (const entry of order.entries) {

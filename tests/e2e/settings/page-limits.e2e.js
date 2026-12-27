@@ -13,10 +13,11 @@ const backendLimits = {
 async function checkPage(page, id, limit) {
     await openPage(page, id);
     const panel = page.locator('.sb-shell-panel-active:visible');
+    if (id === 'right:thumbnails') await expect(panel.getByRole('button', { name: 'Save Thumbnails', exact: true })).toBeEnabled();
     if (id === 'right:server') await panel.locator('#sb-branch-select').waitFor({ state: 'attached' });
     const groups = await panel.evaluate(async root => {
         const { collectSearchGroups } = await import('/scripts/sillybunny-settings-search.js');
-        const visible = element => element.getClientRects().length > 0;
+        const visible = element => element.checkVisibility();
         return collectSearchGroups(root).filter(group => visible(group.body)).map(group => ({
             name: group.title,
             count: group.rows.filter(row => visible(row.element)).reduce((sum, { element }) => {
