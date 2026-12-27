@@ -129,7 +129,8 @@ inEngines(() => {
             const field = await openSearch(page, 'left:sampling');
             await field.fill('dark mode');
             const other = page.getByRole('button', { name: 'Show in Customize, 1 matching setting' });
-            await expect(other).toBeVisible();
+            // The first count builds the other section's pages, which takes WebKit a few seconds.
+            await expect(other).toBeVisible({ timeout: 15000 });
             await expect(page.locator('#sb-settings-tab-list .sb-settings-tab-empty')).toBeVisible();
             await field.press('Tab');
             await expect(page.locator('#sb-settings-search-row .sb-search-entry__clear')).toBeFocused();
@@ -152,7 +153,7 @@ inEngines(() => {
             await field.fill('streaming');
             await expect(page.locator('[data-sb-settings-tab="messages"] .sb-settings-tab-badge')).toBeVisible();
             const other = page.getByRole('button', { name: /^Show in Backend, \d+ matching settings/ });
-            await expect(other).toBeVisible();
+            await expect(other).toBeVisible({ timeout: 15000 });
             const count = Number(await other.locator('.sb-settings-tab-badge').textContent());
             await other.click();
             await expect(page.locator('#sb-settings-sidebar-title')).toHaveText('Backend');

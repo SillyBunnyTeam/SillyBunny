@@ -25,6 +25,8 @@ const MAX_HIGHLIGHT_RANGES = 600;
 const REVEAL_DELAY_MS = 180;
 const ACTIVATION_REVEAL_DELAY_MS = 40;
 const REAPPLY_DELAY_MS = 150;
+// The first build of the other shell's pages can block the browser for a moment, so it waits for a pause in the typing.
+const OTHER_SHELL_DELAY_MS = 500;
 
 const GROUP_BODY_SELECTOR = '.ds-pref-group, .sb-settings-category-body';
 // Lists of entities have their own filter, and a list that is a row of the page is not a boxed list of settings.
@@ -545,7 +547,7 @@ export function createSidebarSearch(adapter) {
         const other = adapter.getOtherShell?.(shellKey);
         if (!other) return;
         const isCurrent = () => current === request && adapter.getOtherShell(shellKey) === other;
-        // Let the local results paint before building the unopened pages. Only the latest query needs a count.
+        // Let the local results paint first. Only the latest query needs a count.
         requestAnimationFrame(() => setTimeout(async () => {
             if (!isCurrent()) return;
             // Nothing changes the pages of the other shell while this one is open, so they are built once.
@@ -560,7 +562,7 @@ export function createSidebarSearch(adapter) {
             const count = matches.reduce((sum, [, state]) => sum + Math.max(1, state.count), 0);
             const first = matches.find(([, state]) => state.byName) ?? matches[0];
             if (first) adapter.showOtherResults(other, first[0], count);
-        }, 0));
+        }, preparedShell === other ? 0 : OTHER_SHELL_DELAY_MS));
     }
 
     const onBackendChange = event => {
