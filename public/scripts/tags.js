@@ -62,6 +62,8 @@ export {
     sortTags,
     compareTagsForSort,
     removeTagFromMap,
+    // SillyBunny: personas share the tags (sillybunny-persona-labels.js).
+    getTag,
 };
 
 const CHARACTER_FILTER_SELECTOR = '#rm_characters_block .rm_tag_filter';
@@ -2033,6 +2035,11 @@ async function onTagRestoreFileSelect(e) {
         tags.push(tag);
     }
 
+    // SillyBunny: a tag that was overwritten can have another id now, which the records of personas follow.
+    for (const descriptor of Object.values(power_user.persona_descriptions)) {
+        if (Array.isArray(descriptor?.tags)) descriptor.tags = descriptor.tags.map(id => idToActualTagIdMap.get(id) ?? id).filter(onlyUnique);
+    }
+
     // Import tag_map
     for (const key of Object.keys(data.tag_map)) {
         const tagIds = data.tag_map[key];
@@ -2102,7 +2109,8 @@ function onTagsBackupClick() {
 
 async function onTagsPruneClick() {
     // Get tags which have zero tag map entries
-    const allTagsInTagMaps = new Set(Object.values(tag_map).flat());
+    // SillyBunny: personas keep the ids of their tags in their own record.
+    const allTagsInTagMaps = new Set([...Object.values(tag_map), ...Object.values(power_user.persona_descriptions).map(descriptor => descriptor?.tags ?? [])].flat());
     const tagsToPrune = tags.filter(tag => !allTagsInTagMaps.has(tag.id));
 
     // Get tag maps referring to deleted entities
@@ -2294,6 +2302,13 @@ function removeTagById(id, mergeTagId = null) {
             tag_map[key] = tag_map[key].filter(x => x !== id);
             if (mergeTagId) tag_map[key].push(mergeTagId);
         }
+    }
+
+    // SillyBunny: personas keep the ids of their tags in their own record.
+    for (const descriptor of Object.values(power_user.persona_descriptions)) {
+        if (!descriptor?.tags?.includes(id)) continue;
+        descriptor.tags = descriptor.tags.filter(x => x !== id && x !== mergeTagId);
+        if (mergeTagId) descriptor.tags.push(mergeTagId);
     }
 
     const index = tags.findIndex(x => x.id === id);

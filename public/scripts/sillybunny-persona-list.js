@@ -8,23 +8,31 @@ import {
 } from './personas.js';
 import { closeActionMenu, isActionMenuOpen, openActionMenu } from './sillybunny-action-menu.js';
 import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
-import { createEntityRow, entityKey, entityRowMotionKey } from './sillybunny-editor/entity-row.js';
+import { createEntityRow, entityKey, entityRowMotionKey, releaseTagChips } from './sillybunny-editor/entity-row.js';
 import { createFolderMotion, createFolderRow, decorateFolderSections, folderCountLabel } from './sillybunny-editor/folder-row.js';
-import { createListHeader, foldedHeaderItems, watchHeaderButton } from './sillybunny-editor/list-header.js';
+import { createListHeader, watchHeaderButton } from './sillybunny-editor/list-header.js';
 import { bindListKeyboard, createRowCountItems, readListRowCount, reconcileRows, rowEntry } from './sillybunny-editor/list-rows.js';
 import { createListSearch } from './sillybunny-editor/list-search.js';
 import { createListShowMore } from './sillybunny-editor/list-show-more.js';
 import { objectNavigation } from './sillybunny-editor/object-navigation.js';
+import { openPicker } from './sillybunny-editor/picker.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { personaSubtitle } from './sillybunny-entity-subtitles.js';
 import { getFolderId, getFolders, setFolder, setFolderExpanded, subscribe as subscribeFolders } from './sillybunny-folders.js';
 import { animateListChange } from './sillybunny-motion.js';
+import { createPersonaFilters } from './sillybunny-persona-filters.js';
+import { addPersonasTagByName, getPersonaTags, isPersonaFavorite, renderPersonaTags, setPersonasFavorite, setPersonasTag } from './sillybunny-persona-labels.js';
 import { registerPersonaView } from './sillybunny-persona-views.js';
+import { tags } from './tags.js';
 import { accountStorage } from './util/AccountStorage.js';
 
 const ROW_COUNT_KEY = 'Personas_PerPage';
+// SillyTavern's own persona panel reads and writes this key too.
+const GRID_KEY = 'Personas_GridView';
+// `persona_sort_order` is SillyTavern's and knows only A-Z and Z-A, so the third order has a key of its own.
+const FAVORITES_FIRST_KEY = 'SillyBunny_Personas_FavoritesFirst';
 // The list of characters animates a change up to this many rows too.
 const ANIMATED_ROW_LIMIT = 50;
 const CHANGE_WEIGHT = { states: 0, persona: 1, avatar: 2, list: 3 };
@@ -68,6 +76,21 @@ function menuItem(label, glyph, action, options = {}) {
 }
 
 const batchSize = () => readListRowCount(accountStorage.getItem(ROW_COUNT_KEY));
+const isGrid = () => accountStorage.getItem(GRID_KEY) === 'true';
+
+function sortOrder() {
+    return accountStorage.getItem(FAVORITES_FIRST_KEY) === 'true' ? 'favorites' : power_user.persona_sort_order;
+}
+
+function setSortOrder(order) {
+    accountStorage.setItem(FAVORITES_FIRST_KEY, String(order === 'favorites'));
+    power_user.persona_sort_order = order === 'desc' ? 'desc' : 'asc';
+    saveSettingsDebounced();
+}
+
+function manageTags() {
+    document.querySelector('#rm_characters_block .manageTags')?.click();
+}
 
 function openFolderManager() {
     return globalThis.SillyBunnyFolderManager?.open?.('personas')
@@ -78,6 +101,7 @@ function openFolderManager() {
 function personaBadges(avatarId) {
     const state = getPersonaEditorStates(avatarId);
     return [
+        [isPersonaFavorite(avatarId), 'star', t`Favorites`],
         [state.default, 'crown', t`Default Persona`],
         [state.locked.chat, 'lock', t`Persona Is Locked to the Current Chat`],
         [state.locked.character, 'link', t`Persona Is Locked to the Current Character`],
@@ -127,7 +151,6 @@ export function mountPersonaList(container) {
     let restoreState = null;
 
     const section = element('section', 'sb-character-list sb-persona-list');
-    section.dataset.grid = 'false';
     section.hidden = true;
     section.setAttribute('aria-label', t`Personas`);
     const header = createListHeader({
@@ -136,12 +159,16 @@ export function mountPersonaList(container) {
         actions: [
             { id: 'search', label: t`Search`, icon: 'magnifying-glass', toggle: true, onActivate: () => search.toggle() },
             { id: 'new', label: t`New`, icon: 'plus', onActivate: () => run(createPersona) },
-            { id: 'sort', label: t`Sort`, icon: 'arrow-down-wide-short', menu: true, toggle: true, onActivate: openSortMenu },
+            {
+                id: 'sort', label: t`View Options`, icon: 'caret-down', menu: true, toggle: true, onActivate: trigger => openViewMenu(trigger),
+                main: { id: 'view', label: t`Grid View`, icon: 'table-cells-large', onActivate: () => setGrid(!isGrid()) },
+            },
             { id: 'more', label: t`More…`, icon: 'ellipsis-vertical', menu: true, onActivate: openListMenu },
         ],
     });
+    const viewControl = header.button('sort').parentElement;
     const stopFit = watchHeaderButton({
-        bar: header.element, button: header.button('sort'), title: header.element.querySelector('.sb-list-header__title'),
+        bar: header.element, button: viewControl, title: header.element.querySelector('.sb-list-header__title'),
         menu: header.button('more'), controls: ['search', 'new', 'more'].map(id => header.button(id)),
     });
     const searchEntry = createSearchEntry({
@@ -153,6 +180,13 @@ export function mountPersonaList(container) {
     searchField.append(searchEntry.element);
     const searchStatus = element('div', 'sb-character-list__search-status');
     searchStatus.setAttribute('aria-live', 'polite');
+    const filters = createPersonaFilters({
+        onChange: () => {
+            batches = 1;
+            render();
+        },
+        onManageTags: manageTags,
+    });
     const selectionHeader = element('header', 'sb-character-list__selection-header');
     const selectionBar = element('div', 'sb-character-list__selection-bar');
     const box = element('div', 'ds-entity-list sb-character-list__box');
@@ -165,7 +199,7 @@ export function mountPersonaList(container) {
     const showMore = createListShowMore({ onShowMore: showMoreRows });
     footer.append(showMore.element);
     box.append(rowsContainer, footer, selectionBar);
-    section.append(header.element, selectionHeader, searchField, box, status, searchStatus);
+    section.append(header.element, selectionHeader, searchField, filters.element, box, status, searchStatus);
     container.append(section);
 
     const search = createListSearch({
@@ -186,8 +220,12 @@ export function mountPersonaList(container) {
     function openListMenu(trigger) {
         const transport = selector => () => document.querySelector(selector)?.click();
         menu(trigger, t`Personas`, [
-            { items: foldedHeaderItems(header.button('sort'), trigger, openSortMenu) },
+            { items: viewControl.hidden ? [menuItem(t`View Options`, 'arrow-down-wide-short', () => openViewMenu(trigger, { folded: true }))] : [] },
             { items: [menuItem(t`Select`, 'check-double', () => selection.enter(null, trigger), { disabled: bulkBusy || !allIds.length })] },
+            { items: [
+                menuItem(t`Manage Tags`, 'tags', manageTags),
+                menuItem(t`Clear All Filters`, 'filter-circle-xmark', filters.clear, { disabled: !filters.isActive }),
+            ] },
             { items: [menuItem(t`Rows Shown…`, 'list-ol', () => openRowCountMenu(trigger))] },
             { items: [menuItem(t`Manage Folders`, 'folder', openFolderManager)] },
             { items: [menuItem(t`Backup`, 'file-export', transport('#personas_backup')), menuItem(t`Restore`, 'file-import', transport('#personas_restore'))] },
@@ -201,15 +239,34 @@ export function mountPersonaList(container) {
         openPersonaSettings();
     }
 
-    function openSortMenu(trigger) {
-        menu(trigger, t`Sort`, [{
-            title: t`Sort By`,
-            items: [['asc', t`A-Z`], ['desc', t`Z-A`]].map(([order, label]) => menuItem(label, 'arrow-down-wide-short', () => {
-                power_user.persona_sort_order = order;
-                saveSettingsDebounced();
+    function setGrid(grid) {
+        accountStorage.setItem(GRID_KEY, String(grid));
+        syncView();
+    }
+
+    /** The first half of the split button names the view that it switches to. */
+    function syncView() {
+        const grid = isGrid();
+        section.dataset.grid = String(grid);
+        const button = header.button('view');
+        button.title = grid ? t`List View` : t`Grid View`;
+        button.setAttribute('aria-label', button.title);
+        button.firstElementChild.className = `fa-solid fa-${grid ? 'list' : 'table-cells-large'}`;
+        header.button('sort').setAttribute('aria-pressed', String(sortOrder() !== 'asc'));
+    }
+
+    /** `folded`: the split button gave way to the ⋮ menu, so the menu offers the views as well. */
+    function openViewMenu(trigger, { folded = false } = {}) {
+        const views = [[false, t`List`, 'list'], [true, t`Grid`, 'table-cells-large']].map(([grid, label, glyph]) => (
+            menuItem(label, glyph, () => setGrid(grid), { kind: 'radio', checked: isGrid() === grid })
+        ));
+        menu(trigger, t`View Options`, [...(folded ? [{ title: t`View`, items: views }] : []), {
+            title: t`Sort`,
+            items: [['asc', t`A-Z`], ['desc', t`Z-A`], ['favorites', t`Favorites`]].map(([order, label]) => menuItem(label, 'arrow-down-wide-short', () => {
+                setSortOrder(order);
                 batches = 1;
                 render();
-            }, { kind: 'radio', checked: power_user.persona_sort_order === order })),
+            }, { kind: 'radio', checked: sortOrder() === order })),
         }]);
     }
 
@@ -229,7 +286,10 @@ export function mountPersonaList(container) {
         const select = row ? selection.menuItem(row) : null;
         menu(trigger, record.name, [
             ...(select ? [{ items: [select] }] : []),
-            { items: [menuItem(t`Use This Persona`, 'circle-check', () => usePersona(avatarId), { disabled: getPersonaEditorStates(avatarId).inUse })] },
+            { items: [
+                menuItem(t`Use This Persona`, 'circle-check', () => usePersona(avatarId), { disabled: getPersonaEditorStates(avatarId).inUse }),
+                menuItem(t`Favorites`, 'star', () => setPersonasFavorite([avatarId], !isPersonaFavorite(avatarId)), { kind: 'check', checked: isPersonaFavorite(avatarId) }),
+            ] },
             { items: [
                 menuItem(t`Duplicate`, 'copy', () => duplicatePersona(avatarId)),
                 menuItem(t`Delete`, 'trash', () => deletePersonaRecord(avatarId), { danger: true }),
@@ -279,6 +339,28 @@ export function mountPersonaList(container) {
         ]);
     }
 
+    const favoriteSelected = avatarIds => setPersonasFavorite(avatarIds, !avatarIds.every(isPersonaFavorite));
+
+    /** Ticks the tags that every selected persona has. A pick gives a tag to all of them, or takes it from all. */
+    function tagSelected() {
+        const avatarIds = existingSelected();
+        if (!avatarIds.length) return;
+        const items = () => tags.map(tag => ({ value: tag.id, label: tag.name })).sort((left, right) => left.label.localeCompare(right.label));
+        const isApplied = tagId => avatarIds.every(avatarId => getPersonaTags(avatarId).some(tag => tag.id === tagId));
+        const picker = openPicker({
+            trigger: selectionBar.querySelector('[data-action-id="tag"]'), title: t`Tag`, multiple: true, items: items(), bounds: section,
+            getItemState: tagId => (isApplied(tagId) ? 'selected' : null),
+            onSelect: tagId => run(() => setPersonasTag(avatarIds, tagId, !isApplied(tagId))),
+            create: {
+                label: text => t`Create Tag ${text}`,
+                onCreate: name => run(async () => {
+                    await addPersonasTagByName(avatarIds, name);
+                    picker.refresh(items());
+                }),
+            },
+        });
+    }
+
     async function duplicateSelected(avatarIds) {
         for (const avatarId of avatarIds) await duplicatePersonaRecord(avatarId);
     }
@@ -316,12 +398,13 @@ export function mountPersonaList(container) {
             key: entry.key,
             ...rowContent(entry),
             avatar: { src: getThumbnailUrlForViewport('persona', avatarId, isFirefox()), alt: '' },
+            tags: true,
             suffix: [
                 rowButton(t`Edit`, 'pen', () => openEditor({ kind: 'persona-editor', id: avatarId })),
                 rowButton(t`Actions for ${getPersonaRecord(avatarId).name}`, 'ellipsis-vertical', trigger => openRowMenu(trigger, avatarId), { menu: true }),
             ],
             activation: 'activate',
-            compatClasses: { row: ['sb-persona-row', 'entity_block'], badge: ['sb-persona-row-badges'] },
+            compatClasses: { row: ['sb-persona-row', 'entity_block'], badge: ['sb-persona-row-badges'], tags: ['tags', 'tags_inline'] },
             attributes: { 'data-avatar-id': avatarId, 'data-avatar-revision': String(avatarRevision) },
         });
         const dot = element('span', 'sb-character-list__active-dot');
@@ -343,6 +426,11 @@ export function mountPersonaList(container) {
         }
         factory.update(changes);
         factory.slots.title.prepend(factory.dot);
+        const tagSignature = JSON.stringify(getPersonaTags(entry.avatarId).map(({ id, name, color, color2, is_hidden_on_character_card: hidden }) => [id, name, color, color2, hidden]));
+        if (factory.tagSignature !== tagSignature) {
+            factory.tagSignature = tagSignature;
+            renderPersonaTags(factory.slots.tags, entry.avatarId);
+        }
         const more = factory.slots.suffix.lastElementChild;
         more.title = t`Actions for ${changes.label}`;
         more.setAttribute('aria-label', more.title);
@@ -356,7 +444,7 @@ export function mountPersonaList(container) {
 
     /** Folder headers, each followed by its personas while it is open, then the personas that are in no folder. */
     function buildEntries() {
-        const filtered = Boolean(search.query.trim());
+        const filtered = Boolean(search.query.trim()) || filters.isActive;
         const folders = getFolders('personas');
         const members = new Map(folders.map(folder => [folder.id, []]));
         const unfiled = [];
@@ -387,7 +475,10 @@ export function mountPersonaList(container) {
             title: empty ? t`No Personas` : t`No Results Found`,
             description: empty ? undefined : t`Try a different search`,
             compact: true,
-            actions: empty ? [{ label: t`New`, primary: true, onActivate: () => run(createPersona) }] : [],
+            actions: [
+                ...(empty ? [{ label: t`New`, primary: true, onActivate: () => run(createPersona) }] : []),
+                ...(filters.isActive ? [{ label: t`Clear All Filters`, onActivate: filters.clear }] : []),
+            ],
         }).element);
     }
 
@@ -398,17 +489,23 @@ export function mountPersonaList(container) {
             return;
         }
         allIds = allIds.filter(avatarId => getPersonaRecord(avatarId));
-        shownIds = getPersonaDisplayAvatars(allIds, search.query);
+        filters.setPersonas(allIds);
+        shownIds = getPersonaDisplayAvatars(allIds, search.query).filter(filters.matches);
+        if (sortOrder() === 'favorites' && !search.query) shownIds.sort((left, right) => Number(isPersonaFavorite(right)) - Number(isPersonaFavorite(left)));
         const entries = buildEntries();
         const size = batchSize();
         batches = Math.min(batches, Math.max(1, Math.ceil(entries.length / size)));
         const shown = entries.slice(0, batches * size);
         header.setSubtitle(folderCountLabel(allIds.length, 'personas'));
-        header.button('sort').setAttribute('aria-pressed', String(power_user.persona_sort_order !== 'asc'));
+        syncView();
         renderStatus(entries.length > 0);
         showMore.update({ shown: shown.length, total: entries.length });
         footer.hidden = showMore.isComplete;
         const updateRows = () => {
+            const kept = new Set(shown.map(entry => entry.key));
+            for (const [key, { row }] of rows) {
+                if (!kept.has(key)) releaseTagChips(row);
+            }
             reconcileRows({ container: rowsContainer, cache: rows, entries: shown, key: entry => entry.key, signature: entry => entry.kind, create: createRow, update: updateRow });
             decorateFolderSections(rowsContainer);
             folderMotion.reveal(rowsContainer);
@@ -461,8 +558,8 @@ export function mountPersonaList(container) {
     }
 
     /**
-     * Shows a persona in the list and moves the focus to its row: it clears a search that leaves it out, opens its folder and
-     * loads its batch.
+     * Shows a persona in the list and moves the focus to its row: it clears a search and filters that leave it out, opens its
+     * folder and loads its batch.
      * @param {string} avatarId
      * @returns {Promise<boolean>} False when the persona is not in the list.
      */
@@ -471,7 +568,7 @@ export function mountPersonaList(container) {
         if (destroyed || !allIds.includes(avatarId)) return false;
         if (!shownIds.includes(avatarId)) {
             search.setQuery('', { notify: false });
-            render();
+            filters.clear();
         }
         const folderId = getFolderId('personas', avatarId);
         if (getFolders('personas').some(folder => folder.id === folderId && !folder.expanded)) setFolderExpanded('personas', folderId, true);
@@ -536,6 +633,8 @@ export function mountPersonaList(container) {
         canEnter: () => !bulkBusy && allIds.length > 0,
         openRowMenu: (row, how) => openRowMenu(how.trigger, row.dataset.avatarId, how),
         actions: [
+            { id: 'favorite', label: t`Favorite`, icon: 'fa-solid fa-star', onActivate: () => run(() => bulkAction(favoriteSelected)) },
+            { id: 'tag', label: t`Tag`, icon: 'fa-solid fa-tags', onActivate: tagSelected },
             { id: 'folder', label: t`Move to Folder`, icon: 'fa-solid fa-folder', onActivate: moveSelected },
             { id: 'duplicate', label: t`Duplicate`, icon: 'fa-solid fa-copy', onActivate: () => run(() => bulkAction(duplicateSelected)) },
             { id: 'delete', label: t`Delete`, icon: 'fa-solid fa-trash', danger: true, onActivate: () => run(() => bulkAction(deleteSelected)) },
@@ -611,6 +710,8 @@ export function mountPersonaList(container) {
             selection.destroy();
             search.destroy();
             showMore.destroy();
+            filters.destroy();
+            for (const { row } of rows.values()) releaseTagChips(row);
             header.destroy();
             section.remove();
             container.classList.remove('sb-persona-list-mounted');

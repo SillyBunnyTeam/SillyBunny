@@ -83,6 +83,27 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/object
 const openPersonaSettings = jest.fn();
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-persona-settings.js', () => ({ openPersonaSettings }));
 await jest.unstable_mockModule('../../../public/scripts/user.js', () => ({ getCurrentUserHandle: () => 'test-user' }));
+let picker;
+const openPicker = jest.fn(options => { picker = options; return { close: jest.fn(), refresh: jest.fn() }; });
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/picker.js', () => ({ openPicker, closePicker: jest.fn(), isPickerOpen: () => false }));
+const tags = [{ id: 'hero', name: 'Hero' }, { id: 'noir', name: 'Noir' }];
+await jest.unstable_mockModule('../../../public/scripts/tags.js', () => ({ tags }));
+let favorites;
+let personaTags;
+const setPersonasFavorite = jest.fn(async (ids, favorite) => {
+    for (const id of ids) favorites[favorite ? 'add' : 'delete'](id);
+    await adapter.refresh('persona', ids[0]);
+});
+const setPersonasTag = jest.fn(async (ids, tagId, applied) => {
+    for (const id of ids) personaTags[id] = [...(personaTags[id] ?? []).filter(own => own !== tagId), ...(applied ? [tagId] : [])];
+    await adapter.refresh('persona', ids[0]);
+});
+const addPersonasTagByName = jest.fn(async () => {});
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-persona-labels.js', () => ({
+    isPersonaFavorite: id => favorites.has(id), getPersonaTags: id => tags.filter(tag => personaTags[id]?.includes(tag.id)),
+    renderPersonaTags: (slot, id) => slot.replaceChildren(...(personaTags[id] ?? []).map(tag => Object.assign(document.createElement('span'), { className: 'tag', textContent: tag }))),
+    setPersonasFavorite, setPersonasTag, addPersonasTagByName,
+}));
 
 const { mountPersonaList } = await import('../../../public/scripts/sillybunny-persona-list.js');
 const { personaDraftKey } = await import('../../../public/scripts/sillybunny-persona-views.js');
@@ -90,6 +111,7 @@ const { eventSource, event_types } = await import('../../../public/scripts/event
 const folderStore = await import('../../../public/scripts/sillybunny-folders.js');
 let container;
 let mounted;
+let storage;
 
 function subscribeLegacyPersonaChatStates() {
     realPersonasBundle.personas.setPersonaEditorAdapter(adapter);
@@ -149,7 +171,12 @@ beforeEach(() => {
     listAvatars.mockImplementation(async () => [...avatarIds]);
     duplicate.mockReset();
     remove.mockReset();
-    accountStorage.getItem.mockReturnValue('5');
+    favorites = new Set();
+    personaTags = {};
+    picker = null;
+    storage = { Personas_PerPage: '5' };
+    accountStorage.getItem.mockImplementation(key => storage[key] ?? null);
+    accountStorage.setItem.mockImplementation((key, value) => { storage[key] = value; });
     setAdapter.mockImplementation(next => { adapter = next; });
     localStorage.clear();
     document.body.innerHTML = `<div id="sb-settings-page"><div id="sb_character_persona_panel"><div id="PersonaManagement">
@@ -261,8 +288,8 @@ describe('Personas list', () => {
         await mount();
         container.querySelector('[data-action-id="sort"]').click();
         await settle();
-        expect(actionMenu.sections.map(section => section.title)).toEqual(['Sort By']);
-        expect(actionMenu.sections[0].items.map(({ checked }) => checked)).toEqual([true, false]);
+        expect(actionMenu.sections.map(section => section.title)).toEqual(['Sort']);
+        expect(actionMenu.sections[0].items.map(({ checked }) => checked)).toEqual([true, false, false]);
         await menuAction('Z-A', '[data-action-id="sort"]');
         expect(power_user.persona_sort_order).toBe('desc');
         expect(saveSettingsDebounced).toHaveBeenCalled();
@@ -400,13 +427,13 @@ describe('Personas list', () => {
         expect(usePersona).not.toHaveBeenCalled();
     });
 
-    test('the row menu offers Select, Use This Persona, Duplicate and Delete', async () => {
+    test('the row menu offers Select, Use This Persona, Favorites, Duplicate and Delete', async () => {
         await mount();
         const rowMenu = '.sb-persona-row .ds-entity-row__suffix [aria-haspopup="menu"]';
         container.querySelector(rowMenu).click();
         await settle();
         const items = () => actionMenu.sections.flatMap(section => section.items);
-        expect(items().map(({ label }) => label)).toEqual(['Select', 'Use This Persona', 'Duplicate', 'Delete']);
+        expect(items().map(({ label }) => label)).toEqual(['Select', 'Use This Persona', 'Favorites', 'Duplicate', 'Delete']);
         expect(items().at(-1).danger).toBe(true);
         await menuAction('Use This Persona', rowMenu);
         expect(usePersona).toHaveBeenCalledWith(avatarIds[0]);
@@ -670,7 +697,7 @@ describe('Personas list', () => {
             expect(field.contains(sort)).toBe(false);
             expect(container.querySelector('.sb-character-list__header').contains(sort)).toBe(true);
             expect([...container.querySelectorAll('.sb-character-list__header button')].map(node => node.getAttribute('aria-label')))
-                .toEqual(['Search', 'New', 'Sort', 'More…']);
+                .toEqual(['Search', 'New', 'Grid View', 'View Options', 'More…']);
         });
 
         test('the sort button shows a non-default order, and the Search toggle shows only whether the search field is shown', async () => {
@@ -725,7 +752,7 @@ describe('Personas list', () => {
             expect(editor.dataset.selectionMode).toBe('true');
             expect(container.querySelector('.sb-character-list__selection-header .sb-selection-header')).not.toBeNull();
             expect([...container.querySelectorAll('.sb-character-list__selection-bar [data-action-id]')].map(node => node.dataset.actionId))
-                .toEqual(['folder', 'duplicate', 'delete']);
+                .toEqual(['favorite', 'tag', 'folder', 'duplicate', 'delete']);
             expect([...container.querySelectorAll('.sb-persona-row .ds-entity-row__suffix')].every(node => node.inert)).toBe(true);
             container.querySelector('.sb-selection-cancel').click();
             await settle();
@@ -894,13 +921,195 @@ describe('Personas list', () => {
                 container.querySelector('[data-action-id="more"]').click();
                 await settle();
                 expect(actionMenu.sections.flatMap(section => section.items).map(item => item.label)).toEqual([
-                    'Select', 'Rows Shown…', 'Manage Folders', 'Backup', 'Restore', 'Usage Stats', 'Persona Settings',
+                    'Select', 'Manage Tags', 'Clear All Filters', 'Rows Shown…', 'Manage Folders', 'Backup', 'Restore', 'Usage Stats', 'Persona Settings',
                 ]);
                 await menuAction('Manage Folders');
                 expect(open).toHaveBeenCalledWith('personas');
             } finally {
                 delete globalThis.SillyBunnyFolderManager;
             }
+        });
+    });
+
+    describe('grid view', () => {
+        const view = () => headerButton('view');
+
+        test('the split button switches the view, which is saved under SillyTavern\'s key and read again', async () => {
+            await mount();
+            const list = container.querySelector('.sb-persona-list');
+            expect([list.dataset.grid, view().title]).toEqual(['false', 'Grid View']);
+            view().click();
+            expect([list.dataset.grid, view().title, view().getAttribute('aria-label')]).toEqual(['true', 'List View', 'List View']);
+            expect(storage.Personas_GridView).toBe('true');
+            mounted.destroy();
+            await mount();
+            expect(container.querySelector('.sb-persona-list').dataset.grid).toBe('true');
+            view().click();
+            expect(storage.Personas_GridView).toBe('false');
+        });
+
+        test('a header without room for the split button offers the views and the order in the list menu', async () => {
+            await mount();
+            headerButton('more').click();
+            await settle();
+            expect(actionMenu.sections[0].items[0].label).toBe('Select');
+            closeActionMenu();
+            headerButton('sort').parentElement.hidden = true;
+            await menuAction('View Options');
+            expect(actionMenu.sections.map(({ title, items }) => [title, items.map(item => item.label)])).toEqual([
+                ['View', ['List', 'Grid']], ['Sort', ['A-Z', 'Z-A', 'Favorites']],
+            ]);
+            actionMenu.sections[0].items[1].onSelect();
+            await settle();
+            expect(container.querySelector('.sb-persona-list').dataset.grid).toBe('true');
+        });
+    });
+
+    describe('favorites', () => {
+        test('the row menu marks a persona, whose row then has a star', async () => {
+            await mount();
+            const rowMenu = '.sb-persona-row [aria-haspopup="menu"]';
+            await menuAction('Favorites', rowMenu);
+            expect(setPersonasFavorite).toHaveBeenLastCalledWith([avatarIds[0]], true);
+            expect(container.querySelector('.sb-persona-row .sb-persona-row-badges i').title).toBe('Favorites');
+            await menuAction('Favorites', rowMenu);
+            expect(setPersonasFavorite).toHaveBeenLastCalledWith([avatarIds[0]], false);
+            expect(container.querySelector('.sb-persona-row .sb-persona-row-badges i')).toBeNull();
+        });
+
+        test('the third order puts them first and leaves SillyTavern\'s order on a value that it knows', async () => {
+            favorites.add('avatar-2.png');
+            await mount();
+            await menuAction('Favorites', '[data-action-id="sort"]');
+            expect(rowIds()).toEqual(['avatar-2.png', 'avatar-0.png', 'avatar-1.png']);
+            expect(power_user.persona_sort_order).toBe('asc');
+            expect(headerButton('sort').getAttribute('aria-pressed')).toBe('true');
+            await menuAction('A-Z', '[data-action-id="sort"]');
+            expect(rowIds()).toEqual(['avatar-0.png', 'avatar-1.png', 'avatar-2.png']);
+            expect(headerButton('sort').getAttribute('aria-pressed')).toBe('false');
+        });
+
+        test('selection mode marks all of the selected ones, and unmarks them once all are marked', async () => {
+            favorites.add('avatar-0.png');
+            await mount();
+            for (const expected of [true, false]) {
+                await menuAction('Select');
+                container.querySelectorAll('.sb-persona-row').forEach((row, index) => { if (index < 2) row.click(); });
+                container.querySelector('.sb-character-list__selection-bar [data-action-id="favorite"]').click();
+                await settle();
+                expect(setPersonasFavorite).toHaveBeenLastCalledWith(['avatar-0.png', 'avatar-1.png'], expected);
+            }
+        });
+    });
+
+    describe('tags and filters', () => {
+        const star = () => container.querySelector('.sb-character-list__filters .is-favorites');
+        const tagButton = () => container.querySelector('.sb-character-list__filters button:not(.is-favorites)');
+
+        beforeEach(() => {
+            personaTags = { 'avatar-0.png': ['hero'], 'avatar-1.png': ['hero', 'noir'] };
+            favorites.add('avatar-1.png');
+        });
+
+        test('a row shows the tags of its persona and follows a change of them', async () => {
+            await mount();
+            const chips = () => [...container.querySelectorAll('.sb-persona-row')].map(row => [...row.querySelectorAll('.tag')].map(tag => tag.textContent));
+            expect(chips()).toEqual([['hero'], ['hero', 'noir'], []]);
+            await setPersonasTag(['avatar-2.png'], 'noir', true);
+            expect(chips()[2]).toEqual(['noir']);
+        });
+
+        test('a press on the star shows only favorites, the next leaves them out, the third ends the filter', async () => {
+            await mount();
+            const shown = [];
+            for (let press = 0; press < 3; press++) {
+                star().click();
+                shown.push([rowIds(), star().getAttribute('aria-pressed'), star().classList.contains('is-active'), star().classList.contains('is-excluded')]);
+            }
+            expect(shown).toEqual([
+                [['avatar-1.png'], 'true', true, false],
+                [['avatar-0.png', 'avatar-2.png'], 'true', false, true],
+                [['avatar-0.png', 'avatar-1.png', 'avatar-2.png'], 'false', false, false],
+            ]);
+        });
+
+        test('the tag menu offers the tags in use, and several narrow the list together', async () => {
+            personaTags['avatar-1.png'] = ['hero'];
+            await mount();
+            tagButton().click();
+            expect(picker.items.map(item => item.label)).toEqual(['Hero']);
+            await setPersonasTag(['avatar-1.png'], 'noir', true);
+            tagButton().click();
+            expect(picker.items.map(item => item.label)).toEqual(['Hero', 'Noir']);
+            picker.onSelect('hero');
+            expect(rowIds()).toEqual(['avatar-0.png', 'avatar-1.png']);
+            picker.onSelect('noir');
+            expect(rowIds()).toEqual(['avatar-1.png']);
+            expect(tagButton().querySelector('.sb-tag-filter-menu-count').textContent).toBe('2');
+            picker.onSelect('noir');
+            expect([picker.getItemState('hero'), picker.getItemState('noir')]).toEqual(['selected', 'excluded']);
+            expect(rowIds()).toEqual(['avatar-0.png']);
+        });
+
+        test('filters open a closed folder for its matches and hide a folder without any', async () => {
+            const cast = folderStore.createFolder('personas', 'Cast', { expanded: false });
+            folderStore.createFolder('personas', 'Empty');
+            folderStore.setFolder('personas', ['avatar-1.png'], cast.id);
+            await mount();
+            expect(rowIds()).toEqual(['avatar-0.png', 'avatar-2.png']);
+            star().click();
+            expect(rowIds()).toEqual(['avatar-1.png']);
+            expect([...container.querySelectorAll('.sb-folder-row .ds-entity-row__title')].map(title => title.textContent)).toEqual(['Cast']);
+            expect(folderStore.getFolders('personas')[0].expanded).toBe(false);
+        });
+
+        test('a list without matches offers to clear the filters, and so does the list menu', async () => {
+            favorites.clear();
+            await mount();
+            star().click();
+            expect(container.querySelector('.sb-status-page__title').textContent).toBe('No Results Found');
+            [...container.querySelectorAll('.sb-character-list__status button')].at(-1).click();
+            expect(rowIds()).toHaveLength(3);
+            star().click();
+            await menuAction('Clear All Filters');
+            expect(rowIds()).toHaveLength(3);
+        });
+
+        test('reveal() clears filters that leave the persona out', async () => {
+            await mount();
+            star().click();
+            expect(await mounted.reveal('avatar-2.png')).toBe(true);
+            expect(rowIds()).toHaveLength(3);
+        });
+
+        test('a tag that no persona has any more is no longer a filter, and without tags the menu is gone', async () => {
+            await mount();
+            tagButton().click();
+            picker.onSelect('noir');
+            expect(rowIds()).toEqual(['avatar-1.png']);
+            personaTags = {};
+            await adapter.refresh('persona');
+            expect(rowIds()).toHaveLength(3);
+            expect(tagButton().hidden).toBe(true);
+        });
+
+        test('selection mode ticks the tags that all have, and a pick gives a tag to all or takes it from all', async () => {
+            await mount();
+            await menuAction('Select');
+            container.querySelectorAll('.sb-persona-row').forEach((row, index) => { if (index < 2) row.click(); });
+            container.querySelector('.sb-character-list__selection-bar [data-action-id="tag"]').click();
+            await settle();
+            expect(picker.items.map(({ value }) => [value, picker.getItemState(value)])).toEqual([['hero', 'selected'], ['noir', null]]);
+            picker.onSelect('noir');
+            await settle();
+            expect(setPersonasTag).toHaveBeenLastCalledWith(['avatar-0.png', 'avatar-1.png'], 'noir', true);
+            picker.onSelect('hero');
+            await settle();
+            expect(setPersonasTag).toHaveBeenLastCalledWith(['avatar-0.png', 'avatar-1.png'], 'hero', false);
+            picker.create.onCreate('Villain');
+            await settle();
+            expect(addPersonasTagByName).toHaveBeenCalledWith(['avatar-0.png', 'avatar-1.png'], 'Villain');
+            expect(container.querySelector('.sb-persona-list').dataset.selectionMode).toBe('true');
         });
     });
 

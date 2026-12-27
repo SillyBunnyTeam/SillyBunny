@@ -624,14 +624,16 @@ body.reduced-motion .sb-folder-row .ds-entity-row__chevron {
     opacity: 1 !important;
 }
 
-.ds-tag-filter .tag.actionable.excluded {
+.ds-tag-filter .tag.actionable.excluded,
+.ds-tag-filter .sb-tag-filter-menu-button.is-excluded {
     position: relative;
     background: color-mix(in srgb, var(--sb-color-danger) 16%, transparent) !important;
     color: var(--sb-color-danger) !important;
     opacity: 1 !important;
 }
 
-.ds-tag-filter .tag.actionable.excluded::after {
+.ds-tag-filter .tag.actionable.excluded::after,
+.ds-tag-filter .sb-tag-filter-menu-button.is-excluded::after {
     position: absolute;
     inset-block-start: 2px;
     inset-inline-end: 2px;
@@ -664,6 +666,11 @@ body.reduced-motion .sb-folder-row .ds-entity-row__chevron {
 .ds-tag-filter .tag:focus-visible {
     outline: none;
     box-shadow: var(--sb-focus-ring-inset);
+}
+
+.ds-tag-filter .sb-tag-filter-menu-button.is-favorites.is-active {
+    background: color-mix(in srgb, var(--sb-color-warning) 16%, transparent) !important;
+    color: var(--sb-color-warning) !important;
 }
 
 [data-sb-tag-menu='true'] .rm_tag_filter .tag:not(.actionable),

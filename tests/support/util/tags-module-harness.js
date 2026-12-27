@@ -131,6 +131,7 @@ export async function importTagsModule(options = {}) {
             bogus_folders: false,
             main_text_color: 'white',
             tag_filter_mode: 0,
+            persona_descriptions: {},
         },
         storage: new Map(Object.entries(options.accountStorage ?? {})),
     };

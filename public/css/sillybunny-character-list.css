@@ -249,6 +249,7 @@
     display: flex;
     flex: 0 0 auto;
     align-items: center;
+    gap: 2px;
     min-width: 0;
     padding: 0 8px;
     border-bottom: 1px solid var(--sb-shell-border);

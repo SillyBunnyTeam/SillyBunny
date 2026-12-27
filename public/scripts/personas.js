@@ -2490,6 +2490,9 @@ async function duplicatePersona(avatarId, { silent = false, select = false } = {
         lorebook: descriptor?.lorebook ?? '',
         title: descriptor?.title ?? '',
         appendices: getPersonaAppendices(avatarId).map(appendix => ({ ...appendix })),
+        // SillyBunny: a copy keeps the favorites mark and the tags, as the copy of a character does.
+        ...(descriptor?.fav && { fav: true }),
+        ...(Array.isArray(descriptor?.tags) && { tags: [...descriptor.tags] }),
     };
 
     await uploadUserAvatar(getUserAvatar(avatarId), newAvatarId);
@@ -3631,6 +3634,22 @@ export async function setPersonaLorebook(avatarId, bookName) {
     updatePersonaUIStates();
     await eventSource.emit(event_types.PERSONA_UPDATED, avatarId);
     return true;
+}
+
+/**
+ * SillyBunny: changes the stored records of personas that need no other upkeep, such as the favorites mark and the tags.
+ * @param {string[]} avatarIds
+ * @param {(descriptor: object) => void} update
+ */
+export async function updatePersonaDescriptors(avatarIds, update) {
+    const updated = avatarIds.filter(avatarId => {
+        const descriptor = getPersonaEditorDescriptor(avatarId);
+        if (descriptor) update(descriptor);
+        return Boolean(descriptor);
+    });
+    if (!updated.length) return;
+    saveSettingsDebounced();
+    for (const avatarId of updated) await eventSource.emit(event_types.PERSONA_UPDATED, avatarId);
 }
 
 export async function setPersonaAppendicesActive(avatarId, ids) {

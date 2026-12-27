@@ -14,8 +14,10 @@ import {
 import * as model from './sillybunny-persona-model.js';
 import { personaDraftKey } from './sillybunny-persona-views.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
+import { createTagRow } from './sillybunny-editor/tag-filter-menu.js';
 import { createRow, createSwitchRow, createEntryRow, createTextAreaField, createPropertyRow, createExpanderRow, createButtonRow, createPrefGroup, releaseRowIds } from './sillybunny-editor/rows.js';
 import { getFolderId, getFolders, setFolder } from './sillybunny-folders.js';
+import { addPersonasTagByName, getPersonaTags, setPersonasTag } from './sillybunny-persona-labels.js';
 import { openPicker } from './sillybunny-editor/picker.js';
 import { mountEditorChrome, createDirtyMark, createTokenReadout, createSummaryRow, setSummaryText, nameByValue, attachToLabelRow, showDraftRecoveryToast, dismissDraftRecoveryToast } from './sillybunny-editor/chrome.js';
 import { createEditorSession } from './sillybunny-editor/session.js';
@@ -224,11 +226,19 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
             }
         },
     });
+    // Tags apply at once too, as the tags of a character do.
+    const tagRow = createTagRow({
+        field: 'tags', bounds: root,
+        applied: () => (currentId ? getPersonaTags(currentId).map(tag => tag.id) : []),
+        add: name => { void addPersonasTagByName([currentId], name); },
+        remove: id => { void setPersonasTag([currentId], id, false); },
+        manage: () => document.querySelector('#rm_characters_block .manageTags')?.click(),
+    });
     const inUse = createPropertyRow({ label: t`Current Persona`, field: 'inUse', value: draft.name });
     const useLabel = t`Use This Persona`;
     const use = createButtonRow({ label: useLabel, field: 'use', icon: 'circle-check', onActivate: () => { void runImmediate(() => usePersona(currentId)); } });
     const defaultPersona = createSwitchRow({ label: t`Default Persona`, field: 'default', onChange: enabled => { void runImmediate(() => setPersonaDefault(currentId, enabled)); } });
-    const identitySection = createPrefGroup({ title: t`Identity`, field: 'section-identity', rows: [identityAvatar, title, folder, inUse, use, defaultPersona] });
+    const identitySection = createPrefGroup({ title: t`Identity`, field: 'section-identity', rows: [identityAvatar, title, folder, tagRow, inUse, use, defaultPersona] });
     identitySection.section.dataset.sbSection = 'identity';
     body.append(identitySection.section);
 
@@ -551,6 +561,8 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         folderSelect.disabled = !record;
         folder.setDisabled(!record);
         folder.sync();
+        tagRow.setDisabled(!record);
+        tagRow.refresh();
     }
 
     function refreshStates() {
@@ -1009,6 +1021,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
             chrome.dispose();
             unbindConnections();
             folder.destroy();
+            tagRow.destroy();
             picker?.close();
             closeDropdown();
             for (const dropdown of dropdowns) dropdown.destroy();

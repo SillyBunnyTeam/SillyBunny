@@ -73,11 +73,11 @@ function nameWidth(bar, title) {
 
 /**
  * Folds `button` while the bar cannot hold the whole name in `title` beside every control. The need comes from the name's natural
- * width and from the other controls, never from the button's own state, so a fit cannot undo the one before it.
+ * width, the other controls and the width that the button has while it is shown, so a fit cannot undo the one before it.
  * @param {object} options
  * @param {HTMLElement} options.bar
- * @param {HTMLElement} options.button The button that folds.
- * @param {HTMLElement[]} options.controls The bar's other controls. The first one's width stands for the width of `button`.
+ * @param {HTMLElement} options.button The button that folds, or the split button that folds as one.
+ * @param {HTMLElement[]} options.controls The bar's other controls. The first one's width stands for that of a `button` that was never shown.
  * @param {HTMLElement} options.title The element that holds the name. A change of its text or of the text size fits again.
  * @param {HTMLElement} options.menu The ⋮ button that offers the folded button.
  * @returns {() => void} Stops watching.
@@ -88,7 +88,7 @@ export function watchHeaderButton({ bar, button, controls, title, menu }) {
     const widths = new Map();
     let room = 0;
     const fit = () => {
-        const unit = widths.get(controls[0]);
+        const unit = widths.get(button) || widths.get(controls[0]);
         if (!room || !unit) return;
         const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
         const others = controls.reduce((sum, control) => {
@@ -102,14 +102,17 @@ export function watchHeaderButton({ bar, button, controls, title, menu }) {
     const observer = new ResizeObserver(entries => {
         for (const entry of entries) {
             if (entry.target === bar) room = entry.contentRect.width;
-            else if (entry.target !== title) widths.set(entry.target, entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width);
+            else if (entry.target !== title) {
+                const width = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width;
+                if (width || entry.target !== button) widths.set(entry.target, width);
+            }
         }
         fit();
     });
     const textObserver = new MutationObserver(fit);
     observer.observe(bar);
     observer.observe(title);
-    for (const control of controls) observer.observe(control, { box: 'border-box' });
+    for (const control of [button, ...controls]) observer.observe(control, { box: 'border-box' });
     textObserver.observe(title, { childList: true, characterData: true, subtree: true });
     return () => {
         observer.disconnect();

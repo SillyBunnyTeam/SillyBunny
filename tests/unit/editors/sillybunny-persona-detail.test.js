@@ -1,4 +1,5 @@
 /** @jest-environment jsdom */
+/* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions are synchronous. */
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
@@ -96,6 +97,16 @@ await jest.unstable_mockModule('../../../public/scripts/personas.js', () => ({
     usePersona, setPersonaDefault, setPersonaChatLock, setPersonaCharacterConnection, removePersonaConnection,
     setPersonaLorebook, setPersonaAppendicesActive, createPersonaRecord, duplicatePersonaRecord,
     deletePersonaRecord, changePersonaImage, convertPersonaToCharacter, setPersonaEditorAdapter: jest.fn(),
+}));
+const allTags = [{ id: 'hero', name: 'Hero' }, { id: 'noir', name: 'Noir' }];
+let ownTags;
+const setPersonasTag = jest.fn(async ([avatarId], tagId, applied) => { ownTags[avatarId] = [...(ownTags[avatarId] ?? []).filter(id => id !== tagId), ...(applied ? [tagId] : [])]; });
+const addPersonasTagByName = jest.fn((avatarIds, name) => {
+    if (!allTags.some(tag => tag.name === name)) allTags.push({ id: name.toLowerCase(), name });
+    return setPersonasTag(avatarIds, allTags.find(tag => tag.name === name).id, true);
+});
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-persona-labels.js', () => ({
+    setPersonasTag, addPersonasTagByName, getPersonaTags: id => allTags.filter(tag => ownTags[id]?.includes(tag.id)),
 }));
 const { mountPersonaDetail } = await import('../../../public/scripts/sillybunny-persona-detail.js');
 const { personaDraftKey } = await import('../../../public/scripts/sillybunny-persona-views.js');
@@ -267,6 +278,7 @@ beforeEach(() => {
     deps = { state, isActive: id => activeId === id, project: jest.fn(), setUserName: jest.fn(),
         save: jest.fn(async () => true), emit: jest.fn(async () => {}), events: { PERSONA_UPDATED: 'updated', PERSONA_RENAMED: 'renamed' } };
     recoveryActions = new Map();
+    ownTags = {};
     let folderId = 0;
     folderStore.configureFolderStore({
         powerUser: { sb_folders: folderStore.normalizeFoldersData(null) }, saveSettingsDebounced: jest.fn(), idFactory: () => `folder-${++folderId}`,
@@ -639,6 +651,49 @@ describe('Scenario notes and immediate state', () => {
         expect(openWorldInfoEditor).toHaveBeenCalledWith('Book B');
         expect(navigate).toHaveBeenCalledWith({ kind: 'world-info', id: 'Book B' }, {
             from: { kind: 'persona-editor', id: 'first.png', section: 'lorebook' },
+        });
+    });
+
+    describe('Tags field', () => {
+        const row = host => host.querySelector('[data-sb-editor-field="tags"]');
+        const trigger = host => row(host).querySelector('.ds-select-row__trigger');
+        const names = host => row(host).querySelector('.ds-row-subtitle').textContent;
+
+        beforeEach(() => {
+            ownTags = { 'first.png': ['noir'] };
+            allTags.length = 2;
+            globalThis.SillyTavern = { getContext: () => ({ tags: allTags }) };
+        });
+
+        afterEach(() => { delete globalThis.SillyTavern; });
+
+        test('names the tags of the persona, ticks them first, and a pick applies at once and leaves the draft clean', () => {
+            const { host, controller } = mount();
+            expect(row(host).closest('[data-sb-section="identity"]')).not.toBeNull();
+            expect([names(host), trigger(host).textContent]).toEqual(['Noir', '1']);
+            trigger(host).click();
+            const picker = openPicker.mock.calls.at(-1)[0];
+            expect(picker.items.map(item => item.label)).toEqual(['Noir', 'Hero']);
+            picker.onSelect('hero');
+            expect(ownTags['first.png']).toEqual(['noir', 'hero']);
+            controller.refresh('persona', 'first.png');
+            expect([names(host), trigger(host).textContent]).toEqual(['Hero, Noir', '2']);
+            picker.onSelect('noir');
+            expect(ownTags['first.png']).toEqual(['hero']);
+            expect(controller.isDirty()).toBe(false);
+        });
+
+        test('a search that names no tag makes one', () => {
+            const { host, controller } = mount();
+            trigger(host).click();
+            openPicker.mock.calls.at(-1)[0].create.onCreate('Villain');
+            controller.refresh('persona', 'first.png');
+            expect(names(host)).toBe('Noir, Villain');
+        });
+
+        test('is disabled while a new persona has no record to hold tags', () => {
+            const { host } = mount({ avatarId: null, mode: 'create' });
+            expect(trigger(host).disabled).toBe(true);
         });
     });
 

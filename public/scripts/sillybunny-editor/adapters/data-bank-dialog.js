@@ -7,7 +7,7 @@ import { createStatusPage } from '../status-page.js';
 import { createIconButton } from '../dialog.js';
 
 // The rows and their lists are shared entity rows, which this deferred panel sheet draws. The idle activation skips panel sheets, so the manager requests it.
-const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' };
+const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=cf01af8468', id: 'deferred-entity-list-css' };
 
 /**
  * Resolves when the row sheet applies. A failed load resolves too, so the manager opens unstyled instead of not at all.
