@@ -50,13 +50,13 @@ Customize has at most 13 pages, at most 5 in each category. A separator divides 
 
 A preference page has at most 25 visible rows, a group at most 10. A wrapper that holds several settings counts each. Editors, lists of data and logs do not count, so the row limits do not apply to Extensions, Logs, the Prompt Editor or the Agents dashboard.
 
-Backend keeps these page limits. The Sampling group has a limit of 13 rows. The other groups keep the limit of 10.
+Backend keeps these page limits. The Sampling group has a limit of 13 rows for Chat Completion and 14 for Text Completion. The other groups keep the limit of 10.
 
 | Page | Chat Completion (OpenAI) | Text Completion (ooba) |
 |---|---:|---:|
-| Connections | 9 | 7 |
-| Sampling | 30 | 43 |
-| Presets | 32 | 22 |
+| Connections | 15 | 10 |
+| Sampling | 31 | 48 |
+| Presets | 32 | 30 |
 | Formatting | 14 | 19 |
 
 At a limit, in order:

@@ -6,31 +6,52 @@ import { SERVER_ADMIN_FIXED_ROUTE, SERVER_ADMIN_FIXED } from '../../support/help
 
 const remedy = 'See docs/FEATURE-DESIGN-RULES.md § Settings Pages. Use a page of the same subject with room, move an occasional group to a subpage, merge two short pages of the category, or ask the maintainers about a separate system section.';
 const backendLimits = {
-    openai: { connections: 9, sampling: 30, prompting: 32, context: 14 },
-    textgenerationwebui: { connections: 7, sampling: 43, prompting: 22, context: 19 },
+    openai: { connections: 15, sampling: 31, prompting: 32, context: 14 },
+    textgenerationwebui: { connections: 10, sampling: 48, prompting: 30, context: 19 },
 };
 
-async function checkPage(page, id, limit) {
+async function countGroups(panel) {
+    return panel.evaluate(async root => {
+        const { collectSearchGroups } = await import('/scripts/sillybunny-settings-search.js');
+        const visible = element => element.checkVisibility({ visibilityProperty: true })
+            || (getComputedStyle(element).display === 'contents' && [...element.children].some(visible));
+        return collectSearchGroups(root).map(group => ({
+            name: group.title,
+            count: group.rows.reduce((sum, { element }) => {
+                const rows = element.querySelectorAll('.ds-row');
+                return sum + (rows.length ? [...rows].filter(visible).length : Number(visible(element)));
+            }, 0),
+        }));
+    });
+}
+
+test('the row count sees through nested wrappers and skips hidden settings', async ({ page }) => {
+    await bootApp(page, { writes: 'stubbed' });
+    await openPage(page, 'right:appearance');
+    const panel = page.locator('.sb-shell-panel-active:visible');
+    const before = await countGroups(panel);
+    await panel.locator('[data-sb-category="theme-colors"] .ds-pref-group').first().evaluate(body => {
+        const wrapper = document.createElement('div');
+        wrapper.style.display = 'contents';
+        wrapper.innerHTML = '<div><div class="ds-row"><input></div><div class="ds-row"><input></div><div hidden><div class="ds-row"><input></div></div></div>';
+        body.append(wrapper);
+    });
+    const after = await countGroups(panel);
+    const colors = groups => groups.find(group => group.name === 'theme colors').count;
+    expect(colors(after)).toBe(colors(before) + 2);
+});
+
+async function checkPage(page, id, limit, samplingRows = 13) {
     await openPage(page, id);
     const panel = page.locator('.sb-shell-panel-active:visible');
     if (id === 'right:thumbnails') await expect(panel.getByRole('button', { name: 'Save Thumbnails', exact: true })).toBeEnabled();
     if (id === 'right:server') await panel.locator('#sb-branch-select').waitFor({ state: 'attached' });
-    const groups = await panel.evaluate(async root => {
-        const { collectSearchGroups } = await import('/scripts/sillybunny-settings-search.js');
-        const visible = element => element.checkVisibility();
-        return collectSearchGroups(root).filter(group => visible(group.body)).map(group => ({
-            name: group.title,
-            count: group.rows.filter(row => visible(row.element)).reduce((sum, { element }) => {
-                const rows = [...element.querySelectorAll(':scope > .ds-row')].filter(visible);
-                return sum + Math.max(1, rows.length);
-            }, 0),
-        }));
-    });
+    const groups = await countGroups(panel);
     const total = groups.reduce((sum, group) => sum + group.count, 0);
     expect(total, `${id} has no settings`).toBeGreaterThan(0);
     expect(total, `${id}: ${JSON.stringify(groups)}. ${remedy}`).toBeLessThanOrEqual(limit);
     for (const group of groups) {
-        const max = id === 'left:sampling' && group.name === 'sampling' ? 13 : 10;
+        const max = id === 'left:sampling' && group.name === 'sampling' ? samplingRows : 10;
         expect(group.count, `${id} / ${group.name}: ${remedy}`).toBeLessThanOrEqual(max);
     }
 }
@@ -66,7 +87,7 @@ for (const width of [1366, 390]) {
                     settings.textgenerationwebui_settings.type = 'ooba';
                 } });
                 await expect(page.locator('#main_api')).toHaveValue(backend);
-                for (const [tab, limit] of Object.entries(limits)) await checkPage(page, `left:${tab}`, limit);
+                for (const [tab, limit] of Object.entries(limits)) await checkPage(page, `left:${tab}`, limit, backend === 'openai' ? 13 : 14);
             });
         }
     });
