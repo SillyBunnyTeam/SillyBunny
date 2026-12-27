@@ -365,7 +365,6 @@ describe('sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
         { file: 'character-panel.js', factory: 'createCharacterPanelController' },
         { file: 'chat-actions-search.js', factory: 'createChatActionsSearchController' },
         { file: 'universal-search-panel.js', factory: 'createUniversalSearchController' },
-        { file: 'persona-picker.js', factory: 'createPersonaPickerController' },
     ];
 
     test('shrinks eager public/scripts/sillybunny-tabs.js boot chunk by >120 KiB from the ~579 KiB monolith', () => {

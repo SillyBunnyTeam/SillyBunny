@@ -205,7 +205,6 @@ export const CHROME_IDS = Object.freeze({
     replyPreview: 'sb_conversation_reply_preview',
     send: 'sb_conversation_send',
     railFooter: 'sb_conversation_rail_footer',
-    personaPicker: 'sb_conversation_persona_picker',
     userStatusPicker: 'sb_conversation_user_status_picker',
     pickerBackdrop: 'sb_conversation_picker_backdrop',
 });

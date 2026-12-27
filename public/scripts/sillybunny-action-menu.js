@@ -402,8 +402,8 @@ function isLeftAligned({ alignment, point, trigger, anchor, bounds }) {
  * Places the popover beside its anchor, trailing-aligned to the trigger, inside `bounds` and the visible viewport.
  * Triggers in the start half of the bounds (mirrored rows) align to their start edge instead.
  * Exported for other body-mounted popovers (the shared editor picker) so placement stays identical.
- * @param {'auto'|'start'|'end'} [alignment='auto'] Explicit inline alignment: `start` for wide picker triggers, `end` for a
- *     small menu button at the end of a row or card that sits inside much wider bounds.
+ * @param {'auto'|'start'|'end'|'center'} [alignment='auto'] Explicit inline alignment: `start` for wide picker triggers, `end` for a
+ *     small menu button at the end of a row or card that sits inside much wider bounds, `center` for a wide text such as a title.
  * @returns {string} transform-origin for the opening animation.
  */
 export function positionPopover(popover, trigger, point, boundsElement, alignment = 'auto') {
@@ -435,6 +435,9 @@ export function positionPopover(popover, trigger, point, boundsElement, alignmen
 
     const leftAligned = isLeftAligned({ alignment, point, trigger, anchor, bounds });
     let left = leftAligned ? anchor.left : anchor.right - width;
+    if (alignment === 'center') {
+        left = (anchor.left + anchor.right - width) / 2;
+    }
     if (point && left + width > bounds.right - POPOVER_MARGIN) {
         left = anchor.left - width;
     }
@@ -632,15 +635,19 @@ export function openActionMenu({ trigger, sections, title = translate('Message A
  *     Up wrap, Home and End go to the first and the last. For a short list of related controls (a pick-several list, a small form),
  *     as DESIGN.md asks: "arrow keys move around a group of related controls" (Keyboard). It is a list walk, not a spatial one, and
  *     Tab keeps its own order. A field keeps the keys that it uses itself (`ownsMenuKey()`).
+ * @param {'auto'|'start'|'end'|'center'} [options.alignment='auto'] - Popover inline alignment; see `positionPopover`.
+ * @param {HTMLElement|null} [options.returnFocusTo] - As in `openActionMenu()`, for a popover that a keyboard shortcut opens.
+ * @returns {{ close: () => void, reposition: () => void, readonly isOpen: boolean }} `reposition` places the popover again after its
+ *     content has changed its height; a sheet needs none.
  */
-export function openPopover({ trigger, content, title = '', titleLabel = null, titleInput = null, bounds = null, initialFocus = null, onClose = null, trackTrigger = true, arrowKeys = false }) {
+export function openPopover({ trigger, content, title = '', titleLabel = null, titleInput = null, bounds = null, initialFocus = null, onClose = null, trackTrigger = true, arrowKeys = false, alignment = 'auto', returnFocusTo = null }) {
     if (!(trigger instanceof HTMLElement) || !(content instanceof HTMLElement)) {
         throw new TypeError('openPopover requires a trigger and content element');
     }
     initialize();
     if (open?.trigger === trigger) {
         closeActionMenu({ restoreFocus: true });
-        return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return isActionMenuOpen(trigger); } };
+        return { close: () => closeActionMenu({ restoreFocus: true }), reposition() {}, get isOpen() { return isActionMenuOpen(trigger); } };
     }
     closeActionMenu({ animate: false, restoreFocus: false });
     let resolvedInitialFocus = false;
@@ -666,7 +673,7 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         frame.body.replaceChildren(content);
         hostOverlayLayer(frame.backdrop, frame.element);
         if (arrowKeys) frame.element.addEventListener('keydown', handleControlsKeydown);
-        open = { kind: 'sheet', frame, trigger, keyboard: false, initialFocus: getInitialFocus, onClose, trackTrigger, arrowKeys };
+        open = { kind: 'sheet', frame, trigger, keyboard: false, initialFocus: getInitialFocus, onClose, trackTrigger, arrowKeys, returnFocusTo };
         if (trackTrigger) {
             setTriggerExpanded(trigger, true);
         }
@@ -675,7 +682,7 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
         if (getInitialFocus && avoidsAutoTextFocus()) {
             focusOnlyTextEntry(content, getInitialFocus());
         }
-        return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return open?.trigger === trigger; } };
+        return { close: () => closeActionMenu({ restoreFocus: true }), reposition() {}, get isOpen() { return open?.trigger === trigger; } };
     }
 
     const popover = document.createElement('div');
@@ -693,8 +700,8 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
     popover.addEventListener('focusout', handlePopoverFocusOut);
     blockUpstreamDrawerClose(popover);
     hostOverlayLayer(popover);
-    const origin = positionPopover(popover, trigger, null, bounds);
-    open = { kind: 'popover', trigger, popover, keyboard: false, custom: true, initialFocus: getInitialFocus, onClose, bounds, trackTrigger, arrowKeys };
+    const origin = positionPopover(popover, trigger, null, bounds, alignment);
+    open = { kind: 'popover', trigger, popover, keyboard: false, custom: true, initialFocus: getInitialFocus, onClose, bounds, alignment, trackTrigger, arrowKeys, returnFocusTo };
     watchVisualViewport();
     if (trackTrigger) {
         setTriggerExpanded(trigger, true);
@@ -713,7 +720,13 @@ export function openPopover({ trigger, content, title = '', titleLabel = null, t
             focusAutoTarget(getInitialFocus?.(), { fallback: popover });
         }
     });
-    return { close: () => closeActionMenu({ restoreFocus: true }), get isOpen() { return open?.trigger === trigger; } };
+    return {
+        close: () => closeActionMenu({ restoreFocus: true }),
+        reposition() {
+            if (open?.popover === popover) positionPopover(popover, trigger, null, bounds, alignment);
+        },
+        get isOpen() { return open?.trigger === trigger; },
+    };
 }
 
 export function closeActionMenu({ animate = true, restoreFocus = false } = {}) {

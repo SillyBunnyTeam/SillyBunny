@@ -357,75 +357,44 @@ function loadUniversalSearchController() {
     return universalSearchLoader.load();
 }
 
-const personaPickerLoader = createLazyController(new URL('./sillybunny-tabs/persona-picker.js', import.meta.url), module => module.createPersonaPickerController({
-    createElement,
-    getSelection: context => bottomChatBarController.getCurrentPersonaSelection(context),
-    updateBubble: bubble => bottomChatBarController.updatePersonaBubble(bubble),
-}));
-const personaPickerGate = createLoadGate();
-let personaPickerRequestGen = 0;
+const switcherLoader = createLazyController(new URL('./sillybunny-switcher/index.js', import.meta.url), module => module);
+const switcherGate = createLoadGate();
+let switcherRequest = 0;
 
-function canOpenPersonaPicker() {
-    if (sbSettingsState.open || isHomeActive() || conversationState.conversationWorkspaceOpen) {
-        return false;
-    }
-    const container = document.getElementById('sb-bottom-chat-bar');
-    const bubble = document.getElementById('sb-persona-bubble');
-    return Boolean(
-        getBottomChatBarState().visible
-        && bubble instanceof HTMLElement
-        && bubble.isConnected
-        && !(container instanceof HTMLElement && container.classList.contains('displayNone')),
-    );
+/** Closes the quick switcher, or gives up on one that is still loading. */
+function dismissSwitcher() {
+    switcherRequest++;
+    switcherLoader.current?.closeSwitcher({ restoreFocus: false });
 }
 
-function dismissPersonaPicker() {
-    personaPickerRequestGen++;
-    if (personaPickerLoader.current) {
-        personaPickerLoader.current.close();
-        return;
-    }
-    document.getElementById('sb-persona-picker')?.remove();
-}
-
-function togglePersonaPicker() {
-    if (document.getElementById('sb-persona-picker')) {
-        personaPickerRequestGen++;
-        if (personaPickerLoader.current) {
-            personaPickerLoader.current.toggle();
-        } else {
-            document.getElementById('sb-persona-picker')?.remove();
-            document.getElementById('sb-persona-bubble')?.focus({ preventScroll: true });
-        }
+/**
+ * Opens the quick switcher of the chat mode that is open, and closes one that is open already.
+ * @param {{ returnFocusTo?: HTMLElement|null }} [options] Where the focus returns, when that is not the button of the switcher.
+ */
+function toggleSwitcher({ returnFocusTo = null } = {}) {
+    if (switcherLoader.current?.isSwitcherOpen()) {
+        switcherLoader.current.closeSwitcher();
         return Promise.resolve();
     }
-
-    if (!canOpenPersonaPicker()) {
-        return Promise.resolve();
-    }
-
-    const requestGen = ++personaPickerRequestGen;
-    return personaPickerGate(
+    const request = ++switcherRequest;
+    return switcherGate(
         'toggle',
-        () => loadControllerOrReport(() => personaPickerLoader.load(), 'Persona Menu'),
-        (picker, latestGen) => {
-            if (latestGen !== personaPickerRequestGen || !canOpenPersonaPicker()) {
-                return;
-            }
-            picker.toggle();
+        () => loadControllerOrReport(() => Promise.all([switcherLoader.load(), loadPanelStylesheets('switcher')]).then(([switcher]) => switcher), 'Quick Switcher'),
+        (switcher, latest) => {
+            const isCurrent = () => latest === switcherRequest;
+            if (isCurrent()) return switcher.openModeSwitcher({ showChat: returnToChatSurface, returnFocusTo, isCurrent });
         },
         {
-            arg: requestGen,
+            arg: request,
             hold: () => {
-                // Cancel an in-flight lazy open if Escape arrives before the picker mounts its own handler.
-                const onEscape = event => {
-                    if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) {
-                        return;
-                    }
-                    dismissPersonaPicker();
-                };
-                document.addEventListener('keydown', onEscape, true);
-                return () => document.removeEventListener('keydown', onEscape, true);
+                // Escape and a press elsewhere give up on a switcher that is still loading.
+                const abort = new AbortController();
+                const options = { capture: true, signal: abort.signal };
+                document.addEventListener('keydown', event => {
+                    if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) dismissSwitcher();
+                }, options);
+                document.addEventListener('pointerdown', dismissSwitcher, options);
+                return () => abort.abort();
             },
         },
     );
@@ -1525,10 +1494,8 @@ const bottomChatBarController = createBottomChatBarController({
     handleAutoNameChat,
     handleRenameChat,
     handleDeleteChat,
-    togglePersonaPicker,
-    dismissPersonaPicker,
-    cancelPendingPersonaPickerLoad: () => { personaPickerRequestGen += 1; },
-    refreshPersonaPicker: () => { personaPickerLoader.current?.refresh(); },
+    toggleSwitcher,
+    dismissSwitcher,
 });
 
 function getBottomChatBarState() {
@@ -5320,7 +5287,7 @@ function closeAllDropdowns({ except = '', closeSurfaces = true } = {}) {
     if (except !== 'search') setUniversalSearchOpenState(false);
 
     // Close persona picker
-    dismissPersonaPicker();
+    dismissSwitcher();
 }
 
 function toggleShellPanel(shellKey, tabId = null) {
@@ -5445,7 +5412,7 @@ function handleHomeStateChanged() {
         return;
     }
 
-    dismissPersonaPicker();
+    dismissSwitcher();
 
     const composer = document.getElementById('form_sheld');
     if (composer?.contains(document.activeElement)) {
@@ -7893,6 +7860,7 @@ function initAll() {
             if (isMobileViewport()) setSettingsMobileContentView(true);
             return characterPanelRevealPromise;
         },
+        toggleSwitcher,
         /** The persona page closed, so the Editor tab belongs to the open character or group again. */
         releasePersonaEditor() {
             personaEditorRequested = false;
@@ -8194,7 +8162,7 @@ function openSettingsPage(shellKey, tabId = null) {
     }
 
     closeAllDropdowns({ except: shellKey, closeSurfaces: false });
-    dismissPersonaPicker();
+    dismissSwitcher();
     document.getElementById('sb-mode-menu')?.remove();
 
     buildSettingsPageFor(shellKey, resolvedTab);
@@ -9114,7 +9082,7 @@ function initModeToggle() {
     document.documentElement.dataset.sbModeToggleBound = 'true';
     window.addEventListener('sb:conversation-workspace-state-changed', () => {
         if (conversationState.conversationWorkspaceOpen) {
-            dismissPersonaPicker();
+            dismissSwitcher();
         }
         syncModeToggleButton();
     });
@@ -9234,6 +9202,14 @@ function initSettingsKeyboardShortcuts() {
         if (key === 'm') {
             event.preventDefault();
             toggleChatMode();
+            return;
+        }
+
+        // It works in the message box too, because a persona is often changed in the middle of a message.
+        if (key === 'j' && !event.shiftKey) {
+            event.preventDefault();
+            // A message that the user is writing gets the focus back.
+            if (!getTopmostDialog() || switcherLoader.current?.isSwitcherOpen()) void toggleSwitcher({ returnFocusTo: isEditable ? active : null });
             return;
         }
 

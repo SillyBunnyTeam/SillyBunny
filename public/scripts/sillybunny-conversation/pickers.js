@@ -8,25 +8,18 @@ import { selectConversation } from './lazy-parts.js';
 import { withConversationSwitch } from './screen-target.js';
 import { MENU_SHEET_QUERY } from '../sillybunny-editor/breakpoints.js';
 import { closePicker, openPicker } from '../sillybunny-editor/picker.js';
-import { createLazyImage } from '../sillybunny-editor/lazy-image.js';
-import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { bindSheetGestures, createSheetHandle } from '../sillybunny-editor/sheet-gestures.js';
 import { MOTION_EASE_OUT_CUBIC, MOTION_FAST, SPRING_SHEET, play, stopMotion } from '../sillybunny-motion.js';
 import { AVAILABILITY_COPY, CHROME_IDS } from './constants.js';
 import { promptConversationText } from './dialogs.js';
 import {
     getConversationGroupById,
-    getConversationGroupIdForAvatar,
     getConversationRecord,
-    getCurrentCharAvatar,
     makeConversationGroup,
 } from './context.js';
 import { conversationData } from './conversation-data-browser.js';
 import { getCharacterForAvatar } from './media.js';
 import {
-    getActiveConversationPersonaAppendixIds,
-    getConversationPersonaAppendices,
-    getPersonaOptions,
     getUserPersonaStatus,
     getUserStatus,
     setUserPersonaStatus,
@@ -248,7 +241,7 @@ export function hideConversationPickers({ restoreFocus = false, animate = false 
     // The slide starts where the swipe left the sheet, so read the drag state before it is cleared.
     const pickerFrom = exiting?.style.transform || 'none';
     const backdropFrom = backdrop?.style.opacity || '1';
-    for (const id of [CHROME_IDS.personaPicker, CHROME_IDS.userStatusPicker]) {
+    for (const id of [CHROME_IDS.userStatusPicker]) {
         const picker = document.getElementById(id);
         if (picker instanceof HTMLElement && picker !== exiting) {
             picker.setAttribute('hidden', '');
@@ -341,104 +334,6 @@ export function toggleUserStatusPicker(anchor = getPickerAnchor('[data-sb-conver
     const resolvedAnchor = anchor instanceof HTMLElement ? anchor : getPickerAnchor('[data-sb-conversation-action="open-persona-menu"]');
     showConversationPicker(picker, resolvedAnchor, { preferBelow: true });
     picker.querySelector('button')?.focus?.({ preventScroll: true });
-}
-
-export function renderConversationPersonaPicker(picker) {
-    renderPersonaOptions(picker);
-    ensureSheetHandle(picker);
-}
-
-function renderPersonaOptions(picker) {
-    picker.innerHTML = '';
-    const personas = getPersonaOptions();
-    const anchorAvatar = getCurrentCharAvatar();
-    const groupId = getConversationGroupIdForAvatar(anchorAvatar);
-    if (!personas.length) {
-        picker.append(createStatusPage({ state: 'empty', title: 'No Personas Configured', compact: true }).element);
-        return;
-    }
-
-    for (const { avatarId, personaName, subtitle } of personas) {
-        const entry = document.createElement('div');
-        entry.className = 'sb-conversation-persona-entry';
-        entry.dataset.personaAvatar = avatarId;
-
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'sb-conversation-persona-option';
-        btn.dataset.sbConversationAction = 'pick-persona';
-        btn.dataset.personaAvatar = avatarId;
-        btn.setAttribute('role', 'option');
-        btn.setAttribute('aria-selected', String(avatarId === user_avatar));
-
-        const img = createLazyImage(getThumbnailUrl('persona', avatarId));
-
-        const name = document.createElement('span');
-        name.className = 'sb-conversation-persona-option-name';
-        name.textContent = personaName;
-        const info = document.createElement('span');
-        info.className = 'sb-persona-option-info';
-        info.append(name);
-        if (subtitle) {
-            const description = document.createElement('span');
-            description.className = 'sb-persona-option-description';
-            description.textContent = subtitle;
-            info.append(description);
-        }
-        btn.append(img, info);
-        entry.appendChild(btn);
-
-        const appendices = getConversationPersonaAppendices(avatarId);
-        if (appendices.length) {
-            const activeIds = new Set(getActiveConversationPersonaAppendixIds(avatarId, {
-                avatar: anchorAvatar,
-                groupId,
-                personaId: avatarId,
-            }));
-            const notes = document.createElement('div');
-            notes.className = 'sb-conversation-persona-notes';
-
-            const notesTitle = document.createElement('div');
-            notesTitle.className = 'sb-conversation-persona-notes-title';
-            notesTitle.textContent = 'Scenario Notes';
-            notes.appendChild(notesTitle);
-
-            for (const appendix of appendices) {
-                const label = document.createElement('label');
-                label.className = 'sb-conversation-persona-note-option';
-                const checkbox = document.createElement('input');
-                checkbox.type = 'checkbox';
-                checkbox.value = appendix.id;
-                checkbox.dataset.personaAvatar = avatarId;
-                checkbox.className = 'sb-conversation-persona-note-checkbox';
-                checkbox.checked = activeIds.has(appendix.id);
-                const noteName = document.createElement('span');
-                noteName.textContent = appendix.name;
-                label.append(checkbox, noteName);
-                notes.appendChild(label);
-            }
-
-            entry.appendChild(notes);
-        }
-
-        picker.appendChild(entry);
-    }
-}
-
-export function togglePersonaPicker(anchor = getPickerAnchor('[data-sb-conversation-action="open-persona-menu"]')) {
-    const picker = document.getElementById(CHROME_IDS.personaPicker);
-    if (!(picker instanceof HTMLElement)) {
-        return;
-    }
-
-    if (!picker.hidden) {
-        hideConversationPickers({ restoreFocus: true });
-        return;
-    }
-    renderConversationPersonaPicker(picker);
-    const resolvedAnchor = anchor instanceof HTMLElement ? anchor : getPickerAnchor('[data-sb-conversation-action="open-persona-menu"]');
-    showConversationPicker(picker, resolvedAnchor, { preferBelow: true });
-    (picker.querySelector('[aria-selected="true"]') || picker.querySelector('button'))?.focus?.({ preventScroll: true });
 }
 
 const START_PICKER_ANCHOR = '[data-sb-conversation-action="open-new-menu"]';

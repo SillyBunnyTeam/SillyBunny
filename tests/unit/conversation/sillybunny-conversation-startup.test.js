@@ -237,7 +237,6 @@ describe('the top bar and the mode', () => {
 
         expect(imports).toEqual({
             'sillybunny-tabs.js': ['sillybunny-conversation/constants.js', 'sillybunny-conversation/state.js'],
-            'sillybunny-tabs/persona-picker.js': ['sillybunny-conversation/constants.js'],
         });
     });
 
