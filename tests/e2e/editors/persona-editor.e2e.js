@@ -226,6 +226,18 @@ test.describe('Persona editor', () => {
         expect(await page.evaluate(async avatarId => (await import('./scripts/sillybunny-folders.js')).getFolderId('personas', avatarId), persona.avatarId)).toBe(folderId);
     });
 
+    test('the chat memory switch defaults on and saves when turned off', async ({ page }, testInfo) => {
+        const editor = await openList(page);
+        await editor.getByRole('button', { name: 'Persona Management', exact: true }).click();
+        await page.getByRole('menuitem', { name: 'Global Settings', exact: true }).click();
+        const settings = page.locator('.sb-persona-settings');
+        const memory = settings.getByRole('switch', { name: 'Persona for Each Chat', exact: true });
+        await expect(memory).toBeChecked();
+        await page.screenshot({ path: testInfo.outputPath('persona-memory-settings-1440x900.png') });
+        await memory.uncheck();
+        await expect.poll(() => savedSettings(page).some(payload => payload.power_user.sb_persona_chat_memory === false)).toBe(true);
+    });
+
     test('Escape on a switch of Global Settings does what Back does and leaves focus on a control', async ({ page }) => {
         const editor = await openList(page);
         await editor.getByRole('button', { name: 'Persona Management', exact: true }).click();
@@ -564,13 +576,15 @@ test.describe('Persona editor on mobile', () => {
 test.describe('Persona Global Settings on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-    test('Escape on a switch does what Back does and leaves focus on a control', async ({ page }) => {
+    test('shows the memory switch and Escape does what Back does', async ({ page }, testInfo) => {
         const editor = await openList(page);
         await editor.getByRole('button', { name: 'Persona Management', exact: true }).click();
         await page.getByRole('menuitem', { name: 'Global Settings', exact: true }).click();
         const settings = page.locator('.sb-persona-settings');
         await expect(settings).toBeVisible();
         await expect(settings.locator('.sb-persona-detail-back')).toBeVisible();
+        await expect(settings.getByRole('switch', { name: 'Persona for Each Chat', exact: true })).toBeChecked();
+        await page.screenshot({ path: testInfo.outputPath('persona-memory-settings-390x844.png') });
         await settings.getByRole('switch').first().focus();
         await page.keyboard.press('Escape');
         await expect(settings).toHaveCount(0);

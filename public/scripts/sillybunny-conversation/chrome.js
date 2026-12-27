@@ -44,6 +44,7 @@ import { getCharacterForAvatar } from './media.js';
 import { clearAllConversationUnreadCounts, isConversationActive } from './notifications.js';
 import { getDirectConversations } from './conversation-list.js';
 import { switchConversationPersona } from './persona-switch.js';
+import { getConversationModePersona, returnRoleplayPersona } from '../sillybunny-persona-memory.js';
 import { getUserStatus, setActiveConversationPersonaAppendixIds, setUserStatus } from './personas.js';
 import {
     editUserPersonaStatus,
@@ -292,20 +293,39 @@ export async function openConversationPreferences() {
 
 /** Every list row, notification, details window and group picker opens a conversation here. The composer is held from the call, before the persona switch waits for the server. */
 export async function selectConversation(avatar, { chatId = '', groupId = null, personaId = getConversationPersonaId(), showToast = false } = {}) {
-    if (!avatar) {
-        return false;
-    }
-
     return withConversationSwitch(async () => {
-        if (personaId && !await switchConversationPersona(personaId)) {
-            return false;
-        }
+        try {
+            if (!avatar || (personaId && !await switchConversationPersona(personaId))) {
+                return false;
+            }
 
-        const normalizedGroupId = groupId ? String(groupId) : '';
-        return openConversationWorkspaceForAvatar(avatar, {
-            chatId,
-            groupId: normalizedGroupId || null,
-            showToast,
+            const normalizedGroupId = groupId ? String(groupId) : '';
+            return await openConversationWorkspaceForAvatar(avatar, {
+                chatId,
+                groupId: normalizedGroupId || null,
+                showToast,
+            });
+        } finally {
+            // The workspace that did not open leaves the persona of Roleplay as it was.
+            returnRoleplayPersona();
+        }
+    });
+}
+
+/**
+ * Opens the workspace for a request that need not name a conversation or a persona. The mode's own persona is applied
+ * first, because the default conversation is one of its conversations.
+ * @param {{ avatar?: string, chatId?: string, groupId?: string|null, personaId?: string, showToast?: boolean }|null} detail
+ */
+export async function openRequestedConversation(detail) {
+    return withConversationSwitch(async () => {
+        const personaId = detail?.personaId || getConversationModePersona();
+        await switchConversationPersona(personaId);
+        return selectConversation(detail?.avatar || getDefaultConversationAvatar(), {
+            chatId: detail?.chatId || '',
+            groupId: detail?.groupId || null,
+            personaId,
+            showToast: detail?.showToast !== false,
         });
     });
 }
@@ -1091,7 +1111,7 @@ export function bindConversationChromeControls(sheld) {
     }
 }
 
-export function getDefaultConversationAvatar() {
+function getDefaultConversationAvatar() {
     if (conversationState.conversationSelectedAvatar && getCharacterForAvatar(conversationState.conversationSelectedAvatar)) {
         return conversationState.conversationSelectedAvatar;
     }

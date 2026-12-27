@@ -8,6 +8,7 @@ const setUserAvatar = jest.fn(async (personaId) => {
 });
 
 await jest.unstable_mockModule('../../../public/scripts/personas.js', () => ({ setUserAvatar }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-persona-memory.js', () => ({ holdRoleplayPersona: () => order.push('hold') }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
     getConversationPersonaId: value => String(typeof value === 'undefined' ? activePersonaId : value || ''),
 }));
@@ -21,9 +22,9 @@ describe('Conversation persona switch', () => {
         setUserAvatar.mockClear();
     });
 
-    test('changes the persona and answers that it is the active one', async () => {
+    test('holds the persona of Roleplay, changes the persona and answers that it is the active one', async () => {
         await expect(switchConversationPersona('persona-b.png')).resolves.toBe(true);
-        expect(order).toEqual(['set:persona-b.png']);
+        expect(order).toEqual(['hold', 'set:persona-b.png']);
     });
 
     test('leaves the persona alone when it is the active one already', async () => {
