@@ -95,11 +95,21 @@ describe('Conversation mobile controls', () => {
         expect(pagesSelectors.join(' ')).not.toMatch(/composer-(more|attach|actions)/);
         expect(getDeclarations(media, PAGES)).toMatchObject({
             border: '0',
-            height: 'calc(var(--sb-shell-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important',
+            '--sb-conv-viewport-height': 'var(--sb-keyboard-viewport-height, 100dvh)',
+            height: 'calc(var(--sb-conv-viewport-height) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important',
         });
         expect(getDeclarations(media, `body:not(.movingUI) ${PAGES}`)).toMatchObject({
             border: '0',
-            height: 'calc(var(--sb-shell-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important',
+            '--sb-conv-viewport-height': 'var(--sb-keyboard-viewport-height, 100dvh)',
+            height: 'calc(var(--sb-conv-viewport-height) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important',
+        });
+        const mobilePagesMedia = findMediaRule(query => query === '(max-width: 768px), (pointer: coarse) and (max-height: 450px)');
+        expect(mobilePagesMedia).toBeDefined();
+        expect(getDeclarations(mobilePagesMedia, PAGES)).toMatchObject({
+            '--sb-conv-viewport-height': 'var(--sb-shell-viewport-height, 100dvh)',
+        });
+        expect(getDeclarations(mobilePagesMedia, `body:not(.movingUI) ${PAGES}`)).toMatchObject({
+            '--sb-conv-viewport-height': 'var(--sb-shell-viewport-height, 100dvh)',
         });
         expect(getDeclarations(media, PAGES)).not.toHaveProperty('position');
         expect(getDeclarations(media, `${PAGES} .sb-conversation-composer`)).toMatchObject({

@@ -259,6 +259,7 @@ export function createViewportCoordinator({
     let lastCommittedLayoutWidth = null;
     let lastCommittedLayoutHeight = null;
     let publishedBrowserInset = false;
+    let lastBrowserTextKeyboardOpen = false;
 
     const computeGeometryDeltas = (snapshot) => {
         const heightChanged = lastCommittedHeight === null || Math.abs(snapshot.height - lastCommittedHeight) >= threshold;
@@ -283,13 +284,19 @@ export function createViewportCoordinator({
         };
     };
 
+    const isBrowserTextKeyboardOpen = (snapshot, focusedElement = doc?.activeElement ?? null) => (
+        hostKeyboardInsetPx === 0
+        && !(win && Reflect.has(Object(win), ANDROID_HOST_API))
+        && isTextKeyboardOpen(snapshot, focusedElement)
+    );
+
     /**
      * Mirrors the keyboard that a browser reports through `visualViewport` onto `--sb-keyboard-inset`, so sheets
      * that are fixed to the bottom of the layout viewport rise above it. The Android host writes the same property
      * itself (`setHostKeyboardInset`), so the host stays the only source whenever it is present.
      * Only a focused text control counts: a pinch-zoom shrinks `visualViewport` as well and must not lift a sheet.
      */
-    const publishBrowserKeyboardInset = (snapshot, focusedElement = doc?.activeElement) => {
+    const publishBrowserKeyboardInset = (snapshot, focusedElement = doc?.activeElement ?? null) => {
         const root = doc?.documentElement ?? null;
         if (!root?.style || hostKeyboardInsetPx > 0 || (win && Reflect.has(Object(win), ANDROID_HOST_API))) {
             return;
@@ -307,12 +314,19 @@ export function createViewportCoordinator({
     };
 
     const handleFocusChange = (event) => {
-        const focused = event.type === 'focusout' ? event.relatedTarget : event.target;
-        publishBrowserKeyboardInset(readViewportSnapshot({
+        const focused = event.type === 'focusout' ? (event.relatedTarget ?? null) : (event.target ?? null);
+        const snapshot = readViewportSnapshot({
             win,
             doc,
             visualViewport: attachedVisualViewport ?? resolveVisualViewport(),
-        }), focused);
+        });
+        const nextTextKeyboardOpen = isBrowserTextKeyboardOpen(snapshot, focused);
+        publishBrowserKeyboardInset(snapshot, focused);
+        // Subscribers that read isTextKeyboardOpen() depend on focus state as well as visualViewport events.
+        if (nextTextKeyboardOpen !== lastBrowserTextKeyboardOpen) {
+            lastBrowserTextKeyboardOpen = nextTextKeyboardOpen;
+            enqueueEvent('focus', event.type, event);
+        }
     };
 
     const notifySubscribers = (snapshot, meta) => {
@@ -370,6 +384,7 @@ export function createViewportCoordinator({
         });
         lastSnapshot = snapshot;
         publishBrowserKeyboardInset(snapshot);
+        lastBrowserTextKeyboardOpen = isBrowserTextKeyboardOpen(snapshot);
 
         // Track >= 1px geometry deltas without writing unused root CSS properties.
         const deltas = computeGeometryDeltas(snapshot);
@@ -435,6 +450,13 @@ export function createViewportCoordinator({
         }
 
         attached = attachedAny;
+        if (attached) {
+            lastBrowserTextKeyboardOpen = isBrowserTextKeyboardOpen(readViewportSnapshot({
+                win,
+                doc,
+                visualViewport: attachedVisualViewport ?? resolveVisualViewport(),
+            }));
+        }
         return attached;
     };
 
@@ -472,6 +494,7 @@ export function createViewportCoordinator({
             publishedBrowserInset = false;
             doc?.documentElement?.style?.removeProperty(KEYBOARD_INSET_PROPERTY);
         }
+        lastBrowserTextKeyboardOpen = false;
 
         attachedVisualViewport = null;
         attached = false;

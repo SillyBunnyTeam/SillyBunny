@@ -2662,8 +2662,16 @@ body:not(.movingUI) #sheld[data-sb-conversation-layout='pages'] {
     border: 0;
     border-radius: 0;
     /* Beat the global -1px bounce gap so the header sits flush under the top bar. */
-    height: calc(var(--sb-shell-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important;
-    max-height: calc(var(--sb-shell-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important;
+    --sb-conv-viewport-height: var(--sb-keyboard-viewport-height, 100dvh);
+    height: calc(var(--sb-conv-viewport-height) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important;
+    max-height: calc(var(--sb-conv-viewport-height) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important;
+}
+
+@media (max-width: 768px), (pointer: coarse) and (max-height: 450px) {
+    #sheld[data-sb-conversation-layout='pages'],
+    body:not(.movingUI) #sheld[data-sb-conversation-layout='pages'] {
+        --sb-conv-viewport-height: var(--sb-shell-viewport-height, 100dvh);
+    }
 }
 
 #sheld[data-sb-conversation-layout='pages'] .sb-conversation-headerbar {

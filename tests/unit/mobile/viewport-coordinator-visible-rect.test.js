@@ -221,6 +221,47 @@ describe('--sb-keyboard-inset in a browser', () => {
         expect(inset()).toBe('300px');
     });
 
+    test('notifies subscribers when focus flips browser keyboard state, and stays quiet without a keyboard', () => {
+        const received = [];
+        const unsub = coordinator.subscribe((snapshot, meta) => received.push({ height: snapshot.height, types: [...meta.types] }));
+        try {
+            const plain = focusField();
+            runFrames();
+            expect(received).toEqual([]);
+            plain.blur();
+            runFrames();
+            expect(received).toEqual([]);
+
+            setKeyboard(544);
+            received.length = 0;
+
+            const field = focusField();
+            runFrames();
+            expect(received).toHaveLength(1);
+            expect(received[0].types).toContain('focusin');
+
+            received.length = 0;
+            field.blur();
+            runFrames();
+            expect(received).toHaveLength(1);
+            expect(received[0].types).toContain('focusout');
+        } finally {
+            unsub();
+        }
+    });
+
+    test('notifies on blur when a coordinator starts with a browser keyboard and focused field already active', () => {
+        unsubscribe();
+        const field = focusField();
+        visualViewport.height = 544;
+        const received = [];
+        unsubscribe = coordinator.subscribe((snapshot, meta) => received.push([...meta.types]));
+        field.blur();
+        runFrames();
+        expect(received).toHaveLength(1);
+        expect(received[0]).toContain('focusout');
+    });
+
     test('moving focus from one field to another keeps the inset', () => {
         const first = focusField();
         setKeyboard(544);

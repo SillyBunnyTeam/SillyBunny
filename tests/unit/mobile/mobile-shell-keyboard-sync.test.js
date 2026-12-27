@@ -19,6 +19,9 @@ describe('isKeyboardOnlyViewportChange', () => {
     test.each([
         ['host IME frames', new Set(['visualViewport']), still, true],
         ['a visual viewport resize or pan', new Set(['visualViewport']), still, true],
+        ['a focus transition that flips browser keyboard state', new Set(['focus']), still, true],
+        ['a focus transition paired with a visual viewport event', new Set(['visualViewport', 'focus']), still, true],
+        ['a focus transition paired with a window resize', new Set(['focus', 'window']), still, false],
         ['a window resize', new Set(['window']), still, false],
         ['a window resize that came with a visual viewport one', new Set(['visualViewport', 'window']), still, false],
         ['a forced sync', new Set(['sync']), still, false],
