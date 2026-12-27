@@ -9,14 +9,17 @@ import {
 import { bootApp } from '../../support/app/boot.js';
 import { openPage } from '../../support/app/open.js';
 import { inEngines } from '../../support/engines.js';
+import {
+    installAndroidHost,
+    installSimulatedVisualViewport,
+    setHostKeyboard,
+    setSimulatedKeyboard,
+    setSimulatedZoom,
+} from '../../support/helpers/on-screen-keyboard.js';
 
 /*
  * One source of truth for the part of the page that the on-screen keyboard leaves visible
  * (`getVisibleViewportRect()` in viewport-coordinator.js).
- *
- * The Android app's WebView keeps its size and never shrinks `visualViewport` for the keyboard: the native host reports the
- * keyboard height, which `setHostKeyboardInset()` receives. A browser reports it through `visualViewport`, which Chromium
- * emulation cannot shrink, so the browser tests replace it with an event target before the app loads, as the iOS specs do.
  */
 
 test.use({
@@ -39,47 +42,6 @@ const readRootProperty = (page, name) => page.evaluate(property => document.docu
 async function boot(page) {
     await bootApp(page, { writes: 'stubbed' });
 }
-
-/** What the Android shell bridge does for the page: a frozen host handle, and the inset in CSS pixels per frame. */
-async function installAndroidHost(page) {
-    await page.addInitScript(() => {
-        Object.defineProperty(window, Symbol.for('sillybunny.androidHost'), { value: Object.freeze({}), configurable: false });
-    });
-}
-
-async function setHostKeyboard(page, inset) {
-    await page.evaluate(async px => {
-        const { setHostKeyboardInset } = await import('/scripts/viewport-coordinator.js');
-        setHostKeyboardInset(px);
-    }, inset);
-}
-
-/** A `visualViewport` that a test can shrink, from before the first script of the app runs. */
-async function installSimulatedVisualViewport(page) {
-    await page.addInitScript(() => {
-        const viewport = new EventTarget();
-        let keyboard = 0;
-        let zoom = 1;
-        Object.defineProperties(viewport, {
-            width: { get: () => innerWidth / zoom },
-            height: { get: () => (innerHeight - keyboard) / zoom },
-            scale: { get: () => zoom },
-            offsetTop: { value: 0 },
-            offsetLeft: { value: 0 },
-        });
-        Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
-        window.__setSimulatedKeyboard = height => {
-            keyboard = height;
-            viewport.dispatchEvent(new Event('resize'));
-        };
-        window.__setSimulatedZoom = scale => {
-            zoom = scale;
-            viewport.dispatchEvent(new Event('resize'));
-        };
-    });
-}
-
-const setSimulatedKeyboard = (page, height) => page.evaluate(value => window.__setSimulatedKeyboard(value), height);
 
 const TEXT_FIELD = 'input:not([type]), input[type="text"], input[type="number"], input[type="search"], textarea';
 
@@ -132,6 +94,26 @@ inEngines(() => {
 
         await setHostKeyboard(page, 0);
         await expect.poll(() => readRootProperty(page, SHELL_HEIGHT)).toBe(`${VIEWPORT_HEIGHT}px`);
+    });
+
+    test('Android host: a field low in the character editor, which scrolls in its own sheet, is scrolled above the keyboard', async ({ page }) => {
+        await installAndroidHost(page);
+        await boot(page);
+        await selectSampleCharacter(page);
+        await openPage(page, 'characters:editor');
+
+        const field = page.locator('#personality_textarea');
+        // openPage() does not wait for the editor's module, which a loaded machine takes seconds to import and build.
+        await expect(field).toBeVisible({ timeout: 30_000 });
+        await field.evaluate(node => {
+            node.scrollIntoView({ block: 'end' });
+            node.focus({ preventScroll: true });
+        });
+        await expect(field).toBeFocused();
+        expect(await field.evaluate(node => node.getBoundingClientRect().bottom), 'the field starts where the keyboard will cover it').toBeGreaterThan(KEYBOARD_TOP);
+
+        await setHostKeyboard(page, KEYBOARD);
+        await expect.poll(() => field.evaluate(node => node.getBoundingClientRect().bottom)).toBeLessThanOrEqual(KEYBOARD_TOP);
     });
 
     test('Android host: the coordinator does not write a second keyboard inset from visualViewport', async ({ page }) => {
@@ -221,7 +203,7 @@ inEngines(() => {
             await boot(page);
             const sheet = await openPickerSheet(page);
             await sheet.locator('.sb-picker__search').focus();
-            await page.evaluate(() => window.__setSimulatedZoom(2));
+            await setSimulatedZoom(page, 2);
             await waitForAnimationFrames(page, 4);
             expect(['', '0px']).toContain(await readRootProperty(page, KEYBOARD_INSET));
             expect(await bottomOf(sheet)).toBeCloseTo(VIEWPORT_HEIGHT, 0);

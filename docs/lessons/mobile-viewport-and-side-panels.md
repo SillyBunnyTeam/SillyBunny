@@ -1,6 +1,6 @@
 # Mobile viewport, touch and side panels
 
-**Read this when you change:** `public/scripts/viewport-coordinator.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, `public/scripts/mobile-shell-lifecycle/`, `public/scripts/sillybunny-action-menu.js`, `public/scripts/browser-fixes.js`, `public/css/sillybunny-mobile-shell.css`, `public/css/sillybunny-mobile-navigation.css`, `public/scripts/sillybunny-editor/touch-focus.js`, `public/scripts/sillybunny-haptics.js`, `public/scripts/sillybunny-editor/side-panel.js`, `public/scripts/sillybunny-editor/breakpoints.js`, `public/css/sillybunny-side-panel.css`, `public/css/sillybunny-theme.css`.
+**Read this when you change:** `public/scripts/viewport-coordinator.js`, `public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, `public/scripts/mobile-shell-lifecycle/`, `public/scripts/sillybunny-action-menu.js`, `public/scripts/browser-fixes.js`, `public/css/sillybunny-mobile-shell.css`, `public/css/sillybunny-mobile-navigation.css`, `public/css/sillybunny-tabs/`, `public/css/sillybunny-conversation.css`, `public/scripts/sillybunny-editor/touch-focus.js`, `public/scripts/sillybunny-haptics.js`, `public/scripts/sillybunny-editor/side-panel.js`, `public/scripts/sillybunny-editor/breakpoints.js`, `public/css/sillybunny-side-panel.css`, `public/css/sillybunny-theme.css`.
 
 ## Reading the visible viewport and the keyboard
 
@@ -19,6 +19,12 @@
 - **Rule:** A bottom sheet fixed to the layout viewport reads `--sb-keyboard-inset`. A shell panel does not: it shrinks through `--sb-shell-viewport-height`. Do not replace `env(keyboard-inset-height)` in `sillybunny-mobile-shell.css` with `--sb-keyboard-inset`.
 - **Why:** The shell height already removes the keyboard, so the inset would count it twice. A sheet without the inset stays under the keyboard in a mobile browser.
 - **Guard:** `tests/e2e/mobile/mobile-keyboard-visible-viewport.e2e.js` (picker and composer menu sheets, pinch-zoom), `tests/unit/mobile/viewport-coordinator-visible-rect.test.js`
+
+## Full-height layers above the phone layout
+
+- **Rule:** Above 768px, a layer as tall as the window takes its height from `var(--sb-keyboard-viewport-height, 100dvh)` and adds `var(--sb-keyboard-viewport-top, 0px)` to its `top`. Do not read `--sb-shell-viewport-height` there.
+- **Why:** The keyboard covers the lower part of a `100dvh` layer, and the Android app does not pan to reveal it. The shell height also shrinks on a pinch-zoom.
+- **Guard:** partial: `tests/e2e/mobile/wide-keyboard-viewport.e2e.js` (chat, Conversation, Settings, a docked panel, pinch-zoom); a new layer is not checked.
 
 ## Shell layers follow the visual viewport offset
 
