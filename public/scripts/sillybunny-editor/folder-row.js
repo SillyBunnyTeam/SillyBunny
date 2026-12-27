@@ -52,17 +52,21 @@ function animateMembers(rows, expanding, done) {
     };
     // A page that is not rendering (a background tab) never finishes its animations; the state change must not wait for them.
     if (done) setTimeout(finish, MOTION_SLOW + 150);
-    for (const row of rows) {
-        const height = row.getBoundingClientRect().height;
-        const shut = { height: '0px', minHeight: '0px', paddingBlock: '0px', marginBlock: '0px', borderBlockWidth: '0px', opacity: 0 };
-        const open = { height: `${height}px`, opacity: 1 };
+    // `content-visibility: auto` answers a placeholder height for a row that was never drawn.
+    if (expanding) for (const row of rows) row.style.setProperty('content-visibility', 'visible');
+    const heights = rows.map(row => row.getBoundingClientRect().height);
+    // The margin after the last row stays, because the header of a closed folder has the same one.
+    const shut = { height: '0px', minHeight: '0px', paddingBlock: '0px', borderBlockWidth: '0px', opacity: 0 };
+    rows.forEach((row, index) => {
+        row.style.removeProperty('content-visibility');
+        const open = { height: `${heights[index]}px`, opacity: 1 };
         play(row, expanding ? [shut, open] : [open, shut], {
             fill: expanding ? 'none' : 'forwards',
             inert: !expanding,
-            styles: { 'box-sizing': 'border-box', overflow: 'hidden', 'pointer-events': 'none' },
+            styles: { 'box-sizing': 'border-box', overflow: 'hidden', 'pointer-events': 'none', 'content-visibility': 'visible' },
             onEnd: settle,
         });
-    }
+    });
 }
 
 /**
@@ -73,8 +77,12 @@ function animateMembers(rows, expanding, done) {
 export function createFolderMotion() {
     let pending = null;
     let busy = false;
+    const commitWithMotion = (header, expanding, commit) => {
+        pending = { folderId: header.dataset.folderId, expanding, until: performance.now() + REVEAL_WINDOW_MS };
+        commit();
+    };
     return {
-        /** True from the click that opens a folder until the render that shows its members. */
+        /** True while the render of a folder's new state is due. The folder moves its own rows, so a motion of the whole list would play over it. */
         get pending() {
             return pending !== null && performance.now() < pending.until;
         },
@@ -92,23 +100,22 @@ export function createFolderMotion() {
                 return;
             }
             if (!expanded) {
-                pending = { folderId: header.dataset.folderId, until: performance.now() + REVEAL_WINDOW_MS };
-                commit();
+                commitWithMotion(header, true, commit);
                 return;
             }
             busy = true;
             setExpanded(header, false);
             animateMembers(members, false, () => {
                 busy = false;
-                commit();
+                commitWithMotion(header, false, commit);
             });
         },
-        /** Call after a render has added the rows: plays the reveal that an opening click asked for. */
+        /** Call after a render: clears pending folder motion and reveals newly opened rows. */
         reveal(container) {
             if (!pending) return;
-            const { folderId, until } = pending;
+            const { folderId, expanding, until } = pending;
             pending = null;
-            if (performance.now() > until || prefersReducedMotion()) return;
+            if (!expanding || performance.now() > until || prefersReducedMotion()) return;
             const header = [...container.children].find(row => row.classList.contains('sb-folder-row') && row.dataset.folderId === folderId);
             const members = header ? folderMembers(header) : [];
             if (members.length && members.length <= MEMBER_MOTION_LIMIT) animateMembers(members, true);
