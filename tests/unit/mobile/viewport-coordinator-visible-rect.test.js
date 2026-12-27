@@ -5,6 +5,8 @@ import {
     getVisibleViewportRect,
     isKeyboardOpen,
     isTextEntryElement,
+    isTextKeyboardOpen,
+    readViewportSnapshot,
     resetDefaultViewportCoordinator,
     setHostKeyboardInset,
 } from '../../../public/scripts/viewport-coordinator.js';
@@ -29,6 +31,62 @@ describe('getVisibleViewportRect', () => {
     test('a pan moves the rectangle down and leaves the inset below it', () => {
         const rect = getVisibleViewportRect({ win: LAYOUT, doc: null, visualViewport: fakeViewport({ height: 500, offsetTop: 40, offsetLeft: 6 }), hostKeyboardInset: 0 });
         expect(rect).toMatchObject({ left: 6, top: 40, height: 500, bottom: 540, keyboardInset: 304 });
+    });
+
+    // Safari on iOS takes the pan off `innerHeight`; `clientHeight` of the root keeps the height of the layout viewport.
+    test.each([
+        [0, 310],
+        [153, 157],
+        [310, 0],
+    ])('on iOS, a pan of %ipx keeps the layout height and leaves an inset of %ipx', (offsetTop, keyboardInset) => {
+        const rect = getVisibleViewportRect({
+            win: { innerWidth: 402, innerHeight: 714 - offsetTop },
+            doc: { documentElement: { clientWidth: 402, clientHeight: 714 } },
+            visualViewport: fakeViewport({ width: 402, height: 404, offsetTop }),
+            hostKeyboardInset: 0,
+        });
+        expect(rect).toMatchObject({ top: offsetTop, height: 404, bottom: offsetTop + 404, layoutHeight: 714, keyboardInset });
+        expect(isKeyboardOpen(rect)).toBe(true);
+    });
+
+    test('a pinch-zoom, which shortens `innerHeight` in WebKit, leaves nothing under a keyboard', () => {
+        const rect = getVisibleViewportRect({
+            win: { innerWidth: 201, innerHeight: 357 },
+            doc: { documentElement: { clientWidth: 402, clientHeight: 714 } },
+            visualViewport: fakeViewport({ width: 201, height: 357, scale: 2 }),
+            hostKeyboardInset: 0,
+        });
+        expect(rect).toMatchObject({ height: 357, keyboardInset: 0 });
+        expect(isKeyboardOpen(rect)).toBe(false);
+    });
+
+    test('a layout viewport that grew as the browser bars closed keeps its larger height', () => {
+        const rect = getVisibleViewportRect({
+            win: { innerWidth: 402, innerHeight: 778 },
+            doc: { documentElement: { clientWidth: 402, clientHeight: 714 } },
+            visualViewport: fakeViewport({ width: 402, height: 778 }),
+            hostKeyboardInset: 0,
+        });
+        expect(rect).toMatchObject({ height: 778, layoutHeight: 778, keyboardInset: 0 });
+    });
+
+    test('passing a custom window without doc does not fall back to globalThis.document', () => {
+        const original = Object.getOwnPropertyDescriptor(document.documentElement, 'clientHeight');
+        Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: 900 });
+        try {
+            const rect = getVisibleViewportRect({
+                win: { innerWidth: 402, innerHeight: 500 },
+                visualViewport: fakeViewport({ width: 402, height: 500 }),
+                hostKeyboardInset: 0,
+            });
+            expect(rect).toMatchObject({ height: 500, layoutHeight: 500, keyboardInset: 0 });
+        } finally {
+            if (original) {
+                Object.defineProperty(document.documentElement, 'clientHeight', original);
+            } else {
+                delete document.documentElement.clientHeight;
+            }
+        }
     });
 
     test('with neither, the rectangle is the layout viewport', () => {
@@ -122,6 +180,31 @@ describe('isTextEntryElement', () => {
     });
 });
 
+describe('isTextKeyboardOpen', () => {
+    const field = document.createElement('textarea');
+    const button = document.createElement('button');
+    const read = viewport => readViewportSnapshot({ win: LAYOUT, doc: null, visualViewport: fakeViewport(viewport) });
+
+    afterEach(() => setHostKeyboardInset(0, { doc: null }));
+
+    test.each([
+        ['a field with a shorter viewport', { height: 500 }, field, true],
+        ['a field with a panned viewport', { offsetTop: 40 }, field, true],
+        ['a field with a full viewport', {}, field, false],
+        ['a field with a viewport that a browser bar shortens', { height: 844 - 60 }, field, false],
+        ['a field in a zoomed page', { height: 422, scale: 2 }, field, false],
+        ['a button with a shorter viewport', { height: 500 }, button, false],
+        ['no focus with a shorter viewport', { height: 500 }, null, false],
+    ])('%s', (_label, viewport, focused, expected) => {
+        expect(isTextKeyboardOpen(read(viewport), focused)).toBe(expected);
+    });
+
+    test('the Android host is believed at any height and without a field, because it reports only a keyboard', () => {
+        setHostKeyboardInset(40, { doc: null });
+        expect(isTextKeyboardOpen(read({}), null)).toBe(true);
+    });
+});
+
 describe('--sb-keyboard-inset in a browser', () => {
     let visualViewport;
     let frames;
@@ -192,6 +275,47 @@ describe('--sb-keyboard-inset in a browser', () => {
         expect(inset()).toBe('');
         focusField();
         expect(inset()).toBe('300px');
+    });
+
+    test('notifies subscribers when focus flips browser keyboard state, and stays quiet without a keyboard', () => {
+        const received = [];
+        const unsub = coordinator.subscribe((snapshot, meta) => received.push({ height: snapshot.height, types: [...meta.types] }));
+        try {
+            const plain = focusField();
+            runFrames();
+            expect(received).toEqual([]);
+            plain.blur();
+            runFrames();
+            expect(received).toEqual([]);
+
+            setKeyboard(544);
+            received.length = 0;
+
+            const field = focusField();
+            runFrames();
+            expect(received).toHaveLength(1);
+            expect(received[0].types).toContain('focusin');
+
+            received.length = 0;
+            field.blur();
+            runFrames();
+            expect(received).toHaveLength(1);
+            expect(received[0].types).toContain('focusout');
+        } finally {
+            unsub();
+        }
+    });
+
+    test('notifies on blur when a coordinator starts with a browser keyboard and focused field already active', () => {
+        unsubscribe();
+        const field = focusField();
+        visualViewport.height = 544;
+        const received = [];
+        unsubscribe = coordinator.subscribe((snapshot, meta) => received.push([...meta.types]));
+        field.blur();
+        runFrames();
+        expect(received).toHaveLength(1);
+        expect(received[0]).toContain('focusout');
     });
 
     test('moving focus from one field to another keeps the inset', () => {
