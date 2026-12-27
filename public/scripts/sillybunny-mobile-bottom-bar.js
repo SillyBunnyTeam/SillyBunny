@@ -17,7 +17,7 @@ import { getPersonaActiveAppendixIds, getPersonaAppendixList } from './personas.
 const SHEET_ID = 'sb-bottom-chat-sheet';
 const SHEET_TITLE_ID = 'sb-bottom-chat-sheet-title';
 const GG_CONTAINER_ID = 'gg-action-button-container';
-const TRAY_SELECTOR = `#send_form > #${GG_CONTAINER_ID}, #send_form > .stih--buttons.stih--standalone`;
+const TRAY_SELECTOR = `#send_form > #${GG_CONTAINER_ID}, #send_form > .stih--buttons.stih--standalone, #send_form > #qr--bar`;
 
 const state = {
     initialized: false,
@@ -293,10 +293,10 @@ function syncBarShown() {
 }
 
 function trayHasContent(element) {
-    if (element.id === GG_CONTAINER_ID) {
-        return !element.hidden && Boolean(element.querySelector('.gg-action-button, .stih--buttons:not(.stih--hidden), #qr--bar'));
+    if (element.id === 'qr--bar') {
+        return Boolean(element.querySelector('.qr--button'));
     }
-    return !element.classList.contains('stih--hidden');
+    return !element.hidden && !element.classList.contains('stih--hidden');
 }
 
 const TRAY_OPEN_FRAME = { opacity: 1, transform: 'none' };
@@ -378,14 +378,15 @@ function syncTray() {
     if (!state.trayToggle) {
         return;
     }
-    const trayElements = [...document.querySelectorAll(TRAY_SELECTOR)];
-    const hasContent = state.active && trayElements.some(trayHasContent);
+    const trayElements = [...document.querySelectorAll(TRAY_SELECTOR)].filter(trayHasContent);
+    const hasContent = state.active && trayElements.length > 0;
     const nextHidden = !hasContent;
     if (state.trayToggle.hidden !== nextHidden) {
         state.trayToggle.hidden = nextHidden;
     }
-    if (document.getElementById(GG_CONTAINER_ID)) {
-        state.trayToggle.setAttribute('aria-controls', GG_CONTAINER_ID);
+    const ids = trayElements.map(element => element.id).filter(Boolean);
+    if (ids.length) {
+        state.trayToggle.setAttribute('aria-controls', ids.join(' '));
     } else {
         state.trayToggle.removeAttribute('aria-controls');
     }

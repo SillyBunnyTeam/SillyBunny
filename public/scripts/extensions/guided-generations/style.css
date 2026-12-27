@@ -9,7 +9,9 @@
     overflow: hidden;
 }
 
-.gg-action-buttons-container[hidden] {
+.gg-action-buttons-container[hidden],
+#gg-action-button-container.gg-actions-hidden > .stih--buttons,
+#send_form > #qr--bar:not(:has(.qr--button)) {
     display: none;
 }
 

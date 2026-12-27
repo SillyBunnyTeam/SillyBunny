@@ -233,7 +233,7 @@ const updateButtons = () => {
         }
     }
     placeButtonWrap();
-    buttonWrap.classList[settings.showButtons ? 'remove' : 'add']('stih--hidden');
+    buttonWrap.classList.toggle('stih--hidden', !settings.showButtons || !(settings.showArrowButtons || settings.showHistoryButton));
     arrowsWrap.classList[settings.showArrowButtons ? 'remove' : 'add']('stih--hidden');
     btnHistory.classList[settings.showHistoryButton ? 'remove' : 'add']('stih--hidden');
     if (!settings.showHistoryButton) hideHistoryMenu();

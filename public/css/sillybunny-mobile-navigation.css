@@ -226,12 +226,12 @@ html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'] #form_sheld #send_texta
 }
 
 /* Extension tray: hidden until the toggle opens it; shown as before when the bar itself is hidden. */
-html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'][data-sb-mobile-chat-bar-shown]:not([data-sb-mobile-tray-open]) #send_form > :is(#gg-action-button-container, .stih--buttons.stih--standalone) {
+html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'][data-sb-mobile-chat-bar-shown]:not([data-sb-mobile-tray-open]) #send_form > :is(#gg-action-button-container, .stih--buttons.stih--standalone, #qr--bar) {
     display: none !important;
 }
 
 html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'][data-sb-mobile-tray-open] #send_form > #gg-action-button-container:not([hidden]),
-html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'][data-sb-mobile-tray-open] #send_form > .stih--buttons.stih--standalone {
+html[data-sb-mobile-ui][data-sb-mobile-ui-mode='mobile'][data-sb-mobile-tray-open] #send_form > .stih--buttons.stih--standalone:not(.stih--hidden) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
