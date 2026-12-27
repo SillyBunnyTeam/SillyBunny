@@ -8,7 +8,6 @@
     display: flex;
     inline-size: min(360px, calc(100vw - 16px));
     max-inline-size: none;
-    padding: 6px;
     overflow: hidden;
 }
 
@@ -29,7 +28,11 @@
 }
 
 .sb-action-popover > .sb-switcher {
-    max-block-size: min(628px, calc(66dvh - 12px));
+    max-block-size: min(624px, calc(66dvh - 16px));
+}
+
+.sb-switcher:focus {
+    outline: none;
 }
 
 .sb-switcher__list[hidden] {
@@ -74,7 +77,7 @@
 }
 
 .sb-switcher__heading {
-    padding: 6px 12px 4px;
+    padding: 6px 12px 3px;
     color: var(--sb-muted-fg);
     font-size: var(--sb-type-meta);
     font-weight: 700;
@@ -86,7 +89,7 @@
     gap: 12px;
     box-sizing: border-box;
     min-block-size: 40px;
-    padding: 4px 12px;
+    padding: 3px 12px;
     border-radius: var(--sb-radius-control);
     cursor: pointer;
     -webkit-user-select: none;
@@ -124,7 +127,7 @@
     flex: none;
     inline-size: 32px;
     block-size: 32px;
-    border-radius: 50%;
+    border-radius: var(--sb-radius-pill);
     object-fit: cover;
     object-position: 50% 20%;
 }
@@ -173,7 +176,7 @@
     flex: none;
     inline-size: 12px;
     block-size: 12px;
-    border-radius: 50%;
+    border-radius: var(--sb-radius-pill);
     background: var(--sb-folder-color, var(--sb-muted-fg));
 }
 
@@ -191,7 +194,7 @@
 
 /* The Scenario Notes of the persona in use, under its row */
 .sb-switcher__notes {
-    margin-block: 4px 6px;
+    margin-block: 3px 6px;
     margin-inline-start: 24px;
     border-radius: var(--sb-radius-control);
     background: var(--sb-nested-list-bg);
@@ -230,7 +233,7 @@
     gap: 12px;
     min-block-size: 40px;
     margin-block-start: auto;
-    padding: 4px 12px;
+    padding: 3px 12px;
     border: 0;
     border-radius: var(--sb-radius-control);
     background: transparent;

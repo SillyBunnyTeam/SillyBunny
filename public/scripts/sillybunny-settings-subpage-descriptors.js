@@ -1020,7 +1020,7 @@ export const SB_PANEL_STYLESHEETS = Object.freeze({
     // SillyBunny: the quick switcher, which opens over any page. The editor shell sheet styles its search field and status page.
     switcher: [
         { href: 'css/sillybunny-editor-shell.css?v=9409f7cb5c', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-switcher.css?v=ce219f6d55', id: 'deferred-switcher-css' },
+        { href: 'css/sillybunny-switcher.css?v=70b804684e', id: 'deferred-switcher-css' },
     ],
     'characters:characters': [
         // SillyBunny: the shared list and its selection UI stay deferred until the mount gate resolves.

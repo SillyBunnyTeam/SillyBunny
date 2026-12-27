@@ -174,6 +174,20 @@ describe('action menu optional sections', () => {
         expect(isActionMenuOpen(button)).toBe(false);
     });
 
+    test('Tab stops once at a radio group, at its chosen radio, and passes a control that cannot take the focus', () => {
+        const content = document.createElement('div');
+        content.innerHTML = '<input type="radio" name="view" id="one"><input type="radio" name="view" id="two" checked><input id="field"><button type="button" id="clear">Clear</button><button type="button" id="last">Last</button>';
+        // A stylesheet hides the clear button of an empty search field, which jsdom does not know.
+        content.querySelector('#clear').focus = () => {};
+        const button = document.createElement('button');
+        document.body.replaceChildren(button);
+        openPopover({ trigger: button, content, title: 'Switcher', initialFocus: () => content.querySelector('#field') });
+        content.querySelector('#field').focus();
+        const press = shiftKey => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }));
+        const visited = [false, false, false, true, true].map(shiftKey => { press(shiftKey); return document.activeElement.id; });
+        expect(visited).toEqual(['last', 'two', 'field', 'two', 'last']);
+    });
+
     test('custom popovers cycle Tab and Shift+Tab through enabled controls', () => {
         const button = trigger();
         const content = document.createElement('div');

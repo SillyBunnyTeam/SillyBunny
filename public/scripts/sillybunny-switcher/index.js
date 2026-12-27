@@ -70,6 +70,7 @@ function createViewControl(views, onChoose) {
 function openSwitcher({ trigger, returnFocusTo, alignment, title, views, notes, pick = null, showChat }) {
     const content = document.createElement('div');
     content.className = 'sb-switcher';
+    content.tabIndex = -1;
     const list = createSwitcherList({
         notes,
         onPick: item => {
@@ -103,11 +104,19 @@ function openSwitcher({ trigger, returnFocusTo, alignment, title, views, notes, 
         else if (!content.style.getPropertyValue('--sb-switcher-held-size')) content.style.setProperty('--sb-switcher-held-size', `${content.offsetHeight}px`);
     }, { capture: true });
 
+    // On a touch device the switcher itself takes the focus, because the field would open the keyboard. A key says that there is a
+    // hardware keyboard, so the field takes over.
+    content.addEventListener('keydown', event => {
+        if (event.target !== content || ['Tab', 'Escape'].includes(event.key) || event.ctrlKey || event.metaKey || event.altKey) return;
+        input.focus({ preventScroll: true });
+        list.handleKeydown(event);
+    });
+
     const refresh = () => list.refresh();
     list.show(views[0]);
     popover = openPopover({
         trigger, content, title, alignment, returnFocusTo,
-        initialFocus: () => (avoidsAutoTextFocus() ? null : input),
+        initialFocus: () => (avoidsAutoTextFocus() ? content : input),
         onClose: () => {
             for (const type of REFRESH_EVENTS) eventSource.removeListener(type, refresh);
             list.destroy();

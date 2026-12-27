@@ -772,15 +772,19 @@ function handlePopoverKeydown(event) {
     }
     if (event.key === 'Tab') {
         if (open?.custom) {
-            const focusable = getControls(open.popover);
-            if (!focusable.length) return;
-            const currentIndex = focusable.indexOf(document.activeElement);
-            const nextIndex = event.shiftKey
-                ? (currentIndex <= 0 ? focusable.length - 1 : currentIndex - 1)
-                : (currentIndex === focusable.length - 1 ? 0 : currentIndex + 1);
+            const stops = getTabStops(open.popover);
+            if (!stops.length) return;
             event.preventDefault();
             event.stopPropagation();
-            focusable[nextIndex].focus({ preventScroll: true });
+            const step = event.shiftKey ? -1 : 1;
+            let index = stops.indexOf(document.activeElement);
+            if (index < 0 && event.shiftKey) index = 0;
+            // A control that a stylesheet hides, such as the clear button of an empty search field, takes no focus: the next one does.
+            for (let tries = 0; tries < stops.length; tries++) {
+                index = (index + step + stops.length) % stops.length;
+                stops[index].focus({ preventScroll: true });
+                if (document.activeElement === stops[index]) return;
+            }
             return;
         }
         // Menus close when focus moves on, as GTK popover menus do.
@@ -795,6 +799,14 @@ function handlePopoverKeydown(event) {
 /** The controls of a custom popover or sheet that a key can reach, in document order. */
 function getControls(root) {
     return [...root.querySelectorAll(FOCUSABLE_SELECTOR)].filter(node => !node.hidden && node.getAttribute('aria-hidden') !== 'true');
+}
+
+/** The controls that Tab stops at. A radio group is one stop, at its chosen radio, and the arrow keys move inside it. */
+function getTabStops(root) {
+    const controls = getControls(root);
+    const isRadio = node => node instanceof HTMLInputElement && node.type === 'radio';
+    const chosen = new Set(controls.filter(node => isRadio(node) && node.checked).map(node => node.name));
+    return controls.filter(node => !isRadio(node) || node.checked || !chosen.has(node.name));
 }
 
 /** Up, Down, Home and End between the controls of a custom surface that opted in with `arrowKeys`. */

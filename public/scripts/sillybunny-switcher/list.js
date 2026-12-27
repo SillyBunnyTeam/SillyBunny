@@ -53,6 +53,8 @@ export function createSwitcherList({ notes, onPick, onLeave, onResize }) {
     const list = element('div', 'sb-switcher__list');
     list.id = `sb-switcher-list-${++nextId}`;
     list.setAttribute('role', 'tree');
+    // Chromium makes a scroller without focusable content a Tab stop of its own.
+    list.tabIndex = -1;
     const status = element('div', 'sb-switcher__status');
     status.setAttribute('aria-live', 'polite');
     const search = createSearchEntry({ variant: 'bar', clearLabel: t`Clear Entry`, className: 'sb-switcher__search', clearOnEscape: true, onInput: () => { limit = BATCH_SIZE; render(); } });
@@ -256,7 +258,7 @@ export function createSwitcherList({ notes, onPick, onLeave, onResize }) {
         centerActive();
     }
 
-    input.addEventListener('keydown', event => {
+    function handleKeydown(event) {
         if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         const index = rows.indexOf(active);
         const target = { ArrowDown: index + 1, ArrowUp: index - 1, PageDown: index + ROWS_PER_PAGE_KEY, PageUp: index - ROWS_PER_PAGE_KEY }[event.key];
@@ -272,7 +274,9 @@ export function createSwitcherList({ notes, onPick, onLeave, onResize }) {
             event.preventDefault();
             active.run();
         }
-    });
+    }
+
+    input.addEventListener('keydown', handleKeydown);
     // A press on a row keeps the focus in the field.
     list.addEventListener('mousedown', event => event.preventDefault());
 
@@ -280,6 +284,7 @@ export function createSwitcherList({ notes, onPick, onLeave, onResize }) {
         search, list, status, show,
         refresh: () => render({ keepPlace: true }),
         centerActive,
+        handleKeydown,
         get view() { return view; },
         destroy: () => search.destroy(),
     };
