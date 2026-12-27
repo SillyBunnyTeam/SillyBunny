@@ -117,18 +117,24 @@ describe('Guided Generations settings migration', () => {
         expect(saveSettingsDebounced).not.toHaveBeenCalled();
     });
 
-    test('shows the action bar by default and preserves an explicit hidden preference', async () => {
-        extensionSettings['guided-generations'] = {
-            showActionButtonContainer: false,
-        };
+    test.each([
+        ['a new install', undefined, undefined, false],
+        ['a stored visible bar', true, undefined, true],
+        ['a stored hidden bar', false, undefined, false],
+        ['the fork without a preference', undefined, {}, true],
+        ['the fork with a hidden bar', undefined, { showActionButtonContainer: false }, false],
+        ['a native preference and stale fork settings', false, { showActionButtonContainer: true }, false],
+    ])('sets the action bar for %s', async (_, stored, fork, expected) => {
+        if (stored !== undefined) extensionSettings['guided-generations'] = { showActionButtonContainer: stored };
+        if (fork) extensionSettings['GuidedGenerations-Extension'] = fork;
 
         const { defaultSettings, loadSettings } = await import('../../../public/scripts/extensions/guided-generations/index.js');
 
         loadSettings();
 
-        expect(defaultSettings.showActionButtonContainer).toBe(true);
-        expect(extensionSettings['guided-generations'].showActionButtonContainer).toBe(false);
-        expect(saveSettingsDebounced).not.toHaveBeenCalled();
+        expect(extensionSettings['guided-generations'].showActionButtonContainer).toBe(expected);
+        expect(defaultSettings.showActionButtonContainer).toBe(false);
+        expect(saveSettingsDebounced).toHaveBeenCalledTimes(fork ? 1 : 0);
     });
 
     test('starting hidden keeps integrated Quick Replies visible and respects disabling integration', async () => {

@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { openPage } from '../../support/app/open.js';
 import { openQuietChatForSmoke } from '../../support/helpers/chat-scroll-regression-helpers.js';
+import { waitForFocusInside } from '../../support/helpers/overlay-focus.js';
 
 async function revealActions(page, phone, action) {
     const tray = page.locator('.sb-bottom-chat-tray-toggle');
@@ -11,9 +13,67 @@ async function revealActions(page, phone, action) {
     await expect(action).toBeVisible();
 }
 
+async function toggleBar(page, phone, label) {
+    const trigger = page.locator('#options_button');
+    if (phone) await trigger.tap();
+    else await trigger.press('Enter');
+    await waitForFocusInside(page, '#options');
+    const toggle = page.locator('#option_toggle_bottom_bar + #option_toggle_guided_generations');
+    await expect(toggle).toHaveText(label);
+    await expect(toggle.locator('span')).toHaveAttribute('data-i18n', label);
+    if (phone) await toggle.tap();
+    else await toggle.press('Enter');
+    await expect(page.locator('#options')).toBeHidden();
+}
+
 for (const phone of [false, true]) {
     test.describe(`Guided Generations on ${phone ? 'a phone' : 'desktop'}`, () => {
         test.use(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1366, height: 650 } });
+
+        test('Chat Actions and Interface toggle Guided Generations and the Input History buttons together', async ({ page }) => {
+            await openQuietChatForSmoke(page, {
+                writes: 'stubbed',
+                settings(settings) {
+                    settings.extension_settings['guided-generations'] = {};
+                    settings.extension_settings.inputHistory = {};
+                    settings.extension_settings.quickReplyV2 = { isEnabled: false };
+                },
+            });
+            const container = page.locator('#gg-action-button-container');
+            const tray = page.locator('.sb-bottom-chat-tray-toggle');
+            const history = container.locator('.stih--button:visible');
+            const input = page.locator('#send_textarea');
+            const barSwitch = page.locator('#sb-desktop-gg-bar-visible-input');
+            await expect(container).toBeAttached();
+            await expect(container).toBeHidden();
+            await expect(tray).toBeHidden();
+            await expect(page.locator('#nonQRFormItems')).toHaveCSS('border-top-width', '0px');
+            await page.evaluate(() => window.SillyTavern.getContext().executeSlashCommandsWithOptions('/inputhistory-add A previous input'));
+            await input.press('Alt+ArrowUp');
+            await expect(input).toHaveValue('A previous input');
+            await input.press('Alt+ArrowDown');
+            await expect(input).toHaveValue('');
+
+            await toggleBar(page, phone, 'Show Guided Generations');
+            await revealActions(page, phone, container);
+            await expect(history).toHaveCount(3);
+            await expect(container.locator('.gg-action-button:visible').first()).toBeVisible();
+            await page.evaluate(() => window.SillyTavern.getContext().executeSlashCommandsWithOptions('/inputhistory-config key=showArrowButtons false'));
+            await expect(history).toHaveCount(1);
+            await openPage(page, 'right:interface');
+            await expect(barSwitch).toBeChecked();
+            await barSwitch.uncheck();
+            await page.locator('#sb-settings-close').click();
+            await expect(container).toBeHidden();
+            await expect(tray).toBeHidden();
+            await toggleBar(page, phone, 'Show Guided Generations');
+            await revealActions(page, phone, container);
+            await expect(history).toHaveCount(1);
+            await toggleBar(page, phone, 'Hide Guided Generations');
+            await expect(container).toBeHidden();
+            await expect(tray).toBeHidden();
+            await expect(barSwitch).not.toBeChecked();
+        });
 
         for (const integrateQrBar of [true, false]) {
             test(`Quick Replies send with the bar hidden and integration ${integrateQrBar ? 'on' : 'off'}`, async ({ page }) => {

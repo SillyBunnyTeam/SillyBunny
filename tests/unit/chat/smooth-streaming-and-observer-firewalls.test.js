@@ -2977,7 +2977,7 @@ describe('observer firewalls', () => {
         }));
         await jest.unstable_mockModule('../../../public/scripts/extensions.js', () => ({
             extensionNames: [],
-            extension_settings: {},
+            extension_settings: { 'guided-generations': { showActionButtonContainer: true } },
             renderExtensionTemplateAsync: jest.fn(async () => ''),
         }));
         await jest.unstable_mockModule('../../../public/scripts/extensions/guided-generations/scripts/shared.js', () => ({

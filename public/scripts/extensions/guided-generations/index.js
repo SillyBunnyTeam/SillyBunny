@@ -1,5 +1,6 @@
 import { saveSettingsDebounced, eventSource, event_types } from '../../../script.js';
 import { extensionNames, extension_settings, renderExtensionTemplateAsync } from '../../extensions.js';
+import { t } from '../../i18n.js';
 import {
     extensionName,
     flushActiveGuides,
@@ -24,7 +25,7 @@ const oldExtensionName = 'third-party/GuidedGenerations-Extension';
 const legacySystemPromptPresetNames = new Set(['GGSystemPrompt', 'GGSytemPrompt']);
 
 const defaultSettings = {
-    showActionButtonContainer: true,
+    showActionButtonContainer: false,
     showFlushGuidesButton: true,
     showGuidedResponse: true,
     showGuidedSwipe: true,
@@ -95,6 +96,7 @@ function loadSettings() {
             }
         }
 
+        settings.showActionButtonContainer = existing.showActionButtonContainer ?? old.showActionButtonContainer ?? true;
         settings._migrated = true;
         changed = true;
     }
@@ -632,14 +634,35 @@ function startQrIntegration() {
     }
 }
 
+function syncBarVisibility() {
+    updateExtensionButtons();
+    const toggle = document.getElementById('option_toggle_guided_generations');
+    if (!toggle) return;
+
+    const visible = getSettings().showActionButtonContainer;
+    const label = toggle.querySelector('span');
+    toggle.querySelector('i').className = `fa-lg fa-solid ${visible ? 'fa-eye-slash' : 'fa-eye'}`;
+    label.dataset.i18n = visible ? 'Hide Guided Generations' : 'Show Guided Generations';
+    label.textContent = visible ? t`Hide Guided Generations` : t`Show Guided Generations`;
+    toggle.classList.remove('displayNone');
+}
+
+function toggleBar() {
+    const settings = getSettings();
+    settings.showActionButtonContainer = !settings.showActionButtonContainer;
+    saveSettingsDebounced();
+    document.dispatchEvent(new CustomEvent('sb:guided-generations-settings-changed'));
+}
+
 export async function init() {
     loadSettings();
     maybeWarnOldExtensionDeprecated();
     await loadSettingsPanel();
-    updateExtensionButtons();
+    syncBarVisibility();
     startFlushGuideButtonUpdates();
     startQrIntegration();
-    document.addEventListener('sb:guided-generations-settings-changed', updateExtensionButtons);
+    document.getElementById('option_toggle_guided_generations')?.addEventListener('click', toggleBar);
+    document.addEventListener('sb:guided-generations-settings-changed', syncBarVisibility);
 
     // SillyBunny: re-populate profile/preset dropdowns when Connection Manager
     // profiles change, so the UI stays in sync without requiring a manual
