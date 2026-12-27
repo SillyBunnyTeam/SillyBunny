@@ -19,7 +19,7 @@ export function mountPersonaSettings({ host, onClose }) {
     if (typeof onClose !== 'function') throw new TypeError('Persona settings need an onClose callback.');
 
     const switches = [
-        { id: 'sb_persona_chat_memory', label: t`Persona for Each Chat`, subtitle: t`TODO(copy)`, own: true },
+        { id: 'sb_persona_chat_memory', label: t`Persona for Each Chat`, subtitle: t`Open each chat with the persona you last sent a message as`, own: true },
         { id: 'persona_show_notifications', label: t`Show notifications on switching personas` },
         {
             id: 'persona_allow_multi_connections', label: t`Allow multiple persona connections per character`,
@@ -82,7 +82,6 @@ export function mountPersonaSettings({ host, onClose }) {
         const description = row.querySelector('.ds-row-subtitle');
         if (description) {
             description.id = `sb-persona-settings-${id}-description`;
-            if (own) description.dataset.sbCopyPlaceholder = 'true';
             const descriptions = new Set((input.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean));
             descriptions.add(description.id);
             input.setAttribute('aria-describedby', [...descriptions].join(' '));
