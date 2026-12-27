@@ -1,4 +1,5 @@
 import { setUserAvatar } from '../personas.js';
+import { holdRoleplayPersona } from '../sillybunny-persona-memory.js';
 import { getConversationPersonaId } from './context.js';
 
 export async function switchConversationPersona(personaId) {
@@ -8,6 +9,7 @@ export async function switchConversationPersona(personaId) {
     }
 
     if (targetPersonaId !== getConversationPersonaId()) {
+        holdRoleplayPersona();
         await setUserAvatar(targetPersonaId, { toastPersonaNameChange: false });
     }
     return targetPersonaId === getConversationPersonaId();
