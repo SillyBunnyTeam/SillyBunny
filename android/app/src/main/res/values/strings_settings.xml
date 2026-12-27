@@ -50,6 +50,8 @@
     <string name="settings_runtime_bun">Bun</string>
     <string name="settings_runtime_use_bun">Use Bun runtime</string>
     <string name="settings_runtime_use_bun_summary">Runs SillyBunny and installs packages with dedicated Bun instead of Node.js. Switching reinstalls dependencies on the next server restart.</string>
+    <string name="settings_full_screen">Full screen</string>
+    <string name="settings_full_screen_summary">Hides the title bar and Android\'s status and navigation bars. Swipe down from the top to show them.</string>
     <string name="settings_show_title_bar">Show title bar</string>
     <string name="settings_show_title_bar_summary">Enables the persistent Android titlebar. Swipe down from the top to show the titlebar when disabled.</string>
     <string name="settings_battery">Background use</string>

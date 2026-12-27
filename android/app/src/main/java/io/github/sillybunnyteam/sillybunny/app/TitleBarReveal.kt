@@ -42,18 +42,29 @@ private const val BAR_ENTER_MILLIS = 250
 private const val BAR_EXIT_MILLIS = 200
 private val BAR_SHADE = 6.dp
 
+@Composable
+internal fun rememberFullScreen(): Boolean {
+    val context = LocalContext.current
+    val settings = remember(context) { AppSettings(context) }
+    val fullScreen by remember(settings) { settings.fullScreenUpdates() }
+        .collectAsStateWithLifecycle(initialValue = settings.fullScreen)
+    return fullScreen
+}
+
 /**
- * Whether the title bar stays docked above the web content: the setting is on, or an assistive service drives input
- * ([drivesInput]). Such a service cannot perform the reveal swipe, and a hidden bar is not in the semantics tree, so
- * the bar, the only way to Settings from a web page, would be out of reach.
+ * Whether the title bar stays docked above the web content: the setting is on and [fullScreen] does not hide the bar,
+ * or an assistive service drives input ([drivesInput]). Such a service cannot perform the reveal swipe, and a hidden
+ * bar is not in the semantics tree, so the bar, the only way to Settings from a web page without a hardware keyboard,
+ * would be out of reach.
  */
 @Composable
-internal fun rememberTitleBarDocked(): Boolean {
+internal fun rememberTitleBarDocked(fullScreen: Boolean): Boolean {
     val context = LocalContext.current
     val settings = remember(context) { AppSettings(context) }
     val show by remember(settings) { settings.showTitleBarUpdates() }
         .collectAsStateWithLifecycle(initialValue = settings.showTitleBar)
-    return show || rememberAssistiveInputActive()
+    val assistiveInput = rememberAssistiveInputActive()
+    return (show && !fullScreen) || assistiveInput
 }
 
 private const val INPUT_CAPABILITIES = AccessibilityServiceInfo.CAPABILITY_CAN_REQUEST_TOUCH_EXPLORATION or
@@ -111,20 +122,30 @@ private fun rememberAssistiveInputActive(): Boolean {
  * ([TopEdgeSwipeSpec]). From then on it consumes the rest of that gesture, so the child views see a cancel and no
  * further moves, and calls [onSwipe]. [onTouchDown] runs for the first touch of every gesture, qualifying or not.
  *
- * The node must start at the top of the window, because the strip lies below the top inset.
+ * The node must start at the top of the window, because the strip lies below the top inset, or at the edge itself with
+ * [fromEdge].
  */
 @Composable
-internal fun Modifier.topEdgeSwipe(enabled: Boolean, onTouchDown: () -> Unit, onSwipe: () -> Unit): Modifier {
+internal fun Modifier.topEdgeSwipe(
+    enabled: Boolean,
+    fromEdge: Boolean = false,
+    onTouchDown: () -> Unit,
+    onSwipe: () -> Unit,
+): Modifier {
     if (!enabled) return this
     val density = LocalDensity.current
-    val spec = TopEdgeSwipeSpec.forDensity(density, WindowInsets.safeDrawing.getTop(density))
+    val currentSpec by rememberUpdatedState(
+        TopEdgeSwipeSpec.forDensity(density, WindowInsets.safeDrawing.getTop(density), fromEdge),
+    )
     val touchDown by rememberUpdatedState(onTouchDown)
     val swiped by rememberUpdatedState(onSwipe)
-    return pointerInput(spec) {
+    // Key on Unit so an inset update during a swipe does not cancel the active gesture.
+    return pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             touchDown()
-            var state = spec.begin(down.position.x, down.position.y, down.uptimeMillis)
+            val gestureSpec = currentSpec
+            var state = gestureSpec.begin(down.position.x, down.position.y, down.uptimeMillis)
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
@@ -135,7 +156,7 @@ internal fun Modifier.topEdgeSwipe(enabled: Boolean, onTouchDown: () -> Unit, on
                 state = if (secondPointer) {
                     TopEdgeSwipeState.Rejected
                 } else {
-                    spec.advance(state, change.position.x, change.position.y, change.uptimeMillis)
+                    gestureSpec.advance(state, change.position.x, change.position.y, change.uptimeMillis)
                 }
                 if (state is TopEdgeSwipeState.Recognised) {
                     event.changes.forEach { it.consume() }

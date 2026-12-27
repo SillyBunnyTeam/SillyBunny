@@ -45,12 +45,25 @@ class AppSettings(context: Context) {
         set(value) = preferences.edit { putBoolean(SHOW_TITLE_BAR, value) }
 
     /** [showTitleBar] now and after every change, whichever [AppSettings] instance makes it. */
-    fun showTitleBarUpdates(): Flow<Boolean> = callbackFlow {
+    fun showTitleBarUpdates(): Flow<Boolean> = updates(SHOW_TITLE_BAR) { showTitleBar }
+
+    /**
+     * Whether the web UI takes the whole screen: the system bars and the title bar are hidden, and a swipe down from the
+     * top shows both briefly. It wins over [showTitleBar] and leaves its value alone. Default off.
+     */
+    var fullScreen: Boolean
+        get() = preferences.getBoolean(FULL_SCREEN, false)
+        set(value) = preferences.edit { putBoolean(FULL_SCREEN, value) }
+
+    /** [fullScreen] now and after every change, whichever [AppSettings] instance makes it. */
+    fun fullScreenUpdates(): Flow<Boolean> = updates(FULL_SCREEN) { fullScreen }
+
+    private fun <T> updates(changedKey: String, read: () -> T): Flow<T> = callbackFlow {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == SHOW_TITLE_BAR) trySend(showTitleBar)
+            if (key == changedKey) trySend(read())
         }
         preferences.registerOnSharedPreferenceChangeListener(listener)
-        trySend(showTitleBar)
+        trySend(read())
         awaitClose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
     }.distinctUntilChanged()
 
@@ -59,5 +72,6 @@ class AppSettings(context: Context) {
         const val AUTO_UPDATE_GIT = "auto_update_git"
         const val RUNTIME_ENGINE = "runtime_engine"
         const val SHOW_TITLE_BAR = "show_title_bar"
+        const val FULL_SCREEN = "full_screen"
     }
 }
