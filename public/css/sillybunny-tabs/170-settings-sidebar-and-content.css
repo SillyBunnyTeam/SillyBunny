@@ -9,6 +9,12 @@
     background-color: var(--sb-sidebar-bg);
 }
 
+.sb-settings-separator {
+    flex: none;
+    margin: 6px;
+    border-top: 1px solid var(--sb-shell-border);
+}
+
 .sb-settings-tab {
     display: flex;
     align-items: center;

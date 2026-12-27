@@ -142,15 +142,15 @@ describe('unified shell, tab, route, and stylesheet descriptors', () => {
         expect([...SB_SUBPAGE_TAB_IDS]).toEqual(['extensions']);
         expect([...SB_SEARCH_NO_ROW_TABS].sort()).toEqual(['agents', 'editor', 'extensions']);
         expect([...SB_SEARCH_ENTRY_TABS].sort()).toEqual(['agents', 'extensions']);
-        expect([...SB_CUSTOMIZE_TABS].sort()).toEqual(['appearance', 'data-security', 'interface', 'logs', 'messages']);
+        expect([...SB_CUSTOMIZE_TABS].sort()).toEqual(['appearance', 'backgrounds', 'bars', 'characters-prompts', 'chat-style', 'data-security', 'interface', 'logs', 'messages', 'replies', 'server', 'thumbnails']);
         expect(SB_CUSTOMIZE_TABS.has('console-logs')).toBe(false);
 
         expect(migrateTabId('left', 'presets')).toBe('prompting');
         expect(migrateTabId('left', 'api')).toBe('connections');
         expect(migrateTabId('left', 'advanced-formatting')).toBe('context');
         expect(migrateTabId('right', 'settings')).toBe('appearance');
-        expect(migrateTabId('right', 'background')).toBe('appearance');
-        expect(migrateTabId('right', 'server')).toBe('data-security');
+        expect(migrateTabId('right', 'background')).toBe('backgrounds');
+        expect(migrateTabId('right', 'server')).toBe('server');
         expect(migrateTabId('right', 'console-logs')).toBe('logs');
         expect(migrateTabId('left', 'sampling')).toBe('sampling');
 

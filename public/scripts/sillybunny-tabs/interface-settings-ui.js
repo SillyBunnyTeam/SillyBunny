@@ -343,7 +343,7 @@ export function createInterfaceSettingsUiController({
         if (!(zen instanceof HTMLInputElement && lab instanceof HTMLInputElement) || document.getElementById('sb-slider-mode')) return;
         const labels = [zen, lab].map(input => input.closest('.checkbox_label')).filter(label => label instanceof HTMLElement);
         if (labels.length !== 2) return;
-        labels[0].before(getAppearanceModule().createSliderModeRow({ zen, lab }));
+        document.getElementById(SB_USER_SETTINGS_CONTAINER_IDS.interface).append(getAppearanceModule().createSliderModeRow({ zen, lab }));
         for (const label of labels) {
             // `[hidden]` alone loses to the `display` of the flex classes these labels carry, so the order pass's own marker hides them too.
             label.hidden = true;
@@ -438,11 +438,12 @@ export function createInterfaceSettingsUiController({
         // The rows of the page use the shared button, status and insensitive-row rules of the deferred editor sheet.
         void import('../sillybunny-editor/list-shell.js').then(({ loadListEditorStyles }) => loadListEditorStyles()).catch(error => console.warn('Failed to load the editor styles for the Interface page.', error));
 
-        card.append(...topbarLabelSettingsGroups, shortcutSettingsGroup);
+        const bars = document.getElementById(SB_USER_SETTINGS_CONTAINER_IDS.bars);
+        bars.append(...topbarLabelSettingsGroups, shortcutSettingsGroup, bottomBarBody);
         themeBlock.append(card);
         // SillyBunny: keep the shared injection path, then mount Interface controls in their own tab.
         const interfaceRoot = document.getElementById(SB_USER_SETTINGS_CONTAINER_IDS.interface);
-        (interfaceRoot instanceof HTMLElement ? interfaceRoot : card).prepend(interfaceBody, desktopBody, mobileBody, bottomBarBody);
+        interfaceRoot.prepend(interfaceBody, desktopBody, mobileBody);
         updateThemePickerUi();
     }
 

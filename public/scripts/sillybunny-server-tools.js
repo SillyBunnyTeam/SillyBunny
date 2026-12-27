@@ -607,7 +607,6 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
         return { section, header, body };
     }
 
-    /** A group of the Data & Security page, built from the shared boxed-list factories. */
     function createServerSection(title, description, field, headerSuffix, searchAliases) {
         return createDataSecurityGroup({ title, description, field, headerSuffix, searchAliases });
     }
@@ -1554,13 +1553,14 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
         }
     }
 
-    function buildServerAdminPanel() {
-        const { panel, scroller } = createShellPanel({
-            id: 'server',
-        });
+    // The thumbnail controls and the YAML editor share a draft and a write lock. Build their refs together.
+    let adminPanels;
+    function buildServerAdminPanel(id = 'server') {
+        adminPanels ??= createAdminPanels();
+        return adminPanels[id];
+    }
 
-        const column = createElement('div', { className: 'sb-shell-column sb-server-column' });
-
+    function createAdminPanels() {
         const statusPill = createElement('span', { className: 'sb-server-pill', text: 'Checking…' });
         const statusSection = createServerSection('App Status', 'Review the current runtime, branch, commit, and whether this workspace can update safely.', 'app-status', statusPill, ['Server Tools']);
         const statusNote = createServerStatusRow();
@@ -1585,7 +1585,7 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
         updateOutput.hidden = true;
         updateSection.append(autoStashRow, refreshButton, updateButton, restartButton, updateNote, updateOutput);
 
-        const thumbnailSection = createServerSection('Thumbnail Quality', 'Set thumbnail format, quality, and generated sizes without hand-editing config.yaml.', 'thumbnail-quality');
+        const thumbnailSection = createServerSection(t`Quality`, 'Set thumbnail format, quality, and generated sizes without hand-editing config.yaml.', 'thumbnail-quality', undefined, ['Thumbnail Quality']);
         const thumbnailEnabled = createElement('input', { attrs: { type: 'checkbox', 'aria-label': 'Generate Thumbnails' } });
         const thumbnailEnabledRow = createSwitchRow({ label: 'Generate Thumbnails', field: 'thumbnail-enabled', input: thumbnailEnabled });
         const { select: thumbnailFormat, row: thumbnailFormatRow } = createThumbnailFormatRow('Format', 'thumbnail-format');
@@ -1603,7 +1603,7 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
         const mobileBgSize = createThumbnailSizeRow('Mobile Background', 'mobile-bg');
         const mobileAvatarSize = createThumbnailSizeRow('Mobile Character', 'mobile-avatar');
         const mobilePersonaSize = createThumbnailSizeRow('Mobile Persona', 'mobile-persona');
-        const actionsSection = createServerSection(t`Thumbnail Actions`, undefined, 'thumbnail-actions');
+        const actionsSection = createServerSection(t`Actions`, undefined, 'thumbnail-actions', undefined, ['Thumbnail Actions']);
         const thumbnailUseRecommendedButton = createServerButtonRow('Use Desktop Recommended', 'thumbnail-use-recommended', handleUseRecommendedThumbnailSettings);
         const thumbnailUseRecommendedMobileButton = createServerButtonRow('Use Mobile Recommended', 'thumbnail-use-recommended-mobile', handleUseRecommendedMobileThumbnailSettings);
         const thumbnailSaveButton = createServerButtonRow('Save Thumbnails', 'thumbnail-save', () => handleServerThumbnailSave({ clearCache: false }));
@@ -1641,9 +1641,6 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
         const saveConfigRestartButton = createServerButtonRow('Save & Restart', 'config-save-restart', () => handleServerAdminSaveConfig({ restart: true }));
         const configNote = createServerStatusRow('Most config changes only take effect after a restart.');
         configSection.append(configField, reloadConfigButton, saveConfigButton, saveConfigRestartButton, configNote);
-
-        column.append(statusSection.section, updateSection.section, thumbnailSection.section, mobileSection.section, actionsSection.section, configSection.section);
-        scroller.appendChild(column);
 
         const state = getServerAdminState();
         state.refs = {
@@ -1713,18 +1710,23 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
         thumbnailMobileEnabled.addEventListener('change', () => setThumbnailInputsDisabled(isThumbnailLocked()));
         updateServerAdminInteractivity();
 
+        function page(id, ...groups) {
+            const { panel, scroller } = createShellPanel({ id });
+            const column = createElement('div', { className: 'sb-shell-column sb-server-column' });
+            column.append(...groups.map(group => group.section));
+            scroller.append(column);
+            return {
+                id, panel, searchRoot: column,
+                onActivate() {
+                    if (isShellOpen('right') && !state.busy && (id === 'server' || !state.thumbnailSettingsLoaded)) {
+                        void refreshServerAdminPanel({ includeConfig: !state.configLoaded });
+                    }
+                },
+            };
+        }
         return {
-            id: 'server',
-            panel,
-            button: null,
-            searchRoot: column,
-            onActivate: () => {
-                if (!isShellOpen('right')) {
-                    return;
-                }
-
-                void refreshServerAdminPanel({ includeConfig: !getServerAdminState().configLoaded });
-            },
+            server: page('server', statusSection, updateSection, configSection),
+            thumbnails: page('thumbnails', thumbnailSection, mobileSection, actionsSection),
         };
     }
 

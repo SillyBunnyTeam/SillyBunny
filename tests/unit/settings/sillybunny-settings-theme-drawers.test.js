@@ -42,14 +42,14 @@ describe('SillyBunny settings theme drawers', () => {
         loaded.shell.openTab('right', 'interface');
         await loaded.flush();
 
-        const themeCard = document.getElementById('sb-theme-card');
-        expect(themeCard).not.toBeNull();
+        const bars = document.getElementById(SB_USER_SETTINGS_CONTAINER_IDS.bars);
+        expect(bars).not.toBeNull();
         const topbarLabelGroup = document.getElementById('sb-topbar-label-drawer');
         const shortcutsGroup = document.getElementById('sb-quick-access-shortcuts-drawer');
         expect(topbarLabelGroup).not.toBeNull();
         expect(shortcutsGroup).not.toBeNull();
-        expect(themeCard.querySelector('#sb-topbar-label-drawer')).toBe(topbarLabelGroup);
-        expect(themeCard.querySelector('#sb-quick-access-shortcuts-drawer')).toBe(shortcutsGroup);
+        expect(bars.querySelector('#sb-topbar-label-drawer')).toBe(topbarLabelGroup);
+        expect(bars.querySelector('#sb-quick-access-shortcuts-drawer')).toBe(shortcutsGroup);
 
         for (const retiredSelector of [
             '#sb-interface-drawer',
@@ -79,6 +79,6 @@ describe('SillyBunny settings theme drawers', () => {
         expect(interfacePage.textContent).toContain('General');
         expect(interfacePage.textContent).toContain('Choose the splash character and Compact Mode');
         expect(interfacePage.textContent).toContain('Adjust the button size on phones');
-        expect(interfacePage.textContent).toContain('Bottom Bar');
+        expect(bars.textContent).toContain('Bottom Bar');
     });
 });

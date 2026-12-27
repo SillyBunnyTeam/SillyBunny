@@ -16,6 +16,7 @@
  * User-installed Extensions, which show their name alone.
  */
 
+import { t } from './i18n.js';
 import { createButtonRow, createEntryRow, createPrefGroup, createSwitchRow, moveCaption } from './sillybunny-editor/rows.js';
 
 /**
@@ -739,7 +740,6 @@ export const SB_SHELLS = Object.freeze({
             legacyIds: ['api'],
             keepCollapsibleDrawers: true,
         },
-        embeddedTabs: [],
         customTabs: [
             {
                 id: 'sampling',
@@ -814,19 +814,90 @@ export const SB_SHELLS = Object.freeze({
         defaultTabId: 'appearance',
         baseTab: {
             id: 'appearance',
-            label: 'Appearance',
+            category: 'app',
+            get label() { return t`Appearance`; },
             icon: 'fa-palette',
-            tooltip: 'Change or modify the appearance of the SillyBunny graphical shell',
-            description: 'Customize SillyBunny\'s visual appearance, themes, backgrounds, and UI scale',
-            searchPlaceholder: 'Search themes, backgrounds, blur, or UI scale',
-            searchExamples: ['theme', 'background', 'blur', 'scale'],
-            searchAliases: ['colors', 'colours', 'wallpaper', 'fonts', 'UI scale'],
-            legacyIds: ['settings', 'background'],
+            get tooltip() { return this.label; },
+            get description() { return t`Choose a theme, colors, fonts, and page size`; },
+            searchAliases: ['colors', 'colours', 'fonts', 'UI scale'],
+            legacyIds: ['settings'],
             customizeCopy: true,
         },
-        embeddedTabs: [
+        customTabs: [
+            {
+                id: 'backgrounds',
+                category: 'app',
+                get label() { return t`Backgrounds & Effects`; },
+                icon: 'fa-panorama',
+                get tooltip() { return this.label; },
+                get description() { return t`Choose a background image or video, and set motion, blur, and shadows`; },
+                searchAliases: ['Appearance', 'wallpaper'],
+                legacyIds: ['background'],
+                customizeCopy: true,
+            },
+            {
+                id: 'interface',
+                category: 'app',
+                get label() { return t`Interface`; },
+                icon: 'fa-screwdriver-wrench',
+                get tooltip() { return this.label; },
+                get description() { return t`Adjust navigation, typing, autocomplete, and script settings`; },
+                searchAliases: ['UI', 'behavior', 'stscript', 'Appearance'],
+                customizeCopy: true,
+            },
+            {
+                id: 'bars',
+                category: 'app',
+                get label() { return t`Bars & Panels`; },
+                icon: 'fa-grip-lines',
+                get tooltip() { return this.label; },
+                get description() { return t`Adjust the top bar, shortcuts, the bars below the chat, panels, and notifications`; },
+                searchAliases: ['Appearance', 'Interface', 'top bar'],
+                customizeCopy: true,
+            },
+            {
+                id: 'chat-style',
+                category: 'chat',
+                get label() { return t`Chat Style`; },
+                icon: 'fa-comments',
+                get tooltip() { return this.label; },
+                get description() { return t`Choose how messages, avatars, and message details look`; },
+                searchAliases: ['Appearance', 'Visual Toggles', 'Chat Display'],
+                customizeCopy: true,
+            },
+            {
+                id: 'messages',
+                category: 'chat',
+                get label() { return t`Messages`; },
+                icon: 'fa-message',
+                get tooltip() { return this.label; },
+                get description() { return t`Adjust sending, chat history, message display, and sounds`; },
+                searchAliases: ['chat'],
+                customizeCopy: true,
+            },
+            {
+                id: 'replies',
+                category: 'chat',
+                get label() { return t`Replies`; },
+                icon: 'fa-reply',
+                get tooltip() { return this.label; },
+                get description() { return t`Adjust swipes, automatic continuation, and streaming`; },
+                searchAliases: ['Messages', 'chat'],
+                customizeCopy: true,
+            },
+            {
+                id: 'characters-prompts',
+                category: 'chat',
+                get label() { return t`Characters & Prompts`; },
+                icon: 'fa-address-card',
+                get tooltip() { return this.label; },
+                get description() { return t`Choose what goes into prompts and how character cards are handled`; },
+                searchAliases: ['Messages', 'chat'],
+                customizeCopy: true,
+            },
             {
                 id: 'extensions',
+                category: 'system',
                 drawerId: 'extensions-settings-button',
                 label: 'Extensions',
                 icon: 'fa-cubes',
@@ -840,44 +911,39 @@ export const SB_SHELLS = Object.freeze({
                 searchNoRows: true,
                 searchEntries: true,
             },
-        ],
-        customTabs: [
-            {
-                id: 'interface',
-                label: 'Interface',
-                icon: 'fa-screwdriver-wrench',
-                tooltip: 'Toggle UI Settings',
-                description: 'Configure interface behavior, power user features, and UI preferences',
-                searchPlaceholder: 'Search top bar, auto-scroll, power user, or chat features',
-                searchExamples: ['top bar', 'auto-scroll', 'power user'],
-                searchAliases: ['UI', 'behavior', 'stscript'],
-                customizeCopy: true,
-            },
-            {
-                id: 'messages',
-                label: 'Messages',
-                icon: 'fa-message',
-                tooltip: 'View All Chat-Related Settings and Configuration',
-                description: 'Configure message display, actions, swipes, and interaction preferences',
-                searchPlaceholder: 'Search message actions, swipes, auto-scroll, or display',
-                searchExamples: ['swipes', 'message actions', 'auto-scroll'],
-                searchAliases: ['chat'],
-                customizeCopy: true,
-            },
             {
                 id: 'data-security',
-                label: 'Data & Security',
+                category: 'system',
+                get label() { return t`Data`; },
+                icon: 'fa-database',
+                get tooltip() { return this.label; },
+                get description() { return t`Manage language, account, backups, and imports`; },
+                searchAliases: ['Data & Security', 'backup', 'restore', 'data path'],
+                customizeCopy: true,
+            },
+            {
+                id: 'thumbnails',
+                category: 'system',
+                get label() { return t`Thumbnails`; },
+                icon: 'fa-images',
+                get tooltip() { return this.label; },
+                get description() { return t`Set image sizes and quality for desktop and mobile`; },
+                searchAliases: ['Data & Security'],
+                customizeCopy: true,
+            },
+            {
+                id: 'server',
+                category: 'system',
+                get label() { return t`Server`; },
                 icon: 'fa-server',
-                tooltip: 'View SillyBunny\'s Server Configuration and Backend',
-                description: 'Manage the SillyBunny backend and server settings here',
-                searchPlaceholder: 'Search backup, data path, security, or config.yaml',
-                searchExamples: ['backup', 'data path', 'security'],
-                searchAliases: ['backup', 'restore', 'data path'],
-                legacyIds: ['server'],
+                get tooltip() { return this.label; },
+                get description() { return t`Check server status, install updates, and edit config.yaml`; },
+                searchAliases: ['Data & Security'],
                 customizeCopy: true,
             },
             {
                 id: 'logs',
+                category: 'system',
                 label: 'Logs',
                 icon: 'fa-terminal',
                 tooltip: 'View and Gather SillyBunny\'s Backend Logs',
@@ -894,13 +960,12 @@ export const SB_SHELLS = Object.freeze({
 
 const allShellTabs = Object.values(SB_SHELLS).flatMap(shell => [
     shell.baseTab,
-    ...shell.embeddedTabs,
     ...shell.customTabs,
 ]);
 
 const SB_TAB_MIGRATIONS = Object.freeze(Object.fromEntries(
     Object.entries(SB_SHELLS).map(([shellKey, shell]) => {
-        const tabs = [shell.baseTab, ...shell.embeddedTabs, ...shell.customTabs];
+        const tabs = [shell.baseTab, ...shell.customTabs];
         const map = new Map();
         for (const tab of tabs) {
             for (const legacyId of tab.legacyIds ?? []) {
@@ -968,7 +1033,7 @@ export const SB_DRAWER_ROUTES = Object.freeze({
     'WI-SP-button': { shell: 'characters', tab: 'world-info' },
     'extensions-settings-button': { shell: 'right', tab: 'extensions' },
     'persona-management-button': { shell: 'characters', tab: 'persona' },
-    'backgrounds-button': { shell: 'right', tab: 'appearance' },
+    'backgrounds-button': { shell: 'right', tab: 'backgrounds' },
 });
 
 export const SB_PANEL_STYLESHEETS = Object.freeze({
@@ -1024,12 +1089,7 @@ export const SB_PANEL_STYLESHEETS = Object.freeze({
         { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
         { href: 'css/extensions-panel.css?v=ecd6f00167', id: 'deferred-extensions-panel-css' },
     ],
-    // SillyBunny: Data & Security builds button, property and text-area rows, which the deferred editor shell sheet styles.
-    'right:data-security': [
+    ...Object.fromEntries([...SB_CUSTOMIZE_TABS].filter(id => id !== 'logs').map(id => [`right:${id}`, [
         { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' },
-    ],
-    // SillyBunny: Appearance builds entry, text-area and button rows, which the same sheet styles.
-    'right:appearance': [
-        { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' },
-    ],
+    ]])),
 });

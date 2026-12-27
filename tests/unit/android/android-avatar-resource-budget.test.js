@@ -406,7 +406,7 @@ describe('Android avatar resource budget', () => {
                 waitForAuthorizedRequestHeaders: async () => ({}),
             });
 
-            const { panel } = tools.buildServerAdminPanel();
+            const { panel } = tools.buildServerAdminPanel('thumbnails');
             expect(panel.textContent).toContain('Mobile Preset');
             expect(panel.textContent).toContain('Enable the mobile preset to serve smaller JPG thumbnails to phone-sized screens');
         } finally {

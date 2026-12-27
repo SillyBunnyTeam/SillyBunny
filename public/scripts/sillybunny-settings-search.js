@@ -493,6 +493,7 @@ export function createSidebarSearch(adapter) {
     function renderTabs(visibility) {
         const list = adapter.getTabList();
         if (!list) return;
+        for (const line of list.querySelectorAll('.sb-settings-separator')) line.hidden = tokens.length > 0;
         let visible = 0;
         for (const button of tabButtons()) {
             const state = visibility.get(button.dataset.sbSettingsTab) ?? { match: true, byName: true, count: 0 };

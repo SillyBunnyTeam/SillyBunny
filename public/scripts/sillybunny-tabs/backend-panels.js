@@ -180,11 +180,11 @@ export function createBackendPanelsController({
 
     function syncBackgroundSettingsSection() {
         const appearanceModule = getAppearanceModule();
-        const appearance = document.getElementById(SB_USER_SETTINGS_CONTAINER_IDS.appearance);
+        const backgrounds = document.getElementById(SB_USER_SETTINGS_CONTAINER_IDS.backgrounds);
         const gallery = document.getElementById('backgrounds-button');
-        if (!appearanceModule || !(appearance instanceof HTMLElement) || !(gallery instanceof HTMLElement)) return;
+        if (!appearanceModule || !(backgrounds instanceof HTMLElement) || !(gallery instanceof HTMLElement)) return;
 
-        let section = appearance.querySelector('#sb-background-settings-section');
+        let section = backgrounds.querySelector('#sb-background-settings-section');
         let changed = false;
         if (!(section instanceof HTMLElement)) {
             const group = appearanceModule.createAppearanceGroup({
@@ -198,7 +198,7 @@ export function createBackendPanelsController({
             heading.id = 'sb-background-settings-heading';
             group.group.setAttribute('aria-labelledby', heading.id);
             section = group.section;
-            appearance.append(section);
+            backgrounds.append(section);
             changed = true;
         }
 

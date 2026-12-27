@@ -27,14 +27,14 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-sheet.js', ()
     createSheetController: jest.fn(),
 }));
 
-const { splitUserSettingsContent } = await import('../../../public/scripts/sillybunny-settings-content.js');
+const { splitUserSettingsContent, SB_USER_SETTINGS_CONTAINER_IDS } = await import('../../../public/scripts/sillybunny-settings-content.js');
 const { normalizeSettingsPresentation } = await import('../../../public/scripts/sillybunny-settings-presentation.js');
 const { closePicker } = await import('../../../public/scripts/sillybunny-editor/picker.js');
 
 const jquerySource = readFileSync(new URL('../../../public/lib/jquery-3.5.1.min.js', import.meta.url), 'utf8');
 const indexHtml = readFileSync(new URL('../../../public/index.html', import.meta.url), 'utf8');
 
-/** The three Customize pages as the markup writes them, after the section order and the presentation pass. */
+/** The Customize pages as the markup writes them, after the section order and the presentation pass. */
 function presentCustomizePages() {
     const page = new DOMParser().parseFromString(indexHtml, 'text/html');
     const block = document.adoptNode(page.getElementById('user-settings-block'));
@@ -42,7 +42,7 @@ function presentCustomizePages() {
     content.append(...block.childNodes);
     const split = splitUserSettingsContent(content);
     const pages = {};
-    for (const tab of ['appearance', 'interface', 'messages']) {
+    for (const tab of Object.keys(SB_USER_SETTINGS_CONTAINER_IDS)) {
         document.body.append(split[tab]);
         normalizeSettingsPresentation(split[tab], { name: tab });
         pages[tab] = split[tab];
@@ -63,6 +63,11 @@ const OWNED_BY_ANOTHER_PRESENTER = {
     ],
     interface: [],
     messages: [],
+    backgrounds: [],
+    bars: [],
+    replies: [],
+    'chat-style': [],
+    'characters-prompts': [],
 };
 
 /** Rows of a group that have a title and no subtitle on purpose. */
@@ -91,7 +96,7 @@ describe('every control of a Customize page is in a group that the page lists', 
 
     const controlsOf = container => [...container.querySelectorAll('input, select, textarea')].filter(control => control.id && control.type !== 'hidden');
 
-    test.each(['appearance', 'interface', 'messages'])('%s: a control outside a group is named in the list of controls that another presenter owns', tab => {
+    test.each(Object.keys(SB_USER_SETTINGS_CONTAINER_IDS))('%s: a control outside a group is named in the list of controls that another presenter owns', tab => {
         const container = presentCustomizePages()[tab];
         const outside = controlsOf(container).filter(control => !control.closest('.sb-settings-category-body')).map(control => `#${control.id}`);
         const unlisted = outside.filter(selector => !OWNED_BY_ANOTHER_PRESENTER[tab].includes(selector));

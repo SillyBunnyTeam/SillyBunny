@@ -469,8 +469,8 @@ function loadControllerOrReport(load, label) {
 }
 
 /** Appearance holds raw upstream rows until its module has regrouped them, and the settings passes must not reshape them first. */
-function isAppearancePending(tabId) {
-    return tabId === 'appearance' && appearanceModule === null;
+function isSettingsSplitPending(tabId) {
+    return Object.hasOwn(SB_USER_SETTINGS_CONTAINER_IDS, tabId) && appearanceModule === null;
 }
 
 let backgroundGalleryMountPromise = null;
@@ -500,14 +500,14 @@ function ensureBackgroundGalleryMounted() {
     return backgroundGalleryMountPromise;
 }
 
-function isAppearanceContentVisible() {
+function isBackgroundsContentVisible() {
     if (!isSettingsPageHosting('right')) return false;
-    if (getShellState('right')?.activeTabId !== 'appearance') return false;
+    if (getShellState('right')?.activeTabId !== 'backgrounds') return false;
     return !isMobileViewport() || Boolean(sbSettingsState.mobileContentView);
 }
 
 function scheduleBackgroundGalleryMount() {
-    if (backgroundGalleryMountPromise || backgroundGalleryIdleHandle || !isAppearanceContentVisible()) {
+    if (backgroundGalleryMountPromise || backgroundGalleryIdleHandle || !isBackgroundsContentVisible()) {
         return;
     }
 
@@ -523,7 +523,7 @@ function scheduleBackgroundGalleryMount() {
 
     const runWhenVisible = () => {
         backgroundGalleryIdleHandle = 0;
-        if (isAppearanceContentVisible()) {
+        if (isBackgroundsContentVisible()) {
             void ensureBackgroundGalleryMounted();
         }
     };
@@ -656,7 +656,7 @@ function activateHeldSettingsPages() {
 }
 
 function initializeSettingsPanel() {
-    settingsPanelPromise ??= markPanelsBusyUntilBuilt('right', ['appearance', 'interface', 'messages'], Promise.all([
+    settingsPanelPromise ??= markPanelsBusyUntilBuilt('right', Object.keys(SB_USER_SETTINGS_CONTAINER_IDS), Promise.all([
         presentAppearancePage(),
         loadBackendPanelsController(),
         loadInterfaceSettingsUiController(),
@@ -666,10 +666,6 @@ function initializeSettingsPanel() {
         // navigation, so the inline drawers are opened directly instead.
         openAllInlineDrawers();
         applyDefaultDrawerStates();
-        // The theme picker injection can author drawers inside another drawer: the Appearance theme card
-        // creates `#sb-interface-drawer`, `#sb-topbar-label-drawer` and
-        // `#sb-quick-access-shortcuts-drawer` inside `#AppearanceSection`, all after the split has
-        // already run its flatten pass. The flatten pass is therefore repeated once the panel is fully built.
         flattenRightShellSettingsDrawers();
         invalidateUserSettingsTabSearchIndexes();
     }), () => initializeSettingsPanel()).catch(error => {
@@ -818,7 +814,7 @@ function flattenRightShellSettingsDrawers() {
 
     syncBackgroundSettingsSection();
     for (const [tabId, tabState] of shellState.tabs.entries()) {
-        if (!SB_COLLAPSIBLE_DRAWER_TAB_IDS.has(tabId) && !isSubpagePanel(tabId) && !isAppearancePending(tabId) && tabState.panel instanceof HTMLElement) {
+        if (!SB_COLLAPSIBLE_DRAWER_TAB_IDS.has(tabId) && !isSubpagePanel(tabId) && !isSettingsSplitPending(tabId) && tabState.panel instanceof HTMLElement) {
             composeSettingsPanel(tabState.panel, tabId, { force: true });
         }
     }
@@ -846,7 +842,7 @@ function invalidateUserSettingsTabSearchIndexes() {
  * The legacy block is kept on the list last because it stays in the document and third-party
  * drawers still append into it; it has no settings left, so it contributes nothing in practice.
  *
- * The Data & Security container is here too. Its content is authored inside the settings block, so
+ * The Data container is here too. Its content is authored inside the settings block, so
  * the drawer expansion, search reveal and drawer persistence must still reach it after the split
  * moves it, so listing it keeps the moved drawer from going inert. It is
  * absent from the document until its panel is built, and the `instanceof` guard covers that.
@@ -856,7 +852,7 @@ function invalidateUserSettingsTabSearchIndexes() {
 function getUserSettingsContentRoots() {
     const roots = [];
 
-    for (const tabId of ['appearance', 'interface', 'messages']) {
+    for (const tabId of Object.keys(SB_USER_SETTINGS_CONTAINER_IDS)) {
         const container = document.getElementById(SB_USER_SETTINGS_CONTAINER_IDS[tabId]);
         if (container instanceof HTMLElement) {
             roots.push(container);
@@ -909,7 +905,7 @@ function openAllInlineDrawers(root = null) {
  */
 function flattenSettingsPanelDrawers(shellKey, tabId) {
     if (shellKey === 'right') syncBackgroundSettingsSection();
-    if (SB_COLLAPSIBLE_DRAWER_TAB_IDS.has(tabId) || isSubpagePanel(tabId) || (shellKey === 'right' && isAppearancePending(tabId))) {
+    if (SB_COLLAPSIBLE_DRAWER_TAB_IDS.has(tabId) || isSubpagePanel(tabId) || (shellKey === 'right' && isSettingsSplitPending(tabId))) {
         return;
     }
 
@@ -6870,17 +6866,9 @@ function buildShell(shellKey) {
             () => document.getElementById('extensions_settings2'),
         );
 
-        // Backgrounds is its own top-level drawer outside the settings block, so it is appended
-        // separately rather than being part of the split.
-        const backgroundsPrep = prepareEmbeddedDrawer('backgrounds-button');
-        if (backgroundsPrep) {
-            basePanel.scroller.appendChild(backgroundsPrep.drawer);
-        }
-
         basePanel.ensureReady = initializeSettingsPanel;
         basePanel.holdUntilBuilt = true;
         basePanel.onActivate = activateHeldSettingsPages;
-        basePanel.onDeactivate = cancelScheduledBackgroundGalleryMount;
     }
 
     registerShellTab(shellKey, shellConfig.baseTab, basePanel);
@@ -6896,13 +6884,12 @@ function buildShell(shellKey) {
         registerShellTab(shellKey, embeddedTab, embeddedPanel, prepared.drawerContent);
     };
 
-    // Register embedded tabs
-    for (const embeddedTab of shellConfig.embeddedTabs) {
-        registerEmbeddedTab(embeddedTab);
-    }
-
-    // Handle custom tabs
     for (const customTab of shellConfig.customTabs) {
+        if (customTab.drawerId) {
+            registerEmbeddedTab(customTab);
+            continue;
+        }
+
         if (customTab.id === 'sampling') {
             const samplingPanel = createOnDemandShellPanel(shellKey, customTab, buildSamplingPanel);
             registerShellTab(shellKey, customTab, samplingPanel, samplingPanel.searchRoot);
@@ -6974,53 +6961,42 @@ function buildShell(shellKey) {
             continue;
         }
 
-        if (customTab.id === 'messages') {
-            // Messages owns a permanent container built once by splitUserSettingsContent().
+        if (Object.hasOwn(SB_USER_SETTINGS_CONTAINER_IDS, customTab.id)) {
             const panel = createShellPanel(customTab);
-            if (userSettingsSplit) {
-                panel.scroller.appendChild(userSettingsSplit.messages);
+            if (userSettingsSplit) panel.scroller.appendChild(userSettingsSplit[customTab.id]);
+            if (customTab.id === 'backgrounds') {
+                const gallery = prepareEmbeddedDrawer('backgrounds-button');
+                if (gallery) panel.scroller.appendChild(gallery.drawer);
+                panel.onDeactivate = cancelScheduledBackgroundGalleryMount;
             }
             panel.ensureReady = initializeSettingsPanel;
             panel.holdUntilBuilt = true;
-            // Messages authors the animated thumbnails switch that the Background group in Appearance takes in, so direct entry loads the Appearance module too.
-            panel.onActivate = basePanel.onActivate;
+            panel.onActivate = activateHeldSettingsPages;
             registerShellTab(shellKey, customTab, panel);
             continue;
         }
 
-        if (customTab.id === 'interface') {
-            // Interface owns a permanent container built once by splitUserSettingsContent().
-            const panel = createShellPanel(customTab);
-            if (userSettingsSplit) {
-                panel.scroller.appendChild(userSettingsSplit.interface);
-            }
-            panel.ensureReady = initializeSettingsPanel;
-            panel.holdUntilBuilt = true;
-            // Interface shares the deferred controls authored by Appearance. Initialize them on
-            // direct entry as well as through search, before the post-injection presentation pass.
-            panel.onActivate = basePanel.onActivate;
-            registerShellTab(shellKey, customTab, panel);
+        if (customTab.id === 'server' || customTab.id === 'thumbnails') {
+            const admin = createOnDemandShellPanel(shellKey, customTab, async () => {
+                const [tools] = await Promise.all([loadServerTools(), preloadPanelStylesheets(shellKey, customTab.id)]);
+                return tools.buildServerAdminPanel(customTab.id);
+            });
+            registerShellTab(shellKey, customTab, admin, admin.searchRoot);
             continue;
         }
 
         if (customTab.id === 'data-security') {
-            const serverPanel = createOnDemandShellPanel(shellKey, customTab, async () => {
-                // SillyBunny: the page builds rows that the deferred editor shell sheet styles, so the sheet applies before the first frame.
-                await Promise.all(SB_PANEL_STYLESHEETS['right:data-security'].map(stylesheet =>
-                    window.SillyBunnyAssets?.loadStylesheetAsync?.(stylesheet.href, { id: stylesheet.id })))
-                    .catch(error => console.warn('Failed to load panel stylesheet:', error));
-                const loaded = await (await loadServerTools()).buildServerAdminPanel();
+            const dataPanel = createOnDemandShellPanel(shellKey, customTab, async () => {
+                const { panel, scroller } = createShellPanel(customTab);
                 const [dataSecurityModule, importerUi] = await Promise.all([
                     loadDataSecurityModule(),
                     loadImporterUiController(),
+                    preloadPanelStylesheets(shellKey, customTab.id),
                 ]);
 
-                // The split lifts Import & Restore out of the settings block because it manages saved
-                // data rather than appearance. It leads the panel, ahead of the server cards, because
-                // bringing an existing setup over is the first thing a user comes here to do.
                 const dataSecurityContent = userSettingsSplit?.dataSecurity;
                 if (dataSecurityContent instanceof HTMLElement) {
-                    loaded.searchRoot?.prepend(dataSecurityContent);
+                    scroller.append(dataSecurityContent);
                     // SillyBunny: settings loaded while this control was detached from the document.
                     const autoClearCache = dataSecurityContent.querySelector('#auto_clear_cache_on_update');
                     const powerUserSettings = getSillyTavernContext()?.powerUserSettings;
@@ -7047,15 +7023,13 @@ function buildShell(shellKey) {
                     dataSecurityModule.presentDataSecurity(dataSecurityContent);
                     importerUi.injectSillyTavernImportCard(dataSecurityContent, dataSecurityModule);
                 } else {
-                    // Without the split there is no Data & Security container to adopt, so the card
-                    // leads the server groups rather than going missing. The clear-cookies button stays in the document.
                     dataSecurityModule.bindClearCookiesAndCacheButton(document, { openAlert, getRequestHeaders: getRequestHeadersFromContext });
-                    importerUi.injectSillyTavernImportCard(loaded.searchRoot, dataSecurityModule);
+                    importerUi.injectSillyTavernImportCard(scroller, dataSecurityModule);
                 }
 
-                return loaded;
+                return { panel, searchRoot: scroller };
             });
-            registerShellTab(shellKey, customTab, serverPanel, serverPanel.searchRoot);
+            registerShellTab(shellKey, customTab, dataPanel, dataPanel.searchRoot);
             continue;
         }
 
@@ -7558,7 +7532,7 @@ function reflattenRuntimeDrawers() {
             updateEditorPanel(panel);
             continue;
         }
-        if (SB_COLLAPSIBLE_DRAWER_TAB_IDS.has(tabId) || isSubpagePanel(tabId) || isAppearancePending(tabId) || !panel.querySelector('.inline-drawer')) {
+        if (SB_COLLAPSIBLE_DRAWER_TAB_IDS.has(tabId) || isSubpagePanel(tabId) || isSettingsSplitPending(tabId) || !panel.querySelector('.inline-drawer')) {
             continue;
         }
         composeSettingsPanel(panel, tabId, { applyOrder: false, force: true });
@@ -8114,7 +8088,6 @@ function getSettingsPageTabs(shellKey) {
     const shellConfig = getShellConfig(shellKey);
     return [
         shellConfig?.baseTab,
-        ...(shellConfig?.embeddedTabs ?? []),
         ...(shellConfig?.customTabs ?? []),
     ].filter(Boolean);
 }
@@ -8399,7 +8372,12 @@ function buildSettingsPageFor(shellKey, tabId) {
 
     tabList.replaceChildren();
 
+    let category;
     for (const tab of allTabs) {
+        if (category && category !== tab.category) {
+            tabList.append(createElement('div', { className: 'sb-settings-separator', attrs: { 'aria-hidden': 'true' } }));
+        }
+        category = tab.category;
         const button = createElement('button', {
             className: 'sb-settings-tab',
             attrs: {
@@ -8412,7 +8390,7 @@ function buildSettingsPageFor(shellKey, tabId) {
                 'data-sb-search-aliases': (tab.searchAliases ?? []).join('|'),
             },
         });
-        button.innerHTML = `<i class="fa-solid ${tab.icon}" aria-hidden="true"></i><span>${tab.label}</span>`;
+        button.append(createElement('i', { className: `fa-solid ${tab.icon}`, attrs: { 'aria-hidden': 'true' } }), createElement('span', { text: tab.label }));
         button.addEventListener('click', event => {
             event.stopPropagation();
             activateSettingsTab(shellKey, tab.id);

@@ -23,11 +23,11 @@
             },
             {
                 "selector": "#enableZenSliders",
-                "reason": "Upstream checkbox kept in the DOM as transport while runtime row #sb-slider-mode replaces it in visual-toggles."
+                "reason": "Upstream checkbox kept in the DOM as transport while runtime row #sb-slider-mode replaces it in settings-controls."
             },
             {
                 "selector": "#enableLabMode",
-                "reason": "Upstream checkbox kept in the DOM as transport while runtime row #sb-slider-mode replaces it in visual-toggles."
+                "reason": "Upstream checkbox kept in the DOM as transport while runtime row #sb-slider-mode replaces it in settings-controls."
             },
             {
                 "selector": "#bogus_folders",
@@ -45,8 +45,8 @@
     ],
     "runtimeBuiltRows": [
         {
-            "tab": "appearance",
-            "entryId": "visual-toggles",
+            "tab": "interface",
+            "entryId": "settings-controls",
             "selector": "#sb-slider-mode",
             "reason": "Built at runtime in public/scripts/sillybunny-appearance.js to replace #enableZenSliders and #enableLabMode."
         }

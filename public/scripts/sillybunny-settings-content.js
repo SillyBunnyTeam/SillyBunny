@@ -1,70 +1,20 @@
-/**
- * SillyBunny settings content split.
- *
- * The Customize section hosts three sidebar tabs: Appearance, Interface, and Messages. The
- * settings for all three are authored in the single `#user-settings-block` markup. This module
- * extracts each tab's content into its own permanent container, so nothing moves between panels
- * on a tab switch. The split takes every section, so the legacy block holds no settings and is
- * left unpainted.
- *
- * Sections are relocated with `appendChild`, which preserves node identity, so event handlers,
- * jQuery data, and SillyTavern's own settings bindings survive the move. The split clones nothing
- * and authors no markup. The drawer builders author the frames of grouped settings drawers and
- * move live nodes into them.
- */
+import { t } from './i18n.js';
 
+// Keep one permanent home for each upstream node so its listeners and jQuery data survive tab changes.
 export const SB_USER_SETTINGS_CONTAINER_IDS = Object.freeze({
     appearance: 'sb-appearance-content',
+    backgrounds: 'sb-backgrounds-content',
     interface: 'sb-interface-content',
+    bars: 'sb-bars-content',
+    'chat-style': 'sb-chat-style-content',
     messages: 'sb-messages-content',
+    replies: 'sb-replies-content',
+    'characters-prompts': 'sb-characters-prompts-content',
 });
 
-/**
- * Container for content that is lifted out of the settings block but belongs to the Data &
- * Security tab rather than to one of the three Customize tabs.
- *
- * It is owned by the same split so the move happens in one place with the rest of the relocation,
- * but its panel is built on demand by `sillybunny-server-tools.js`, which adopts the container
- * instead of being handed it. `sillybunny-data-security.js` then regroups its rows into the
- * General, Import & Restore and Export groups. Import and restore write to the account's data paths and replace
- * saved files, so it belongs with the other data-management controls, not with Appearance.
- */
 export const SB_DATA_SECURITY_CONTAINER_ID = 'sb-data-security-content';
 
-/**
- * Streaming and sound controls lifted out of `[name="MiscellaneousToggles"]`.
- *
- * They are listed individually rather than as one group because the group also holds Interface
- * toggles, and they stay in this order because `toggle-dependent.css` still hides the speed and
- * no-think controls with sibling combinators off `#smooth_streaming_control`. The Messages page
- * overrides that and shows them insensitive instead (see `enabledBy`); other pages that carry the
- * controls keep the upstream disclosure.
- */
-const SB_STREAMING_CONTROL_IDS = Object.freeze([
-    'smooth_streaming_control',
-    'smooth_streaming_no_think_control',
-    'smooth_streaming_speed_control',
-    'stream_fade_in',
-]);
-
-/**
- * Sections owned by each tab, applied in the order listed.
- *
- * Appearance: the first column is taken whole, which carries `#AppearanceSection` with it. The
- * two code editors are pulled out of the power-user column separately because they are authored
- * far from the rest of the appearance stack. `#SillyTavernImportSection` is authored in that
- * same first column and is moved out to Data & Security first, so it is not carried into
- * Appearance by the column move.
- *
- * Messages: `[name="CharacterHandlingToggles"]` and `#ChatMessageHandlingSection` move whole,
- * but `[name="MiscellaneousToggles"]` cannot. It interleaves message and stream controls with
- * Interface-only toggles in one group, so it is dismantled and only the message-related children
- * are taken. What is left behind goes to Interface.
- *
- * Interface takes everything remaining, so the order of the keys matters: Appearance and
- * Messages both reach inside subtrees that Interface takes whole (`#CustomCSS-block` and
- * `#GoogleFont-block` live under `#power-user-options-block`), so they have to run first.
- */
+// Take the inner sections first. Interface takes what remains of the power-user column.
 const SB_SETTINGS_TAB_SECTIONS = Object.freeze({
     appearance: Object.freeze([
         '[name="UserSettingsFirstColumn"]',
@@ -72,14 +22,11 @@ const SB_SETTINGS_TAB_SECTIONS = Object.freeze({
         '#GoogleFont-block',
     ]),
     messages: Object.freeze([
-        '[name="CharacterHandlingToggles"]',
         '#ChatMessageHandlingSection',
-        ...SB_STREAMING_CONTROL_IDS.map(id => `#${id}`),
-        '[name="IOSWebKitStreamingToggles"]',
-        '[name="AndroidStreamingToggles"]',
         '[name="AggressiveDomUnloadToggles"]',
         '#play_message_sound',
         '#play_sound_unfocused',
+        '#reload_chat',
     ]),
     interface: Object.freeze([
         '[name="MiscellaneousToggles"]',
@@ -92,7 +39,7 @@ const SB_SETTINGS_TAB_SECTIONS = Object.freeze({
  *
  * They are authored in `#user-settings-block`'s header rows because that is where the markup
  * happened to sit, but Language, Account, Usage Stats, Version, the cache controls, Download Backup,
- * and Settings Snapshots all act on saved data or the backend, so they read as Data & Security
+ * and Settings Snapshots all act on saved data or the backend, so they read as Data
  * content. They move in this order, ahead of Import & Restore. The groups are built when the tab
  * opens (`presentDataSecurity`), not by the section order of this file.
  */
@@ -108,7 +55,6 @@ const SB_DATA_SECURITY_SECTIONS = Object.freeze([
 
 /** Selectors that resolve to a checkbox but whose row is the element worth moving. */
 const SB_CONTROL_ROW_SELECTORS = Object.freeze([
-    '#stream_fade_in',
     '#play_message_sound',
     '#play_sound_unfocused',
 ]);
@@ -116,14 +62,16 @@ const SB_CONTROL_ROW_SELECTORS = Object.freeze([
 /** Sections that must end up in their tab; a failed move is reported rather than silent. */
 const SB_REQUIRED_SECTIONS = Object.freeze({
     appearance: Object.freeze(['AppearanceSection', 'CustomCSS-block', 'GoogleFont-block']),
-    messages: Object.freeze([
-        'CharacterHandlingToggles',
-        'ChatMessageHandlingSection',
+    'characters-prompts': Object.freeze(['CharacterHandlingToggles']),
+    replies: Object.freeze([
         'smooth_streaming_control',
         'smooth_streaming_speed_control',
         'smooth_streaming_no_think_control',
         'IOSWebKitStreamingToggles',
         'AndroidStreamingToggles',
+    ]),
+    messages: Object.freeze([
+        'ChatMessageHandlingSection',
         'AggressiveDomUnloadToggles',
         'play_message_sound',
         'play_sound_unfocused',
@@ -378,45 +326,21 @@ export const SB_SETTINGS_SECTION_ORDER = Object.freeze({
                     '#sheld_blur_strength',
                 ],
             },
+            { section: '[data-sb-category="font"]' },
+        ]),
+    }),
+    backgrounds: Object.freeze({
+        root: `#${SB_USER_SETTINGS_CONTAINER_IDS.backgrounds}`,
+        contract: true,
+        entries: Object.freeze([
             { section: '#sb-background-settings-section' },
             { section: '#bpt-animated-bg-panel' },
-            { section: '[data-sb-category="font"]' },
             {
-                id: 'chat-display',
-                title: 'Chat Display',
-                description: 'Avatars, message layout, media, notifications, and toasts',
-                body: '[name="AvatarAndChatDisplay"]',
+                id: 'effects',
+                get title() { return t`Motion and Effects`; },
+                searchAliases: ['Visual Toggles'],
+                rows: ['#reduced_motion', '#fast_ui_mode', '#noShadowsmode'],
             },
-            {
-                id: 'visual-toggles',
-                title: 'Visual Toggles',
-                description: 'Toggle motion, blur, timestamps, and other interface extras',
-                rows: [
-                    '#reduced_motion',
-                    '#fast_ui_mode',
-                    '#noShadowsmode',
-                    '#sb_auto_close_inline_drawers',
-                    '#waifuMode',
-                    '#expandMessageActions',
-                    '#sb-slider-mode',
-                    '#messageTimerEnabled',
-                    '#messageTimestampsEnabled',
-                    '#messageModelIconEnabled',
-                    '#messageModelNameEnabled',
-                    '#messageReasoningEffortEnabled',
-                    '#mesIDDisplayEnabled',
-                    '#hideChatAvatarsEnabled',
-                    '#messageTokensEnabled',
-                    '#compact_input_area',
-                    '#show_swipe_num_all_messages',
-                    '#hotswapEnabled',
-                    '#zoomed_avatar_magnification',
-                    '#click_to_edit',
-                ],
-            },
-            { section: '#sb-topbar-label-drawer' },
-            { section: '[data-sb-category="topbar-custom-text"]' },
-            { section: '#sb-quick-access-shortcuts-drawer' },
         ]),
     }),
     interface: Object.freeze({
@@ -445,11 +369,6 @@ export const SB_SETTINGS_SECTION_ORDER = Object.freeze({
                 body: '#sb-mobile-settings-outlet',
             },
             {
-                id: 'bottom-bar',
-                title: 'Bottom Bar',
-                body: '#sb-bottom-bar-settings',
-            },
-            {
                 id: 'typing',
                 title: 'Typing',
                 description: 'Text field selection, markdown shortcuts, and unsent input',
@@ -457,13 +376,72 @@ export const SB_SETTINGS_SECTION_ORDER = Object.freeze({
             },
             { section: '[name="AutoCompleteToggle"]' },
             { id: 'stscript', adopt: '[name="STscriptToggles"]', searchAliases: ['Parser Flags'] },
+            { id: 'miscellaneous', adopt: '[name="MiscellaneousToggles"]' },
+            {
+                id: 'settings-controls',
+                get title() { return t`Settings Controls`; },
+                searchAliases: ['Appearance', 'Visual Toggles'],
+                rows: ['#sb-slider-mode', '#sb_auto_close_inline_drawers'],
+            },
+        ]),
+    }),
+    bars: Object.freeze({
+        root: `#${SB_USER_SETTINGS_CONTAINER_IDS.bars}`,
+        contract: true,
+        entries: Object.freeze([
+            { section: '#sb-topbar-label-drawer' },
+            { section: '[data-sb-category="topbar-custom-text"]' },
+            { section: '#sb-quick-access-shortcuts-drawer' },
+            {
+                id: 'notification-positions',
+                get title() { return t`Notifications`; },
+                searchAliases: ['Chat Display'],
+                rows: ['#toastr_position', '#toast_position'],
+            },
+            {
+                id: 'bottom-bar',
+                title: 'Bottom Bar',
+                body: '#sb-bottom-bar-settings',
+            },
             {
                 id: 'moving-ui',
                 title: 'MovingUI',
                 description: 'Drag and resize panels on desktop',
                 rows: ['#movingUImode', '#movingUIreset', '#movingUIOffscreenWarning', '#MovingUI-presets-block'],
             },
-            { id: 'miscellaneous', adopt: '[name="MiscellaneousToggles"]' },
+        ]),
+    }),
+    'chat-style': Object.freeze({
+        root: `#${SB_USER_SETTINGS_CONTAINER_IDS['chat-style']}`,
+        contract: true,
+        entries: Object.freeze([
+            {
+                id: 'chat-display',
+                title: 'Chat Display',
+                get description() { return t`Avatars, message layout, and media`; },
+                body: '[name="AvatarAndChatDisplay"]',
+            },
+            {
+                id: 'avatars',
+                get title() { return t`Avatars and Characters`; },
+                searchAliases: ['Visual Toggles'],
+                rows: ['#waifuMode', '#hideChatAvatarsEnabled', '#zoomed_avatar_magnification', '#hotswapEnabled'],
+            },
+            {
+                id: 'message-details',
+                get title() { return t`Message Details`; },
+                searchAliases: ['Visual Toggles'],
+                rows: [
+                    '#messageTimestampsEnabled', '#messageTimerEnabled', '#messageModelIconEnabled', '#messageModelNameEnabled',
+                    '#messageReasoningEffortEnabled', '#mesIDDisplayEnabled', '#messageTokensEnabled', '#show_swipe_num_all_messages',
+                ],
+            },
+            {
+                id: 'controls',
+                get title() { return t`Message Controls`; },
+                searchAliases: ['Visual Toggles'],
+                rows: ['#expandMessageActions', '#click_to_edit', '#compact_input_area'],
+            },
         ]),
     }),
     messages: Object.freeze({
@@ -481,6 +459,7 @@ export const SB_SETTINGS_SECTION_ORDER = Object.freeze({
                 title: 'Chat History',
                 description: 'Loading, scrolling, saving, and deleting messages',
                 rows: [
+                    '#reload_chat',
                     '#chat_truncation',
                     '#auto-load-chat-checkbox',
                     '#auto_scroll_chat_to_bottom',
@@ -489,6 +468,7 @@ export const SB_SETTINGS_SECTION_ORDER = Object.freeze({
                     '#delete_messages_select_to_end',
                 ],
             },
+            { id: 'dom-unloading', adopt: '[name="AggressiveDomUnloadToggles"]', enabledBy: '#aggressive_dom_unload' },
             {
                 id: 'message-display',
                 title: 'Message Display',
@@ -505,6 +485,18 @@ export const SB_SETTINGS_SECTION_ORDER = Object.freeze({
                     '#allow_card_scripts',
                 ],
             },
+            {
+                id: 'sounds',
+                title: 'Sounds',
+                description: 'Play a sound when a reply finishes',
+                rows: ['#play_message_sound', '#play_sound_unfocused'],
+            },
+        ]),
+    }),
+    replies: Object.freeze({
+        root: `#${SB_USER_SETTINGS_CONTAINER_IDS.replies}`,
+        contract: true,
+        entries: Object.freeze([
             {
                 id: 'swipes',
                 title: 'Swipes',
@@ -564,13 +556,12 @@ export const SB_SETTINGS_SECTION_ORDER = Object.freeze({
             },
             { id: 'ios-streaming', adopt: '[name="IOSWebKitStreamingToggles"]' },
             { id: 'android-streaming', adopt: '[name="AndroidStreamingToggles"]' },
-            { id: 'dom-unloading', adopt: '[name="AggressiveDomUnloadToggles"]', enabledBy: '#aggressive_dom_unload' },
-            {
-                id: 'sounds',
-                title: 'Sounds',
-                description: 'Play a sound when a reply finishes',
-                rows: ['#play_message_sound', '#play_sound_unfocused'],
-            },
+        ]),
+    }),
+    'characters-prompts': Object.freeze({
+        root: `#${SB_USER_SETTINGS_CONTAINER_IDS['characters-prompts']}`,
+        contract: true,
+        entries: Object.freeze([
             {
                 id: 'prompt-content',
                 title: 'Prompt Content',
@@ -1005,12 +996,8 @@ function resolveSectionTarget(scope, selector) {
  * new container is placed. Once every tab has run the block holds no settings; the caller is
  * responsible for leaving it in the document but unpainted.
  *
- * One section does not belong to any Customize tab: Import & Restore is authored inside the
- * Appearance column but manages saved data, so it is detached first and handed to the Data &
- * Security panel in its own container.
- *
  * @param {HTMLElement} originalContent wrapper holding the original settings markup
- * @returns {{appearance: HTMLElement, interface: HTMLElement, messages: HTMLElement, dataSecurity: HTMLElement, missing: string[]}|null}
+ * @returns {(Record<string, HTMLElement> & {missing: string[]})|null}
  */
 export function splitUserSettingsContent(originalContent) {
     const contentBlock = originalContent?.querySelector?.('#user-settings-block-content');
@@ -1027,11 +1014,7 @@ export function splitUserSettingsContent(originalContent) {
         containers[tabId] = container;
     }
 
-    // Import & Restore is authored inside the Appearance column but writes to the account's data
-    // paths, so it belongs with the other data-management controls on the Data & Security tab. It
-    // is moved out of the column before the column itself moves, which keeps the relocation in one
-    // place instead of giving the split a fourth destination in SB_USER_SETTINGS_CONTAINER_IDS.
-    // The Data & Security panel adopts this container when it is built on demand.
+    // Take Import & Restore before its parent column moves to Appearance. Data adopts it on first use.
     const dataSecurity = document.createElement('div');
     dataSecurity.id = SB_DATA_SECURITY_CONTAINER_ID;
     dataSecurity.className = 'sb-settings-tab-content sb-data-security-content';
@@ -1047,6 +1030,20 @@ export function splitUserSettingsContent(originalContent) {
         dataSecurity.appendChild(importSection);
     }
 
+    // These groups share upstream wrappers with other pages. Take the rows before the wrappers,
+    // in particular Notifications before the rest of AvatarAndChatDisplay.
+    const sources = new Set();
+    for (const tabId of ['backgrounds', 'bars', 'chat-style', 'replies', 'characters-prompts', 'interface']) {
+        for (const entry of SB_SETTINGS_SECTION_ORDER[tabId].entries) {
+            if (tabId === 'interface' && entry.id !== 'settings-controls') continue;
+            for (const selector of entry.rows ?? [entry.body ?? entry.adopt]) {
+                if (!selector) continue;
+                const row = resolveSettingsRow(originalContent, selector);
+                if (row) placeSettingsNode(containers[tabId], row, null, sources);
+            }
+        }
+    }
+
     for (const [tabId, selectors] of Object.entries(SB_SETTINGS_TAB_SECTIONS)) {
         for (const selector of selectors) {
             const section = detach(resolveSectionTarget(originalContent, selector));
@@ -1057,7 +1054,7 @@ export function splitUserSettingsContent(originalContent) {
     }
 
     // A sub-category may hold at most one collapsible section, so any drawer that ended up inside
-    // another drawer is unwrapped. The outermost drawers go too, because no setting in these four
+    // another drawer is unwrapped. The outermost drawers go too, because no setting in these
     // containers may hide behind a click. Connections and Extensions keep their drawers and are
     // not among the containers: Extensions is built from `#rm_extensions_block`, and Connections
     // is built by hand. Flattening happens after placement because the nesting is a property of
@@ -1069,6 +1066,7 @@ export function splitUserSettingsContent(originalContent) {
         // it sits. Advanced Formatting and the Appearance theme card are still being assembled at
         // this point, so their own tabs are reordered again once their panels exist.
         applySettingsSectionOrder(container, tabId);
+        hideEmptiedSettingsWrappers(container, sources, true);
     }
     flattenNestedSettingsDrawers(dataSecurity, flattenOptions);
 
@@ -1100,9 +1098,7 @@ export function splitUserSettingsContent(originalContent) {
     }
 
     return {
-        appearance: containers.appearance,
-        interface: containers.interface,
-        messages: containers.messages,
+        ...containers,
         dataSecurity,
         missing,
     };
