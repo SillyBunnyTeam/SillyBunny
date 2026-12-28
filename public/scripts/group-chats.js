@@ -2120,7 +2120,8 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
             });
             const mergedParams = { ...(params || {}) };
             mergedParams.quiet_prompt = [mergedParams.quiet_prompt, contextPrompt].filter(Boolean).join('\n');
-            mergedParams.quietToLoud = true;
+            // SillyBunny: the group prompt of a reply is spoken by the member. A quiet generation keeps what its caller asked for.
+            mergedParams.quietToLoud = type === 'quiet' ? mergedParams.quietToLoud : true;
             mergedParams.suppressUserMessage = didRenderUserMessage || mergedParams.suppressUserMessage;
             if (routedTurn) {
                 // Each planned member writes one reply, which auto-continue or auto-swipe would add to or redo.
