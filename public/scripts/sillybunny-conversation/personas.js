@@ -3,7 +3,6 @@ import { event_types, eventSource } from '../events.js';
 import { extension_settings } from '../extensions.js';
 import { normalizePersonaAppendixSelections, user_avatar } from '../personas.js';
 import { power_user } from '../power-user.js';
-import { personaSubtitle } from '../sillybunny-entity-subtitles.js';
 import {
     AVAILABILITY_COPY,
     PERSONA_APPENDICES_DEFAULT_SCOPE_KEY,
@@ -52,19 +51,6 @@ export function setUserPersonaStatus(statusText) {
 
 export function getConnectionProfiles() {
     return extension_settings.connectionManager?.profiles ?? [];
-}
-
-export function getPersonaOptions() {
-    const personas = power_user?.personas;
-    if (!personas || typeof personas !== 'object') {
-        return [];
-    }
-
-    return Object.entries(personas).map(([avatarId, personaName]) => ({
-        avatarId,
-        personaName: String(personaName),
-        subtitle: personaSubtitle(power_user.persona_descriptions?.[avatarId]),
-    }));
 }
 
 export function getConversationPersonaName(personaId, fallback = 'User') {

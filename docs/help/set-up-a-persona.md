@@ -14,6 +14,8 @@ A *persona* represents who you are in chat. It holds your name, your avatar, and
 
 To switch to another persona, select it in the **Personas** tab. This will change the currently selected persona without closing the list. To make changes to a persona, select **Edit** next to whatever persona you'd like to edit.
 
+You can also switch without leaving your chat. Select your picture above the message box, or press <kbd>Ctrl</kbd>+<kbd>J</kbd>, to open the **Quick Switcher**. Type a few letters of a name, then press <kbd>Enter</kbd>. The same menu opens your characters and groups, and it lets you turn your persona's **Scenario Notes** on or off.
+
 If you have many saved personas, you can keep them tidy just like your characters. You can mark your favourites from the menu on a row, add **Tags** in the **Editor** tab, or switch to **Grid View** to organise them differently.
 
 If you'd like to use your persona in every new chat, turn on **Default Persona**. If you'd rather tie a persona to one chat or to one character, use the **Connections** group. SillyBunny then switches to that persona for you whenever you open that chat or that character.

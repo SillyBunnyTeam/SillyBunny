@@ -208,7 +208,7 @@ describe('the two modes', () => {
             ['scripts/sillybunny-conversation/conversation-list.js', { getDirectConversations: () => [] }],
             ['scripts/sillybunny-conversation/persona-switch.js', { switchConversationPersona: noopAsync }],
             ['scripts/sillybunny-conversation/personas.js', { getUserStatus: () => 'online', setActiveConversationPersonaAppendixIds: noop, setUserStatus: noop }],
-            ['scripts/sillybunny-conversation/pickers.js', { editUserPersonaStatus: noop, hideConversationPickers: noop, renderConversationPersonaPicker: noop, toggleStartDirectConversationPicker: noop, toggleConversationGroupPicker: noop, togglePersonaPicker: noop, toggleUserStatusPicker: noop, updateUserFooter: noop }],
+            ['scripts/sillybunny-conversation/pickers.js', { editUserPersonaStatus: noop, hideConversationPickers: noop, toggleStartDirectConversationPicker: noop, toggleConversationGroupPicker: noop, toggleUserStatusPicker: noop, updateUserFooter: noop }],
             ['scripts/sillybunny-conversation/render-scheduler.js', { afterConversationRender: noop, registerConversationRenderer: noop, scheduleInterfaceRefresh: noop, scheduleConversationListRender: noop, scheduleTimelineRender: noop }],
             ['scripts/sillybunny-conversation/conversation-pages.js', { closeConversationList: noop, observeConversationLayout: noop, openConversationList: noop, syncConversationPage: noop, toggleConversationList: noop }],
             ['scripts/sillybunny-conversation/settings-store.js', { getGlobalConversationSettings: () => ({}), getSettings: () => ({}) }],
