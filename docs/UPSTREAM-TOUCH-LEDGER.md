@@ -3394,6 +3394,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
+### `public/index.html` - Bottom Bar and Guided Generations in Chat Actions
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`#option_toggle_bottom_bar` and `#option_toggle_guided_generations` in `#options`; cache keys of `css/sillybunny-mobile-navigation.css` and `css/sillybunny-theme.css`] |
+| Area | Roleplay composer, Chat Actions and Extension Actions. |
+| Divergence reason | Chat Actions toggles both the bottom chat bar and the default-hidden Guided Generations bar on both layouts, and the phone tray keeps Quick Replies accessible. |
+| Target seam | `public/scripts/extensions/guided-generations/index.js` (`syncBarVisibility`, `toggleBar`); `public/scripts/sillybunny-tabs/interface-settings-ui.js`; `public/scripts/sillybunny-mobile-bottom-bar.js`; `public/css/sillybunny-mobile-navigation.css`. |
+| Adapter shape | Two marked anchors in `#options`: `#option_toggle_bottom_bar` (Hide Bottom Bar) followed by `#option_toggle_guided_generations.displayNone` (Show Guided Generations, revealed only by the active extension). Regenerate stylesheet cache keys with `npm run stamp:css`. |
+| Protecting tests | `tests/e2e/extensions/guided-generations-bar.e2e.js` (both layouts, Quick Replies, Input History, menu and switch); `tests/unit/server/stylesheet-cache-keys.test.js` (keys). |
+| Validation | 2026-12-28: focused Guided Generations and Interface units and Chromium bar spec on desktop and phone. |
+| Rollback path | Remove the `#option_toggle_guided_generations` anchor and its extension handlers while keeping the marked `#option_toggle_bottom_bar` anchor, or remove both with their bottom-bar handlers. Restore the mobile tray stylesheet and run `npm run stamp:css`. |
+| Last reviewed | 2026-12-28, feat/guided-bar-default-off |
+| Owner | Roleplay composer maintainer. |
+
 ### `public/index.html`, `public/style.css`, `public/scripts/a11y.js` and the Stable Diffusion and Token Counter extensions - composer menus
 
 | Field | Value |
@@ -5688,6 +5703,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-12-25: `tests/unit/ci/upstream-markers.test.js`, `tests/unit/ci/upstream-touch-ledger-format.test.js`, `tests/unit/ci/pr-auto-manager-workflow.test.js`. |
 | Rollback path | Restore upstream's `base-branch: 'release'` rule and remove the Android rule. The labeler then warns on every pull request into `release` and adds no Android label. |
 | Last reviewed | 2026-12-25, v2.0.0 release preparation. |
+| Owner | CI maintainers. |
+
+### Retained repository automation workflows - GitHub App token fallback, triggers and pinned actions
+
+| Field | Value |
+| --- | --- |
+| File | `.github/workflows/issues-auto-manager.yml` [triggers, YAML comment config, `app-config` fallback, pinned SHAs]; `.github/workflows/issues-updates-on-merge.yml` [push `gh api` lookup, `app-config` fallback, pinned SHAs]; `.github/workflows/job-close-stale.yml` [no upstream repo guard, `app-config` fallback, stale copy, pinned SHAs]; `.github/workflows/pr-check-merge-conflicts.yaml` [schedule trigger, `app-config` fallback, conflict comment, pinned SHAs] |
+| Area | Issue, pull request and stale-item repository automation workflows. |
+| Divergence reason | Upstream workflows expect a mandatory GitHub App token, and some add a `SillyTavern/SillyTavern` repository guard or use `pull_request_target`. SillyBunny runs without that repo guard, falls back to `github.token` when app credentials are unset, keeps its YAML comment config and scheduled conflict scan, and pins newer action SHAs. |
+| Target seam | `none: permanent hook` (GitHub Actions reads workflow files directly from `.github/workflows/`). |
+| Adapter shape | Each workflow starts its changed block with a `# SillyBunny:` comment, checks `vars.ST_BOT_CLIENT_ID` and `secrets.ST_BOT_PRIVATE_KEY` before minting an app token, falls back to `github.token`, and pins every action to a single full commit SHA across the repository. `issues-auto-manager.yml` reads `.github/issues-auto-comments.yml`, `issues-updates-on-merge.yml` queries merged PR references through `gh api`, `job-close-stale.yml` keeps SillyBunny's stale text and exemptions, and `pr-check-merge-conflicts.yaml` clears conflicts on schedule and manual dispatch. |
+| Protecting tests | `tests/unit/ci/upstream-markers.test.js` (workflow markers and baseline); `tests/unit/ci/workflows-common.test.js` (full-SHA pinning and single SHA per action); `tests/unit/ci/upstream-touch-ledger-format.test.js` (ledger paths and limits). |
+| Validation | 2026-12-28: `upstream-markers`, `workflows-common` and `upstream-touch-ledger-format` unit tests. |
+| Rollback path | Replace these workflows with upstream copies only after matching GitHub App secrets, JSON comment configs and repository guards are adopted. |
+| Last reviewed | 2026-12-28, PR #1246 action update. |
 | Owner | CI maintainers. |
 
 ### SillyBunny route errors replace the unused upstream middleware

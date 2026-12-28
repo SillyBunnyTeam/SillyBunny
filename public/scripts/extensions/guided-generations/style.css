@@ -9,7 +9,8 @@
     overflow: hidden;
 }
 
-.gg-action-buttons-container[hidden] {
+.gg-action-buttons-container[hidden],
+#gg-action-button-container.gg-actions-hidden > .stih--buttons {
     display: none;
 }
 

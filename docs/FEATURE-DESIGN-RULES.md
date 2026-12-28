@@ -37,7 +37,7 @@ Patterns: [Chat Transcript](DESIGN.md#chat-transcript), [Pages and Sidebars](DES
 The layers and the order of the top bar are in [The Layered Shell](PRODUCT.md#the-layered-shell); the patterns are in [Shell](DESIGN.md#shell).
 
 - **Settings pages:** The backend chosen in Connections decides which controls Sampling, Presets, and Formatting show. This is the case behind the deviation that the Settings pattern states: upstream SillyTavern behaviour depends on it.
-- **Optional bars:** The bottom chat bar and the Guided Generations bar are the optional bars. The user hides each with its switch (Show Bottom Chat Bar, Show Guided Generations Bar).
+- **Optional bars:** The bottom chat bar starts on and the Guided Generations bar starts off. Each has a switch in Customize ▸ Interface ▸ Bottom Bar (Show Bottom Chat Bar, Show Guided Generations Bar) and a Show or Hide item in the composer's Chat Actions menu. The Input History buttons follow the Guided Generations bar, but Quick Replies do not. On a phone the Extension Actions tray appears only when it has controls to show.
 - **The Single Shell Rule:** There is no Shell Style picker, and stored legacy `sb-theme` values are ignored.
 
 ## Quick Switcher
