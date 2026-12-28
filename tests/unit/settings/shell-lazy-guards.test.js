@@ -370,7 +370,7 @@ describe('a settings search that follows the open page does not reject when that
             globalThis: { toastr },
             sbReportedLazyFailures: new WeakSet(),
             sbSettingsSidebarFilterRequest: 0,
-            sbSettingsState: { activeShell: 'left' },
+            sbSettingsState: { open: true, activeShell: 'left' },
             settingsSidebarSearch: null,
             normalizeText: value => String(value ?? '').trim().toLowerCase(),
             loadSettingsSearchModule: () => Promise.reject(new Error('search chunk offline')),
@@ -382,6 +382,10 @@ describe('a settings search that follows the open page does not reject when that
         expect(errors).toHaveLength(1);
         expect(errors[0][0]).toContain('Settings Search');
         expect(toasts).toHaveLength(1);
+
+        sandbox.sbSettingsState.open = false;
+        await expect(functions.filterSettingsSidebarTabs('sampler')).resolves.toBe(false);
+        expect(errors).toHaveLength(1);
     });
 });
 

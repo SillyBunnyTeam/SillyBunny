@@ -722,8 +722,8 @@ const SB_PILL_SELECTOR = '.ds-pref-group';
 /** Subtrees this pass never restructures. */
 const SB_SKIP_SELECTOR = 'form, [data-sb-presentation="manual"]';
 
-/** Hidden markup has nothing to present. */
-const SB_HIDDEN_SELECTOR = '[hidden], .hidden, .displayNone';
+// Search builds the rows before the settings page opens. Only hidden content inside it is unavailable.
+const SB_HIDDEN_SELECTOR = '[hidden]:not(#sb-settings-page), .hidden, .displayNone';
 
 /** Controls that make an element a settings row rather than decoration. */
 const SB_CONTROL_SELECTOR = 'input, select, textarea, button, .menu_button, toolcool-color-picker';

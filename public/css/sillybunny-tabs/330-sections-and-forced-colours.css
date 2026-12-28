@@ -22,4 +22,9 @@
         outline-color: HighlightText;
         outline-offset: -2px;
     }
+
+    #sb-settings-other-results {
+        outline: 1px solid ButtonBorder;
+        outline-offset: -1px;
+    }
 }
