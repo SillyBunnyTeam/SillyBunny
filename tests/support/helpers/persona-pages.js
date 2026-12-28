@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
 import { bootApp } from '../app/boot.js';
-import { openPage } from '../app/open.js';
+import { openPage, waitForPageOpened } from '../app/open.js';
 import { fetchJsonOrSkip } from './route-fetch.js';
 
 /**
@@ -88,6 +88,7 @@ export async function openPersona(page, avatarId, section) {
         const { openPersonaEditor } = await import('/scripts/sillybunny-persona-editor.js');
         if (!await openPersonaEditor(options)) throw new Error('Could not open the requested persona');
     }, { avatarId, section });
+    await waitForPageOpened(page, 'characters:editor');
     const entry = personaEntry(page);
     await expect(entry).toBeVisible();
     return entry;
