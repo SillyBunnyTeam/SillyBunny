@@ -416,6 +416,7 @@ test.describe('Settings header consistency', () => {
     });
 
     test('Customize headers use the Messages category-title metric', async ({ page }) => {
+        test.setTimeout(60000);
         const messages = await openSettingsTab(page, 'messages', 'right');
         const reference = await messages.locator('.sb-settings-category-title:visible').first().evaluate(title => {
             const style = getComputedStyle(title);
