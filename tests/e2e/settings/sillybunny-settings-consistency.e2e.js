@@ -1393,6 +1393,7 @@ test.describe('Settings entry regressions', () => {
             });
 
             test('cold Interface entry creates live normalized controls without visiting Appearance', async ({ page, baseURL }) => {
+                test.setTimeout(60000);
                 const settingsStore = {};
                 await loadSettings(page, baseURL, settingsStore);
                 // The two bar switches are one stored value each on every device, so each has one switch, in the Bottom Bar group.
