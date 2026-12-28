@@ -2,7 +2,6 @@ import { characters, default_avatar, default_user_avatar, getMobileThumbnailUrl,
 import { createLazyImage } from './sillybunny-editor/lazy-image.js';
 import { groups, getGroupAvatar } from './group-chats.js';
 import { t, translate } from './i18n.js';
-import { getCurrentUserHandle } from './user.js';
 import { getTokenCountAsync } from './tokenizers.js';
 import { world_names } from './world-info.js';
 import {
@@ -13,9 +12,12 @@ import {
     changePersonaImage, convertPersonaToCharacter,
 } from './personas.js';
 import * as model from './sillybunny-persona-model.js';
+import { personaDraftKey } from './sillybunny-persona-views.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
+import { createTagRow } from './sillybunny-editor/tag-filter-menu.js';
 import { createRow, createSwitchRow, createEntryRow, createTextAreaField, createPropertyRow, createExpanderRow, createButtonRow, createPrefGroup, releaseRowIds } from './sillybunny-editor/rows.js';
 import { getFolderId, getFolders, setFolder } from './sillybunny-folders.js';
+import { addPersonasTagByName, getPersonaTags, setPersonasTag } from './sillybunny-persona-labels.js';
 import { openPicker } from './sillybunny-editor/picker.js';
 import { mountEditorChrome, createDirtyMark, createTokenReadout, createSummaryRow, setSummaryText, nameByValue, attachToLabelRow, showDraftRecoveryToast, dismissDraftRecoveryToast } from './sillybunny-editor/chrome.js';
 import { createEditorSession } from './sillybunny-editor/session.js';
@@ -86,10 +88,6 @@ function isStoredDraft(value) {
         ids.add(note.id);
         return typeof note.name === 'string' && typeof note.description === 'string';
     });
-}
-
-export function personaDraftKey(avatarId) {
-    return `sb-persona-editor-draft-${getCurrentUserHandle() || 'default'}-${encodeURIComponent(avatarId || 'new-persona')}`;
 }
 
 /** Detached content drafts; state actions use the targetable persona API immediately. */
@@ -228,11 +226,17 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
             }
         },
     });
+    // Tags apply at once too, as the tags of a character do.
+    const tagRow = createTagRow({
+        field: 'tags', bounds: root,
+        applied: () => (currentId ? getPersonaTags(currentId).map(tag => tag.id) : []),
+        add: name => { void addPersonasTagByName([currentId], name); },
+        remove: id => { void setPersonasTag([currentId], id, false); },
+        manage: () => document.querySelector('#rm_characters_block .manageTags')?.click(),
+    });
     const inUse = createPropertyRow({ label: t`Current Persona`, field: 'inUse', value: draft.name });
-    const useLabel = t`Use This Persona`;
-    const use = createButtonRow({ label: useLabel, field: 'use', icon: 'circle-check', onActivate: () => { void runImmediate(() => usePersona(currentId)); } });
     const defaultPersona = createSwitchRow({ label: t`Default Persona`, field: 'default', onChange: enabled => { void runImmediate(() => setPersonaDefault(currentId, enabled)); } });
-    const identitySection = createPrefGroup({ title: t`Identity`, field: 'section-identity', rows: [identityAvatar, title, folder, inUse, use, defaultPersona] });
+    const identitySection = createPrefGroup({ title: t`Identity`, field: 'section-identity', rows: [identityAvatar, title, folder, tagRow, inUse, defaultPersona] });
     identitySection.section.dataset.sbSection = 'identity';
     body.append(identitySection.section);
 
@@ -555,6 +559,8 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         folderSelect.disabled = !record;
         folder.setDisabled(!record);
         folder.sync();
+        tagRow.setDisabled(!record);
+        tagRow.refresh();
     }
 
     function refreshStates() {
@@ -571,8 +577,6 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         changeImage.disabled = disabled;
         inUse.setVisible(states.inUse);
         inUse.setValue(record?.name ?? '');
-        use.setVisible(!states.inUse);
-        use.setDisabled(disabled);
         defaultPersona.setValue(states.default);
         defaultPersona.setDisabled(disabled);
         refreshFolderRow(record);
@@ -643,7 +647,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
     function actionSections() {
         const states = getPersonaEditorStates(currentId);
         return [{ items: [
-            { label: useLabel, icon: 'fa-solid fa-circle-check', disabled: states.inUse, onSelect: () => { void runImmediate(() => usePersona(currentId)); } },
+            { label: t`Use This Persona`, icon: 'fa-solid fa-circle-check', disabled: states.inUse, onSelect: () => { void runImmediate(() => usePersona(currentId)); } },
             { label: t`Change Persona Image`, icon: 'fa-solid fa-image', onSelect: () => changePersonaImage(currentId) },
             { label: t`Create Character Card From Persona`, icon: 'fa-solid fa-address-card', onSelect: () => { void runImmediate(() => convertPersonaToCharacter(currentId)); } },
             ...(states.inUse ? [{ label: t`Click to Set User Name for All Messages`, icon: 'fa-solid fa-sync', onSelect: () => document.getElementById('sync_name_button')?.click() }] : []),
@@ -1013,6 +1017,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
             chrome.dispose();
             unbindConnections();
             folder.destroy();
+            tagRow.destroy();
             picker?.close();
             closeDropdown();
             for (const dropdown of dropdowns) dropdown.destroy();

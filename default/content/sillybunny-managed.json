@@ -436,10 +436,14 @@
         {
             "filename": "SillyBunny Lexicon.json",
             "type": "world",
-            "version": 56,
-            "fingerprint": "6152ca21d1f7ee8197d74b142c1bfc1f1f0b4f58115f1a13be6367f1c16a2e6c",
+            "version": 60,
+            "fingerprint": "c2ed6b09f284c8043c2e8c53c38b0030317029e49fe66f9caaef8c0b7d24384d",
             "previousFingerprints": [
-                "a9f33a6a2b6f592183c8e042e02d63bf79df3a0d2d3c7c9ac917ba07ef42cd1b",
+                "dfcb6d9e9127ea9b1b4eddf5f7d73c54d062c6e05858c98677f675628ebdefe2",
+                "3b6bba1521d2b20dc56bf3f83ee4d5981a6204863cc0ce1c483c971f0db1c1f6",
+                "bee1f402d7160309ec1200716d6047efc890eff6dac48a09aa68e0666569f1fa",
+                "328c273900f51f8c9e4bf9a38780eb9ed39d239427756fbf2d520fa7a7b4dae4",
+                "8293e86392a89aacf60680ae1e693c97e1c05aaeb93a65c8010561a19e1e8d6f",
                 "bb71a39732596547877ccd3f09c7ebfbb0cefb9ddf7f4313b75bcf2921778daa",
                 "df6f35335bdc9c97b2a390f34bbe22906e79b49118298e295fd46666d875bf53",
                 "c9867ff692fd419694982500584cd2a3427d13270387c67e296b6d904db1e86f",

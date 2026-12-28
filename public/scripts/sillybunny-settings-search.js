@@ -197,8 +197,9 @@ function getHeadingText(element) {
  * searched: it belongs to another backend or another device, or waits on a setting that is off.
  */
 export function isHiddenWithin(element, root) {
+    if (!(element instanceof HTMLElement) || !root?.contains(element)) return true;
     for (let node = element; node && node !== root; node = node.parentElement) {
-        if (node.hidden || node.classList.contains('displayNone')) return true;
+        if (node.hidden || node.classList.contains('displayNone') || node.style.display === 'none') return true;
         if (!node.classList.contains(ROW_FILTERED_CLASS) && getComputedStyle(node).display === 'none') return true;
     }
     return false;
@@ -222,7 +223,8 @@ function collectRow(element) {
 
 /**
  * The settings of a row, each with its label. Most rows hold one. A wrapper from upstream holds several, and each of them is
- * the largest part of the wrapper that has only the one label.
+ * the largest part of the wrapper that has only the one label. When a row splits into multiple sub-elements, this applies any
+ * matching `SB_SETTINGS_ROW_ALIASES` onto those sub-elements via `data-sb-search-aliases`.
  * @param {HTMLElement} row
  * @returns {{element: HTMLElement, label: HTMLElement}[]}
  */
@@ -251,6 +253,7 @@ export function splitRowSettings(row) {
  * @property {HTMLElement} body        the boxed list
  * @property {HTMLElement|null} header the header over it, when it has one
  * @property {HTMLElement} container   what the group is hidden through: the section that holds header and list, or the list
+ * @property {HTMLElement|null} heading the heading element inside `header`, when it has one
  * @property {string} title
  * @property {string} text             title, description and former names, normalised
  * @property {SearchRow[]} rows
@@ -338,6 +341,11 @@ export function analyzeSearchRoots(roots, tokens, {
 
 const filteredElements = new Set();
 
+function isAlreadyHidden(element) {
+    return element.hidden || element.classList.contains('displayNone')
+        || element.style.display === 'none' || getComputedStyle(element).display === 'none';
+}
+
 function setFiltered(element) {
     element.classList.add(ROW_FILTERED_CLASS);
     element.setAttribute('aria-hidden', 'true');
@@ -359,15 +367,18 @@ export function restoreFilteredRows() {
  * @param {ReturnType<typeof analyzeSearchRoots>['groups']} groups
  */
 export function applyRowFilter(groups) {
+    // Batch all computed-style checks before mutating classes so hidden checks share one style flush and skip already-hidden nodes.
+    const toHide = [];
     for (const group of groups) {
         if (group.matched.length === 0) {
-            setFiltered(group.container);
+            if (!isAlreadyHidden(group.container)) toHide.push(group.container);
             continue;
         }
         for (const row of group.rows) {
-            if (!row.match) setFiltered(row.element);
+            if (!row.match && !isAlreadyHidden(row.element)) toHide.push(row.element);
         }
     }
+    for (const element of toHide) setFiltered(element);
 }
 
 /** Opens the closed expanders of a row whose content holds a match. */
@@ -426,6 +437,8 @@ export function applyTextHighlights(elements, tokens) {
  * - `getShellKey()`, `getTabList()`: the open shell, and the element that holds the page buttons
  *   (`.sb-settings-tab`, `data-sb-settings-tab`).
  * - `getTabs(shellKey)`: `{id, label, aliases}` of each page of a shell.
+ * - `getOtherShell(shellKey)`: optional, the companion shell key to count when searching across sections, or falsy when none applies.
+ * - `showOtherResults(shellKey, tabId, count)` and `clearOtherResults()`: optional, renders or removes the companion-section button.
  * - `getActiveTabId()`.
  * - `getRoots(tabId, shellKey)`: the elements whose groups are searched, or `null` for a page that is not made of groups.
  * - `canHideRows(body)`: whether the rows of a group may be hidden (the Characters pages are only marked).
@@ -444,13 +457,17 @@ export function createSidebarSearch(adapter) {
     let rawQuery = '';
     let revealTimer = 0;
     let reapplyTimer = 0;
+    let otherFrame = 0;
+    let otherTimer = 0;
+    let backendChangeBound = false;
     let structureObserver = null;
     let hiddenObserver = null;
     let observedKey = [];
     let applying = false;
     let lastRevealKey = '';
     let cachedShellKey = null;
-    let preparedShell = null;
+    /** @type {Set<string>} */
+    const preparedShells = new Set();
     /** @type {Map<HTMLElement, SearchGroup[]>} */
     const rootGroupsCache = new Map();
 
@@ -544,32 +561,62 @@ export function createSidebarSearch(adapter) {
         }
     }
 
+    function cancelOtherResults() {
+        if (otherFrame) {
+            cancelAnimationFrame(otherFrame);
+            otherFrame = 0;
+        }
+        clearTimeout(otherTimer);
+        otherTimer = 0;
+    }
+
     function scheduleOtherResults(current, shellKey) {
+        cancelOtherResults();
         const other = adapter.getOtherShell?.(shellKey);
         if (!other) return;
-        const isCurrent = () => current === request && adapter.getOtherShell(shellKey) === other;
-        // Let the local results paint first. Only the latest query needs a count.
-        requestAnimationFrame(() => setTimeout(async () => {
+        const isCurrent = () => current === request && adapter.getShellKey() === shellKey && adapter.getOtherShell?.(shellKey) === other;
+        // Let the local results paint first.
+        otherFrame = requestAnimationFrame(() => {
+            otherFrame = 0;
             if (!isCurrent()) return;
-            // Nothing changes the pages of the other shell while this one is open, so they are built once.
-            if (preparedShell !== other) {
-                await adapter.ensureReady(other);
-                preparedShell = other;
-            }
-            if (!isCurrent()) return;
-            const visibility = matchNames(other);
-            matchContents(other, visibility);
-            const matches = [...visibility].filter(([, state]) => state.match);
-            const count = matches.reduce((sum, [, state]) => sum + Math.max(1, state.count), 0);
-            const first = matches.find(([, state]) => state.byName) ?? matches[0];
-            if (first) adapter.showOtherResults(other, first[0], count);
-        }, preparedShell === other ? 0 : OTHER_SHELL_DELAY_MS));
+            otherTimer = setTimeout(async () => {
+                otherTimer = 0;
+                try {
+                    if (!isCurrent()) return;
+                    if (!preparedShells.has(other)) {
+                        await adapter.ensureReady(other);
+                        if (!isCurrent()) return;
+                        preparedShells.add(other);
+                    }
+                    const visibility = matchNames(other);
+                    matchContents(other, visibility);
+                    const matches = [...visibility].filter(([, state]) => state.match);
+                    const count = matches.reduce((sum, [, state]) => sum + Math.max(1, state.count), 0);
+                    const first = matches.find(([, state]) => state.byName) ?? matches[0];
+                    if (first) adapter.showOtherResults(other, first[0], count);
+                } catch (error) {
+                    console.error('[SillyBunny] Companion settings search failed:', error);
+                }
+            }, preparedShells.has(other) ? 0 : OTHER_SHELL_DELAY_MS);
+        });
     }
 
     const onBackendChange = event => {
         if (!tokens.length || !(event.target instanceof Element) || !event.target.matches(adapter.changeSelector ?? ':not(*)')) return;
         scheduleReapply();
     };
+
+    function ensureBackendChangeListener() {
+        if (backendChangeBound) return;
+        document.addEventListener('change', onBackendChange);
+        backendChangeBound = true;
+    }
+
+    function removeBackendChangeListener() {
+        if (!backendChangeBound) return;
+        document.removeEventListener('change', onBackendChange);
+        backendChangeBound = false;
+    }
 
     function scheduleReapply() {
         rootGroupsCache.clear();
@@ -582,7 +629,6 @@ export function createSidebarSearch(adapter) {
         hiddenObserver?.disconnect();
         structureObserver = hiddenObserver = null;
         observedKey = [];
-        document.removeEventListener('change', onBackendChange);
         clearTimeout(reapplyTimer);
     }
 
@@ -600,7 +646,6 @@ export function createSidebarSearch(adapter) {
         hiddenObserver = new MutationObserver(onChange);
         for (const node of key) structureObserver.observe(node, { childList: true });
         for (const root of roots) hiddenObserver.observe(root, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
-        document.addEventListener('change', onBackendChange);
     }
 
     function scheduleReveal(analysis, key, delay) {
@@ -632,8 +677,10 @@ export function createSidebarSearch(adapter) {
     /** One pass over the shell: counts and visibility for every page, rows and marks for the open one. */
     async function run({ reveal = true, activeChanged = false } = {}) {
         const current = ++request;
+        cancelOtherResults();
         const shellKey = adapter.getShellKey();
         adapter.clearOtherResults?.();
+        ensureBackendChangeListener();
         const visibility = matchNames(shellKey);
         const ready = Promise.resolve(adapter.ensureReady(shellKey));
         // Pages that are already built answer within the same task. Pages that are still loading (the first query)
@@ -666,6 +713,7 @@ export function createSidebarSearch(adapter) {
             if (current !== request || shellKey !== adapter.getShellKey()) return;
         }
 
+        preparedShells.add(shellKey);
         if (shellKey !== cachedShellKey) {
             rootGroupsCache.clear();
             cachedShellKey = shellKey;
@@ -706,10 +754,11 @@ export function createSidebarSearch(adapter) {
         rawQuery = '';
         lastRevealKey = '';
         cachedShellKey = null;
-        preparedShell = null;
         rootGroupsCache.clear();
         clearTimeout(revealTimer);
+        cancelOtherResults();
         stopObserving();
+        removeBackendChangeListener();
         adapter.clearOtherResults?.();
         adapter.getTabList()?.removeAttribute('aria-busy');
         restoreFilteredRows();

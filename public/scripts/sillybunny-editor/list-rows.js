@@ -242,3 +242,30 @@ export function bindSortable(box, { handle, items, disabled = false, touch = nul
     sortables.set(box, controller);
     return controller;
 }
+
+const ROW_COUNTS = Object.freeze([25, 50, 100, 250]);
+const DEFAULT_ROW_COUNT = 50;
+
+/**
+ * How many rows a list shows at first, and how many Show More adds. The saved sizes belong to SillyTavern's pagers, which
+ * also offer 5 and 10: those read as the smallest choice here, because no pager is left that could raise them.
+ * @param {string|null|undefined} saved The value in the account storage.
+ * @returns {number}
+ */
+export function readListRowCount(saved) {
+    const count = Number(saved);
+    if (!Number.isInteger(count) || count < 1) return DEFAULT_ROW_COUNT;
+    return Math.max(ROW_COUNTS[0], count);
+}
+
+/**
+ * The menu items that choose how many rows a list shows. A saved size from SillyTavern that is not among them stays selectable.
+ * @param {number} current
+ * @param {(count: number) => void} onChoose
+ * @returns {import('../sillybunny-action-menu.js').ActionMenuItem[]}
+ */
+export function createRowCountItems(current, onChoose) {
+    return [...new Set([...ROW_COUNTS, current])].sort((left, right) => left - right).map(count => ({
+        label: String(count), icon: 'fa-solid fa-list-ol', kind: 'radio', checked: count === current, onSelect: () => onChoose(count),
+    }));
+}

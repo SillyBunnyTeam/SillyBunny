@@ -342,7 +342,7 @@ for (const viewport of VIEWPORTS) {
             await input.fill('Persona');
             await expect(tabState(page, 'persona')).not.toHaveClass(/sb-settings-tab--filtered/);
             await saveEvidence(page, viewport, 'characters-persona-name');
-            await expectCount(page, 'persona', 'Persona');
+            await expectCount(page, 'persona', 'Personas');
             await expect(tabState(page, 'import')).toHaveClass(/sb-settings-tab--filtered/);
 
             const name = await page.evaluate(() => window.qaApp.characters[0].name);
@@ -376,27 +376,11 @@ for (const viewport of VIEWPORTS) {
         });
 
         if (viewport.name === 'desktop') {
-            test('Characters shell: the Global Settings of Personas hide the rows that miss while they are open', async ({ page }) => {
-                await openPage(page, 'characters:persona');
-                await page.locator('.sb-persona-list-menu').click();
-                await page.getByRole('menuitem', { name: 'Global Settings' }).click();
-                const rows = page.locator('.sb-persona-settings .sb-persona-settings-switch');
-                await expect(rows).toHaveCount(3);
-                await page.locator('#sb-settings-search-toggle').click();
-                const input = page.locator('#sb-settings-search-input');
-                await input.fill('notifications');
-                await expect(page.locator('.sb-persona-settings .sb-persona-settings-switch:not(.sb-settings-row--filtered)')).toHaveCount(1);
-                await expect(page.locator('.sb-persona-settings .sb-settings-row--filtered')).toHaveCount(2);
-                await expect(page.locator('.sb-persona-settings .sb-settings-row--filtered[aria-hidden="true"]')).toHaveCount(2);
-                await expectCount(page, 'persona', 'Persona');
-                await saveEvidence(page, viewport, 'characters-persona-settings-rows');
-                await input.fill('Persona Management');
-                await expect(page.locator('.sb-persona-settings .sb-settings-row--filtered')).toHaveCount(0);
-                await input.fill('zzzqqq');
-                await expect(page.locator('#sb-settings-tab-list .sb-settings-tab-empty')).toBeVisible();
-                await input.fill('');
-                await expect(page.locator('.sb-persona-settings .sb-settings-row--filtered')).toHaveCount(0);
-                await expect(rows).toHaveCount(3);
+            test('Characters shell: a switch of the Persona Settings dialog counts for the Personas tab', async ({ page }) => {
+                const input = await openSidebarSearch(page, 'characters', 'persona');
+                await input.fill('Auto-lock a chosen');
+                expect(await expectCount(page, 'persona', 'Personas')).toBe(1);
+                await expect(tabState(page, 'groups')).toHaveClass(/sb-settings-tab--filtered/);
             });
 
             test('Characters shell: the Global Settings of World Info hide the rows that miss while they are open', async ({ page }) => {

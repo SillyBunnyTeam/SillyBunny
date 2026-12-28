@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 /* eslint-disable playwright/no-standalone-expect -- Jest unit tests for shared settings descriptors and DOM helpers. */
+import fs from 'node:fs';
 import { afterEach, describe, expect, test } from '@jest/globals';
 import {
     SB_EDITOR_GROUPS,
@@ -132,11 +133,17 @@ describe('shared settings DOM helpers', () => {
 });
 
 describe('unified shell, tab, route, and stylesheet descriptors', () => {
+    test('the section markers in the page have the names and the order of the Characters tabs', () => {
+        const page = new DOMParser().parseFromString(fs.readFileSync(new URL('../../../public/index.html', import.meta.url), 'utf8'), 'text/html');
+        const markers = [...page.querySelectorAll('[data-sb-character-tab]')].map(marker => [marker.dataset.sbCharacterTab, marker.textContent.trim()]);
+        expect(markers).toEqual(SB_CHARACTER_PANEL_TABS.map(({ id, label }) => [id, label]));
+    });
+
     test('derives capability sets and tab migrations from SB_SHELLS', () => {
         expect(SB_SHELLS.left.defaultTabId).toBe('connections');
         expect(SB_SHELLS.right.defaultTabId).toBe('appearance');
         expect(SB_CHARACTER_PANEL_DEFAULT_TAB).toBe('characters');
-        expect(SB_CHARACTER_PANEL_TABS.map(tab => tab.id)).toEqual(['characters', 'groups', 'editor', 'world-info', 'persona', 'import']);
+        expect(SB_CHARACTER_PANEL_TABS.map(tab => tab.id)).toEqual(['characters', 'groups', 'persona', 'editor', 'world-info', 'import']);
 
         expect([...SB_COLLAPSIBLE_DRAWER_TAB_IDS].sort()).toEqual(['connections', 'extensions']);
         expect([...SB_SUBPAGE_TAB_IDS]).toEqual(['extensions']);

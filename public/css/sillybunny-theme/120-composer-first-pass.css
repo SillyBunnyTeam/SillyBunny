@@ -33,7 +33,7 @@
     box-shadow: none;
 }
 
-#send_form:has(> #gg-action-button-container:not([hidden]), > .stih--buttons.stih--standalone:not(.stih--hidden)) #nonQRFormItems {
+#send_form:has(> #gg-action-button-container:not([hidden]), > .stih--buttons.stih--standalone:not(.stih--hidden), > #qr--bar .qr--button) #nonQRFormItems {
     border-block-start: 1px solid color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);
 }
 

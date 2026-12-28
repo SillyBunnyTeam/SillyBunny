@@ -346,17 +346,6 @@ describe('surface filter and a family that failed to load', () => {
     });
 });
 
-describe('the ready of Persona Global Settings', () => {
-    const ready = surfaceById('settings.persona.global').ready;
-
-    test('a phone names the settings pane, a desktop the fixture row', () => {
-        expect(ready({ viewport: '390x844' })).toContain('.sb-persona-settings');
-        expect(ready({ viewport: '768x1024' })).toContain('.sb-persona-settings');
-        expect(ready({ viewport: '1440x900' })).toContain('Audit Persona');
-        expect(ready({})).toContain('Audit Persona');
-    });
-});
-
 describe('states that exist at some viewports only', () => {
     const always = { id: 'always', open: noop };
     const phone = { id: 'sheet', open: noop, viewports: ['390x844'] };

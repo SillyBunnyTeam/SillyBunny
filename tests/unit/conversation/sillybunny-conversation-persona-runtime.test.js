@@ -6,6 +6,7 @@ const startConversationAutoWorker = jest.fn();
 const triggerRoleplayAside = jest.fn();
 const roleplayChat = [];
 const dispatchedEvents = [];
+const openRequestedConversation = jest.fn();
 const selectConversation = jest.fn();
 const updateModeToggleUnread = jest.fn();
 const scheduleInterfaceRefresh = jest.fn();
@@ -76,7 +77,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/chrome.js', () => ({
     disableConversationModeForCurrentCharacter: jest.fn(),
-    getDefaultConversationAvatar: () => '',
+    openRequestedConversation,
     selectConversation,
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
@@ -167,23 +168,13 @@ describe('conversation persona runtime', () => {
 
     test('passes captured persona identity through workspace-open events', async () => {
         init();
-        selectConversation.mockClear();
+        openRequestedConversation.mockClear();
+        const detail = { avatar: 'char.png', chatId: 'branch-b', groupId: 'group-b', personaId: 'persona-c.png', showToast: false };
 
-        windowHandlers.get('sb:open-conversation-workspace')(new globalThis.CustomEvent({
-            avatar: 'char.png',
-            chatId: 'branch-b',
-            groupId: 'group-b',
-            personaId: 'persona-c.png',
-            showToast: false,
-        }));
+        windowHandlers.get('sb:open-conversation-workspace')(new globalThis.CustomEvent(detail));
         await settleLazyLoad();
 
-        expect(selectConversation).toHaveBeenCalledWith('char.png', {
-            chatId: 'branch-b',
-            groupId: 'group-b',
-            personaId: 'persona-c.png',
-            showToast: false,
-        });
+        expect(openRequestedConversation).toHaveBeenCalledWith(expect.objectContaining(detail));
     });
 
     test('works out the badge of the chat mode button again when the workspace opens or closes, because it shows only while the workspace is closed', () => {

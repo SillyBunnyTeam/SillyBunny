@@ -209,7 +209,7 @@ describe('sillybunny-tabs/interface-settings-ui', () => {
         expect(document.getElementById('sb-compact-mode-input').checked).toBe(true);
         expect(document.getElementById('sb-pull-to-reload-input').checked).toBe(false);
         expect(document.getElementById('sb-desktop-bottom-bar-visible-input').checked).toBe(true);
-        expect(document.getElementById('sb-desktop-gg-bar-visible-input').checked).toBe(true);
+        expect(document.getElementById('sb-desktop-gg-bar-visible-input').checked).toBe(false);
         expect(document.getElementById('sb-topbar-custom-text-input').value).toBe('Hello');
         expect(callbacks.syncContentClampInput).toHaveBeenCalled();
 
@@ -254,9 +254,9 @@ describe('sillybunny-tabs/interface-settings-ui', () => {
             expect(callbacks.updateShortcutButton).toHaveBeenCalledWith('left');
 
             const ggSwitch = document.getElementById('sb-desktop-gg-bar-visible-input');
-            ggSwitch.checked = false;
+            ggSwitch.checked = true;
             ggSwitch.dispatchEvent(new Event('change'));
-            expect(mockExtensionSettings['guided-generations'].showActionButtonContainer).toBe(false);
+            expect(mockExtensionSettings['guided-generations'].showActionButtonContainer).toBe(true);
             expect(mockSaveSettingsDebounced).toHaveBeenCalledTimes(1);
             expect(ggEvents).toHaveLength(1);
 

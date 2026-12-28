@@ -242,10 +242,8 @@ await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/emoji/emoji-
 await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/pickers.js'), () => ({
     editUserPersonaStatus: jest.fn(),
     hideConversationPickers: jest.fn(),
-    renderConversationPersonaPicker: jest.fn(),
     toggleStartDirectConversationPicker: jest.fn(),
     toggleConversationGroupPicker: jest.fn(),
-    togglePersonaPicker: jest.fn(),
     toggleUserStatusPicker: jest.fn(),
     updateUserFooter: jest.fn(() => {
         if (mockEnv.failUserFooter) {

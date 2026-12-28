@@ -60,9 +60,6 @@ test.afterEach(async ({ page }) => {
         objectNavigation.clear();
         const { discardCharacterEditorForEntity } = await import('/scripts/sillybunny-character-editor.js');
         discardCharacterEditorForEntity(characterAvatar);
-        const { mountPersonaEditor } = await import('/scripts/sillybunny-persona-editor.js');
-        const container = document.querySelector('#PersonaManagement.sb-persona-editor-mounted');
-        if (container) mountPersonaEditor(container).destroy();
         const { power_user } = await import('/scripts/power-user.js');
         delete power_user.personas[personaAvatar];
         delete power_user.persona_descriptions[personaAvatar];

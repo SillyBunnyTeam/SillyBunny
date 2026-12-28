@@ -3,6 +3,7 @@ import {
     DEFAULT_SETTINGS,
     GLOBAL_CONVERSATION_SETTINGS_KEYS,
 } from './constants.js';
+import { getConversationModePersona } from '../sillybunny-persona-memory.js';
 import {
     getActiveConversationChat,
     getConversationAddress,
@@ -110,7 +111,7 @@ export function getConversationWelcomeChats({ max = Infinity } = {}) {
     }
 
     const chats = [];
-    for (const view of conversationData.list({ personaId: getConversationPersonaId() })) {
+    for (const view of conversationData.list({ personaId: getConversationModePersona() || getConversationPersonaId() })) {
         const character = getCharacterOfView(view);
         const entry = view.chats.find(item => item.id === view.activeChatId);
         if (!character?.avatar || !entry) {

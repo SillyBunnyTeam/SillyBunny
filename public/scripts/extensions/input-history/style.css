@@ -128,6 +128,8 @@
   font-size: calc(0.9em / 0.75);
   color: var(--SmartThemeBodyColor);
 }
+/* Outranks the theme's three-class .menu_button:is(...):empty display rule so individual hidden buttons stay collapsed. */
+#send_form .stih--buttons .stih--button.stih--hidden,
 html > body .stih--buttons.stih--hidden,
 html > body .stih--buttons .stih--hidden,
 html > body .stih--history .stih--hidden {

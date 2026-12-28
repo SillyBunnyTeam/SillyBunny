@@ -4,11 +4,11 @@ import { openActionMenu } from './sillybunny-action-menu.js';
 import { createEntityRow, entityKey, entityRowMotionKey, limitTagChips, releaseTagChips } from './sillybunny-editor/entity-row.js';
 import { createListHeader, foldHeaderControl } from './sillybunny-editor/list-header.js';
 import { createListShowMore } from './sillybunny-editor/list-show-more.js';
-import { reconcileRows, bindListKeyboard, rowEntry } from './sillybunny-editor/list-rows.js';
+import { createRowCountItems, reconcileRows, bindListKeyboard, rowEntry } from './sillybunny-editor/list-rows.js';
 import { createListSearch } from './sillybunny-editor/list-search.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
-import { createFolderMotion, createFolderRow, folderCountLabel } from './sillybunny-editor/folder-row.js';
+import { createFolderMotion, createFolderRow, decorateFolderSections, folderCountLabel } from './sillybunny-editor/folder-row.js';
 import { attachTagFilterMenu } from './sillybunny-editor/tag-filter-menu.js';
 import { createRowHeights, rowWindow } from './sillybunny-editor/virtual-rows.js';
 import { closePicker, isPickerOpen } from './sillybunny-editor/picker.js';
@@ -24,10 +24,10 @@ import { characterSubtitleParts, groupMemberSubtitle, SUBTITLE_NOTES_PREVIEW_LIM
 export { buildGroupMemberIndex };
 
 const CHARACTER_LIST_STYLESHEETS = Object.freeze([
-    { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=9409f7cb5c', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
-    { href: 'css/sillybunny-character-list.css?v=a6ef0c3b77', id: 'deferred-character-list-css' },
+    { href: 'css/sillybunny-character-list.css?v=9318f0c22f', id: 'deferred-character-list-css' },
 ]);
 const DEFAULT_BATCH_SIZE = 50;
 export const CHARACTER_LIST_MAX_MOUNTED_ROWS = 60;
@@ -596,30 +596,6 @@ function buildVisibleRows(model, view, query) {
     return rows;
 }
 
-/**
- * Marks the rows of each folder section on the current page so CSS can frame a
- * folder header and its members as one group, apart from unfiled rows.
- * @param {HTMLElement} container Rows container in display order.
- */
-function decorateFolderSections(container) {
-    const rows = [...container.children];
-    const sectionOf = row => {
-        const entry = rowEntry(row);
-        if (entry?.kind === 'folder') return entry.folder?.id ?? null;
-        return entry?.folderId ?? null;
-    };
-    rows.forEach((row, index) => {
-        const section = sectionOf(row);
-        const isHeader = rowEntry(row)?.kind === 'folder';
-        const nextSection = index + 1 < rows.length ? sectionOf(rows[index + 1]) : null;
-        const nextIsHeader = rowEntry(rows[index + 1])?.kind === 'folder';
-        const previousSection = index > 0 ? sectionOf(rows[index - 1]) : null;
-        row.classList.toggle('is-folder-member', Boolean(section) && !isHeader);
-        row.classList.toggle('is-folder-section-start', Boolean(section) && (isHeader || previousSection !== section));
-        row.classList.toggle('is-folder-section-end', Boolean(section) && (nextSection !== section || nextIsHeader));
-    });
-}
-
 async function loadStylesheets(stylesheets) {
     const loader = globalThis.SillyBunnyAssets?.loadStylesheetAsync;
     if (!loader) return;
@@ -650,6 +626,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
     if (!(rowsContainer instanceof HTMLElement)) throw new Error('Character list rows container is missing.');
     const section = node('section', 'sb-character-list');
     section.dataset.view = 'characters';
+    section.dataset.grid = String(Boolean(power_user.charListGrid));
     const loading = createStatusPage({ state: 'loading', title: t`Loading Characters`, busy: section });
     const status = node('div', 'sb-character-list__status');
     status.append(loading.element);
@@ -1213,6 +1190,12 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         menu(trigger, t`View Options`, sections);
     }
 
+    function openRowCountMenu(trigger) {
+        const { view } = state;
+        const items = createRowCountItems(batchSizeOf(view), count => run(() => dataModules.state.setListPageSize(view, count)));
+        menu(trigger, t`Rows Shown`, [{ title: t`Rows Shown`, items }]);
+    }
+
     function syncSortState() {
         const sort = dataModules.state.getListSort?.(state.view) ?? {};
         const altered = sort.field !== 'name' || sort.order !== 'asc' || (sort.rule ?? null) !== null;
@@ -1244,6 +1227,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             makeMenuItem(t`Manage Tags`, 'tags', () => filter('.manageTags')?.click()),
             makeMenuItem(t`Clear All Filters`, 'filter-circle-xmark', () => filter('.clearAllFilters')?.click()),
         ] });
+        sections.push({ items: [makeMenuItem(t`Rows Shown…`, 'list-ol', () => openRowCountMenu(trigger))] });
         sections.push({ items: [makeMenuItem(t`Manage Folders`, 'folder', () => globalThis.SillyBunnyFolderManager?.open?.(state.view)
             ?? import('./sillybunny-folder-manager.js').then(module => module.openFolderManager(state.view)))] });
         sections.push({ items: [makeMenuItem(t`Import`, 'file-import', () => globalThis.SillyBunnyShell?.openTab?.('characters', 'import'))] });
@@ -1434,6 +1418,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             });
         }
         lastGridMode = Boolean(power_user.charListGrid);
+        section.dataset.grid = String(lastGridMode);
         currentPageRows = pageRows;
         rowHeights.setKeys(pageRows.map(entry => String(entry.key)));
         currentHiddenEntry = hiddenEntry;
@@ -1452,7 +1437,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         for (const child of [...rowsContainer.children]) {
             if (!child.hasAttribute('data-sb-list-key')) child.remove();
         }
-        // A folder opening reveals its own rows, so the list-wide change motion would play over it.
+        // A folder moves its own rows on open and close, so the list-wide change motion would play over it.
         if (listVisible && !viewChanged && !revealActiveOnRender && !folderMotion.pending && state.rows.size > 0 && !isVirtualized(pageRows.length) && pageRows.length + (hiddenEntry ? 1 : 0) <= 50 && Date.now() >= typingUntil && state.lastQuery === search.query) animateListChange(rowsContainer, updateRows, { key: entityRowMotionKey });
         else updateRows();
         decorateSelection();
@@ -1751,6 +1736,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
                 const nextGrid = Boolean(power_user.charListGrid);
                 if (nextGrid === lastGridMode || destroyed) return;
                 lastGridMode = nextGrid;
+                section.dataset.grid = String(nextGrid);
                 syncSortState();
                 if (currentPageRows.length > 0) {
                     renderWindow();

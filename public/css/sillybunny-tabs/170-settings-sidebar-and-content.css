@@ -68,6 +68,10 @@
     font-size: var(--sb-type-meta);
 }
 
+#sb-settings-sidebar:has(> #sb-settings-other-results) {
+    background-color: var(--sb-sidebar-bg);
+}
+
 #sb-settings-tab-list:has(+ #sb-settings-other-results) {
     flex: 0 1 auto;
     padding-bottom: 0;
@@ -76,7 +80,7 @@
 #sb-settings-other-results {
     flex: none;
     width: auto;
-    margin: 9px;
+    margin: 6px;
 }
 
 /* The match count of a page while the sidebar search is typed. */

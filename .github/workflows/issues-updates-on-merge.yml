@@ -6,6 +6,7 @@ on:
       - staging
       - release
 
+# SillyBunny: inspects merged PR references via gh api on push without a SillyTavern repo guard, falls back to github.token when app credentials are unset, and pins newer action SHAs.
 permissions:
   contents: read
   issues: write
@@ -37,7 +38,7 @@ jobs:
         id: app
         # Create a GitHub App token
         # https://github.com/marketplace/actions/create-github-app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.ST_BOT_CLIENT_ID }}
           private-key: ${{ secrets.ST_BOT_PRIVATE_KEY }}

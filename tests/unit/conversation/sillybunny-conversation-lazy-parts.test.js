@@ -60,8 +60,8 @@ describe('the functions of the startup that reach the workspace and the runtime'
         chromeLoaded = createDeferred();
         chrome = {
             disableConversationModeForCurrentCharacter: jest.fn(),
-            getDefaultConversationAvatar: jest.fn(() => 'default.png'),
             openConversationWorkspaceForAvatar: jest.fn(async () => true),
+            openRequestedConversation: jest.fn(async () => true),
             selectConversation: jest.fn(async () => true),
         };
         runtime = {
@@ -126,14 +126,14 @@ describe('the functions of the startup that reach the workspace and the runtime'
         expect(chrome.disableConversationModeForCurrentCharacter).toHaveBeenCalledWith({ focusRoleplay: false });
     });
 
-    test('open for an event with the persona and the chat that it carries, and the default conversation without an avatar', async () => {
+    test('hand an event to the workspace with what it names', async () => {
         chromeLoaded.resolve();
 
-        await parts.openConversationWorkspaceFromRequest({ avatar: 'char.png', chatId: 'branch', groupId: 'group', personaId: 'captured.png', showToast: false });
+        const detail = { avatar: 'char.png', chatId: 'branch', groupId: 'group', personaId: 'captured.png', showToast: false };
+        await parts.openConversationWorkspaceFromRequest(detail);
         await parts.openConversationWorkspaceFromRequest(null);
 
-        expect(chrome.selectConversation).toHaveBeenNthCalledWith(1, 'char.png', { chatId: 'branch', groupId: 'group', personaId: 'captured.png', showToast: false });
-        expect(chrome.selectConversation).toHaveBeenNthCalledWith(2, 'default.png', { chatId: '', groupId: null, personaId: 'persona.png', showToast: true });
+        expect(chrome.openRequestedConversation.mock.calls).toEqual([[detail], [null]]);
     });
 
     test('load the runtime for the worker, the asides and the reply stream, and stop a worker only when the runtime is loaded', async () => {

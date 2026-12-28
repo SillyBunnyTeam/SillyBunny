@@ -166,7 +166,7 @@ export async function importPersonasModule(options = {}) {
         if (thumbMatch) {
             return { type: thumbMatch[1], file: decodeURIComponent(thumbMatch[2]) };
         }
-        const origMatch = source.match(/^\/User(?:%20| )Avatars\/([^?]+)/);
+        const origMatch = source.match(/^\/?User(?:%20| )Avatars\/([^?]+)/);
         if (origMatch) {
             return { type: 'persona', file: decodeURIComponent(origMatch[1]) };
         }

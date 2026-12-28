@@ -184,9 +184,6 @@ describe('Conversation mobile controls', () => {
             getCharacterForAvatar: jest.fn(() => null),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/personas.js'), () => ({
-            getActiveConversationPersonaAppendixIds: jest.fn(() => []),
-            getConversationPersonaAppendices: jest.fn(() => []),
-            getPersonaOptions: jest.fn(() => [{ id: 'user.png', name: 'User', avatar: 'user.png' }]),
             getUserPersonaStatus: jest.fn(() => 'online'),
             getUserStatus: jest.fn(() => 'online'),
             setUserPersonaStatus: jest.fn(),
@@ -204,30 +201,30 @@ describe('Conversation mobile controls', () => {
 
         try {
             const { CHROME_IDS } = await import(pub('scripts/sillybunny-conversation/constants.js'));
-            const { togglePersonaPicker, hideConversationPickers } = await import(pub('scripts/sillybunny-conversation/pickers.js'));
+            const { toggleUserStatusPicker, hideConversationPickers } = await import(pub('scripts/sillybunny-conversation/pickers.js'));
             document.body.innerHTML = `
                 <div id="sheld" data-sb-conversation-mode="on">
                     <button id="anchor" type="button">Persona</button>
                     <div id="${CHROME_IDS.pickerBackdrop}" hidden></div>
-                    <div id="${CHROME_IDS.personaPicker}" class="sb-conversation-picker" hidden></div>
+                    <div id="${CHROME_IDS.userStatusPicker}" class="sb-conversation-picker" hidden></div>
                 </div>
             `;
             const sheld = document.getElementById('sheld');
             const anchor = document.getElementById('anchor');
-            const picker = document.getElementById(CHROME_IDS.personaPicker);
+            const picker = document.getElementById(CHROME_IDS.userStatusPicker);
             Object.defineProperty(picker, 'offsetParent', { configurable: true, get: () => sheld });
             Object.defineProperty(picker, 'offsetWidth', { configurable: true, get: () => 240 });
             sheld.getBoundingClientRect = () => ({ left: 0, top: 0, right: 900, bottom: 700, width: 900, height: 700 });
             anchor.getBoundingClientRect = () => ({ left: 40, top: 20, right: 120, bottom: 56, width: 80, height: 36 });
 
             sheetMatches = true;
-            togglePersonaPicker(anchor);
+            toggleUserStatusPicker(anchor);
             expect(matchedQueries).toContain(MENU_SHEET_QUERY);
             expect(picker.style.left).toBe('');
             hideConversationPickers({ restoreFocus: false, animate: false });
 
             sheetMatches = false;
-            togglePersonaPicker(anchor);
+            toggleUserStatusPicker(anchor);
             expect(picker.style.left).not.toBe('');
             hideConversationPickers({ restoreFocus: false, animate: false });
         } finally {

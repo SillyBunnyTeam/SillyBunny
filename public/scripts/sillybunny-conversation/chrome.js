@@ -44,14 +44,13 @@ import { getCharacterForAvatar } from './media.js';
 import { clearAllConversationUnreadCounts, isConversationActive } from './notifications.js';
 import { getDirectConversations } from './conversation-list.js';
 import { switchConversationPersona } from './persona-switch.js';
-import { getUserStatus, setActiveConversationPersonaAppendixIds, setUserStatus } from './personas.js';
+import { getConversationModePersona, returnRoleplayPersona } from '../sillybunny-persona-memory.js';
+import { getUserStatus, setUserStatus } from './personas.js';
 import {
     editUserPersonaStatus,
     hideConversationPickers,
-    renderConversationPersonaPicker,
     toggleStartDirectConversationPicker,
     toggleConversationGroupPicker,
-    togglePersonaPicker,
     toggleUserStatusPicker,
     updateUserFooter,
 } from './pickers.js';
@@ -107,8 +106,8 @@ registerConversationRenderer('interface', () => refreshConversationInterface({
     setActive: setConversationInterfaceActive,
 }));
 
-const CONVERSATION_STYLESHEET_HREF = 'css/sillybunny-conversation.css?v=cc12a90612';
-const EDITOR_SHELL_STYLESHEET_HREF = 'css/sillybunny-editor-shell.css?v=0ba5aa15f0';
+const CONVERSATION_STYLESHEET_HREF = 'css/sillybunny-conversation.css?v=f19935549e';
+const EDITOR_SHELL_STYLESHEET_HREF = 'css/sillybunny-editor-shell.css?v=9409f7cb5c';
 const EDITOR_SHELL_STYLESHEET_ID = 'deferred-editor-shell-css';
 
 /**
@@ -291,22 +290,48 @@ export async function openConversationPreferences() {
 }
 
 /** Every list row, notification, details window and group picker opens a conversation here. The composer is held from the call, before the persona switch waits for the server. */
-export async function selectConversation(avatar, { chatId = '', groupId = null, personaId = getConversationPersonaId(), showToast = false } = {}) {
-    if (!avatar) {
-        return false;
-    }
-
+export async function selectConversation(avatar, { chatId = '', groupId = null, personaId = getConversationPersonaId(), showToast = false, enable = false } = {}) {
     return withConversationSwitch(async () => {
-        if (personaId && !await switchConversationPersona(personaId)) {
-            return false;
-        }
+        try {
+            if (!avatar || (personaId && !await switchConversationPersona(personaId))) {
+                return false;
+            }
 
-        const normalizedGroupId = groupId ? String(groupId) : '';
-        return openConversationWorkspaceForAvatar(avatar, {
-            chatId,
-            groupId: normalizedGroupId || null,
-            showToast,
-        });
+            const normalizedGroupId = groupId ? String(groupId) : '';
+            return await openConversationWorkspaceForAvatar(avatar, {
+                chatId,
+                groupId: normalizedGroupId || null,
+                showToast,
+                enable,
+            });
+        } finally {
+            // The workspace that did not open leaves the persona of Roleplay as it was.
+            returnRoleplayPersona();
+        }
+    });
+}
+
+/**
+ * Opens the workspace for a request that need not name a conversation or a persona. The mode's own persona is applied
+ * first, because the default conversation is one of its conversations.
+ * @param {{ avatar?: string, chatId?: string, groupId?: string|null, personaId?: string, showToast?: boolean, enable?: boolean }|null} detail
+ */
+export async function openRequestedConversation(detail) {
+    return withConversationSwitch(async () => {
+        try {
+            const personaId = detail?.personaId || getConversationModePersona();
+            await switchConversationPersona(personaId);
+            return await selectConversation(detail?.avatar || getDefaultConversationAvatar(), {
+                chatId: detail?.chatId || '',
+                groupId: detail?.groupId || null,
+                personaId,
+                showToast: detail?.showToast !== false,
+                enable: detail?.enable === true,
+            });
+        } finally {
+            // Releases the held Roleplay persona if switching or resolving the default conversation throws before opening.
+            returnRoleplayPersona();
+        }
     });
 }
 
@@ -490,7 +515,7 @@ function openConversationPersonaMenu(trigger) {
             {
                 items: [
                     { label: 'Set Status Message…', icon: 'fa-solid fa-user-pen', onSelect: runFromMenu('edit-user-persona-status') },
-                    { label: 'Switch Persona…', icon: 'fa-solid fa-users', onSelect: runFromMenu('open-persona-picker', {}, trigger) },
+                    { label: 'Switch Persona…', icon: 'fa-solid fa-users', onSelect: () => void globalThis.SillyBunnyShell?.toggleSwitcher?.() },
                 ],
             },
         ],
@@ -852,23 +877,6 @@ export async function runConversationAction(action, data = {}, target = null, ev
         case 'edit-user-persona-status':
             await editUserPersonaStatus();
             break;
-        case 'open-persona-picker':
-            togglePersonaPicker(target);
-            break;
-        case 'pick-persona': {
-            const avatarId = data.personaAvatar;
-            if (avatarId) {
-                if (!await switchConversationPersona(avatarId)) {
-                    break;
-                }
-                updateUserFooter();
-                const picker = document.getElementById(CHROME_IDS.personaPicker);
-                if (picker instanceof HTMLElement) {
-                    renderConversationPersonaPicker(picker);
-                }
-            }
-            break;
-        }
         default:
             break;
     }
@@ -1059,39 +1067,9 @@ export function bindConversationChromeControls(sheld) {
             getPersonaId: getConversationPersonaId,
         });
     }
-
-    const personaPicker = document.getElementById(CHROME_IDS.personaPicker);
-    if (personaPicker instanceof HTMLElement && personaPicker.dataset.sbConversationAppendicesBound !== 'true') {
-        personaPicker.dataset.sbConversationAppendicesBound = 'true';
-        personaPicker.addEventListener('change', (event) => {
-            const checkbox = event.target instanceof Element
-                ? event.target.closest('.sb-conversation-persona-note-checkbox')
-                : null;
-            if (!(checkbox instanceof HTMLInputElement)) {
-                return;
-            }
-
-            const avatarId = checkbox.dataset.personaAvatar;
-            if (!avatarId) {
-                return;
-            }
-
-            const selectedIds = Array.from(personaPicker.querySelectorAll('.sb-conversation-persona-note-checkbox'))
-                .filter(input => input instanceof HTMLInputElement && input.dataset.personaAvatar === avatarId && input.checked)
-                .map(input => input.value);
-            const anchorAvatar = getCurrentCharAvatar();
-            setActiveConversationPersonaAppendixIds(avatarId, selectedIds, {
-                avatar: anchorAvatar,
-                groupId: getConversationGroupIdForAvatar(anchorAvatar),
-                personaId: avatarId,
-            });
-            renderConversationPersonaPicker(personaPicker);
-            updateUserFooter();
-        });
-    }
 }
 
-export function getDefaultConversationAvatar() {
+function getDefaultConversationAvatar() {
     if (conversationState.conversationSelectedAvatar && getCharacterForAvatar(conversationState.conversationSelectedAvatar)) {
         return conversationState.conversationSelectedAvatar;
     }

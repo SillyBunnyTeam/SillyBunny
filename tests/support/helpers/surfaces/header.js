@@ -313,7 +313,7 @@ async function openPopup(page, options) {
 /** Opens the Tag Manager window from the character list menu. */
 async function openTagManager(page) {
     await openCharacterList(page);
-    await chooseMenuItem(page, '.sb-character-list [data-action-id="more"]', 'Manage Tags');
+    await chooseMenuItem(page, '#rm_characters_block .sb-character-list [data-action-id="more"]', 'Manage Tags');
     await shown(page, '#tag_view_list');
     await settle(page, { root: '#tag_view_list' });
 }
@@ -657,11 +657,11 @@ export const surfaces = [
     editorHeader({
         id: 'persona',
         title: 'Persona detail header',
-        root: '#PersonaManagement .sb-persona-editor .sb-persona-entry-header',
-        ready: '#PersonaManagement .sb-persona-editor .sb-persona-entry-name',
+        root: '.sb-persona-editor .sb-persona-entry-header',
+        ready: '.sb-persona-editor .sb-persona-entry-name',
         open: openPersonaDetail,
-        cancel: '#PersonaManagement .sb-persona-entry-cancel',
-        dirtyState: { field: '#PersonaManagement .sb-persona-entry-name', dirty: '#PersonaManagement .sb-persona-entry-dirty:not([hidden])' },
+        cancel: '.sb-persona-editor .sb-persona-entry-cancel',
+        dirtyState: { field: '.sb-persona-editor .sb-persona-entry-name', dirty: '.sb-persona-editor .sb-persona-entry-dirty:not([hidden])' },
         needs: ['persona'],
         sources: [`${SCRIPTS}/sillybunny-persona-detail.js`, `${SCRIPTS}/sillybunny-editor/chrome.js`, `${CSS}/sillybunny-persona-detail.css`],
     }),
@@ -695,15 +695,6 @@ export const surfaces = [
         open: openGlobalSettingsPane({ tab: 'world-info', host: '#WorldInfo', trigger: '.sb-wi-book-actions', root: '.sb-wi-settings' }),
         needs: [],
         sources: [`${SCRIPTS}/sillybunny-world-info-settings.js`, `${CSS}/sillybunny-world-info-editor.css`],
-    }),
-    editorHeader({
-        id: 'persona-settings',
-        title: 'Persona Global Settings header',
-        root: '#PersonaManagement .sb-persona-settings-header',
-        ready: '#PersonaManagement .sb-persona-settings-header .sb-persona-settings-title',
-        open: openGlobalSettingsPane({ tab: 'persona', host: '#PersonaManagement', trigger: '.sb-persona-list-menu', root: '.sb-persona-settings' }),
-        needs: ['persona'],
-        sources: [`${SCRIPTS}/sillybunny-persona-settings.js`, `${CSS}/sillybunny-persona-editor.css`],
     }),
     propertySheetHeader({
         id: 'worldinfo-properties',
@@ -744,14 +735,14 @@ export const surfaces = [
     listHeader({
         id: 'characters',
         title: 'Character list header',
-        root: '.sb-character-list__header',
-        ready: '.sb-character-list__header .sb-list-header__title',
+        root: '#rm_characters_block .sb-character-list__header',
+        ready: '#rm_characters_block .sb-character-list__header .sb-list-header__title',
         open: openCharacterList,
-        selectionCancel: '.sb-character-list__selection-header .sb-selection-cancel',
+        selectionCancel: '#rm_characters_block .sb-character-list__selection-header .sb-selection-cancel',
         states: [{
             id: 'selection-mode',
-            root: '.sb-character-list__selection-header',
-            ready: ['.sb-character-list__selection-header .sb-selection-cancel', '.sb-character-list__selection-header .sb-selection-title'],
+            root: '#rm_characters_block .sb-character-list__selection-header',
+            ready: ['#rm_characters_block .sb-character-list__selection-header .sb-selection-cancel', '#rm_characters_block .sb-character-list__selection-header .sb-selection-title'],
             open: enterCharacterSelection,
         }],
         needs: ['character'],
@@ -776,12 +767,12 @@ export const surfaces = [
     }),
     listHeader({
         id: 'persona',
-        title: 'Persona list header',
-        root: '#PersonaManagement .sb-persona-list-header',
-        ready: '#PersonaManagement .sb-persona-list-header .sb-persona-list-title',
+        title: 'Personas list header',
+        root: '#PersonaManagement .sb-character-list__header',
+        ready: '#PersonaManagement .sb-character-list__header .sb-list-header__title',
         open: openPersonaList,
         needs: ['persona'],
-        sources: [`${SCRIPTS}/sillybunny-persona-editor.js`, `${CSS}/sillybunny-persona-editor.css`],
+        sources: [`${SCRIPTS}/sillybunny-persona-list.js`, `${SCRIPTS}/sillybunny-editor/list-header.js`, `${CSS}/sillybunny-character-list.css`],
     }),
     listHeader({
         id: 'prompt',

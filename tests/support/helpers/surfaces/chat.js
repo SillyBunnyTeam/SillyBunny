@@ -591,13 +591,6 @@ export const surfaces = [
                 ],
             },
             {
-                id: 'persona-picker',
-                async open(page) {
-                    await openConversationPicker(page, { toggle: 'togglePersonaPicker', root: '#sb_conversation_persona_picker:not([hidden])' });
-                },
-                ready: ['#sb_conversation_persona_picker:not([hidden])'],
-            },
-            {
                 id: 'new-conversation-picker',
                 async open(page) {
                     await openConversationPicker(page, { toggle: 'toggleStartDirectConversationPicker', root: PICKER_ROOT });
