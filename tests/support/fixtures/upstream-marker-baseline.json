@@ -1,5 +1,5 @@
 {
-    "upstreamCommit": "591f1ebe607ef8939317be695b4c6235b98ae4fc",
+    "upstreamCommit": "ee4bd4fd7bcafc58e35bbad0df2af8b8498859e4",
     "exempt": {
         "public/lib/**": "Vendored libraries and their build output: the files are replaced as a whole, and SillyBunny keeps no edits in them.",
         "**/*.json": "JSON cannot hold a comment. When a ledger entry names the file (docs/UPSTREAM-TOUCH-LEDGER.md), the ledger is its record. Locale files and package-lock.json are JSON, too.",
@@ -11,11 +11,13 @@
         "tests/e2e/ci/sample.e2e.js": "tests/sample.e2e.js",
         "tests/e2e/connections/openai-token-limit.e2e.js": "tests/openai-token-limit.e2e.js",
         "tests/support/util/mock-server.js": "tests/util/mock-server.js",
+        "tests/unit/chat/chat-export.test.js": "tests/chat-export.test.js",
         "tests/unit/chat/chat-import-inject-filters.test.js": "tests/chat-import-inject-filters.test.js",
         "tests/unit/chat/chat-info.test.js": "tests/chat-info.test.js",
         "tests/unit/chat/chat-integrity.test.js": "tests/chat-integrity.test.js",
         "tests/unit/chat/chat-search.test.js": "tests/chat-search.test.js",
         "tests/unit/ci/mock-server.test.js": "tests/mock-server.test.js",
+        "tests/unit/ci/repository-files.test.js": "tests/repository-files.test.js",
         "tests/unit/connections/additional-parameters.test.js": "tests/additional-parameters.test.js",
         "tests/unit/connections/custom-providers.test.js": "tests/custom-providers.test.js",
         "tests/unit/connections/google-models.test.js": "tests/google-models.test.js",
@@ -48,6 +50,7 @@
         "tests/unit/server/asset-file-name.test.js": "tests/asset-file-name.test.js",
         "tests/unit/server/backend-route-headers.test.js": "tests/backend-route-headers.test.js",
         "tests/unit/server/config-init.test.js": "tests/config-init.test.js",
+        "tests/unit/server/cors-proxy.test.js": "tests/cors-proxy.test.js",
         "tests/unit/server/custom-auth.test.js": "tests/custom-auth.test.js",
         "tests/unit/server/docker-networks.test.js": "tests/docker-networks.test.js",
         "tests/unit/server/forwarded-ip.test.js": "tests/forwarded-ip.test.js",
@@ -90,16 +93,18 @@
             "84017177c89a": "- head-branch: ['^refactor[/-]', '\\brefactor(s|ed)?\\b']"
         },
         ".github/workflows/issues-auto-manager.yml": {
-            "0751c2c0007d": "types: [opened, edited, labeled, unlabeled]"
+            "3c40f32c1618": "types: [opened, edited, labeled, unlabeled]"
         },
         ".github/workflows/issues-updates-on-merge.yml": {
-            "96a759176b31": "permissions:"
+            "6de43bb7be9b": "permissions:"
         },
         ".github/workflows/job-close-stale.yml": {
-            "1f349588d940": "permissions:"
+            "6e17990614ea": "permissions:",
+            "e66e0768ee43": "repo-token: ${{ steps.app.outputs.token || github.token }}",
+            "95c3c5bfdd54": "repo-token: ${{ steps.app.outputs.token || github.token }}"
         },
         ".github/workflows/pr-check-merge-conflicts.yaml": {
-            "edd4bede6318": "# Non-push events scan every open PR, so this clears `dirtyLabel` once"
+            "dc65c101030a": "# Non-push events scan every open PR, so this clears `dirtyLabel` once"
         },
         ".gitignore": {
             "21dc26a178bd": "public/scripts/extensions/third-party/*",
@@ -437,7 +442,6 @@
             "5e19dab88b7e": "export async function generateRaw({ prompt = '', api = null, instructO",
             "0ee289e1503a": "* @property {boolean} [suppressUserMessage] Ignore composer input, inc",
             "4cf9ce059f1b": "if (!dryRun && !isAuxiliaryGeneration) {",
-            "135b29ec330c": "return await generateGroupWrapper(false, type, { quiet_prompt, force_c",
             "8d438fa2a863": ");",
             "04a41de221c3": "if (isCurrent()) unblockGeneration(type);",
             "5bff61eb2a81": "if (!isCurrent()) return;",
@@ -929,8 +933,7 @@
             "68be0ae7e53d": "async function addAudioJob(response, char, epoch = ttsPlaybackEpoch) {",
             "c9d65385d15e": "// Late chunks from a cancelled/reset job must never resume playback.",
             "aafd5195a151": "scheduleTtsQueueWakeup();",
-            "f15f05c805a9": "scheduleTtsQueueWakeup();",
-            "f70aa0ad8907": "- if (extension_settings.tts.narrate_quoted_only) {",
+            "9e4be0dcf8ff": "scheduleTtsQueueWakeup();",
             "c394aa7337b4": "scheduleTtsQueueWakeup();",
             "f3533486be53": "syncTtsWorkerTimer();",
             "25719ce0703b": "const message = safeClone(context.chat[messageId]);",
@@ -2146,7 +2149,7 @@
         "tests/unit/chat/chat-integrity.test.js": {
             "8fce05f9d98a": "import { beforeAll, beforeEach, afterEach, describe, test, expect } fr",
             "4948e259ac9b": "/** @type {import('../../../src/endpoints/chats.js')} */",
-            "6bfc9cce238d": "return chats.trySaveChat(chatData, chatFile, force, 'default-user', 'C",
+            "b275bb90b36a": "return chats.trySaveChat(chatData, chatFile, force, 'default-user', 'C",
             "807fbe54a005": "test('preserves legacy leading blank lines on an unchanged save', asyn"
         },
         "tests/unit/chat/chat-search.test.js": {
@@ -2156,6 +2159,9 @@
         "tests/unit/ci/mock-server.test.js": {
             "39ddb878fbe6": "/* eslint-disable playwright/no-duplicate-hooks */",
             "7be964d6307b": "const response = await fetch(`http://${mockServer.host}:${mockServer.p"
+        },
+        "tests/unit/ci/repository-files.test.js": {
+            "be01922d1311": "const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import."
         },
         "tests/unit/connections/additional-parameters.test.js": {
             "b778b402336f": "test('a single key removes that field, by name or by dotted path', () ",
@@ -2206,7 +2212,8 @@
             "d336964e44d7": "expect(openai.settingsToUpdate.proxy_password).toEqual(['#openai_proxy"
         },
         "tests/unit/connections/stable-diffusion.test.js": {
-            "3af9e776b541": "jest.unstable_mockModule('../../../src/endpoints/secrets.js', () => ({"
+            "3af9e776b541": "jest.unstable_mockModule('../../../src/endpoints/secrets.js', () => ({",
+            "be81c94bf6cf": "const { router } = await import('../../../src/endpoints/stable-diffusi"
         },
         "tests/unit/connections/textgen-api-server.test.js": {
             "96ad776843ba": "jest.unstable_mockModule('../../../src/additional-headers.js', () => ("
@@ -2276,6 +2283,9 @@
         },
         "tests/unit/server/backend-route-headers.test.js": {
             "4e17374438f8": "const { router: caption } = await import('../../../src/endpoints/opena"
+        },
+        "tests/unit/server/cors-proxy.test.js": {
+            "cc5310483a39": "import { removePrivateHeaders } from '../../../src/middleware/corsProx"
         },
         "tests/unit/server/custom-auth.test.js": {
             "6f1bd041b8d5": "const { router: chat } = await import('../../../src/endpoints/backends",

@@ -2194,7 +2194,7 @@ router.post('/export', validateAvatarUrlMiddleware, async function (request, res
             return response.sendStatus(400);
         }
         let exportfilename = request.body.exportfilename;
-        if (!fs.existsSync(filename)) {
+        if (!fs.existsSync(filename) || !fs.statSync(filename).isFile()) {
             const errorMessage = {
                 message: `Could not find JSONL file to export. Source chat file: ${filename}.`,
             };
