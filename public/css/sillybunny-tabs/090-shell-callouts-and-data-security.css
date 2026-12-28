@@ -173,6 +173,10 @@
     line-height: 1.4;
 }
 
+.sb-import-note {
+    font-variant-numeric: tabular-nums;
+}
+
 .ds-row.sb-server-note[data-tone='good'] {
     color: color-mix(in srgb, var(--sb-color-success) 70%, var(--sb-shell-text));
 }

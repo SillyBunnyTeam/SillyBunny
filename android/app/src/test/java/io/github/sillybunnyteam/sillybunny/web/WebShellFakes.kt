@@ -107,6 +107,11 @@ internal class RecordingChooser(private val log: EventLog, private val name: Str
         return true
     }
 
+    override fun pickFolder(callback: ValueCallback<Array<Uri>>) {
+        log += "folder $name"
+        callbacks += callback
+    }
+
     override fun cancelPending() {
         log += "cancel $name"
     }

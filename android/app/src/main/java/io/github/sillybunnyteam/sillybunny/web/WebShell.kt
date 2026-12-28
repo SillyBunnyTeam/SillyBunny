@@ -47,6 +47,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import io.github.sillybunnyteam.sillybunny.BuildConfig
 import io.github.sillybunnyteam.sillybunny.R
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
+import io.github.sillybunnyteam.sillybunny.web.files.FolderImport
 import java.util.Locale
 import java.util.WeakHashMap
 
@@ -164,6 +165,8 @@ internal class WebShell(
     @Volatile
     private var openRouterArmed = false
 
+    private val folderImport = FolderImport(this.appContext, report = { hostBridge.sendFolderState(it) })
+
     private val hostBridge = WebHostBridge(
         appContext = this.appContext,
         platform = hostBridgePlatform,
@@ -171,6 +174,7 @@ internal class WebShell(
         onReadyChanged = { hostBridgeReady = it },
         onThemeBarChanged = { hostThemeBar = it },
         onHaptic = ::performHostHaptic,
+        onFolderRequest = ::onFolderRequest,
         clock = clock,
     )
 
@@ -293,6 +297,15 @@ internal class WebShell(
         view.performHapticFeedback(constant)
     }
 
+    private fun onFolderRequest(request: HostFolderRequest) {
+        when (request) {
+            HostFolderRequest.Pick -> folderImport.pick(fileChooser)
+            is HostFolderRequest.Copy -> folderImport.copy(request.part)
+            HostFolderRequest.Release -> folderImport.release()
+            HostFolderRequest.Abandon -> folderImport.abandon()
+        }
+    }
+
     fun exitFullscreen() {
         val current = fullscreen ?: return
         fullscreen = null
@@ -345,6 +358,7 @@ internal class WebShell(
             LaunchCookieContainment.app = null
         }
         teardownWebView()
+        folderImport.shutdown()
         popups.toList().forEach(::destroyPopup)
         handler.removeCallbacksAndMessages(null)
         session = null
