@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { testSetup } from './frontent-test-utils.js';
+// SillyBunny: this spec serves its own settings, so the context route of `keepWelcomeClosed` never answers; it keeps Welcome closed itself.
+import { applyWelcomeSettings } from '../support/helpers/welcome-dialog.js';
 
 const MARK = '<img src=x onerror="window.__hit=(window.__hit||0)+1">';
 
@@ -9,6 +11,7 @@ async function open(page) {
         const data = await response.json();
         const settings = JSON.parse(data.settings);
         settings.firstRun = false;
+        applyWelcomeSettings(settings); // SillyBunny: keeps Welcome closed.
         await route.fulfill({ response, json: { ...data, settings: JSON.stringify(settings) } });
     });
     await testSetup.awaitST({ page });
@@ -50,7 +53,8 @@ test.describe('Names and links from cards and personas in popups', () => {
         await expect(page.locator('.popup:visible h3')).toContainText('Book');
         await page.waitForTimeout(800);
         expect(await hits(page)).toBe(0);
-        await expect(page.locator('.popup:visible h3')).toContainText(MARK);
+        // SillyBunny: the popup shows the name that the book gets, without the characters that a file name cannot hold.
+        await expect(page.locator('.popup:visible h3')).toContainText(MARK.replace(/[<>"|]/g, ''));
     });
 
     test('source link with a script scheme is not offered', async ({ page }) => {
