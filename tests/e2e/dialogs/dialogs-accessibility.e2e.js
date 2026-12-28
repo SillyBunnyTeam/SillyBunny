@@ -420,7 +420,7 @@ inEngines(() => {
         // forced-colours palette, so its emulation leaves the outline transparent.
         // eslint-disable-next-line playwright/no-skipped-test -- an engine gap, not a pending test
             test.skip(browserName === 'webkit', 'WebKit does not repaint a transparent outline in forced colours');
-            await bootMiscWithChat(page, baseURL, DESKTOP, { motion: false });
+            await bootMiscWithChat(page, baseURL, DESKTOP, { motion: false, guidedBar: true });
             await page.emulateMedia({ forcedColors: 'active' });
             const indicatorOf = control => control.evaluate(element => {
                 const style = getComputedStyle(element);

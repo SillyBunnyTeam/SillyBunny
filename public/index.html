@@ -88,7 +88,7 @@
     <!-- SillyBunny: this cache key tracks fork edits to the mobile stylesheet. -->
     <link rel="stylesheet" type="text/css" href="css/mobile-styles.css?v=aee71aeac8" media="(max-width: 768px)">
     <!-- SillyBunny: shell stylesheet cache keys track fork CSS changes without changing upstream asset URLs. -->
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-theme.css?v=fcdf3b6a85">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-theme.css?v=b94713dd80">
     <!-- SillyBunny: the mobile surface stylesheet cache key tracks its fork-owned responsive rules. -->
     <link rel="stylesheet" type="text/css" href="css/sillybunny-paper-theme.css?v=322d0661e9" media="(max-width: 768px)">
     <!-- SillyBunny: keep the Characters shell cache key aligned with its fork-owned stylesheet edits. -->
@@ -101,7 +101,7 @@
     <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-character-list.css?v=9318f0c22f" data-sb-media="all">
     <link rel="stylesheet" type="text/css" href="css/sillybunny-mobile-shell.css?v=04ef0a6ef2" media="(max-width: 768px)">
     <!-- SillyBunny: gate mobile bottom-bar navigation styles to BOTTOM_BAR_COMPACT_QUERY so desktop skips blocking download while landscape phones stay styled. -->
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-mobile-navigation.css?v=4411fff3e1" media="(max-width: 768px), (pointer: coarse) and (max-height: 450px)">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-mobile-navigation.css?v=922dfe4eac" media="(max-width: 768px), (pointer: coarse) and (max-height: 450px)">
     <link rel="stylesheet" type="text/css" href="css/sillybunny-message-actions.css?v=f0b17feb56">
     <!-- SillyBunny: the editor chrome sheet is deferred, so it stays out of the blocking-CSS budget. The editors, the lists and the windows that use it load it through loadListEditorStyles() and wait for it before they show; the character and group editors are held hidden until it applies (holdEditorsUntilStyled() in sillybunny-editor/list-shell.js). Keep this version aligned with the runtime loader URLs. -->
     <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-character-editor.css?v=af11d207f5" data-sb-media="all">
@@ -9505,9 +9505,15 @@
                 <i class="fa-lg fa-solid fa-pie-chart"></i>
                 <span data-i18n="Token Probabilities">Token Probabilities</span>
             </a>
+            <!-- SillyBunny: toggles the bottom chat bar from Chat Actions. -->
             <a id="option_toggle_bottom_bar">
                 <i class="fa-lg fa-solid fa-eye-slash"></i>
                 <span data-i18n="Hide Bottom Bar">Hide Bottom Bar</span>
+            </a>
+            <!-- SillyBunny: only the active extension can show its bar. -->
+            <a id="option_toggle_guided_generations" class="displayNone">
+                <i class="fa-lg fa-solid fa-eye"></i>
+                <span data-i18n="Show Guided Generations">Show Guided Generations</span>
             </a>
             <a id="option_back_to_main">
                 <i class="fa-lg fa-solid fa-left-long"></i>

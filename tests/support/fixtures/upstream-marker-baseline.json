@@ -89,18 +89,6 @@
             "8f2e0f8b7e03": "- head-branch: ['^perf[/-]', '\\bperformance\\b']",
             "84017177c89a": "- head-branch: ['^refactor[/-]', '\\brefactor(s|ed)?\\b']"
         },
-        ".github/workflows/issues-auto-manager.yml": {
-            "0751c2c0007d": "types: [opened, edited, labeled, unlabeled]"
-        },
-        ".github/workflows/issues-updates-on-merge.yml": {
-            "96a759176b31": "permissions:"
-        },
-        ".github/workflows/job-close-stale.yml": {
-            "1f349588d940": "permissions:"
-        },
-        ".github/workflows/pr-check-merge-conflicts.yaml": {
-            "edd4bede6318": "# Non-push events scan every open PR, so this clears `dirtyLabel` once"
-        },
         ".gitignore": {
             "21dc26a178bd": "public/scripts/extensions/third-party/*",
             "236a81a9cc98": ".secret_key",
@@ -392,7 +380,6 @@
             "450b327d8dd1": "<textarea id=\"send_textarea\" name=\"text\" class=\"mdHotkeys\" data-i18n=\"",
             "8fafcd0d717f": "<div id=\"sb_prose_polisher_but\" class=\"fa-solid fa-wand-magic-sparkles",
             "ec4b89742cfd": "- <a id=\"option_close_chat\" class=\"displayNone\">",
-            "78b55dda2ba1": "<a id=\"option_toggle_bottom_bar\">",
             "b76f63047eba": "- <a id=\"option_delete_mes\">"
         },
         "public/login.html": {

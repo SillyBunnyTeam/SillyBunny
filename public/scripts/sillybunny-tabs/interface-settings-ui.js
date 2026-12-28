@@ -221,7 +221,7 @@ export function createInterfaceSettingsUiController({
     }
 
     function isGuidedGenerationsBarVisible() {
-        return extension_settings['guided-generations']?.showActionButtonContainer !== false;
+        return Boolean(extension_settings['guided-generations']?.showActionButtonContainer);
     }
 
     function setGuidedGenerationsBarVisible(shouldShow) {
@@ -230,7 +230,6 @@ export function createInterfaceSettingsUiController({
         extension_settings['guided-generations'].showActionButtonContainer = nextVisible;
         saveSettingsDebounced();
         document.dispatchEvent(new CustomEvent('sb:guided-generations-settings-changed'));
-        updateThemePickerUi();
     }
 
     // One switch for the one stored value, `extension_settings['guided-generations'].showActionButtonContainer`.
@@ -238,7 +237,7 @@ export function createInterfaceSettingsUiController({
         return createInterfaceSwitchRow({
             id: 'sb-desktop-gg-bar-visible-input',
             label: 'Show Guided Generations Bar',
-            subtitle: 'Display the Guided Generations action buttons in the chat composer',
+            subtitle: t`Displays Input History and Guided Generations action buttons in the chat composer`,
             field: 'gg-bar-visible-desktop',
             dataAttribute: 'data-sb-gg-bar-visible-input',
             dataValue: 'desktop',
@@ -435,6 +434,7 @@ export function createInterfaceSettingsUiController({
 
         getMessageStyleSelect()?.addEventListener('change', updateThemePickerUi);
         document.addEventListener('sb:chat-style-updated', updateThemePickerUi);
+        document.addEventListener('sb:guided-generations-settings-changed', updateThemePickerUi);
         // The rows of the page use the shared button, status and insensitive-row rules of the deferred editor sheet.
         void import('../sillybunny-editor/list-shell.js').then(({ loadListEditorStyles }) => loadListEditorStyles()).catch(error => console.warn('Failed to load the editor styles for the Interface page.', error));
 
