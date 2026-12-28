@@ -933,7 +933,6 @@
             "68be0ae7e53d": "async function addAudioJob(response, char, epoch = ttsPlaybackEpoch) {",
             "c9d65385d15e": "// Late chunks from a cancelled/reset job must never resume playback.",
             "aafd5195a151": "scheduleTtsQueueWakeup();",
-            "9e4be0dcf8ff": "scheduleTtsQueueWakeup();",
             "c394aa7337b4": "scheduleTtsQueueWakeup();",
             "f3533486be53": "syncTtsWorkerTimer();",
             "25719ce0703b": "const message = safeClone(context.chat[messageId]);",
