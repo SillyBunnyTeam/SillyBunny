@@ -1,5 +1,6 @@
 import { saveSettingsDebounced, eventSource, event_types } from '../../../script.js';
 import { extensionNames, extension_settings, renderExtensionTemplateAsync } from '../../extensions.js';
+import { t } from '../../i18n.js';
 import {
     extensionName,
     flushActiveGuides,
@@ -24,7 +25,7 @@ const oldExtensionName = 'third-party/GuidedGenerations-Extension';
 const legacySystemPromptPresetNames = new Set(['GGSystemPrompt', 'GGSytemPrompt']);
 
 const defaultSettings = {
-    showActionButtonContainer: true,
+    showActionButtonContainer: false,
     showFlushGuidesButton: true,
     showGuidedResponse: true,
     showGuidedSwipe: true,
@@ -83,8 +84,13 @@ function getSettings() {
 }
 
 function loadSettings() {
-    const existing = extension_settings[extensionName] ?? {};
-    const settings = Object.assign({}, defaultSettings, existing);
+    const stored = extension_settings[extensionName];
+    const hasStored = Boolean(stored && typeof stored === 'object');
+    const existing = hasStored ? stored : {};
+    // Settings from a version without this key belong to a user who always saw the bar.
+    const settings = Object.assign({}, defaultSettings, existing, {
+        showActionButtonContainer: existing.showActionButtonContainer ?? hasStored,
+    });
     let changed = false;
 
     if (extension_settings[oldExtensionKey] && !settings._migrated) {
@@ -95,6 +101,7 @@ function loadSettings() {
             }
         }
 
+        settings.showActionButtonContainer = existing.showActionButtonContainer ?? old.showActionButtonContainer ?? true;
         settings._migrated = true;
         changed = true;
     }
@@ -545,10 +552,20 @@ function ensureButtonContainer() {
         container = document.createElement('div');
         container.id = 'gg-action-button-container';
         container.className = 'gg-action-buttons-container';
+        const qrContainer = document.createElement('div');
+        qrContainer.id = 'gg-qr-container';
+        qrContainer.className = 'gg-qr-container';
+        container.append(qrContainer);
         nonQrFormItems.insertAdjacentElement('afterend', container);
     }
 
     return container;
+}
+
+function syncButtonRow(container) {
+    const hasContent = container.querySelector(':scope > :not(.gg-qr-container, .stih--buttons, [hidden], .displayNone), #gg-qr-container .qr--button')
+        || (getSettings().showActionButtonContainer && container.querySelector('.stih--buttons:not(.stih--hidden)'));
+    if (container.hidden !== !hasContent) container.hidden = !hasContent;
 }
 
 function updateExtensionButtons() {
@@ -558,24 +575,11 @@ function updateExtensionButtons() {
         return;
     }
 
-    container.hidden = !settings.showActionButtonContainer;
-
-    const qrBar = document.getElementById('qr--bar');
-    container.innerHTML = '';
-
-    const qrContainer = document.createElement('div');
-    qrContainer.id = 'gg-qr-container';
-    qrContainer.className = 'gg-qr-container';
-    const actionsContainer = document.createElement('div');
-    actionsContainer.className = 'gg-regular-buttons-container';
-
-    container.append(qrContainer, actionsContainer);
-    if (qrBar) {
-        qrContainer.append(qrBar);
-    }
-
+    container.classList.toggle('gg-actions-hidden', !settings.showActionButtonContainer);
+    container.querySelector('.gg-regular-buttons-container')?.remove();
     integrateQrBar();
-    if (container.hidden) {
+    if (!settings.showActionButtonContainer) {
+        syncButtonRow(container);
         return;
     }
 
@@ -588,7 +592,13 @@ function updateExtensionButtons() {
         settings.showGuidedResponse && createActionButton('gg_response_button', 'Guided Response', 'fa-solid fa-compass', guidedResponse),
     ].filter(Boolean);
 
-    actionsContainer.append(...buttons, createOverflowButton());
+    if (buttons.length) {
+        const actionsContainer = document.createElement('div');
+        actionsContainer.className = 'gg-regular-buttons-container';
+        actionsContainer.append(...buttons, createOverflowButton());
+        container.append(actionsContainer);
+    }
+    syncButtonRow(container);
     updateFlushGuideButton();
     watchActionButtonFit(container);
     scheduleFit();
@@ -616,27 +626,56 @@ function integrateQrBar() {
 }
 
 function startQrIntegration() {
-    integrateQrBar();
-
     qrObserver?.disconnect();
     const sendForm = document.getElementById('send_form');
-    if (sendForm && typeof MutationObserver === 'function') {
-        qrObserver = new MutationObserver(() => {
-            integrateQrBar();
+    const container = document.getElementById('gg-action-button-container');
+    if (sendForm && container && typeof MutationObserver === 'function') {
+        qrObserver = new MutationObserver((records, observer) => {
+            if (records.some(record => record.target === sendForm)) integrateQrBar();
+            syncButtonRow(container);
+            observer.takeRecords();
         });
-        // Keep the shallow #send_form observer attached so recreated #qr--bar instances re-integrate cleanly.
         qrObserver.observe(sendForm, { childList: true, subtree: false });
+        qrObserver.observe(container, { childList: true, subtree: true, attributeFilter: ['class', 'hidden'] });
     }
+}
+
+function syncBarVisibility() {
+    updateExtensionButtons();
+    const toggle = document.getElementById('option_toggle_guided_generations');
+    if (!toggle) return;
+
+    const visible = getSettings().showActionButtonContainer;
+    const icon = toggle.querySelector('i');
+    const label = toggle.querySelector('span');
+    if (icon instanceof HTMLElement) {
+        icon.className = `fa-lg fa-solid ${visible ? 'fa-eye-slash' : 'fa-eye'}`;
+    }
+    if (label instanceof HTMLElement) {
+        label.dataset.i18n = visible ? 'Hide Guided Generations' : 'Show Guided Generations';
+        label.textContent = visible ? t`Hide Guided Generations` : t`Show Guided Generations`;
+    }
+    toggle.classList.remove('displayNone');
+}
+
+function toggleBar() {
+    const settings = getSettings();
+    settings.showActionButtonContainer = !settings.showActionButtonContainer;
+    saveSettingsDebounced();
+    document.dispatchEvent(new CustomEvent('sb:guided-generations-settings-changed'));
 }
 
 export async function init() {
     loadSettings();
     maybeWarnOldExtensionDeprecated();
     await loadSettingsPanel();
-    updateExtensionButtons();
+    syncBarVisibility();
     startFlushGuideButtonUpdates();
     startQrIntegration();
-    document.addEventListener('sb:guided-generations-settings-changed', updateExtensionButtons);
+    document.getElementById('option_toggle_guided_generations')?.addEventListener('click', toggleBar);
+    // Already-mounted listeners such as the Interface settings switch read the bar setting before loadSettings() resolves it.
+    document.dispatchEvent(new CustomEvent('sb:guided-generations-settings-changed'));
+    document.addEventListener('sb:guided-generations-settings-changed', syncBarVisibility);
 
     // SillyBunny: re-populate profile/preset dropdowns when Connection Manager
     // profiles change, so the UI stays in sync without requiring a manual

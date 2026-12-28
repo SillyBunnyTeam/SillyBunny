@@ -380,7 +380,6 @@
             "450b327d8dd1": "<textarea id=\"send_textarea\" name=\"text\" class=\"mdHotkeys\" data-i18n=\"",
             "8fafcd0d717f": "<div id=\"sb_prose_polisher_but\" class=\"fa-solid fa-wand-magic-sparkles",
             "ec4b89742cfd": "- <a id=\"option_close_chat\" class=\"displayNone\">",
-            "78b55dda2ba1": "<a id=\"option_toggle_bottom_bar\">",
             "b76f63047eba": "- <a id=\"option_delete_mes\">"
         },
         "public/login.html": {

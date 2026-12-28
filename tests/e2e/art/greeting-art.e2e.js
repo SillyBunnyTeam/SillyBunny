@@ -54,9 +54,9 @@ inEngines(() => {
  * Starts the app on Home with the cards that the server seeded. Chats are saved for real, so a spec can read a saved
  * chat back, and the model is a stub that records what it is asked.
  * @param {import('@playwright/test').Page} page
- * @param {{ lastMode?: 'roleplay' | 'conversation', theme?: string }} [options] `theme` is the name of a bundled theme to copy into the settings, as if the user had picked it.
+ * @param {{ lastMode?: 'roleplay' | 'conversation', theme?: string, showTray?: boolean }} [options] `theme` is the name of a bundled theme to copy into the settings, as if the user had picked it.
  */
-    async function boot(page, { lastMode = 'roleplay', theme = null } = {}) {
+    async function boot(page, { lastMode = 'roleplay', theme = null, showTray = false } = {}) {
         const world = { generations: [], saves: [], pictures: [] };
 
         page.on('request', (request) => {
@@ -84,6 +84,7 @@ inEngines(() => {
             writes: 'stubbed',
             settings: (settings, answer) => {
                 applyHomeTestSettings(settings);
+                if (showTray) settings.extension_settings['guided-generations'] = { showActionButtonContainer: true };
                 settings.accountStorage = { ...withoutAssistantAccount(settings.accountStorage), WelcomePage_LastMode: lastMode };
                 if (theme) {
                     const { name, ...palette } = answer.themes.find(entry => entry.name === theme);
@@ -931,7 +932,7 @@ inEngines(() => {
         test.use({ ...VIEWPORTS[1].options, viewport: PHONE });
 
         test('is fitted again when the tray opens, and keeps its size while the keyboard is up', async ({ page }) => {
-            await boot(page);
+            await boot(page, { showTray: true });
             await openFromHome(page, 'assistant-reisen', 'Start New Chat');
             await expectOneFigure(page);
             await expect.poll(async () => (await measure(page)).overflows, { timeout: 10_000 }).toBe(false);
