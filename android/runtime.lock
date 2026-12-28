@@ -280,32 +280,32 @@
         }
     },
     "bun": {
-        "version": "1.4.5",
+        "version": "1.5.0",
         "source": {
             "repository": "https://github.com/oven-sh/bun",
-            "tag": "bun-v1.4.5",
-            "commit": "a7733435cf40429e3b35c36072769df2052b80f1",
+            "tag": "bun-v1.5.0",
+            "commit": "9749a871ac9f4fec0bc51eea60116890314e5e37",
             "webkit": {
                 "repository": "https://github.com/oven-sh/WebKit",
-                "commit": "d6375c72affe0f70222cdcb45012b10f0bf3a9d5"
+                "commit": "98ba5155977261a0fdb17431816ab17b7fff031b"
             }
         },
         "archives": {
             "arm64-v8a": {
                 "asset": "bun-linux-aarch64-android.zip",
                 "member": "bun-linux-aarch64-android/bun",
-                "sha256": "587471d26c8cc685debc5655cd5bf6d95d052a3b4a4956bdc922f8c6f1779396",
-                "size": 48952305,
-                "binarySha256": "1a0f8ebfc8c348bc3b9b00b515fd2247f9974dcf21b4337fbcd214fef595864e",
-                "binarySize": 112897128
+                "sha256": "9610f78e357d65578f6ce79f0737c8b7ac9e4f0388df43f9986da330b58552df",
+                "size": 76160369,
+                "binarySha256": "412c5e4f3c3bdeb27ff94079e8c24178949da2795cf083eca345e7550a1dedc5",
+                "binarySize": 147074584
             },
             "x86_64": {
                 "asset": "bun-linux-x64-android.zip",
                 "member": "bun-linux-x64-android/bun",
-                "sha256": "73e963d3e332ac261ef3fad48735bc1b0b7e719142e4484ff7fc0f377412c281",
-                "size": 51286933,
-                "binarySha256": "d00d4879b4547ba5dc9d105d3b11d21759d26c73d65c50978ef709f5c6ec0feb",
-                "binarySize": 118401376
+                "sha256": "b9c02ffaefa0b98a419893582462437c4d2fd5b40e1b87db9ff63ce2987d6e6c",
+                "size": 80662328,
+                "binarySha256": "b4ee8036c5687657c19d355f175a5522893b5511f1ab8846144abdfcf0356264",
+                "binarySize": 160225056
             }
         }
     },
