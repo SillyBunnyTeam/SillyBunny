@@ -319,6 +319,8 @@ internal class TransferHost(
             return chooser.show(webView, callback, params)
         }
 
+        override fun pickFolder(callback: ValueCallback<Array<Uri>>) = chooser.pickFolder(callback)
+
         override fun cancelPending() = chooser.cancelPending()
     }
 

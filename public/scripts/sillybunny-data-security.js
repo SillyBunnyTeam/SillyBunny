@@ -172,29 +172,46 @@ export function presentDataSecurity(container) {
     return { general, exported };
 }
 
+/** @returns {{ row: HTMLElement, input: HTMLInputElement }} */
+function buildFolderPathRow() {
+    const input = element('input', '');
+    input.id = 'sb-import-path-input';
+    input.type = 'text';
+    input.placeholder = '/path/to/SillyTavern';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.setAttribute('aria-label', 'SillyTavern Folder Path');
+    input.title = 'You can paste a full SillyTavern install path, its data folder, or a specific user folder.';
+    const caption = 'Paste the path to your SillyTavern install, its data folder, or the specific user folder you want to import. Use the full import for everything, or sync just your third-party extensions with a detailed report.';
+    const { row } = createEntryRow({ label: 'Import From Folder Path', subtitle: caption, field: 'import-folder-path', input, floating: true });
+    row.querySelector('.ds-row-entry__caption').innerHTML = 'Paste the path to your SillyTavern install, its <code>data</code> folder, or the specific user folder you want to import. Use the full import for everything, or sync just your third-party extensions with a detailed report.';
+    return { row, input };
+}
+
 /**
  * Builds the Import & Restore group. The caller binds the handlers to the returned nodes.
- * @returns {object}  The `section`, the boxed `card`, and the controls the importer reads.
+ * @param {object} [options]
+ * @param {boolean} [options.picksFolder=false]  The folder actions open a folder picker, so the group has no path field.
+ * @returns {object}  The `section`, the boxed `card`, and the controls the importer reads. Without a path field, `pathInput` is null.
  */
-export function buildImportGroup() {
+export function buildImportGroup({ picksFolder = false } = {}) {
     const group = createDataSecurityGroup({
         title: 'Import & Restore', description: IMPORT_DESCRIPTION, field: 'import', id: 'SillyTavernImportSection',
         searchAliases: ['Import Your SillyTavern Setup'],
     });
     group.group.id = 'sb-import-card';
 
-    const pathInput = element('input', '');
-    pathInput.id = 'sb-import-path-input';
-    pathInput.type = 'text';
-    pathInput.placeholder = '/path/to/SillyTavern';
-    pathInput.autocomplete = 'off';
-    pathInput.spellcheck = false;
-    pathInput.setAttribute('aria-label', 'SillyTavern Folder Path');
-    pathInput.title = 'You can paste a full SillyTavern install path, its data folder, or a specific user folder.';
-    const caption = 'Paste the path to your SillyTavern install, its data folder, or the specific user folder you want to import. Use the full import for everything, or sync just your third-party extensions with a detailed report.';
-    const pathRow = createEntryRow({ label: 'Import From Folder Path', subtitle: caption, field: 'import-folder-path', input: pathInput, floating: true });
-    pathRow.row.classList.add('sb-import-pane');
-    pathRow.row.querySelector('.ds-row-entry__caption').innerHTML = 'Paste the path to your SillyTavern install, its <code>data</code> folder, or the specific user folder you want to import. Use the full import for everything, or sync just your third-party extensions with a detailed report.';
+    const { row: sourceRow, input: pathInput } = picksFolder
+        ? {
+            row: createRow({
+                label: 'Import From Folder',
+                subtitle: 'Choose a SillyTavern install, its data folder, or one user folder to import everything or sync third-party extensions',
+                field: 'import-folder-source',
+            }).row,
+            input: null,
+        }
+        : buildFolderPathRow();
+    sourceRow.classList.add('sb-import-pane');
 
     const folderRow = createButtonRow({ label: 'Import Folder', icon: 'folder-open', field: 'import-folder' });
     const syncRow = createButtonRow({ label: 'Sync Extensions', icon: 'puzzle-piece', field: 'import-sync-extensions' });
@@ -228,13 +245,13 @@ export function buildImportGroup() {
     report.append(reportHeader, reportSummary, reportHelp, reportList);
     report.hidden = true;
 
-    group.append(pathRow, folderRow, syncRow, zipRow, note, report);
+    group.append(sourceRow, folderRow, syncRow, zipRow, note, report);
 
     return {
         section: group.section,
         card: group.group,
-        folderPane: pathRow.row,
-        folderRows: [pathRow.row, folderRow.row, syncRow.row],
+        folderPane: sourceRow,
+        folderRows: [sourceRow, folderRow.row, syncRow.row],
         pathInput,
         folderButton: folderRow.row,
         syncButton: syncRow.row,

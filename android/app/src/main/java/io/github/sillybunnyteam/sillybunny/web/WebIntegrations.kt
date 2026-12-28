@@ -17,6 +17,9 @@ interface WebFileChooser {
         params: WebChromeClient.FileChooserParams,
     ): Boolean
 
+    /** Lets the user pick a folder to read; [callback] gets its tree URI, or null, exactly once. */
+    fun pickFolder(callback: ValueCallback<Array<Uri>>)
+
     /** Completes any outstanding request with null, for example when the WebView is torn down. */
     fun cancelPending()
 }
@@ -45,6 +48,8 @@ object NoWebFileChooser : WebFileChooser {
         callback.onReceiveValue(null)
         return true
     }
+
+    override fun pickFolder(callback: ValueCallback<Array<Uri>>) = callback.onReceiveValue(null)
 
     override fun cancelPending() = Unit
 }

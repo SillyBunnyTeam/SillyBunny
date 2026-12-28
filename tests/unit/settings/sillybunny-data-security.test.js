@@ -219,6 +219,16 @@ describe('Data & Security groups', () => {
         expect(built.note.matches('.ds-row.sb-server-note.sb-import-note')).toBe(true);
         expect(built.card.querySelector('.ds-row-entry__caption code').textContent).toBe('data');
     });
+
+    test('Import & Restore has no path field where the folder actions open a picker', () => {
+        const built = buildImportGroup({ picksFolder: true });
+
+        expect(built.pathInput).toBeNull();
+        expect(built.card.querySelector('input:not([type="file"])')).toBeNull();
+        expect(built.folderPane.textContent).toContain('Import From Folder');
+        expect(built.folderPane.textContent).not.toContain('Paste');
+        expect(built.folderRows).toEqual([built.folderPane, built.folderButton, built.syncButton]);
+    });
 });
 
 describe('bindClearCookiesAndCacheButton', () => {

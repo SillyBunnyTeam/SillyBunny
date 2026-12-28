@@ -113,7 +113,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Provider connections and requests](lessons/provider-connections.md) (14): status checks, provider errors, reasoning effort, parameter exclusions, keep-alive, proxy idle timeout, context maximum, key and URL pairs, requests without a key ID, typed server addresses
 - [Generation events, response length and streaming](lessons/generation-and-streaming.md) (9): dry runs, response length, streamed blocks, auto-continue, busy token, Send before the run has ended, scroll flags and listener order
 - [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) (17): launchers, Bun and Node.js differences, Windows files and processes, stash pop
-- [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (13): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch
+- [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (14): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch, user paths in the app
 - [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (10): workflow copies, required checks, pins, typecheck ratchet, markers on upstream files
 - [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (8): module URLs, stylesheet keys, service worker cache key, static cache, boot scans
 - [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (15): start-up imports, lazy modules, names read from `import()`, held pages

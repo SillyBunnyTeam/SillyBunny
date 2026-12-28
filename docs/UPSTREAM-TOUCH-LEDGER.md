@@ -5819,10 +5819,25 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Divergence reason | Multer's `dest` mkdir fails under Bun on read-only Windows folders, so uploads use SillyBunny's own storage. A text field takes the smaller of the file limit and 500 MB: a lower `uploads.maxFileSizeMb` also limits fields, and `0` keeps a field limit, because multer holds fields in memory. |
 | Target seam | `src/middleware/uploadStorage.js` (`createUploadStorage()`). |
 | Adapter shape | `getUploadMiddleware()` takes an optional second argument, `storage`. With it, multer gets `{ storage }`; without it, upstream's `{ dest: uploadsPath }`. `limits` is `{ fieldSize: Math.min(fileSize, MAX_FIELD_SIZE), fileSize }`, where upstream has a fixed 500 MB field limit. `server-main.js` makes the storage with `createUploadStorage(uploadsPath)` and passes it. The JSDoc carries the `SillyBunny:` marker. |
-| Protecting tests | `tests/unit/data/upload-storage.test.js` (the storage); `tests/unit/server/upload-middleware-limits.test.js` (file and field limits for the default, a lower limit, `0` and a limit above 500 MB); no test checks the `storage` argument. |
+| Protecting tests | `tests/unit/data/upload-storage.test.js` (the storage); `tests/unit/server/upload-middleware-limits.test.js` (file and field limits for the default, a lower limit, `0` and a limit above 500 MB); `tests/unit/server/upload-backup-import-limit.test.js` (the `storage` argument). |
 | Validation | 2026-12-20: `upload-middleware-limits`, `upstream-markers` and `upstream-touch-ledger-format` unit tests; root lint. |
 | Rollback path | Remove the `storage` argument and pass `{ dest: uploadsPath }`; restore `fieldSize: 500 * MEGABYTE`. Remove the storage from `server-main.js`. Uploads then fail again under Bun on read-only Windows folders. No data changes. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Owner | Server runtime and provider backend integrator. |
+
+### `src/middleware/multerMonkeyPatch.js`, `src/endpoints/users-private.js` and `default/config.yaml` - size of a backup import and a full disk
+
+| Field | Value |
+| --- | --- |
+| File | `src/middleware/multerMonkeyPatch.js` [`getUploadMiddleware()`: `createUpload()`, `uploadAnySize`, `ENOSPC` branch]; `src/endpoints/users-private.js` [`ENOSPC` branch of `/import-sillytavern/folder`, `/import-sillytavern/extensions` and `/import-sillytavern/zip`]; `default/config.yaml` [comment on `uploads.maxFileSizeMb`] |
+| Area | File uploads: the file limit of a backup import. |
+| Divergence reason | Upstream limits every upload to 500 MB, so a large SillyTavern backup could not be imported. An admin can change the limit, so for an admin it only blocked their own restore. It still protects a shared server from its other accounts. |
+| Target seam | `src/middleware/uploadStorage.js` (`mayExceedUploadLimit()`, `STORAGE_FULL_MESSAGE`). |
+| Adapter shape | A second multer with `fileSize: Infinity` takes the requests that `mayExceedUploadLimit()` accepts: a `POST` to `/api/users/import-sillytavern/zip` from an admin. The text field limit stays. An `ENOSPC` error of an upload or of any of the three import routes is answered with 507 and `STORAGE_FULL_MESSAGE`. |
+| Protecting tests | `tests/unit/server/upload-backup-import-limit.test.js` (an admin and a member above the limit, another route, a full disk); `tests/unit/data/users-backup-zip-failures.test.js` and `tests/unit/server/users-import-sillytavern.test.js` (a full disk during an import). |
+| Validation | 2026-12-27: the unit tests; root lint; ZIP imports of 0.6 and 2.5 GB and a full disk on Bun and Node.js. |
+| Rollback path | Remove `uploadAnySize`, `mayExceedUploadLimit()`, the three `ENOSPC` branches, `STORAGE_FULL_MESSAGE` and the comment in `default/config.yaml`. Backups above the limit are then refused again. No data changes. |
+| Last reviewed | 2026-12-27, PR #1250 |
 | Owner | Server runtime and provider backend integrator. |
 
 ### `src/endpoints/extensions.js` - bundled global extensions without `.git`

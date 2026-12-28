@@ -16,6 +16,8 @@ If SillyTavern is on the same computer, import from its folder:
 2. Under **Import & Restore**, type your SillyTavern folder's path in **Import From Folder Path**. You can give the install folder, its `data` folder, or one user's folder.
 3. Select **Import Folder**.
 
+In the Android app, select **Import Folder**, then choose your SillyTavern folder. If you use Termux, open the menu in Android's folder picker and select **Termux** first.
+
 If SillyTavern is on a different computer, import from a backup:
 
 1. In SillyTavern, download a backup of your data.

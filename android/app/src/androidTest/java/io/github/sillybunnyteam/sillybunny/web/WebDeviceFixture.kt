@@ -161,6 +161,8 @@ internal class DeviceChooser : WebFileChooser {
         return true
     }
 
+    override fun pickFolder(callback: ValueCallback<Array<Uri>>) = callback.onReceiveValue(null)
+
     override fun cancelPending() {
         events += "cancel"
     }

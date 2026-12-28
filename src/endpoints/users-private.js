@@ -18,11 +18,12 @@ import { SETTINGS_FILE, USER_DIRECTORY_TEMPLATE } from '../constants.js';
 import { endAllUserSessions } from '../users.js';
 import { checkForNewContent, CONTENT_TYPES } from './content-manager.js';
 import { SECRETS_FILE } from './secrets.js';
-import { color, Cache, getConfigValue, ensureDirectory, normalizeZipEntryPath, recoverFileWritesInDirectorySync } from '../util.js';
+import { color, Cache, getConfigValue, normalizeZipEntryPath, recoverFileWritesInDirectorySync } from '../util.js';
 import { ENTITY_DATE_ADDED_FILE, importEntityDateAdded } from '../entity-date-added.js';
 import { ENTITY_LAST_CHAT_FILE, importEntityLastChat } from '../entity-last-chat.js';
 import { isPathInside } from '../path-containment.js';
 import { createImportPartialName, movePartialFileIntoPlace, runImportAfterSweepingPartialFiles } from '../import-partial-files.js';
+import { STORAGE_FULL_MESSAGE } from '../middleware/uploadStorage.js';
 // SillyBunny: SillyTavern imports write their progress to the server console.
 import { startImportProgressLog } from '../sillybunny-import-progress.js';
 // SillyBunny: advance the content-mode cache-clear generation when third-party extensions are synced in-process.
@@ -237,6 +238,17 @@ function emitImportWarning(onWarning, message) {
     console.warn(warningMessage);
 }
 
+/**
+ * Creates a folder that is missing, and throws when it cannot, so that a full disk ends the import.
+ * It leaves an existing folder alone, because Bun's recursive mkdir fails on an existing read-only folder on Windows.
+ * @param {string} directory
+ */
+function createMissingDirectory(directory) {
+    if (!fs.existsSync(directory)) {
+        fs.mkdirSync(directory, { recursive: true });
+    }
+}
+
 async function copyDirectoryTree(sourceDirectory, destinationDirectory, {
     overwrite = false,
     protectedRoots = new Set(),
@@ -309,7 +321,7 @@ async function copyDirectoryTree(sourceDirectory, destinationDirectory, {
             continue;
         }
 
-        ensureDirectory(path.dirname(destinationPath));
+        createMissingDirectory(path.dirname(destinationPath));
         await fsPromises.copyFile(sourcePath, destinationPath);
         copiedFiles++;
         // SillyBunny: count the file for the import progress log.
@@ -369,7 +381,7 @@ async function copyAllowedFolderContents(sourceRoot, targetRoot, canRead, onFile
             continue;
         }
 
-        ensureDirectory(path.dirname(destinationPath));
+        createMissingDirectory(path.dirname(destinationPath));
         await fsPromises.copyFile(sourcePath, destinationPath);
         copiedEntries++;
         // SillyBunny: count the copied file for the import progress log.
@@ -523,6 +535,9 @@ async function syncThirdPartyExtension(sourcePath, targetPath, protectedRoots) {
             },
         };
     } catch (error) {
+        if (error?.code === 'ENOSPC') {
+            throw error;
+        }
         return {
             name: extensionName,
             displayName: extensionName,
@@ -797,7 +812,12 @@ async function writeZipEntries(zipFilePath, targetRoot, basePath, onFileImported
                 }
 
                 if (entry.fileName.endsWith('/')) {
-                    ensureDirectory(path.join(targetRoot, relativePath));
+                    try {
+                        createMissingDirectory(path.join(targetRoot, relativePath));
+                    } catch (dirError) {
+                        finalize(dirError);
+                        return;
+                    }
                     zipfile.readEntry();
                     return;
                 }
@@ -809,7 +829,14 @@ async function writeZipEntries(zipFilePath, targetRoot, basePath, onFileImported
                     }
 
                     const destinationPath = path.join(targetRoot, relativePath);
-                    ensureDirectory(path.dirname(destinationPath));
+                    try {
+                        createMissingDirectory(path.dirname(destinationPath));
+                    } catch (dirError) {
+                        readStream.on('error', () => { });
+                        readStream.destroy();
+                        finalize(dirError);
+                        return;
+                    }
 
                     if (relativePath === ENTITY_DATE_ADDED_FILE || relativePath === ENTITY_LAST_CHAT_FILE) {
                         const chunks = [];
@@ -1093,6 +1120,9 @@ router.post('/import-sillytavern/folder', requireAdminMiddleware, async (request
         });
     } catch (error) {
         console.error('SillyTavern folder import failed:', error);
+        if (error?.code === 'ENOSPC') {
+            return response.status(507).json({ error: STORAGE_FULL_MESSAGE });
+        }
         return response.status(400).json({ error: error.message || 'Failed to import that SillyTavern folder.' });
     }
 });
@@ -1120,6 +1150,9 @@ router.post('/import-sillytavern/extensions', requireAdminMiddleware, async (req
         return response.json(syncReport);
     } catch (error) {
         console.error('SillyTavern extension sync failed:', error);
+        if (error?.code === 'ENOSPC') {
+            return response.status(507).json({ error: STORAGE_FULL_MESSAGE });
+        }
         return response.status(400).json({ error: error.message || 'Failed to sync third-party extensions from that SillyTavern folder.' });
     }
 });
@@ -1145,6 +1178,9 @@ router.post('/import-sillytavern/zip', async (request, response) => {
         });
     } catch (error) {
         console.error('SillyTavern ZIP import failed:', error);
+        if (error?.code === 'ENOSPC') {
+            return response.status(507).json({ error: STORAGE_FULL_MESSAGE });
+        }
         // An error with a syscall comes from the operating system, so the server could not read the upload or write the account. Its message also holds a server path.
         if (error?.syscall) {
             return response.status(500).json({ error: ZIP_IMPORT_FAILED });

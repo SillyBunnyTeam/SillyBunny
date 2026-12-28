@@ -8,6 +8,9 @@ import androidx.annotation.MainThread
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import io.github.sillybunnyteam.sillybunny.web.files.FolderFailure
+import io.github.sillybunnyteam.sillybunny.web.files.FolderPart
+import io.github.sillybunnyteam.sillybunny.web.files.FolderState
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -30,6 +33,16 @@ internal enum class HostHapticKind {
     CONFIRM,
     REJECT,
     LONG_PRESS,
+}
+
+internal sealed interface HostFolderRequest {
+    data object Pick : HostFolderRequest
+    data class Copy(val part: FolderPart) : HostFolderRequest
+
+    data object Release : HostFolderRequest
+
+    /** The page is gone. */
+    data object Abandon : HostFolderRequest
 }
 
 /** Receives text messages from the document-start host script; [reply] is document-bound. */
@@ -133,6 +146,7 @@ internal class WebHostBridge(
     private val onReadyChanged: (Boolean) -> Unit,
     private val onThemeBarChanged: (HostThemeBar?) -> Unit = {},
     private val onHaptic: (HostHapticKind) -> Unit = {},
+    private val onFolderRequest: (HostFolderRequest) -> Unit = {},
     private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private var app: AppOrigin? = null
@@ -159,6 +173,7 @@ internal class WebHostBridge(
 
     /** Clears active document state immediately when the main frame navigates to a non-app origin. */
     fun onLeavingAppOrigin() {
+        onFolderRequest(HostFolderRequest.Abandon)
         activeDoc = null
         replyProxy = null
         lastDeliveredImeInsetPx = null
@@ -206,7 +221,30 @@ internal class WebHostBridge(
         return true
     }
 
+    fun sendFolderState(state: FolderState) {
+        val reply = replyProxy ?: return
+        val json = JSONObject().put("t", "folder")
+        when (state) {
+            is FolderState.Picked -> json.put("state", "picked").put("name", state.name.filterNot(Char::isISOControl).takeLast(MAX_FOLDER_NAME_CHARS))
+            FolderState.Cancelled -> json.put("state", "cancelled")
+            is FolderState.Copying -> json.put("state", "copying").put("done", state.done).put("total", state.total)
+            is FolderState.Copied -> json.put("state", "copied").put("path", state.path)
+            is FolderState.Failed -> json.put("state", "failed").put(
+                "reason",
+                when (state.reason) {
+                    FolderFailure.NOT_FOUND -> "notFound"
+                    FolderFailure.NO_EXTENSIONS -> "noExtensions"
+                    FolderFailure.SEVERAL -> "several"
+                    FolderFailure.STORAGE -> "storage"
+                    FolderFailure.UNREADABLE -> "unreadable"
+                },
+            )
+        }
+        reply(json.toString())
+    }
+
     fun detach() {
+        onFolderRequest(HostFolderRequest.Abandon)
         installed?.remove()
         installed = null
         app = null
@@ -230,6 +268,7 @@ internal class WebHostBridge(
         val doc = json.optString("doc").takeIf { it.isNotEmpty() && it.length <= MAX_DOC_CHARS } ?: return
         when (json.optString("t")) {
             "ready" -> {
+                onFolderRequest(HostFolderRequest.Abandon)
                 activeDoc = doc
                 replyProxy = reply
                 lastDeliveredImeInsetPx = null
@@ -282,6 +321,17 @@ internal class WebHostBridge(
                 lastHapticAtMs = now
                 onHaptic(kind)
             }
+            "pickFolder" -> if (doc == activeDoc) onFolderRequest(HostFolderRequest.Pick)
+            "copyFolder" -> {
+                if (doc != activeDoc) return
+                val part = when (json.opt("part") as? String) {
+                    "account" -> FolderPart.ACCOUNT
+                    "extensions" -> FolderPart.EXTENSIONS
+                    else -> return
+                }
+                onFolderRequest(HostFolderRequest.Copy(part))
+            }
+            "releaseFolder" -> if (doc == activeDoc) onFolderRequest(HostFolderRequest.Release)
         }
     }
 
@@ -316,6 +366,7 @@ internal class WebHostBridge(
         const val MAX_DOC_CHARS = 64
         const val MAX_INSET_PX = 4096
         const val MIN_HAPTIC_INTERVAL_MS = 35L
+        const val MAX_FOLDER_NAME_CHARS = 200
         const val BACK_MESSAGE = """{"t":"back"}"""
         val HEX_COLOR = Regex("^#[0-9a-fA-F]{6}$")
 
