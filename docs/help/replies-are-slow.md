@@ -22,4 +22,4 @@ A model's reply speed depends on your model, your context size, the reply's leng
 5. Try a faster model.
 6. Turn on **Enable Prompt Caching** in **Backend ▸ Presets**, if your service supports it. This lets your service reuse your earlier context instead of reading all of it again.
 
-If you'd like to see how long each reply takes, turn on **Message Timer** in **Customize ▸ Appearance ▸ Visual Toggles**. It can help you measure whether a change made a difference.
+If you'd like to see how long each reply takes, turn on **Message Timer** in **Customize ▸ Chat Style ▸ Message Details**. It can help you measure whether a change made a difference.

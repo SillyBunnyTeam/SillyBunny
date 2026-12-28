@@ -342,7 +342,9 @@ export function createInterfaceSettingsUiController({
         if (!(zen instanceof HTMLInputElement && lab instanceof HTMLInputElement) || document.getElementById('sb-slider-mode')) return;
         const labels = [zen, lab].map(input => input.closest('.checkbox_label')).filter(label => label instanceof HTMLElement);
         if (labels.length !== 2) return;
-        labels[0].before(getAppearanceModule().createSliderModeRow({ zen, lab }));
+        const interfaceRoot = document.getElementById(SB_USER_SETTINGS_CONTAINER_IDS.interface);
+        if (!(interfaceRoot instanceof HTMLElement)) return;
+        interfaceRoot.append(getAppearanceModule().createSliderModeRow({ zen, lab }));
         for (const label of labels) {
             // `[hidden]` alone loses to the `display` of the flex classes these labels carry, so the order pass's own marker hides them too.
             label.hidden = true;
@@ -416,8 +418,8 @@ export function createInterfaceSettingsUiController({
         const splashCharacterRow = createSplashCharacterRow(getSplashPreferences());
         const shortcutSettingsGroup = createShortcutSettingsGroup();
 
-        // The boxed lists of the Interface page. Each has the id that the page's section order names, and the order puts it under its heading.
-        // The Background Visibility row starts in the first list; the Appearance Background group takes it from there.
+        // The boxed lists mounted into Interface and Bars & Panels. Each carries the id that its page's section order
+        // names, so the order pass places it under its heading. Background Visibility starts in Interface and moves into Backgrounds & Effects.
         const interfaceBody = createInterfaceGroupBody('sb-interface-settings-body', [splashCharacterRow.row, createCompactModeRow(), surfaceSliderGroup]);
         const desktopBody = createInterfaceGroupBody('sb-desktop-settings-outlet', [
             createTopbarIconsOnlyRow(),
@@ -438,11 +440,15 @@ export function createInterfaceSettingsUiController({
         // The rows of the page use the shared button, status and insensitive-row rules of the deferred editor sheet.
         void import('../sillybunny-editor/list-shell.js').then(({ loadListEditorStyles }) => loadListEditorStyles()).catch(error => console.warn('Failed to load the editor styles for the Interface page.', error));
 
-        card.append(...topbarLabelSettingsGroups, shortcutSettingsGroup);
+        const bars = document.getElementById(SB_USER_SETTINGS_CONTAINER_IDS.bars);
+        if (bars instanceof HTMLElement) {
+            bars.append(...topbarLabelSettingsGroups, shortcutSettingsGroup, bottomBarBody);
+        }
         themeBlock.append(card);
-        // SillyBunny: keep the shared injection path, then mount Interface controls in their own tab.
         const interfaceRoot = document.getElementById(SB_USER_SETTINGS_CONTAINER_IDS.interface);
-        (interfaceRoot instanceof HTMLElement ? interfaceRoot : card).prepend(interfaceBody, desktopBody, mobileBody, bottomBarBody);
+        if (interfaceRoot instanceof HTMLElement) {
+            interfaceRoot.prepend(interfaceBody, desktopBody, mobileBody);
+        }
         updateThemePickerUi();
     }
 

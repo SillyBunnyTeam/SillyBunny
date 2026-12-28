@@ -1132,7 +1132,7 @@ describe('Android streaming settings UI', () => {
         }
     });
 
-    test('moves Android streaming settings into the Messages tab with the rest of streaming', () => {
+    test('moves Android streaming settings into the Replies tab with the rest of streaming', () => {
         const previousCss = globalThis.CSS;
         globalThis.CSS = { ...previousCss, escape: value => String(value) };
         try {
@@ -1145,16 +1145,16 @@ describe('Android streaming settings UI', () => {
             expect(split).not.toBeNull();
             expect(split.missing).toEqual([]);
 
-            const androidSection = split.messages.querySelector('[name="AndroidStreamingToggles"]');
+            const androidSection = split.replies.querySelector('[name="AndroidStreamingToggles"]');
             expect(androidSection).not.toBeNull();
             expect(split.appearance.querySelector('[name="AndroidStreamingToggles"]')).toBeNull();
             expect(split.interface.querySelector('[name="AndroidStreamingToggles"]')).toBeNull();
 
             for (const settingId of androidSettingIds) {
-                expect(split.messages.querySelector(`#${settingId}`)).not.toBeNull();
+                expect(split.replies.querySelector(`#${settingId}`)).not.toBeNull();
             }
 
-            const categories = [...split.messages.querySelectorAll('[data-sb-category]')].map(el => el.dataset.sbCategory);
+            const categories = [...split.replies.querySelectorAll('[data-sb-category]')].map(el => el.dataset.sbCategory);
             expect(categories).toContain('streaming');
             expect(categories).toContain('smooth-streaming');
             expect(categories).toContain('ios-streaming');

@@ -30,7 +30,7 @@ for (const phone of [false, true]) {
     test.describe(`Guided Generations on ${phone ? 'a phone' : 'desktop'}`, () => {
         test.use(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1366, height: 650 } });
 
-        test('Chat Actions and Interface toggle Guided Generations and the Input History buttons together', async ({ page }) => {
+        test('Chat Actions and Bars & Panels toggle Guided Generations and the Input History buttons together', async ({ page }) => {
             await openQuietChatForSmoke(page, {
                 writes: 'stubbed',
                 settings(settings) {
@@ -64,7 +64,7 @@ for (const phone of [false, true]) {
             await expect(history).toHaveCount(0);
             await page.evaluate(() => window.SillyTavern.getContext().executeSlashCommandsWithOptions('/inputhistory-config key=showHistoryButton true'));
             await expect(history).toHaveCount(1);
-            await openPage(page, 'right:interface');
+            await openPage(page, 'right:bars');
             await expect(barSwitch).toBeChecked();
             await barSwitch.uncheck();
             await page.locator('#sb-settings-close').click();

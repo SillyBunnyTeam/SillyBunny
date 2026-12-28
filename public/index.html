@@ -92,7 +92,7 @@
     <!-- SillyBunny: the mobile surface stylesheet cache key tracks its fork-owned responsive rules. -->
     <link rel="stylesheet" type="text/css" href="css/sillybunny-paper-theme.css?v=322d0661e9" media="(max-width: 768px)">
     <!-- SillyBunny: keep the Characters shell cache key aligned with its fork-owned stylesheet edits. -->
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-tabs.css?v=6c64cae1ec">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-tabs.css?v=a5e0dba1eb">
     <!-- SillyBunny: the rules that only the settings page needs. The link holds their place in the cascade, after the sheets above, and the settings page loads it when it first opens. -->
     <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-settings.css?v=83e3144fe7" data-sb-media="all">
     <!-- SillyBunny: entity lists and tag filters load after startup; the group editor activates them on open. -->
@@ -5487,14 +5487,14 @@
                             </div>
                             </div>
                         </div>
-                        <!-- SillyBunny: the persona editor hides the persona header that holds the upstream Usage Stats button, so Data & Security shows Usage Stats as a row. -->
+                        <!-- SillyBunny: the persona editor hides the persona header that holds the upstream Usage Stats button, so Data shows Usage Stats as a row. -->
                         <div id="user_stats_controls" class="ds-row ds-row-actions">
                             <div class="ds-row-text"><span class="ds-row-label" data-i18n="Usage Stats">Usage Stats</span><small class="ds-row-subtitle" data-i18n="See how much you've chatted across all your characters">See how much you've chatted across all your characters</small></div>
                             <div class="ds-row-suffix">
                             <button type="button" class="margin0 menu_button menu_button_icon user_stats_button" data-i18n="Usage Stats">Usage Stats</button>
                             </div>
                         </div>
-                        <!-- SillyBunny: the Account popup does not show Download Backup and Settings Snapshots, so Data & Security shows them as rows in its Export category. -->
+                        <!-- SillyBunny: the Account popup does not show Download Backup and Settings Snapshots, so Data shows them as rows in its Export category. -->
                         <div id="user_backup_controls" class="ds-row ds-row-actions">
                             <div class="ds-row-text"><span class="ds-row-label" data-i18n="Download Backup">Download Backup</span><small class="ds-row-subtitle" data-i18n="Download a complete backup of your user data.">Download a complete backup of your user data.</small></div>
                             <div class="ds-row-suffix">
@@ -5997,7 +5997,8 @@
 
                         <div name="MiscellaneousToggles" class="ds-pref-group">
                             <h4><span data-i18n="Miscellaneous">Miscellaneous</span></h4>
-                            <small class="ds-row-subtitle" data-i18n="Adjust chat reloading, debugging, cleanup, API URL formatting, and lorebook import prompts">Adjust chat reloading, debugging, cleanup, API URL formatting, and lorebook import prompts</small>
+                            <!-- SillyBunny: Reload Chat belongs to Chat History. -->
+                            <small class="ds-row-subtitle" data-i18n="Adjust debugging, cleanup, API URL formatting, and lorebook import prompts">Adjust debugging, cleanup, API URL formatting, and lorebook import prompts</small>
                             <div class="flex-container flexGap2">
                                 <div id="reload_chat" class="menu_button whitespacenowrap" data-i18n="[title]Reload and redraw the currently open chat" title="Reload and redraw the currently open chat.">
                                     <small data-i18n="Reload Chat">Reload Chat</small>

@@ -375,11 +375,11 @@ describe('rules', () => {
     });
 
     test('the data-driven lists of a page are skipped by selector, and nothing is skipped by a control name', () => {
-        expect(skipSelectorsFor('settings.customize.appearance')).toEqual(['.bg_list']);
+        expect(skipSelectorsFor('settings.customize.backgrounds')).toEqual(['.bg_list']);
         expect(skipSelectorsFor('extension:qr_container')).toEqual(['.qr--setList', '.qr--set-qrListContents']);
         expect(skipSelectorsFor('settings.backend.sampling')).toEqual(['.openai_logit_bias_list', '.logit_bias_list']);
         expect(skipSelectorsFor('settings.customize.interface')).toEqual([]);
-        expect(skipSelectorsFor('settings.customize.appearance', 'anything')).toEqual(['.bg_list']);
+        expect(skipSelectorsFor('settings.customize.backgrounds', 'anything')).toEqual(['.bg_list']);
         expect(exceptionFor({ identity: 'label:checkbox:seraphina', kind: 'checkbox' })).toBeNull();
     });
 
@@ -394,7 +394,7 @@ describe('rules', () => {
     });
 
     test('a page that fills itself from the server names what it waits for', () => {
-        expect(readyExtrasFor('settings.customize.data-security')).toContain('#sb-branch-select');
+        expect(readyExtrasFor('settings.customize.server')).toContain('#sb-branch-select');
         expect(readyExtrasFor('settings.customize.interface')).toEqual([]);
     });
 });
@@ -559,7 +559,7 @@ describe('one stored value, one switch', () => {
     // Each key below is deliberate. Add one only with the reason beside it.
     const DELIBERATE = {
         // The vendored Bunny Preset Tools extension draws one switch in its subpage and one in the Appearance page; it is not ours to rewrite.
-        'extension_settings.BunnyPresetTools.enableAnimatedBackgrounds': ['extension:bpt-settings #bpt-enable-animated', 'settings.customize.appearance #bpt-animated-bg-enabled'],
+        'extension_settings.BunnyPresetTools.enableAnimatedBackgrounds': ['extension:bpt-settings #bpt-enable-animated', 'settings.customize.backgrounds #bpt-animated-bg-enabled'],
         // One switch per world book of the global selection: the key holds the list of books.
         'world_info_settings.world_info.globalSelect': expect.any(Array),
     };

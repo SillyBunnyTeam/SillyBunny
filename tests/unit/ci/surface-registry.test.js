@@ -138,7 +138,7 @@ describe('surface registry lookups', () => {
         expect(backendsOf(surfaceById('settings.backend.presets'))).toEqual(['chat-completion', 'text-completion', 'novelai', 'horde']);
     });
 
-    test('the settings family holds the 15 settings surfaces', () => {
+    test('the settings family holds the settings surfaces', () => {
         expect(surfacesByFamily('settings').map(surface => surface.id)).toEqual([
             'settings.backend.connections',
             'settings.backend.sampling',
@@ -147,10 +147,17 @@ describe('surface registry lookups', () => {
             'settings.backend.formatting',
             'settings.backend.agents',
             'settings.customize.appearance',
-            'settings.customize.extensions',
+            'settings.customize.backgrounds',
             'settings.customize.interface',
+            'settings.customize.bars',
+            'settings.customize.chat-style',
             'settings.customize.messages',
+            'settings.customize.replies',
+            'settings.customize.characters-prompts',
+            'settings.customize.extensions',
             'settings.customize.data-security',
+            'settings.customize.thumbnails',
+            'settings.customize.server',
             'settings.customize.logs',
             'settings.worldinfo.global',
             'settings.persona.global',

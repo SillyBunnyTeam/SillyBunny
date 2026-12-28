@@ -23,7 +23,7 @@ If you'd like to update the app, select the gear in the title bar. Then open **U
 
 If you'd like more visual space, try enabling the **Full screen** toggle. Select the gear in the title bar, then turn it on under **Device**. This hides the title bar along with Android's native status and navigation bars. Don't worry, they aren't gone! Swipe down from the top of the screen to bring them back for a few seconds.
 
-> **Note:** Please keep in mind that Android doesn't back up the app's data, and it doesn't copy the data to a new phone. If you uninstall the app, Android deletes your data. Use **Download Backup** in **Customize ▸ Data & Security** first. Be careful!
+> **Note:** Please keep in mind that Android doesn't back up the app's data, and it doesn't copy the data to a new phone. If you uninstall the app, Android deletes your data. Use **Download Backup** in **Customize ▸ Data** first. Be careful!
 
 ## Troubleshooting
 

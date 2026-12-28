@@ -30,6 +30,7 @@ export const SB_SETTINGS_ROW_ALIASES = Object.freeze({
     restore_user_input: 'draft',
     enable_md_hotkeys: 'markdown shortcuts',
     data_maid_button: 'data maid',
+    reload_chat: 'Miscellaneous',
     chat_truncation: 'messages to load',
     auto_scroll_chat_to_bottom: 'autoscroll',
     auto_save_msg_edits: 'autosave',

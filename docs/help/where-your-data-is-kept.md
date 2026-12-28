@@ -28,4 +28,4 @@ The Android app keeps its data in its own private storage on your device.
 
 ## Where to Find It
 
-If you'd like to edit `config.yaml` inside the program, open **Customize ▸ Data & Security**, then select **config.yaml Editor**. Please note that only an admin account can see it, and that most changes apply after a restart.
+If you'd like to edit `config.yaml` inside the program, open **Customize ▸ Server**, then select **config.yaml Editor**. Please note that only an admin account can see it, and that most changes apply after a restart.

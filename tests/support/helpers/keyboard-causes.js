@@ -25,7 +25,7 @@ const SINGLE_SURFACE_TARGETS = Object.freeze([
     { surface: 'dialog.window.settings-snapshots' },
     { surface: 'dialog.window.data-bank' },
     { surface: 'home.help', target: /sb-list-editor__divider/ },
-    { surface: 'settings.customize.appearance', target: /bg_example|bg_tab_button/ },
+    { surface: 'settings.customize.backgrounds', target: /bg_example|bg_tab_button/ },
     { surface: 'dialog.window.regex-debugger', target: /regex-debugger-rule/ },
 ]);
 

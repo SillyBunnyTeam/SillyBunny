@@ -264,31 +264,44 @@ for (const viewport of VIEWPORTS) {
         });
 
         test('Customize: a former group name finds its group and hides the others', async ({ page }) => {
-            const input = await openSidebarSearch(page, 'right', 'messages');
+            const input = await openSidebarSearch(page, 'right', 'replies');
             await input.fill('Swipes and Continue');
-            await expect(tabState(page, 'messages')).not.toHaveClass(/sb-settings-tab--filtered/);
+            await expect(tabState(page, 'replies')).not.toHaveClass(/sb-settings-tab--filtered/);
             await expect(async () => {
-                const panel = await readPanel(page, 'messages');
+                const panel = await readPanel(page, 'replies');
                 expect(panel.groups).toEqual(['Swipes', 'Auto-swipe', 'Auto-Continue']);
             }).toPass({ timeout: 15000 });
-            const panel = await readPanel(page, 'messages');
+            const panel = await readPanel(page, 'replies');
             expect(panel.groups).not.toContain('Streaming');
             expect(panel.rows.length).toBeGreaterThan(3);
             await saveEvidence(page, viewport, 'customize-alias-swipes-and-continue');
         });
 
         test('Customize: a word inside a page finds the page, counts the rows and shows only them', async ({ page }) => {
-            const input = await openSidebarSearch(page, 'right', 'messages');
+            const input = await openSidebarSearch(page, 'right', 'replies');
             await input.fill('Streaming');
-            await expect(tabState(page, 'messages')).not.toHaveClass(/sb-settings-tab--filtered/);
+            await expect(tabState(page, 'replies')).not.toHaveClass(/sb-settings-tab--filtered/);
             await expect(async () => {
-                const panel = await readPanel(page, 'messages');
+                const panel = await readPanel(page, 'replies');
                 expect(panel.groups).toEqual(expect.arrayContaining(['Streaming', 'Smooth Streaming']));
                 expect(panel.groups).not.toContain('Swipes');
             }).toPass({ timeout: 15000 });
             await expect.poll(() => page.evaluate(name => CSS.highlights.get(name)?.size ?? 0, HIGHLIGHT_NAME)).toBeGreaterThan(0);
-            await expectCount(page, 'messages', 'Messages');
+            await expectCount(page, 'replies', 'Replies');
         });
+
+        for (const [query, groups] of [
+            ['Visual Toggles', ['Avatars and Characters', 'Message Details', 'Message Controls']],
+            // Avatar Hover Magnification also says both words in its tooltip.
+            ['Chat Display', ['Chat Display', 'Avatars and Characters']],
+        ]) {
+            test(`Customize: ${query} matches only its Chat Style groups`, async ({ page }) => {
+                const input = await openSidebarSearch(page, 'right', 'chat-style');
+                await input.fill(query);
+                await expect.poll(async () => (await readPanel(page, 'chat-style')).groups).toEqual(groups);
+                await expectCount(page, 'chat-style', 'Chat Style');
+            });
+        }
 
         test('Customize: Parser Flags and Import Your SillyTavern Setup find the groups that replaced them', async ({ page }) => {
             const input = await openSidebarSearch(page, 'right', 'interface');
@@ -312,9 +325,9 @@ for (const viewport of VIEWPORTS) {
             // The search field is in the sidebar, which a phone leaves inert while the page shows.
             await showSettingsSidebar(page);
             await input.fill('Server Tools');
-            await selectTab(page, 'data-security');
+            await selectTab(page, 'server');
             await expect(async () => {
-                const panel = await readPanel(page, 'data-security');
+                const panel = await readPanel(page, 'server');
                 expect(panel.rows.some(row => /^Runtime/.test(row))).toBe(true);
                 expect(panel.rows.some(row => /Download Backup/.test(row))).toBe(false);
             }).toPass({ timeout: 15000 });

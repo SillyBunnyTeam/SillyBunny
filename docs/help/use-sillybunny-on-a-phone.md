@@ -17,5 +17,5 @@ Please note that SillyBunny hides the settings that only apply to a wide window,
 
 ## Where to Find It
 
-- **Customize ▸ Interface ▸ Mobile** holds the button size and **Compact Mode**, which fits more on your screen.
-- **Customize ▸ Messages** holds **iOS Streaming Stability**, **Android Streaming Stability**, **Swipes**, and **Gestures**. If you notice replies stutter while they arrive, try turning on the streaming option for your device.
+- **Customize ▸ Interface ▸ Mobile** holds the button size. **Customize ▸ Interface ▸ General** holds **Compact Mode**, which fits more on your screen.
+- **Customize ▸ Replies** holds **iOS Streaming Stability**, **Android Streaming Stability**, **Swipes**, and **Gestures**. If you notice replies stutter while they arrive, try turning on the streaming option for your device.

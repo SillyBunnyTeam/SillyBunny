@@ -149,15 +149,25 @@ describe('unified shell, tab, route, and stylesheet descriptors', () => {
         expect([...SB_SUBPAGE_TAB_IDS]).toEqual(['extensions']);
         expect([...SB_SEARCH_NO_ROW_TABS].sort()).toEqual(['agents', 'editor', 'extensions']);
         expect([...SB_SEARCH_ENTRY_TABS].sort()).toEqual(['agents', 'extensions']);
-        expect([...SB_CUSTOMIZE_TABS].sort()).toEqual(['appearance', 'data-security', 'interface', 'logs', 'messages']);
+        const pages = [SB_SHELLS.right.baseTab, ...SB_SHELLS.right.customTabs];
+        const remedy = 'See docs/FEATURE-DESIGN-RULES.md § Settings Pages. Use a page of the same subject with room, move an occasional group to a subpage, merge two short pages of the category, or ask the maintainers about a separate system section.';
+        if (pages.length > 13) throw new Error(`Customize has ${pages.length} pages (limit 13). ${remedy}`);
+        const categories = [...new Set(pages.map(page => page.category))];
+        for (const category of categories) {
+            const count = pages.filter(page => page.category === category).length;
+            if (count > 5) throw new Error(`${category} has ${count} pages (limit 5). ${remedy}`);
+        }
+        expect(categories).toEqual(['app', 'chat', 'system']);
+        expect(pages.map(page => page.category)).toEqual(categories.flatMap(category => pages.filter(page => page.category === category).map(page => page.category)));
+        expect([...SB_CUSTOMIZE_TABS].sort()).toEqual(['appearance', 'backgrounds', 'bars', 'characters-prompts', 'chat-style', 'data-security', 'interface', 'logs', 'messages', 'replies', 'server', 'thumbnails']);
         expect(SB_CUSTOMIZE_TABS.has('console-logs')).toBe(false);
 
         expect(migrateTabId('left', 'presets')).toBe('prompting');
         expect(migrateTabId('left', 'api')).toBe('connections');
         expect(migrateTabId('left', 'advanced-formatting')).toBe('context');
         expect(migrateTabId('right', 'settings')).toBe('appearance');
-        expect(migrateTabId('right', 'background')).toBe('appearance');
-        expect(migrateTabId('right', 'server')).toBe('data-security');
+        expect(migrateTabId('right', 'background')).toBe('backgrounds');
+        expect(migrateTabId('right', 'server')).toBe('server');
         expect(migrateTabId('right', 'console-logs')).toBe('logs');
         expect(migrateTabId('left', 'sampling')).toBe('sampling');
 

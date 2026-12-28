@@ -519,10 +519,10 @@ export async function openExtensionBlock(page, { row, container, list }) {
     await scrollIntoView(page, list);
 }
 
-/** Opens Customize > Appearance and scrolls the backgrounds list into view. From `backgrounds-tabs-query.e2e.js`. */
+/** Opens Customize > Backgrounds & Effects and scrolls the backgrounds list into view. From `backgrounds-tabs-query.e2e.js`. */
 export async function openBackgrounds(page) {
-    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'appearance'));
-    await page.locator('button[data-sb-settings-tab="appearance"]').evaluate(button => button.click());
+    await page.evaluate(() => window.SillyBunnyShell.openTab('right', 'backgrounds'));
+    await page.locator('button[data-sb-settings-tab="backgrounds"]').evaluate(button => button.click());
     await shown(page, '#bg_tabs');
     await shown(page, '#bg_menu_content .bg_example');
     await scrollIntoView(page, '#bg_menu_content');

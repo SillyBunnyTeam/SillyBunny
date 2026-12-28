@@ -375,7 +375,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Adapter shape | Source nodes, IDs, classes, request handlers and confirmation results stay. `user.js` loads `window-content-dialogs.js` lazily on open, spreads the three option helpers into the popups (profile in a content-sized Dialog; user and snapshot lists as Window rows with the existing admin actions in the row overflow menu), and renders lists before `callGenericPopup()`. `openAdminPanel()` waits for `loadAdminPanelStyles()`; a failed load still opens the Window. A failed adapter load goes through `importOrReport()` and the dialog does not open. |
 | Protecting tests | `tests/unit/dialogs/window-content-dialogs.test.js` (account cases); `tests/unit/server/admin-panel-styles.test.js`; `tests/e2e/dialogs/window-content-dialogs.e2e.js`; `tests/e2e/dialogs/dialog-opening-layout.e2e.js` (Account, Admin, Snapshots); `tests/e2e/dialogs/sillybunny-dialog-tiers.e2e.js`; `tests/e2e/dialogs/popup-scroll.e2e.js`; `tests/e2e/dialogs/window-dialogs.e2e.js`; `tests/e2e/dialogs/utility-dialog-first-paint.e2e.js`. |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | In `user.js`, remove the three option spreads and `tier: 'window'`, move `renderUsers()` and `renderSnapshots()` back after `callGenericPopup()`, drop `loadAdminPanelStyles()`. Revert the marked hunks in `admin.html`, `snapshotsView.html`, `accounts.css` and the `userProfile.html` layout; keep its two popup buttons removed (the Data & Security Export entry needs that). |
+| Rollback path | In `user.js`, remove the three option spreads and `tier: 'window'`, move `renderUsers()` and `renderSnapshots()` back after `callGenericPopup()`, drop `loadAdminPanelStyles()`. Revert the marked hunks in `admin.html`, `snapshotsView.html`, `accounts.css` and the `userProfile.html` layout; keep its two popup buttons removed (the Data Export entry needs that). |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
@@ -504,11 +504,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Field | Value |
 | --- | --- |
 | File | `public/scripts/power-user.js` [one import; `toast_position` in the `power_user` defaults; `applyPositionsEarly()` right after the saved settings are assigned in `loadPowerUserSettings()`, before its first await; `applyToastPosition()` at the end of `loadPowerUserSettings()`; `bindToastPositionSelect()` after the `#toastr_position` handler]; `public/index.html` [subtitle of the Notifications row; new Toasts row with the select `#toast_position`] |
-| Area | Customize ▸ Appearance, Chat Display: where toasts and in-app notifications show. |
+| Area | Customize ▸ Bars & Panels ▸ Notifications: where toasts and in-app notifications show. |
 | Divergence reason | Toasts and in-app notifications are two forms of message with a position each. Upstream's `toastr_position` stays the position of in-app notifications, and `toast_position` is the position of toasts. The Notifications subtitle names the form that its position moves. |
 | Target seam | `public/scripts/sillybunny-toast-position.js` (default, validation, apply, select binding); `setToastPosition()` in `public/scripts/sillybunny-toast-motion.js`. |
 | Adapter shape | One import, one default, two calls at load (the early one moves the overlay and the notification container as soon as `power_user` is assigned; the later one also shows the position in the select) and one call that binds the select, each marked `SillyBunny:`; plus the markup of the row. `toast_position` is a global `power_user` key; absent means `toast-bottom-center`; no theme carries it. |
-| Protecting tests | `tests/unit/dialogs/sillybunny-toast-position.test.js`; `tests/e2e/dialogs/toast-position-setting.e2e.js`; `tests/audit/settings-inventory.e2e.js` (Appearance section; `tests/support/fixtures/settings-inventory.json`); `tests/unit/ci/sillybunny-lexicon-coverage.test.js` (entry for both controls). |
+| Protecting tests | `tests/unit/dialogs/sillybunny-toast-position.test.js`; `tests/e2e/dialogs/toast-position-setting.e2e.js`; `tests/audit/settings-inventory.e2e.js` (Bars & Panels section; `tests/support/fixtures/settings-inventory.json`); `tests/unit/ci/sillybunny-lexicon-coverage.test.js` (entry for both controls). |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | In `power-user.js`, remove the import, the `toast_position` default and the three calls. In `index.html`, remove the Toasts row and restore the earlier Notifications subtitle. `sillybunny-toast-position.js` can stay; nothing else imports it. A saved `toast_position` is ignored once nothing reads it. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
@@ -1354,29 +1354,29 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Refactor integrator and mobile shell owner. |
 
-### `public/index.html` - Data & Security Usage Stats row
+### `public/index.html` - Data Usage Stats row
 
 | Field | Value |
 | --- | --- |
 | File | `public/index.html` [`#user_stats_controls` row after `#account_controls`] |
 | Area | Settings. |
-| Divergence reason | Upstream puts the Usage Stats button in the Persona Management header, which SillyBunny's persona editor hides. SillyBunny shows Usage Stats as a row in Data & Security, after Account. |
-| Target seam | `public/scripts/sillybunny-settings-content.js` (`SB_DATA_SECURITY_SECTIONS`, `SB_DATA_SECURITY_REQUIRED_SECTIONS`, Data & Security `general` category). |
+| Divergence reason | Upstream puts the Usage Stats button in the Persona Management header, which SillyBunny's persona editor hides. SillyBunny shows Usage Stats as a row in Data, after Account. |
+| Target seam | `public/scripts/sillybunny-settings-content.js` (`SB_DATA_SECURITY_SECTIONS`, `SB_DATA_SECURITY_REQUIRED_SECTIONS`, Data `general` category). |
 | Adapter shape | One static `#user_stats_controls` row after `#account_controls`. Its button keeps the upstream `user_stats_button` class and `Usage Stats` i18n key, so the binding in `script.js` opens `userStatsHandler()`. The subtitle carries its own `data-i18n` key. |
-| Protecting tests | `tests/unit/settings/sillybunny-settings-content.test.js`; `tests/e2e/settings/startup-on-demand.e2e.js` (Data & Security opens Usage Stats). |
+| Protecting tests | `tests/unit/settings/sillybunny-settings-content.test.js`; `tests/e2e/settings/startup-on-demand.e2e.js` (Data opens Usage Stats). |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | Remove the `#user_stats_controls` row and its marker comment from `index.html`, and remove `#user_stats_controls` from `SB_DATA_SECURITY_SECTIONS`, `SB_DATA_SECURITY_REQUIRED_SECTIONS` and the `general` rows in `sillybunny-settings-content.js`. Usage Stats stays reachable from the persona list menu. No saved data changes. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
-### `public/index.html`, `public/scripts/user.js`, and `public/scripts/templates/userProfile.html` - Data & Security Export category
+### `public/index.html`, `public/scripts/user.js`, and `public/scripts/templates/userProfile.html` - Data Export category
 
 | Field | Value |
 | --- | --- |
 | File | `public/index.html` [`#user_backup_controls`, `#settings_snapshots_controls` rows after `#user_stats_controls`]; `public/scripts/user.js` [ready block binds `#user_backup_button` to `backupUserData()` and `#settings_snapshots_button` to `viewSettingsSnapshots()`; `openUserProfile()` binds neither popup button; `backupUserData()` failure toast]; `public/scripts/templates/userProfile.html` [both popup buttons removed; `data-require-accounts` on Account Actions] |
 | Area | Settings and accounts. |
-| Divergence reason | Upstream reaches Download Backup and Settings Snapshots only from the Account popup. SillyBunny shows both as rows in a Data & Security Export category after Import & Restore, and drops them from the popup. |
-| Target seam | `public/scripts/sillybunny-settings-content.js` (`SB_DATA_SECURITY_SECTIONS`, `SB_DATA_SECURITY_REQUIRED_SECTIONS`, Data & Security `export` category). |
+| Divergence reason | Upstream reaches Download Backup and Settings Snapshots only from the Account popup. SillyBunny shows both as rows in a Data Export category after Import & Restore, and drops them from the popup. |
+| Target seam | `public/scripts/sillybunny-settings-content.js` (`SB_DATA_SECURITY_SECTIONS`, `SB_DATA_SECURITY_REQUIRED_SECTIONS`, Data `export` category). |
 | Adapter shape | Two static rows in `index.html` whose buttons reuse the upstream `Download Backup` and `Settings Snapshots` i18n keys; the section order places them in `export` after Import & Restore. The `user.js` ready block binds the two buttons; `openUserProfile()` does not bind the popup's. `backupUserData()` shows one toast for a failure that the server gave no message for, and the server's message when it gave one. `userProfile.html` has no backup or snapshot button, and Account Actions carries `data-require-accounts`, so it hides with Change Password when accounts are off. |
 | Protecting tests | `tests/unit/settings/sillybunny-settings-content.test.js`; `tests/e2e/data/backup-export-failure.e2e.js`; `tests/e2e/settings/startup-on-demand.e2e.js` (Export downloads a backup; Download Backup re-enabled after a failed backup; Export opens Settings Snapshots; Account popup lacks both buttons). |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
@@ -2529,11 +2529,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Field | Value |
 | --- | --- |
 | File | `public/scripts/backgrounds.js` [folder tiles, drill-in, breadcrumb, old selection mode, assign and unassign popups and cover button removed with their handlers; `folderIndex` stays for the automatic `thumbnailFile`; `attachBackgroundGallery()` hands the Global tab to the gallery; select, rename, lock and delete callable by file name; `getBackgroundTargets()`; `delBackground()` returns whether the server accepted; `THUMBNAIL_COLUMNS_MAX_MOBILE` and `getMaxThumbnailColumnsForViewport()`, the zoom cap on a phone]; `public/index.html` [folder tile and new-folder templates, New Folder, bulk and breadcrumb controls, per-thumbnail folder and cover buttons removed; `#bg_menu_content`, `#bg-filter`, `#bg-sort`, `#auto_background`, `#add_background_button_top` and the zoom buttons keep their ids]; `public/scripts/slash-commands.js` and `public/scripts/slash-commands/SlashCommandCommonEnumsProvider.js` [`/bg` and its enum read `getBackgroundTargets()`]; `public/css/backgrounds.css` and `public/css/mobile-styles.css` [rules of folder tiles, breadcrumb, cover buttons and old selection mode removed]; `public/style.css` [cache key of the `backgrounds.css` import] |
-| Area | Customize, Appearance, Backgrounds: the gallery's folders, search, per-background actions and selection. |
+| Area | Customize, Backgrounds & Effects: the gallery's folders, search, per-background actions and selection. |
 | Divergence reason | Background folders are collapsible sections with a count, with the shared search, selection mode and per-thumbnail menu that Characters, Groups and personas have, in place of upstream's cover tiles and drill-in view. Folder names and memberships stay in upstream's index and routes. |
-| Target seam | `public/scripts/sillybunny-background-gallery.js` with `public/scripts/sillybunny-background-sections.js` and `public/css/sillybunny-background-gallery.css`, loaded with the Appearance page; the `backgrounds` scope in `public/scripts/sillybunny-folders.js` and `public/scripts/sillybunny-folder-manager.js`. |
+| Target seam | `public/scripts/sillybunny-background-gallery.js` with `public/scripts/sillybunny-background-sections.js` and `public/css/sillybunny-background-gallery.css`, loaded with Backgrounds & Effects; the `backgrounds` scope in `public/scripts/sillybunny-folders.js` and `public/scripts/sillybunny-folder-manager.js`. |
 | Adapter shape | Folder names, memberships and `thumbnailFile` stay in upstream's image-metadata index and go only through upstream's routes (`/api/backgrounds/folders`, `/api/image-metadata/folders/*`); no field is added to upstream's records. A folder's order, colour and expanded state are in `power_user.sb_folders.backgrounds`, keyed by upstream's folder id. The interface files a background in one folder; a background that the index holds in several shows in each until moved. A closed folder builds no thumbnails, so commands read the cached server list. At 768px or narrower, zoom stops at three columns, so a thumbnail stays large enough to tap. The Chat tab is unchanged. |
-| Protecting tests | `tests/e2e/lists/background-folders.e2e.js`; `tests/e2e/settings/backgrounds-tabs-query.e2e.js`; `tests/unit/lists/sillybunny-background-sections.test.js`; `tests/unit/lists/sillybunny-folders.test.js`; `tests/unit/lists/sillybunny-folder-manager.test.js`; `tests/e2e/settings/sillybunny-settings-consistency.e2e.js`; `tests/frontend/MacroSlashCommands.e2e.js`; settings inventory of Appearance. |
+| Protecting tests | `tests/e2e/lists/background-folders.e2e.js`; `tests/e2e/settings/backgrounds-tabs-query.e2e.js`; `tests/unit/lists/sillybunny-background-sections.test.js`; `tests/unit/lists/sillybunny-folders.test.js`; `tests/unit/lists/sillybunny-folder-manager.test.js`; `tests/e2e/settings/sillybunny-settings-consistency.e2e.js`; `tests/frontend/MacroSlashCommands.e2e.js`; settings inventory of Backgrounds & Effects. |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | Restore from `refs/remotes/upstream/release`: the folder tiles, drill-in, breadcrumb, selection mode and popups of `backgrounds.js`, the `index.html` templates and controls, the `/bg` reads and the removed CSS. Delete `sillybunny-background-gallery.js`, `sillybunny-background-sections.js` and the `backgrounds` folder scope. Remove the phone column cap. Index folders stay valid. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
@@ -2768,16 +2768,16 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/index.html` [`#DesktopSection` and `#MobileSection` drawers and the "Parser Flags" label removed, each under a `<!-- SillyBunny: … -->` marker] |
-| Area | Customize ▸ Interface: the `#DesktopSection` and `#MobileSection` drawers and the "Parser Flags" label. |
-| Divergence reason | The Interface page follows the settings page contract. It builds boxed groups in place of upstream's two nested drawers, and the two parser flags are rows of STscript Settings, so the drawers and the "Parser Flags" label would show the settings twice. |
-| Target seam | `injectThemePicker()` in `public/scripts/sillybunny-tabs/interface-settings-ui.js`; the Interface entry of `SB_SETTINGS_SECTION_ORDER` in `public/scripts/sillybunny-settings-content.js`. |
-| Adapter shape | The two drawers and the label are removed. The page builds the Interface, Desktop, Mobile and Bottom Bar groups itself; its two Paper Texture storage keys stay unread. The two parser flag switches are rows of STscript Settings. Setting ids and stored keys are unchanged. |
-| Protecting tests | `tests/e2e/settings/sillybunny-settings-consistency.e2e.js`; `tests/unit/settings/sillybunny-interface-rows.test.js`; `tests/unit/settings/sillybunny-settings-content.test.js` (group order, Bottom Bar); `tests/unit/settings/paper-texture-retired.test.js`; `tests/audit/settings-inventory.e2e.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Restore the `#DesktopSection` and `#MobileSection` drawers and the "Parser Flags" label in `index.html` from `refs/remotes/upstream/release`. Remove the matching groups from `injectThemePicker()` and the Interface entry of `SB_SETTINGS_SECTION_ORDER`. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
-| Owner | UI overhaul integrator. |
+| File | `public/index.html` [`#DesktopSection` and `#MobileSection` drawers and the "Parser Flags" label removed, Miscellaneous subtitle shortened, each under a `<!-- SillyBunny: … -->` marker] |
+| Area | Customize ▸ Interface: Desktop, Mobile, STscript Settings and Miscellaneous. |
+| Divergence reason | The Interface page follows the settings page contract. It builds boxed groups in place of upstream's two nested drawers, and the two parser flags are rows of STscript Settings, so the drawers and the "Parser Flags" label would show the settings twice. Reload Chat belongs to Chat History, not Miscellaneous. |
+| Target seam | `injectThemePicker()` in `public/scripts/sillybunny-tabs/interface-settings-ui.js`; the Interface, Bars & Panels and Messages entries of `SB_SETTINGS_SECTION_ORDER` in `public/scripts/sillybunny-settings-content.js`. |
+| Adapter shape | The two drawers and the label are removed. The Interface page builds General, Desktop and Mobile. Bars & Panels holds Bottom Bar. The two Paper Texture storage keys stay unread. The two parser flag switches are rows of STscript Settings. Setting ids and stored keys are unchanged. |
+| Protecting tests | `tests/e2e/settings/sillybunny-settings-consistency.e2e.js`; `tests/unit/settings/sillybunny-interface-rows.test.js`; `tests/unit/settings/sillybunny-settings-content.test.js` (group order, Bottom Bar); `tests/e2e/settings/page-limits.e2e.js`; `tests/unit/settings/paper-texture-retired.test.js`; `tests/audit/settings-inventory.e2e.js`. |
+| Validation | 2026-12-27: settings consistency and page limits at desktop and phone widths. |
+| Rollback path | Restore the Miscellaneous subtitle when returning Reload Chat. Restore the `#DesktopSection` and `#MobileSection` drawers and the "Parser Flags" label in `index.html` from `refs/remotes/upstream/release`. Remove the matching groups from `injectThemePicker()` and the Interface entry of `SB_SETTINGS_SECTION_ORDER`. |
+| Last reviewed | 2026-12-27, Customize page split |
+| Owner | Settings maintainer. |
 
 ### `public/index.html` - editor chrome stylesheet loads on demand
 
@@ -3551,7 +3551,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/i18n.js` [`translateElement()`; translation write; `formatSettingsMacroExamples(element)` call; exported `addLanguagesToDropdown(root)`] |
 | Area | Translation of elements at run time, and the UI language select. |
 | Divergence reason | Translation writes must not wake the observers of the shell and the settings page. A removed attribute and an unchanged value are skipped, code styling is restored after a write, and the language select can be filled again after the settings split detaches it. |
-| Target seam | `public/scripts/sillybunny-settings-macros.js` (`formatSettingsMacroExamples`); `public/scripts/sillybunny-tabs.js`, which calls `addLanguagesToDropdown()` again with the Data & Security content that holds the select. |
+| Target seam | `public/scripts/sillybunny-settings-macros.js` (`formatSettingsMacroExamples`); `public/scripts/sillybunny-tabs.js`, which calls `addLanguagesToDropdown()` again with the Data content that holds the select. |
 | Adapter shape | Four marked hunks: `translateElement()` returns when the `data-i18n` attribute is gone before its queued mutation is delivered; an attribute or text is written only when the translation differs from the present value; `formatSettingsMacroExamples(element)` runs after a translation is written; `addLanguagesToDropdown(root)` is exported, takes a root, skips a select it has filled (`data-sb-languages-loaded`) and binds the named change handler per select. |
 | Protecting tests | `tests/unit/settings/sillybunny-data-security.test.js`; `tests/unit/settings/settings-inventory.test.js`; `tests/e2e/home/home-windows.e2e.js` (Welcome window language select). |
 | Validation | 2026-11-20: root lint, unit suite, budgets, contracts and design rules. |
@@ -5018,16 +5018,16 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/index.html` [`?v=` keys of the two `<link>` groups, and a marker above each; the deferred `<link data-sb-deferred-style data-sb-panel-style>` of `css/sillybunny-settings.css` after the tabs sheet, and a marker]; `public/login.html` [the same, two groups]; `public/style.css` [`@import` keys]; `public/css/popup.css` [two `@import` keys and a marker]; `public/script.js` [`DEFERRED_STARTUP_STYLESHEETS` hrefs and a marker]; `public/scripts/power-user.js` [`NATIVE_CHAT_STYLE_STYLESHEET_HREF` and a marker]; `public/scripts/swipe-picker.js` [`ENTITY_LIST_STYLESHEET` href and a marker]; `package.json` [`stamp:css` script] |
-| Area | Frontend stylesheet caching and the load of the settings-only rules. |
-| Divergence reason | The service worker caches `/lib/`, `/css/`, `/img/` and `/webfonts/` by the full URL, so a changed sheet under an unchanged URL ships stale. A script writes each key from the bytes of its sheet. The settings-only rules load late, so the start blocks on fewer CSS bytes. |
-| Target seam | `scripts/stamp-css-cache-keys.js` (`npm run stamp:css`); `public/sw.js` (the cached paths); `scripts/compose-stylesheets.js` (the three composed sheets); `public/scripts/sillybunny-tabs.js` (`SB_SETTINGS_STYLESHEET`, `holdSettingsUntilStyled()`); `tests/unit/server/stylesheet-cache-keys.test.js`. |
-| Adapter shape | A reference to a sheet under those four paths ends in `?v=` and 10 hex digits, the SHA-256 of the sheet with LF line ends. A sheet that imports others holds their keys. Sheets elsewhere, such as `style.css` and `scripts/**`, and `css/user.css` carry no key. One `SillyBunny:` marker sits above each keyed group. At an upstream sync, on a conflict in a keyed line take upstream's line, then run `npm run stamp:css`. Never merge a key by hand. The placeholder of the settings sheet has no `href` and no `rel`, so it is not a blocking sheet and the idle activation skips it; it sits directly after the tabs `<link>`, which is the place of the sheet in the cascade, and its key equals the one in `SB_SETTINGS_STYLESHEET`. |
-| Protecting tests | `tests/unit/server/stylesheet-cache-keys.test.js` (every key current, none on an uncached sheet); `tests/unit/ci/stamp-css-cache-keys.test.js` (the script, and the cached paths equal the list in `public/sw.js`); `tests/unit/ci/stylesheet-parts.test.js` (the placeholder, its place and its key); `tests/e2e/settings/settings-stylesheet-first-open.e2e.js` (no request at start, no frame before the sheet applies, a failed load). |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Remove the markers, restore the seven `public/` files from `refs/remotes/upstream/release`, then delete the two scripts, the `stamp:css` script in `package.json` and their tests. To load settings rules at start, fold `css/sillybunny-settings/` into theme/tabs and remove the placeholder, `SB_SETTINGS_STYLESHEET`, `holdSettingsUntilStyled()` and `aria-busy` rule. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
-| Owner | Frontend build maintainer. |
+| File | `public/index.html` [`?v=` keys of the two `<link>` groups, including `css/sillybunny-tabs.css` for the settings sidebar, and a marker above each; the deferred `<link data-sb-deferred-style data-sb-panel-style>` of `css/sillybunny-settings.css` after the tabs sheet, and a marker]; `public/login.html` [the same, two groups]; `public/style.css` [`@import` keys]; `public/css/popup.css` [two `@import` keys and a marker]; `public/script.js` [`DEFERRED_STARTUP_STYLESHEETS` hrefs and a marker]; `public/scripts/power-user.js` [`NATIVE_CHAT_STYLE_STYLESHEET_HREF` and a marker]; `public/scripts/swipe-picker.js` [`ENTITY_LIST_STYLESHEET` href and a marker]; `package.json` [`stamp:css` script] |
+| Area | Frontend stylesheet caching and the settings sidebar. |
+| Divergence reason | The service worker caches `/lib/`, `/css/`, `/img/` and `/webfonts/` by the full URL, so a changed sheet under an unchanged URL ships stale. The settings sidebar needs the current tabs sheet for its separators. The settings-only rules load late, so the start blocks on fewer CSS bytes. |
+| Target seam | `scripts/stamp-css-cache-keys.js` (`npm run stamp:css`); `public/sw.js` (the cached paths); `scripts/compose-stylesheets.js` (the tabs, theme and settings sheets); `public/scripts/sillybunny-tabs.js` (`SB_SETTINGS_STYLESHEET`, `holdSettingsUntilStyled()`); `tests/unit/server/stylesheet-cache-keys.test.js`. |
+| Adapter shape | A reference to a sheet under those four paths ends in `?v=` and 10 hex digits, the SHA-256 of the sheet with LF line ends. A sheet that imports others holds their keys. Sheets elsewhere, such as `style.css` and `scripts/**`, and `css/user.css` carry no key. Keep a `SillyBunny:` marker above each keyed group. At an upstream sync, on a conflict in a keyed line take upstream's line, then run `npm run stamp:css`. Never merge a key by hand. The placeholder of the settings sheet has no `href` and no `rel`, so it is not a blocking sheet and the idle activation skips it; it sits directly after the tabs `<link>`, which is the place of the sheet in the cascade, and its key equals the one in `SB_SETTINGS_STYLESHEET`. |
+| Protecting tests | `tests/e2e/settings/page-limits.e2e.js` (sidebar separators); `tests/unit/server/stylesheet-cache-keys.test.js` (every key current, none on an uncached sheet); `tests/unit/ci/stamp-css-cache-keys.test.js` (the script, and the cached paths equal the list in `public/sw.js`); `tests/unit/ci/stylesheet-parts.test.js` (the placeholder, its place and its key); `tests/e2e/settings/settings-stylesheet-first-open.e2e.js` (no request at start, no frame before the sheet applies, a failed load). |
+| Validation | 2026-12-27: root and tests lint, `npm run stamp:css -- --check`, frontend budgets, settings page limits in Chromium. |
+| Rollback path | Revert the part and run `npm run stamp:css`. For full rollback, restore the seven upstream files and remove the scripts and tests. To load settings rules at start, fold `css/sillybunny-settings/` into theme/tabs and remove the placeholder, `SB_SETTINGS_STYLESHEET`, `holdSettingsUntilStyled()` and `aria-busy` rule. |
+| Last reviewed | 2026-12-27, Customize page split |
+| Owner | Frontend build and settings maintainers. |
 
 ### `public/index.html` and `public/scripts/power-user.js` - Select Following Messages on Delete setting
 

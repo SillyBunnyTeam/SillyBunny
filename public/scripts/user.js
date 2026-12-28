@@ -36,7 +36,7 @@ export async function setUserControls(isEnabled) {
 
 /**
  * SillyBunny: the settings split detaches #account_controls before the settings load, so the
- * document-wide lookups miss its buttons. The Data & Security tab calls this with its container.
+ * document-wide lookups miss its buttons. The Data tab calls this with its container.
  * @param {ParentNode} root Subtree that holds the account controls
  */
 export function syncUserControls(root = document) {
@@ -772,7 +772,7 @@ async function openUserProfile() {
     template.find('.userCreated').text(new Date(currentUser.created).toLocaleString());
     template.find('.hasPassword').toggle(currentUser.password);
     template.find('.noPassword').toggle(!currentUser.password);
-    // SillyBunny: Settings Snapshots and Download Backup are rows in the Data & Security Export category, so this popup binds neither.
+    // SillyBunny: Settings Snapshots and Download Backup are rows in the Data Export category, so this popup binds neither.
     template.find('.userChangeNameButton').on('click', async () => changeName(currentUser.handle, currentUser.name, async () => {
         await getCurrentUser();
         template.find('.userName').text(currentUser.name);
@@ -1057,7 +1057,7 @@ jQuery(() => {
     $('#account_button').on('click', () => {
         openUserProfile();
     });
-    // SillyBunny: the Data & Security Export rows hold Download Backup and Settings Snapshots instead of the Account popup.
+    // SillyBunny: the Data Export rows hold Download Backup and Settings Snapshots instead of the Account popup.
     $('#user_backup_button').on('click', async function () {
         // backupUserData() calls back only on success, and this row stays on screen, so the button
         // is enabled again after a failure too.

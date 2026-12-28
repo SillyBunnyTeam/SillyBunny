@@ -9,7 +9,7 @@ The *top bar* stays in view wherever you are, and you can reach all of SillyBunn
 | Button | Key | Contents |
 |---|---|---|
 | **Backend** | <kbd>Ctrl</kbd>+<kbd>U</kbd> | Everything pertaining to your model: Connections, Sampling, Presets, Editor, Formatting, Agents |
-| **Customize** | <kbd>Ctrl</kbd>+<kbd>I</kbd> | Everything pertaining to SillyBunny: Appearance, Extensions, Interface, Messages, Data & Security, Logs |
+| **Customize** | <kbd>Ctrl</kbd>+<kbd>I</kbd> | Everything pertaining to SillyBunny: Appearance, Backgrounds & Effects, Interface, Bars & Panels, Chat Style, Messages, Replies, Characters & Prompts, Extensions, Data, Thumbnails, Server, Logs |
 | **Search** | <kbd>Ctrl</kbd>+<kbd>F</kbd> | A global search of every setting, character, group, persona, and World Info book |
 | **Mode** | <kbd>Ctrl</kbd>+<kbd>M</kbd> | A mode switch that swaps between our various chat modes |
 | **Home** | <kbd>Ctrl</kbd>+<kbd>O</kbd> | The default landing space which holds Assistants, Recent Chats, Getting Started, Help, Bundled Extras |

@@ -34,14 +34,14 @@ const indexHtml = readFileSync(new URL('../../../public/index.html', import.meta
 const jquerySource = readFileSync(new URL('../../../public/lib/jquery-3.5.1.min.js', import.meta.url), 'utf8');
 
 /** The Interface page as the markup writes it, after the section order and the presentation pass. */
-function presentInterface() {
+function presentInterface(name = 'interface') {
     const page = new DOMParser().parseFromString(indexHtml, 'text/html');
     const block = document.adoptNode(page.getElementById('user-settings-block'));
     const content = document.createElement('div');
     content.append(...block.childNodes);
-    const { interface: container } = splitUserSettingsContent(content);
+    const container = splitUserSettingsContent(content)[name];
     document.body.append(container);
-    normalizeSettingsPresentation(container, { name: 'interface' });
+    normalizeSettingsPresentation(container, { name });
     return container;
 }
 
@@ -68,12 +68,12 @@ describe('Interface rows that the markup does not write as rows', () => {
     });
 
     test.each([
-        ['reload_chat', 'Reload Chat'],
-        ['debug_menu', 'Debug Menu'],
-        ['data_maid_button', 'Clean-Up'],
-        ['movingUIreset', 'Reset'],
-    ])('the %s button is the trailing control of a row that is titled like it', (id, title) => {
-        const button = presentInterface().querySelector(`#${id}`);
+        ['reload_chat', 'Reload Chat', 'messages'],
+        ['debug_menu', 'Debug Menu', 'interface'],
+        ['data_maid_button', 'Clean-Up', 'interface'],
+        ['movingUIreset', 'Reset', 'bars'],
+    ])('the %s button is the trailing control of a row that is titled like it', (id, title, page) => {
+        const button = presentInterface(page).querySelector(`#${id}`);
         const row = button.closest('.ds-row');
         expect(button.parentElement.matches('.ds-row-suffix')).toBe(true);
         expect(row.parentElement.matches('.ds-pref-group')).toBe(true);
@@ -87,7 +87,7 @@ describe('Interface rows that the markup does not write as rows', () => {
     });
 
     test('the MovingUI Preset picker is a select row that holds its save button, and keeps the id of its block', () => {
-        const row = presentInterface().querySelector('#MovingUI-presets-block');
+        const row = presentInterface('bars').querySelector('#MovingUI-presets-block');
         expect(row.matches('.ds-row.ds-select-row')).toBe(true);
         expect(row.parentElement.matches('.ds-pref-group')).toBe(true);
         expect(row.querySelector('.ds-row-suffix > #movingui-preset-save-button')).not.toBeNull();

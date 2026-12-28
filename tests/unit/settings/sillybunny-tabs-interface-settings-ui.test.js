@@ -163,6 +163,7 @@ function createHarness() {
             <label class="checkbox_label"><input id="enableLabMode" type="checkbox"></label>
         </div>
         <div id="${SB_USER_SETTINGS_CONTAINER_IDS.interface}"></div>
+        <div id="${SB_USER_SETTINGS_CONTAINER_IDS.bars}"></div>
         <input id="rm_button_panel_pin" type="checkbox">
         <button data-sb-message-style="default"></button>
         <button data-sb-message-style="bubbles"></button>

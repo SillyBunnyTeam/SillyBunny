@@ -37,8 +37,36 @@ Patterns: [Chat Transcript](DESIGN.md#chat-transcript), [Pages and Sidebars](DES
 The layers and the order of the top bar are in [The Layered Shell](PRODUCT.md#the-layered-shell); the patterns are in [Shell](DESIGN.md#shell).
 
 - **Settings pages:** The backend chosen in Connections decides which controls Sampling, Presets, and Formatting show. This is the case behind the deviation that the Settings pattern states: upstream SillyTavern behaviour depends on it.
-- **Optional bars:** The bottom chat bar starts on and the Guided Generations bar starts off. Each has a switch in Customize ▸ Interface ▸ Bottom Bar (Show Bottom Chat Bar, Show Guided Generations Bar) and a Show or Hide item in the composer's Chat Actions menu. The Input History buttons follow the Guided Generations bar, but Quick Replies do not. On a phone the Extension Actions tray appears only when it has controls to show.
+- **Optional bars:** The bottom chat bar starts on and the Guided Generations bar starts off. Each has a switch in Customize ▸ Bars & Panels ▸ Bottom Bar (Show Bottom Chat Bar, Show Guided Generations Bar) and a Show or Hide item in the composer's Chat Actions menu. The Input History buttons follow the Guided Generations bar, but Quick Replies do not. On a phone the Extension Actions tray appears only when it has controls to show.
 - **The Single Shell Rule:** There is no Shell Style picker, and stored legacy `sb-theme` values are ignored.
+
+### Settings Pages
+
+Customize has at most 13 pages, at most 5 in each category. A separator divides the categories on desktop and phone. The categories have no headings and the separators hide during a search.
+
+- **App:** Appearance, Backgrounds & Effects, Interface, Bars & Panels.
+- **Chat:** Chat Style, Messages, Replies, Characters & Prompts.
+- **System:** Extensions, Data, Thumbnails, Server, Logs.
+
+A preference page has at most 25 visible rows, a group at most 10. A wrapper that holds several settings counts each. Editors, lists of data and logs do not count, so the row limits do not apply to Extensions, Logs, the Prompt Editor or the Agents dashboard.
+
+Backend keeps these page limits. The Sampling group has a limit of 13 rows for Chat Completion and 14 for Text Completion. The other groups keep the limit of 10.
+
+| Page | Chat Completion (OpenAI) | Text Completion (ooba) |
+|---|---:|---:|
+| Connections | 15 | 10 |
+| Sampling | 31 | 48 |
+| Presets | 32 | 30 |
+| Formatting | 14 | 19 |
+
+At a limit, in order:
+
+1. Put a new setting on the page of its subject while that page has room.
+2. If the page is full, move a group used only occasionally to a subpage, as GNOME Settings does with Night Light in Displays. The subpage opens in the content pane, one level deep, with a Back button. It has no subpage of its own. The sidebar stays as it is.
+3. A new page needs a new subject. If Customize is full, merge two short pages of one category first.
+4. If none of these fits, the maintainers decide whether System becomes a section of its own beside Backend and Customize.
+
+Only the maintainers raise a limit. A change to a limit changes this document and its test together.
 
 ## Quick Switcher
 

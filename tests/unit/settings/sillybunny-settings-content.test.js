@@ -5,7 +5,7 @@ import { describe, test, expect, beforeAll, afterAll, afterEach } from '@jest/gl
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CLASSIC_SCROLLBARS_ATTRIBUTE, SB_DATA_SECURITY_CONTAINER_ID, SB_FLAT_SECTION_CLASS, SB_FLAT_SECTION_TOP_CLASS, SB_SETTINGS_SECTION_ORDER, flattenNestedSettingsDrawers, measureScrollbarWidth, splitUserSettingsContent, syncClassicScrollbars } from '../../../public/scripts/sillybunny-settings-content.js';
+import { CLASSIC_SCROLLBARS_ATTRIBUTE, SB_DATA_SECURITY_CONTAINER_ID, SB_USER_SETTINGS_CONTAINER_IDS, SB_FLAT_SECTION_CLASS, SB_FLAT_SECTION_TOP_CLASS, SB_SETTINGS_SECTION_ORDER, flattenNestedSettingsDrawers, measureScrollbarWidth, splitUserSettingsContent, syncClassicScrollbars } from '../../../public/scripts/sillybunny-settings-content.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const indexHtml = readFileSync(path.join(repoRoot, 'public', 'index.html'), 'utf8');
@@ -78,7 +78,7 @@ describe('Messages settings groups', () => {
         ['auto-continue', '#auto_continue_enabled', ['auto_continue_enabled', 'auto_continue_allow_chat_completions', 'auto_continue_target_length']],
         ['smooth-streaming', '#smooth_streaming', ['smooth_streaming', 'smooth_streaming_no_think', 'smooth_streaming_speed']],
     ])('%s is its own group, led by the switch that enables it', (id, enabler, controls) => {
-        const body = bodyOf(splitAuthoredSettings().messages, id);
+        const body = bodyOf(splitAuthoredSettings().replies, id);
         expect(body.dataset.sbEnabledBy).toBe(enabler);
         const ids = controls.map(control => body.querySelector(`#${control}`)?.id);
         expect(ids).toEqual(controls);
@@ -87,8 +87,8 @@ describe('Messages settings groups', () => {
     });
 
     test('the swipes group is titled Swipes, and Smooth Streaming has no description of its own', () => {
-        const { messages } = splitAuthoredSettings();
-        const heading = id => messages.querySelector(`[data-sb-category="${id}"] .sb-settings-category-heading`);
+        const { replies } = splitAuthoredSettings();
+        const heading = id => replies.querySelector(`[data-sb-category="${id}"] .sb-settings-category-heading`);
         expect(heading('swipes').querySelector('.sb-settings-category-title').textContent).toBe('Swipes');
         expect(heading('swipes').querySelector('.sb-settings-category-title').dataset.i18n).toBe('Swipes');
         expect(heading('smooth-streaming').querySelector('.sb-settings-category-title').textContent).toBe('Smooth Streaming');
@@ -96,7 +96,7 @@ describe('Messages settings groups', () => {
     });
 
     test('the Smooth Streaming slider is titled Speed', () => {
-        const row = splitAuthoredSettings().messages.querySelector('#smooth_streaming_speed_control');
+        const row = splitAuthoredSettings().replies.querySelector('#smooth_streaming_speed_control');
         expect(row.querySelector('.ds-row-label').textContent).toBe('Speed');
         expect(row.querySelector('.ds-row-label').dataset.i18n).toBe('Speed');
         expect(row.querySelector('#smooth_streaming_speed_counter').getAttribute('aria-label')).toBe('Speed');
@@ -128,13 +128,13 @@ describe('Interface settings groups', () => {
     });
 
     const order = SB_SETTINGS_SECTION_ORDER.interface;
-    const byId = id => order.entries.find(entry => entry.id === id);
+    const byId = id => [...order.entries, ...SB_SETTINGS_SECTION_ORDER.bars.entries].find(entry => entry.id === id);
 
     test('is built to the page contract, with the page-level groups in reading order', () => {
         expect(order.contract).toBe(true);
         expect(order.entries.map(entry => entry.id ?? 'section')).toEqual([
-            'interface', 'desktop', 'mobile', 'bottom-bar',
-            'typing', 'section', 'stscript', 'moving-ui', 'miscellaneous',
+            'interface', 'desktop', 'mobile',
+            'typing', 'section', 'stscript', 'miscellaneous', 'settings-controls',
         ]);
     });
 
@@ -153,7 +153,7 @@ describe('Interface settings groups', () => {
     });
 
     test('the lists that the page builds at run time are named by their ids', () => {
-        expect(order.entries.filter(entry => entry.body).map(entry => entry.body)).toEqual([
+        expect([...order.entries, ...SB_SETTINGS_SECTION_ORDER.bars.entries].filter(entry => entry.body).map(entry => entry.body)).toEqual([
             '#sb-interface-settings-body',
             '#sb-desktop-settings-outlet',
             '#sb-mobile-settings-outlet',
@@ -173,24 +173,24 @@ describe('Interface settings groups', () => {
     test('the groups that the order names from the markup are the group headings, once the order has run', () => {
         const split = splitAuthoredSettings();
         const titles = [...split.interface.querySelectorAll('.sb-settings-category-title')];
-        expect(titles.map(title => title.textContent.trim())).toEqual(['Typing', 'STscript Settings', 'MovingUI', 'Miscellaneous']);
+        expect(titles.map(title => title.textContent.trim())).toEqual(['Typing', 'STscript Settings', 'Miscellaneous', 'Settings Controls']);
         expect(titles.every(title => title.classList.contains('ds-pref-group-heading'))).toBe(true);
     });
 });
 
-describe('Appearance settings groups', () => {
-    const order = SB_SETTINGS_SECTION_ORDER.appearance;
+describe('Interface and Bars settings groups', () => {
+    const order = SB_SETTINGS_SECTION_ORDER.interface;
 
     test('puts Slider Mode in the place of the Zen Sliders and Mad Lab Mode switches', () => {
-        const visual = order.entries.find(entry => entry.id === 'visual-toggles');
+        const visual = order.entries.find(entry => entry.id === 'settings-controls');
         expect(visual.rows).toContain('#sb-slider-mode');
         expect(visual.rows).not.toContain('#enableZenSliders');
         expect(visual.rows).not.toContain('#enableLabMode');
-        expect(visual.rows.indexOf('#sb-slider-mode')).toBe(visual.rows.indexOf('#expandMessageActions') + 1);
+        expect(visual.rows.indexOf('#sb-slider-mode')).toBe(0);
     });
 
     test('names one Top Bar Label group and one Custom Text group, with none for the phone', () => {
-        const sections = order.entries.map(entry => entry.section).filter(Boolean);
+        const sections = SB_SETTINGS_SECTION_ORDER.bars.entries.map(entry => entry.section).filter(Boolean);
         expect(sections).toEqual(expect.arrayContaining(['#sb-topbar-label-drawer', '[data-sb-category="topbar-custom-text"]']));
         expect(sections.filter(section => /mobile/.test(section))).toEqual([]);
     });
@@ -375,9 +375,9 @@ describe('Search aliases of regrouped settings', () => {
     const aliasesOf = (container, selector) => container.querySelector(selector)?.getAttribute('data-sb-search-aliases') ?? null;
 
     test('a group keeps the name it had before as a pipe-separated alias', () => {
-        const { messages, interface: interfacePage } = splitAuthoredSettings();
+        const { replies, interface: interfacePage } = splitAuthoredSettings();
         for (const id of ['swipes', 'auto-swipe', 'auto-continue']) {
-            expect(aliasesOf(messages, `[data-sb-category="${id}"]`)).toBe('Swipes and Continue');
+            expect(aliasesOf(replies, `[data-sb-category="${id}"]`)).toBe('Swipes and Continue');
         }
         expect(aliasesOf(interfacePage, '[data-sb-category="stscript"]')).toBe('Parser Flags');
     });
@@ -388,8 +388,8 @@ describe('Search aliases of regrouped settings', () => {
     });
 
     test('a group without a former name has no alias attribute', () => {
-        const { messages } = splitAuthoredSettings();
-        expect(aliasesOf(messages, '[data-sb-category="smooth-streaming"]')).toBeNull();
+        const { replies } = splitAuthoredSettings();
+        expect(aliasesOf(replies, '[data-sb-category="smooth-streaming"]')).toBeNull();
     });
 });
 
@@ -483,7 +483,7 @@ describe('settings rows inventory guard', () => {
         return null;
     }
 
-    test.each(['appearance', 'interface', 'messages'])('every control in %s sits in an ordered group or the allow-list, with no stale allow-list entries', (tab) => {
+    test.each(Object.keys(SB_USER_SETTINGS_CONTAINER_IDS))('every control in %s sits in an ordered group or the allow-list, with no stale allow-list entries', (tab) => {
         const { split } = splitWithOriginal();
         const root = split[tab];
         const order = SB_SETTINGS_SECTION_ORDER[tab];
@@ -547,7 +547,7 @@ describe('settings rows inventory guard', () => {
         const matchedRuntimeKeys = new Set();
         const unresolved = [];
 
-        for (const tab of ['appearance', 'interface', 'messages']) {
+        for (const tab of Object.keys(SB_USER_SETTINGS_CONTAINER_IDS)) {
             const root = split[tab];
             for (const entry of SB_SETTINGS_SECTION_ORDER[tab].entries) {
                 if (!Array.isArray(entry.rows)) continue;

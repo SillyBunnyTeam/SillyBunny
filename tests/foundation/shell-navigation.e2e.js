@@ -13,7 +13,7 @@ const layerTwoControls = [
 
 const expectedShellTabs = {
     left: ['connections', 'sampling', 'prompting', 'editor', 'context', 'agents'],
-    right: ['appearance', 'extensions', 'interface', 'messages', 'data-security', 'logs'],
+    right: ['appearance', 'backgrounds', 'interface', 'bars', 'chat-style', 'messages', 'replies', 'characters-prompts', 'extensions', 'data-security', 'thumbnails', 'server', 'logs'],
 };
 
 test.beforeEach(async ({ page, baseURL }) => {

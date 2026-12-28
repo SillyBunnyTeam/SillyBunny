@@ -21,6 +21,13 @@ const SETTINGS_TABS = [
     { id: 'context', shell: 'left' },
     { id: 'agents', shell: 'left' },
     { id: 'appearance', shell: 'right' },
+    { id: 'backgrounds', shell: 'right' },
+    { id: 'bars', shell: 'right' },
+    { id: 'chat-style', shell: 'right' },
+    { id: 'replies', shell: 'right' },
+    { id: 'characters-prompts', shell: 'right' },
+    { id: 'thumbnails', shell: 'right' },
+    { id: 'server', shell: 'right' },
     { id: 'interface', shell: 'right' },
     { id: 'messages', shell: 'right' },
     { id: 'extensions', shell: 'right' },
@@ -385,6 +392,29 @@ test.describe('Settings switch-row consistency', () => {
 test.describe('Settings header consistency', () => {
     test.beforeEach(async ({ page, baseURL }) => loadSettings(page, baseURL));
 
+    for (const target of ['[name="themeToggles"]', '#AppearanceSection']) {
+        test(`Appearance shows a late extension setting in ${target}`, async ({ page }) => {
+            const panel = await openSettingsTab(page, 'appearance', 'right');
+            await panel.locator(target).evaluate(host => {
+                const row = document.createElement('label');
+                row.innerHTML = '<input type="checkbox">Extension setting';
+                host.append(row);
+            });
+            const setting = panel.getByRole('checkbox', { name: 'Extension setting' });
+            await expect(setting).toBeVisible();
+            await setting.check();
+            await expect(setting).toBeChecked();
+            await expect(panel.locator('#enableLabMode')).toBeHidden();
+        });
+    }
+
+    test('revealSetting follows a moved control and falls back to the requested page for a missing control', async ({ page }) => {
+        await page.evaluate(() => window.SillyBunnyShell.revealSetting('right', 'appearance', '#messageTimerEnabled'));
+        await expect(page.locator('[data-sb-panel="chat-style"] #messageTimerEnabled')).toBeInViewport();
+        await page.evaluate(() => window.SillyBunnyShell.revealSetting('right', 'settings', '#missing-control'));
+        await expect(page.locator('[data-sb-panel="appearance"]')).toBeVisible();
+    });
+
     test('Customize headers use the Messages category-title metric', async ({ page }) => {
         const messages = await openSettingsTab(page, 'messages', 'right');
         const reference = await messages.locator('.sb-settings-category-title:visible').first().evaluate(title => {
@@ -398,7 +428,7 @@ test.describe('Settings header consistency', () => {
             };
         });
 
-        for (const tab of ['appearance', 'interface', 'messages', 'data-security', 'logs']) {
+        for (const tab of ['appearance', 'backgrounds', 'interface', 'bars', 'chat-style', 'messages', 'replies', 'characters-prompts', 'data-security', 'thumbnails', 'server', 'logs']) {
             const panel = await openSettingsTab(page, tab, 'right');
             const failures = await panel.locator('.sb-settings-flat-header:visible').evaluateAll((headers, expected) => headers.flatMap(header => {
                 const title = header.querySelector('.sb-settings-category-title');
@@ -419,15 +449,15 @@ test.describe('Settings header consistency', () => {
         }
     });
 
-    test('Messages keeps a dependent set in its own group and leaves its rows insensitive while the switch is off', async ({ page }) => {
-        const messages = await openSettingsTab(page, 'messages', 'right');
+    test('Replies keeps a dependent set in its own group and leaves its rows insensitive while the switch is off', async ({ page }) => {
+        const replies = await openSettingsTab(page, 'replies', 'right');
         const groups = [
             ['auto-swipe', '#auto_swipe', ['#auto_swipe_minimum_length', '#auto_swipe_blacklist', '#auto_swipe_blacklist_threshold']],
             ['auto-continue', '#auto_continue_enabled', ['#auto_continue_allow_chat_completions', '#auto_continue_target_length']],
             ['smooth-streaming', '#smooth_streaming', ['#smooth_streaming_no_think', '#smooth_streaming_speed']],
         ];
         for (const [group, enabler, dependents] of groups) {
-            const body = messages.locator(`[data-sb-category="${group}"] > .sb-settings-category-body`);
+            const body = replies.locator(`[data-sb-category="${group}"] > .sb-settings-category-body`);
             await expect(body.locator('.ds-row').first().locator(enabler), `${group} starts with its switch`).toHaveCount(1);
             const input = body.locator(enabler);
             await input.setChecked(false);
@@ -444,16 +474,16 @@ test.describe('Settings header consistency', () => {
     test('Messages fields are select, spin and text-area rows with plain titles', async ({ page }) => {
         const messages = await openSettingsTab(page, 'messages', 'right');
         await expect(messages.locator('.ds-select-row:has(#send_on_enter)')).toHaveCount(1);
-        await expect(messages.locator('.ds-row--spin:has(#ooc_context_depth)')).toHaveCount(1);
-        await expect(messages.locator('.ds-row-textarea:has(#auto_swipe_blacklist)')).toHaveCount(1);
-        const titles = await messages.locator('.ds-pref-group .ds-row-label').evaluateAll(labels => labels.map(label => label.textContent.trim()).filter(Boolean));
+        await expect((await openSettingsTab(page, 'characters-prompts', 'right')).locator('.ds-row--spin:has(#ooc_context_depth)')).toHaveCount(1);
+        await expect((await openSettingsTab(page, 'replies', 'right')).locator('.ds-row-textarea:has(#auto_swipe_blacklist)')).toHaveCount(1);
+        const titles = await page.locator('[data-sb-panel="messages"], [data-sb-panel="replies"], [data-sb-panel="characters-prompts"]').locator('.ds-pref-group .ds-row-label').evaluateAll(labels => labels.map(label => label.textContent.trim()).filter(Boolean));
         expect(titles.filter(title => /[:：]$/.test(title)), 'row titles that still end in a colon').toEqual([]);
     });
 
-    test('Messages titles its swipes group Swipes, leaves Smooth Streaming without a description and names the slider Speed', async ({ page }) => {
-        const messages = await openSettingsTab(page, 'messages', 'right');
-        await expect(messages.locator('[data-sb-category="swipes"] .sb-settings-category-title')).toHaveText('Swipes');
-        const smooth = messages.locator('[data-sb-category="smooth-streaming"]');
+    test('Replies titles its swipes group Swipes, leaves Smooth Streaming without a description and names the slider Speed', async ({ page }) => {
+        const replies = await openSettingsTab(page, 'replies', 'right');
+        await expect(replies.locator('[data-sb-category="swipes"] .sb-settings-category-title')).toHaveText('Swipes');
+        const smooth = replies.locator('[data-sb-category="smooth-streaming"]');
         await expect(smooth.locator('.sb-settings-category-title')).toHaveText('Smooth Streaming');
         await expect(smooth.locator('.sb-settings-category-heading small')).toHaveCount(0);
         await expect(smooth.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
@@ -475,10 +505,10 @@ test.describe('Settings header consistency', () => {
             await expect(row.locator('.ds-row__chevron'), `${title} arrow`).toHaveCount(arrow ? 1 : 0);
             await expect(row.locator('.ds-row-subtitle'), `${title} subtitle`).toHaveCount(0);
         }
-        await expect(dataSecurity.locator('[data-sb-editor-field="updates-restart"] .ds-pref-group-subtitle'))
+        await expect((await openSettingsTab(page, 'server', 'right')).locator('[data-sb-editor-field="updates-restart"] .ds-pref-group-subtitle'))
             .toHaveText('Updates use Git and only run when the repository can fast-forward cleanly.');
-        const actions = dataSecurity.locator('[data-sb-editor-field="thumbnail-actions"]');
-        await expect(actions.locator('.ds-pref-group-heading')).toHaveText('Thumbnail Actions');
+        const actions = (await openSettingsTab(page, 'thumbnails', 'right')).locator('[data-sb-editor-field="thumbnail-actions"]');
+        await expect(actions.locator('.ds-pref-group-heading')).toHaveText('Actions');
         await expect(actions.locator('.ds-pref-group-heading')).not.toHaveAttribute('data-sb-copy-placeholder', /.*/);
         await expect(actions.locator('.ds-pref-group-subtitle')).toHaveCount(0);
         await expect(actions.locator('.ds-button-row')).toHaveText(['Use Desktop Recommended', 'Use Mobile Recommended', 'Save Thumbnails', 'Save & Clear Cache', 'Clear Cache Only']);
@@ -497,7 +527,7 @@ test.describe('Settings header consistency', () => {
     });
 
     test('a select row and a spin row on a settings page show the focus ring when the keyboard reaches their control', async ({ page }) => {
-        const messages = await openSettingsTab(page, 'messages', 'right');
+        const messages = await openSettingsTab(page, 'characters-prompts', 'right');
         const select = messages.locator('.ds-pref-group > .ds-row.ds-select-row:not(.is-insensitive)').first();
         const spin = messages.locator('.ds-pref-group > .ds-row.ds-row--spin:not(.is-insensitive)').first();
         for (const [row, control, name] of [
@@ -532,13 +562,13 @@ test.describe('Settings header consistency', () => {
         const appearance = await openSettingsTab(page, 'appearance', 'right');
         const appearanceMetrics = await appearance.evaluate(root => {
             const pageSize = root.querySelector('[data-sb-category="page-size"]');
-            const visual = root.querySelector('[data-sb-category="visual-toggles"]');
+            const visual = document.querySelector('[data-sb-category="effects"]');
             const borderTop = element => element ? getComputedStyle(element).borderTopWidth : null;
             return { pageSizeBorderTop: borderTop(pageSize), visualBorderTop: borderTop(visual) };
         });
         expect(appearanceMetrics).toEqual({ pageSizeBorderTop: '0px', visualBorderTop: '0px' });
 
-        const topbar = appearance.locator('#sb-topbar-label-drawer:visible');
+        const topbar = (await openSettingsTab(page, 'bars', 'right')).locator('#sb-topbar-label-drawer:visible');
         const topbarMetrics = await topbar.evaluate(group => {
             const title = group.querySelector('.ds-pref-group-heading');
             const row = group.querySelector('.ds-row-switch');
@@ -558,7 +588,7 @@ test.describe('Settings header consistency', () => {
         });
 
         await page.setViewportSize({ width: 390, height: 844 });
-        const mobileAppearance = await openSettingsTab(page, 'appearance', 'right');
+        const mobileAppearance = await openSettingsTab(page, 'bars', 'right');
         const mobileTopbar = mobileAppearance.locator('#sb-topbar-label-drawer:visible');
         const mobileTitleMetrics = await mobileTopbar.locator('.ds-pref-group-heading').evaluate(title => ({
             visible: title.getBoundingClientRect().height > 0,
@@ -1073,12 +1103,13 @@ test.describe('Customize consistency', () => {
         );
         expect(colorRows).toEqual([10]);
         await expect(appearance.locator('[data-sb-category="page-size"] .ds-row-slider')).toHaveCount(7);
-        await expect(appearance.locator('#sb-background-settings-controls #background-blur-block, #sb-background-settings-controls #background-opacity-block')).toHaveCount(2);
+        await expect((await openSettingsTab(page, 'backgrounds', 'right')).locator('#sb-background-settings-controls #background-blur-block, #sb-background-settings-controls #background-opacity-block')).toHaveCount(2);
         // 19: Tags as Folders was retired for full folder support (#bogus_folders stays as a hidden transport), and Zen Sliders and
         // Mad Lab Mode are one Slider Mode choice of three, a toggle row.
-        await expect(appearance.locator('[data-sb-category="visual-toggles"] .ds-row-switch')).toHaveCount(19);
-        await expect(appearance.locator('[data-sb-category="visual-toggles"] #sb-slider-mode .sb-boolean-radio-option')).toHaveCount(3);
+        await expect(page.locator(':is([data-sb-category="effects"], [data-sb-category="settings-controls"], [data-sb-category="avatars"], [data-sb-category="message-details"], [data-sb-category="controls"]) .ds-row-switch')).toHaveCount(19);
+        await expect(page.locator('[data-sb-category="settings-controls"] #sb-slider-mode .sb-boolean-radio-option')).toHaveCount(3);
         await expect(appearance.locator('#bogus_folders')).toBeHidden();
+        await openSettingsTab(page, 'appearance', 'right');
         const themeMenu = appearance.locator('[data-sb-category="ui-theme"] .ds-select-row__menu');
         await expect(themeMenu).toHaveAccessibleName('Theme Actions');
         await expect(themeMenu).toHaveAttribute('title', 'Theme Actions');
@@ -1104,10 +1135,10 @@ test.describe('Backgrounds settings consistency', () => {
                     $('#themes').val(theme).trigger('change');
                     document.documentElement.dataset.sbCompactMode = String(compact);
                 }, { theme, compact });
-                await openSettingsTab(page, 'appearance', 'right');
+                await openSettingsTab(page, 'backgrounds', 'right');
                 await ensureAnimatedBackgroundPanel(page);
                 await openSettingsTab(page, 'interface', 'right');
-                const appearance = await openSettingsTab(page, 'appearance', 'right');
+                const appearance = await openSettingsTab(page, 'backgrounds', 'right');
                 await page.evaluate(() => document.fonts.ready);
                 const animated = await expectAnimatedBackgroundStructure(appearance);
 
@@ -1210,12 +1241,12 @@ test.describe('Backgrounds settings consistency', () => {
         await page.route(assetRouteRegex('/scripts/extensions/third-party/BunnyPresetTools/content.js'), route => route.fulfill({ contentType: 'text/javascript', body: '' }));
         await loadSettings(page, baseURL);
         await page.setViewportSize({ width: 390, height: 844 });
-        const appearance = await openSettingsTab(page, 'appearance', 'right');
+        const appearance = await openSettingsTab(page, 'backgrounds', 'right');
         await ensureAnimatedBackgroundPanel(page);
         await expectAnimatedBackgroundStructure(appearance, { geometry: false });
         // The section order moves the panel out of the Backgrounds gallery at a time that depends on load, and the gallery's
         // button rules (`#sb-settings-page #Backgrounds .menu_button`) stop matching its buttons when it does. Measure where it ends up.
-        await page.evaluate(() => document.getElementById('sb-appearance-content').append(document.getElementById('bpt-animated-bg-panel')));
+        await page.evaluate(() => document.getElementById('sb-backgrounds-content').append(document.getElementById('bpt-animated-bg-panel')));
         const sources = appearance.locator('#bpt-animated-bg-sources');
         await sources.evaluate(container => {
             for (const source of ['https://example.invalid/loop.mp4', `https://example.invalid/${'long-source-'.repeat(20)}.mp4`]) {
@@ -1270,18 +1301,18 @@ test.describe('Backgrounds settings consistency', () => {
         // The extension's one-second bootstrap would otherwise overwrite the fixture's control state.
         await page.route(assetRouteRegex('/scripts/extensions/third-party/BunnyPresetTools/content.js'), route => route.fulfill({ contentType: 'text/javascript', body: '' }));
         await loadSettings(page, baseURL);
-        const appearance = await openSettingsTab(page, 'appearance', 'right');
+        const appearance = await openSettingsTab(page, 'backgrounds', 'right');
         await ensureAnimatedBackgroundPanel(page);
         await expect(page.locator('#bpt-animated-bg-panel')).toHaveAttribute('data-sb-background-presented', 'true');
         const animated = await expectAnimatedBackgroundStructure(appearance, { geometry: false });
         const initialMarkup = await animated.evaluate(panel => panel.outerHTML);
         await page.evaluate(async () => {
             const { normalizeSettingsPresentation } = await import('/scripts/sillybunny-settings-presentation.js');
-            const appearance = document.querySelector('[data-sb-panel="appearance"]');
-            for (let pass = 0; pass < 3; pass++) normalizeSettingsPresentation(appearance, { name: 'appearance' });
+            const appearance = document.querySelector('[data-sb-panel="backgrounds"]');
+            for (let pass = 0; pass < 3; pass++) normalizeSettingsPresentation(appearance, { name: 'backgrounds' });
         });
         await openSettingsTab(page, 'interface', 'right');
-        await openSettingsTab(page, 'appearance', 'right');
+        await openSettingsTab(page, 'backgrounds', 'right');
         expect(await animated.evaluate(panel => panel.outerHTML)).toBe(initialMarkup);
 
         const preserved = await animated.evaluate(panel => {
@@ -1369,7 +1400,7 @@ test.describe('Settings entry regressions', () => {
                 const ids = [`sb-${mode}-button-scale-input`, ...barIds];
                 const interfacePanel = page.locator('[data-sb-panel="interface"]');
                 const outlet = interfacePanel.locator(`#sb-${mode}-settings-outlet`);
-                const bottomBar = interfacePanel.locator('#sb-bottom-bar-settings');
+                const bottomBar = page.locator('#sb-bottom-bar-settings');
                 // Compact Mode is one stored value on every device, so its one switch belongs to the page's first group.
                 const firstGroup = interfacePanel.locator('#sb-interface-settings-body');
 
@@ -1381,6 +1412,10 @@ test.describe('Settings entry regressions', () => {
                     await expect(outlet).toHaveClass(/ds-pref-group/);
                     await expect(firstGroup).toHaveClass(/ds-pref-group/);
                     await expect(outlet.locator(`#sb-${mode}-button-scale-input`)).toBeVisible();
+                    await expect(firstGroup.locator('#sb-compact-mode-input')).toBeVisible();
+                    await expectSwitchSemantics(outlet);
+                    await expectSwitchSemantics(firstGroup);
+                    await openPage(page, 'right:bars');
                     for (const id of barIds) {
                         const input = bottomBar.locator(`#${id}`);
                         await expect(input).toHaveCount(1);
@@ -1389,10 +1424,9 @@ test.describe('Settings entry regressions', () => {
                     await expect(bottomBar.locator('#sb-bottom-bar-scale-input')).toBeVisible();
                     await expect(page.locator('#sb-mobile-bottom-bar-visible-input, #sb-mobile-gg-bar-visible-input')).toHaveCount(0);
                     await expect(page.locator('[data-sb-bottom-bar-visible-input], [data-sb-gg-bar-visible-input]')).toHaveCount(2);
-                    await expect(firstGroup.locator('#sb-compact-mode-input')).toBeVisible();
-                    await expectSwitchSemantics(outlet);
+                    await expect(bottomBar).toBeVisible();
                     await expectSwitchSemantics(bottomBar);
-                    await expectSwitchSemantics(firstGroup);
+                    await openPage(page, 'right:interface');
                     const anatomy = await page.evaluate(({ ids, mode }) => ids.every(id => {
                         const input = document.getElementById(id);
                         const group = id.endsWith('button-scale-input') ? `sb-${mode}-settings-outlet` : 'sb-bottom-bar-settings';
@@ -1481,13 +1515,14 @@ test.describe('Settings entry regressions', () => {
                 const headings = interfacePanel.locator('.sb-settings-category:visible > .sb-settings-category-header .ds-pref-group-heading');
                 await expect(headings.first()).toHaveText('General');
                 const titles = await headings.allTextContents();
-                expect(titles.slice(0, 3)).toEqual(['General', mobile ? 'Mobile' : 'Desktop', 'Bottom Bar']);
-                const group = interfacePanel.locator('.sb-settings-category[data-sb-category="bottom-bar"]');
+                expect(titles.slice(0, 3)).toEqual(['General', mobile ? 'Mobile' : 'Desktop', 'Typing']);
+                const group = page.locator('.sb-settings-category[data-sb-category="bottom-bar"]');
                 await expect(group.locator('.sb-settings-category-header small')).toHaveCount(0);
                 await expect(group.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
                 const descriptionOf = id => interfacePanel.locator(`.sb-settings-category[data-sb-category="${id}"] .sb-settings-category-header small`);
                 await expect(descriptionOf('interface')).toHaveText('Choose the splash character and Compact Mode');
                 await expect(descriptionOf('mobile')).toHaveText('Adjust the button size on phones');
+                await openPage(page, 'right:bars');
                 for (const id of ['sb-bottom-bar-scale-input', 'sb-desktop-bottom-bar-visible-input', 'sb-desktop-gg-bar-visible-input']) {
                     await expect(group.locator(`#${id}`)).toBeVisible();
                 }

@@ -1008,7 +1008,7 @@ const settingsSearchNoMatch = status({
     primaryFlow: true,
 });
 
-const SERVER_TOOLS_SCRIPT = /\/sillybunny-server-tools(?:-[a-f0-9]{12})?\.js(?:\?[^#]*)?$/;
+const SERVER_TOOLS_SCRIPT = /\/sillybunny-data-security(?:-[a-f0-9]{12})?\.js(?:\?[^#]*)?$/;
 const DATA_SECURITY_STATUS = '[data-sb-panel="data-security"] .sb-status-page';
 
 const settingsPanelError = status({
@@ -1368,7 +1368,7 @@ const backgroundsChatEmpty = status({
     async open(page) {
         // The Chat tab lists the backgrounds that the open chat has saved, and no chat is open here; the list is cleared anyway.
         await page.evaluate(() => { delete window.SillyTavern.getContext().chatMetadata.chat_backgrounds; });
-        await openPage(page, 'right:appearance');
+        await openPage(page, 'right:backgrounds');
         await page.locator('#bg_tabs a[href="#bg_chat_tab"]').click();
         await reveal(page, BACKGROUNDS_HINT);
         await settle(page);

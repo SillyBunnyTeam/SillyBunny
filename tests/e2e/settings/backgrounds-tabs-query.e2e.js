@@ -34,7 +34,7 @@ async function openApp(page, path) {
 }
 
 async function openBackgroundsPage(page) {
-    await openPage(page, 'right:appearance');
+    await openPage(page, 'right:backgrounds');
     await expect(page.locator('#bg_tabs')).toBeVisible();
 }
 

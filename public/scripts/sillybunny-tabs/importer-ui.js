@@ -543,7 +543,7 @@ export function createImporterUiController({
     }
 
     function injectSillyTavernImportCard(host, { buildImportGroup }) {
-        // Import & Restore lives on the Data & Security tab. It is injected only when that panel is built:
+        // Import & Restore lives on the Data tab. It is injected only when that panel is built:
         // before then the settings container is detached, and an earlier call would paint the group into
         // another tab.
         if (!(host instanceof HTMLElement) || host.querySelector('#sb-import-card')) {

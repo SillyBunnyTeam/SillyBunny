@@ -78,10 +78,10 @@ const TOPICS_BY_SECTION = [
     ]],
     ['appearance', 'Appearance', [
         ['change-the-theme', 'Change the Theme', 'task', 'ui-theme'],
-        ['change-the-chat-style', 'Change the Chat Style', 'task', 'appearance'],
+        ['change-the-chat-style', 'Change the Chat Style', 'task', 'chat-style'],
         ['use-custom-fonts', 'Use Custom Fonts', 'task', 'appearance'],
         ['add-custom-css', 'Add Custom CSS', 'task', 'appearance'],
-        ['change-the-background', 'Change the Background', 'task', 'appearance'],
+        ['change-the-background', 'Change the Background', 'task', 'backgrounds'],
         ['arrange-the-interface', 'Change the Layout', 'task', 'interface'],
     ]],
     ['extensions', 'Extensions', [
@@ -94,9 +94,9 @@ const TOPICS_BY_SECTION = [
     ['data-and-updates', 'Data and Updates', [
         ['import-from-sillytavern', 'Import From SillyTavern', 'task', 'data-security'],
         ['back-up-and-restore-your-data', 'Back Up and Restore Your Data', 'task', 'data-security'],
-        ['update-sillybunny', 'Update SillyBunny', 'task', 'data-security'],
+        ['update-sillybunny', 'Update SillyBunny', 'task', 'server'],
         ['where-your-data-is-kept', 'Where Your Data Is Kept', 'concept', null],
-        ['use-accounts', 'Turn On User Accounts', 'task', 'data-security'],
+        ['use-accounts', 'Turn On User Accounts', 'task', 'server'],
         ['use-the-android-app', 'Use the Android App', 'task', null],
     ]],
     ['troubleshooting', 'Troubleshooting', [

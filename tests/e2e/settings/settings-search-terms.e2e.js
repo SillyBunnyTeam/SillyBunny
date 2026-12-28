@@ -7,19 +7,30 @@ import { showSettingsSidebar } from '../../support/helpers/settings-phone-pane.j
 const destinations = [
     ['right:appearance', 'Customize · Appearance', [
         ['chat width', 'Page Width'], ['narrow', 'Page Width'], ['wide', 'Page Width'],
-        ['dark mode', 'UI Theme'], ['light mode', 'UI Theme'], ['transparency', 'Background Visibility'],
+        ['dark mode', 'UI Theme'], ['light mode', 'UI Theme'],
         ['bigger text', 'Global Font Size'], ['text size', 'Global Font Size'], ['text colour', 'Main Text'],
         ['clarity margin', 'Margin Size'],
     ]],
-    ['right:interface', 'Customize · Interface', [
+    ['right:backgrounds', 'Customize · Backgrounds & Effects', [['transparency', 'Background Visibility']]],
+    ['right:interface', 'Customize · Interface', [['draft', 'Restore User Input']]],
+    ['right:chat-style', 'Customize · Chat Style', [['waifu mode', 'Visual Novel Mode']]],
+    ['right:server', 'Customize · Server', [['check for updates', 'Check for Updates']]],
+    ['right:thumbnails', 'Customize · Thumbnails', [['save thumbnails', 'Save Thumbnails']]],
+    ['right:bars', 'Customize · Bars & Panels', [
         ['hide bar', 'Show Bottom Chat Bar'], ['toolbar', 'Show Guided Generations Bar'],
-        ['input bar', 'Bottom Bar Size'], ['input history', 'Show Guided Generations Bar'], ['previous messages', 'Show Guided Generations Bar'], ['draft', 'Restore User Input'],
+        ['input bar', 'Bottom Bar Size'], ['input history', 'Show Guided Generations Bar'], ['previous messages', 'Show Guided Generations Bar'],
     ]],
     ['right:messages', 'Customize · Messages', [
-        ['autosave', 'Auto-save Message Edits'], ['jailbreak', 'Prefer Char. Instructions'],
-        ['system prompt', 'Prefer Char. Prompt'], ['swipe behaviour', 'Image Swipe Behavior'],
+        ['autosave', 'Auto-save Message Edits'], ['Miscellaneous Reload Chat', 'Reload Chat'],
     ]],
-    ['right:data-security', 'Customize · Data & Security', [
+    ['right:characters-prompts', 'Customize · Characters & Prompts', [
+        ['jailbreak', 'Prefer Char. Instructions'],
+        ['system prompt', 'Prefer Char. Prompt'],
+    ]],
+    ['right:replies', 'Customize · Replies', [
+        ['swipe behaviour', 'Image Swipe Behavior'],
+    ]],
+    ['right:data-security', 'Customize · Data', [
         ['login', 'Account'],
     ]],
     ['left:prompting', 'Backend · Presets', [
@@ -149,9 +160,9 @@ inEngines(() => {
         });
 
         async function checkOtherSection(page) {
-            const field = await openSearch(page, 'right:messages');
+            const field = await openSearch(page, 'right:replies');
             await field.fill('streaming');
-            await expect(page.locator('[data-sb-settings-tab="messages"] .sb-settings-tab-badge')).toBeVisible();
+            await expect(page.locator('[data-sb-settings-tab="replies"] .sb-settings-tab-badge')).toBeVisible();
             const other = page.getByRole('button', { name: /^Show in Backend, \d+ Matching Settings/ });
             await expect(other).toBeVisible({ timeout: 15000 });
             const count = Number(await other.locator('.sb-settings-tab-badge').textContent());

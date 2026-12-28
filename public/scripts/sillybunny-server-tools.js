@@ -12,13 +12,15 @@ const SB_CONSOLE_LOG_STICKY_THRESHOLD = 28;
 const SB_INSTALLER_URL = 'https://github.com/SillyBunnyTeam/SillyBunny/releases/latest';
 
 // SillyBunny: server administration is loaded only when its panels or settings search are used.
-export function createServerTools({ createElement, createShellPanel, hasServerReturnedAfterRestart, isShellOpen, isShellTabOpen, setButtonDisabled, setServerAdminMessage, setServerAdminPill, wait, waitForAuthorizedRequestHeaders }) {
+export function createServerTools({ createElement, createShellPanel, getSillyTavernContext, hasServerReturnedAfterRestart, isShellOpen, isShellTabOpen, setButtonDisabled, setServerAdminMessage, setServerAdminPill, wait, waitForAuthorizedRequestHeaders }) {
     const sbState = {
         serverAdmin: {
             refs: null,
             originalConfig: '',
             lastModifiedMs: 0,
             thumbnailLastModifiedMs: 0,
+            savedThumbnailValues: new Map(),
+            pendingStatus: false,
             thumbnailSettingsLoaded: false,
             lastStatusData: null,
             busy: false,
@@ -607,7 +609,6 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
         return { section, header, body };
     }
 
-    /** A group of the Data & Security page, built from the shared boxed-list factories. */
     function createServerSection(title, description, field, headerSuffix, searchAliases) {
         return createDataSecurityGroup({ title, description, field, headerSuffix, searchAliases });
     }
@@ -897,7 +898,7 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
             refs.configEditor.value = draftContent;
             // A textarea folds CRLF to LF. The saved text is kept in that form so the dirty check compares like with like.
             state.originalConfig = isDirty ? content.replace(/\r\n?/g, '\n') : refs.configEditor.value;
-            state.lastModifiedMs = Number(result?.lastModifiedMs ?? 0) || state.lastModifiedMs;
+            await configWritten(result);
             syncSavedAutoStash(content);
             updateServerConfigDirtyState();
             setServerAdminMessage(refs.statusNote, result?.message || 'Config saved.', 'good');
@@ -906,12 +907,11 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
             refs.autoStashCheckbox.checked = state.autoStashEnabled;
             setServerAdminMessage(refs.statusNote, error.message || 'Failed to save config.yaml.', 'danger');
         } finally {
-            state.busy = false;
-            updateServerAdminInteractivity();
+            finishAdminOperation();
         }
     }
 
-    function renderServerThumbnailSettings(data) {
+    function renderServerThumbnailSettings(data, { preserveDraft = false } = {}) {
         const state = getServerAdminState();
         const refs = getServerAdminRefs();
 
@@ -919,12 +919,50 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
             return;
         }
 
-        setThumbnailInputValues({ settings: data?.settings ?? {}, mobileSettings: data?.mobileSettings ?? {} });
+        // Reload only fields that still match the previous disk snapshot. The other page may have a draft.
+        const draft = new Map();
+        for (const [input, saved] of state.savedThumbnailValues) {
+            const value = input.type === 'checkbox' ? input.checked : input.value;
+            if (preserveDraft && value !== saved) draft.set(input, value);
+        }
+        setThumbnailInputValues(data);
+        for (const input of adminPanels.thumbnails.searchRoot.querySelectorAll('input, select')) {
+            const key = input.type === 'checkbox' ? 'checked' : 'value';
+            state.savedThumbnailValues.set(input, input[key]);
+            if (draft.has(input)) input[key] = draft.get(input);
+        }
+        if (draft.size) {
+            refs.thumbnailFormatRow.sync();
+            refs.thumbnailMobileFormatRow.sync();
+        }
         state.thumbnailLastModifiedMs = Number(data?.lastModifiedMs ?? 0) || state.thumbnailLastModifiedMs;
         state.thumbnailRecommended = data?.recommended ?? state.thumbnailRecommended;
         state.thumbnailRecommendedMobile = data?.recommendedMobile ?? state.thumbnailRecommendedMobile;
         state.thumbnailSettingsLoaded = true;
-        setServerAdminMessage(refs.thumbnailNote, 'Thumbnail settings loaded. Saving applies to new thumbnails immediately.', 'neutral');
+        if (!draft.size) {
+            setServerAdminMessage(refs.thumbnailNote, 'Thumbnail settings loaded. Saving applies to new thumbnails immediately.', 'neutral');
+        }
+    }
+
+    async function refreshThumbnailDraft(request, expectedRevision) {
+        const state = getServerAdminState();
+        try {
+            const data = await request;
+            // A later write by another client must still conflict with our draft.
+            if (expectedRevision && data.lastModifiedMs !== expectedRevision) return;
+            renderServerThumbnailSettings(data, { preserveDraft: true });
+        } catch (error) {
+            state.thumbnailSettingsLoaded = false;
+            const tone = error?.status === 403 ? 'warn' : 'danger';
+            setServerAdminMessage(state.refs.thumbnailNote, error.message || 'Failed to load thumbnail settings.', tone);
+            if (error?.status !== 403) console.error('Failed to load thumbnail settings.', error);
+        }
+    }
+
+    async function configWritten(result) {
+        const state = getServerAdminState();
+        state.lastModifiedMs = Number(result?.lastModifiedMs ?? 0) || state.lastModifiedMs;
+        await refreshThumbnailDraft(requestServerAdmin('/api/server-admin/config/thumbnail-settings/get'), state.lastModifiedMs);
     }
 
     async function waitForServerReturn(expectedRevision = '', { clearCacheBeforeReload = false, previousServerBootId = '' } = {}) {
@@ -961,10 +999,19 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
         return false;
     }
 
-    async function refreshServerAdminPanel({ includeConfig = false, forceConfig = false } = {}) {
+    function finishAdminOperation() {
+        const state = getServerAdminState();
+        state.busy = false;
+        updateServerAdminInteractivity();
+        if (!state.pendingStatus) return;
+        state.pendingStatus = false;
+        if (isShellTabOpen('right', 'server')) void refreshServerAdminPanel();
+    }
+
+    async function refreshServerAdminPanel({ forceConfig = false, thumbnailsOnly = false } = {}) {
         const state = getServerAdminState();
         const refs = getServerAdminRefs();
-        const shouldLoadConfig = includeConfig || forceConfig || !state.configLoaded;
+        const shouldLoadConfig = !thumbnailsOnly && (forceConfig || !state.configLoaded);
         const shouldLoadThumbnails = forceConfig || !state.thumbnailSettingsLoaded;
 
         if (!refs || state.busy || state.restarting) {
@@ -973,13 +1020,15 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
 
         state.busy = true;
         updateServerAdminInteractivity();
-        setServerAdminMessage(refs.statusNote, 'Loading server status…');
+        if (!thumbnailsOnly) {
+            setServerAdminMessage(refs.statusNote, 'Loading server status…');
+        }
         if (shouldLoadConfig) {
             refs.configState.textContent = state.configLoaded ? 'Refreshing…' : 'Loading…';
             refs.configState.dataset.state = 'loading';
         }
 
-        const statusPromise = requestServerAdmin('/api/server-admin/status');
+        const statusPromise = thumbnailsOnly ? null : requestServerAdmin('/api/server-admin/status');
         const configPromise = shouldLoadConfig ? requestServerAdmin('/api/server-admin/config/get') : null;
         const thumbnailPromise = shouldLoadThumbnails
             ? requestServerAdmin('/api/server-admin/config/thumbnail-settings/get')
@@ -1010,20 +1059,10 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
             }
         }
 
-        if (thumbnailPromise) {
-            try {
-                renderServerThumbnailSettings(await thumbnailPromise);
-            } catch (error) {
-                state.thumbnailSettingsLoaded = false;
-                const tone = error?.status === 403 ? 'warn' : 'danger';
-                setServerAdminMessage(refs.thumbnailNote, error.message || 'Failed to load thumbnail settings.', tone);
-                if (error?.status !== 403) {
-                    console.error('Failed to load thumbnail settings.', error);
-                }
-            }
-        }
+        if (thumbnailPromise) await refreshThumbnailDraft(thumbnailPromise);
 
         try {
+            if (!statusPromise) return;
             const statusData = await statusPromise;
             renderServerAdminStatus(statusData);
         } catch (error) {
@@ -1035,8 +1074,8 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
             setServerAdminPill(getServerAdminRefs()?.statusPill, error?.status === 403 ? 'Admin Only' : 'Unavailable', tone);
             setServerAdminMessage(getServerAdminRefs()?.statusNote, error.message || 'Failed to load server tools.', tone);
         } finally {
-            state.busy = false;
-            updateServerAdminInteractivity();
+            if (statusPromise) state.pendingStatus = false;
+            finishAdminOperation();
         }
     }
 
@@ -1058,7 +1097,7 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
             if (response !== 'discard') return;
         }
 
-        await refreshServerAdminPanel({ includeConfig: true, forceConfig: true });
+        await refreshServerAdminPanel({ forceConfig: true });
     }
 
     async function handleServerAdminSaveConfig({ restart = false } = {}) {
@@ -1085,7 +1124,7 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
 
             refs.configEditor.value = normalizedContent;
             state.originalConfig = normalizedContent;
-            state.lastModifiedMs = Number(result?.lastModifiedMs ?? 0) || state.lastModifiedMs;
+            await configWritten(result);
             syncSavedAutoStash(normalizedContent);
             updateServerConfigDirtyState();
             setServerAdminMessage(refs.configNote, result?.message || 'Config saved.', restart ? 'warn' : 'good');
@@ -1109,8 +1148,7 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
             toastr.error(error.message || 'Failed to save config.yaml.', 'Server config');
         } finally {
             if (!state.restarting) {
-                state.busy = false;
-                updateServerAdminInteractivity();
+                finishAdminOperation();
             }
         }
     }
@@ -1152,8 +1190,7 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
             setServerAdminMessage(refs.thumbnailNote, error.message || 'Failed to save thumbnail settings.', 'danger');
             toastr.error(error.message || 'Failed to save thumbnail settings', 'Thumbnails');
         } finally {
-            state.busy = false;
-            updateServerAdminInteractivity();
+            finishAdminOperation();
         }
     }
 
@@ -1191,8 +1228,7 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
             setServerAdminMessage(refs.thumbnailNote, error.message || 'Failed to clear thumbnail cache.', 'danger');
             toastr.error(error.message || 'Failed to clear thumbnail cache', 'Thumbnails');
         } finally {
-            state.busy = false;
-            updateServerAdminInteractivity();
+            finishAdminOperation();
         }
     }
 
@@ -1394,7 +1430,7 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
             toastr.info(result?.message || 'Update applied. Restarting SillyBunny…', 'Server update');
 
             const expectedRevision = String(result?.version?.gitRevision ?? result?.repository?.currentCommit ?? '').trim();
-            const autoClearCacheEnabled = Boolean(document.getElementById('auto_clear_cache_on_update')?.checked);
+            const autoClearCacheEnabled = Boolean(getSillyTavernContext()?.powerUserSettings?.auto_clear_cache_on_update);
             const restarted = await waitForServerReturn(expectedRevision, { clearCacheBeforeReload: autoClearCacheEnabled });
 
             if (!restarted) {
@@ -1554,13 +1590,14 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
         }
     }
 
-    function buildServerAdminPanel() {
-        const { panel, scroller } = createShellPanel({
-            id: 'server',
-        });
+    // The thumbnail controls and the YAML editor share a draft and a write lock. Build their refs together.
+    let adminPanels;
+    function buildServerAdminPanel(id = 'server') {
+        adminPanels ??= createAdminPanels();
+        return adminPanels[id];
+    }
 
-        const column = createElement('div', { className: 'sb-shell-column sb-server-column' });
-
+    function createAdminPanels() {
         const statusPill = createElement('span', { className: 'sb-server-pill', text: 'Checking…' });
         const statusSection = createServerSection('App Status', 'Review the current runtime, branch, commit, and whether this workspace can update safely.', 'app-status', statusPill, ['Server Tools']);
         const statusNote = createServerStatusRow();
@@ -1577,7 +1614,7 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
         const updateSection = createServerSection('Updates & Restart', t`Updates use Git and only run when the repository can fast-forward cleanly.`, 'updates-restart');
         const autoStashCheckbox = createElement('input', { attrs: { type: 'checkbox', id: 'auto_stash_before_pull', 'aria-label': 'Auto-Stash Local Changes Before Pulling' } });
         const autoStashRow = createSwitchRow({ label: 'Auto-Stash Local Changes Before Pulling', field: 'auto-stash', input: autoStashCheckbox });
-        const refreshButton = createServerButtonRow('Check for Updates', 'check-for-updates', () => refreshServerAdminPanel({ includeConfig: false }));
+        const refreshButton = createServerButtonRow('Check for Updates', 'check-for-updates', () => refreshServerAdminPanel());
         const updateButton = createServerButtonRow('Update & Restart', 'update-restart', handleServerAdminUpdate);
         const restartButton = createServerButtonRow('Restart Server', 'restart-server', handleServerAdminRestart);
         const updateNote = createServerStatusRow('Git fast-forward updates restart automatically once they finish.');
@@ -1585,7 +1622,7 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
         updateOutput.hidden = true;
         updateSection.append(autoStashRow, refreshButton, updateButton, restartButton, updateNote, updateOutput);
 
-        const thumbnailSection = createServerSection('Thumbnail Quality', 'Set thumbnail format, quality, and generated sizes without hand-editing config.yaml.', 'thumbnail-quality');
+        const thumbnailSection = createServerSection(t`Quality`, 'Set thumbnail format, quality, and generated sizes without hand-editing config.yaml.', 'thumbnail-quality', undefined, ['Thumbnail Quality']);
         const thumbnailEnabled = createElement('input', { attrs: { type: 'checkbox', 'aria-label': 'Generate Thumbnails' } });
         const thumbnailEnabledRow = createSwitchRow({ label: 'Generate Thumbnails', field: 'thumbnail-enabled', input: thumbnailEnabled });
         const { select: thumbnailFormat, row: thumbnailFormatRow } = createThumbnailFormatRow('Format', 'thumbnail-format');
@@ -1603,7 +1640,7 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
         const mobileBgSize = createThumbnailSizeRow('Mobile Background', 'mobile-bg');
         const mobileAvatarSize = createThumbnailSizeRow('Mobile Character', 'mobile-avatar');
         const mobilePersonaSize = createThumbnailSizeRow('Mobile Persona', 'mobile-persona');
-        const actionsSection = createServerSection(t`Thumbnail Actions`, undefined, 'thumbnail-actions');
+        const actionsSection = createServerSection(t`Actions`, undefined, 'thumbnail-actions', undefined, ['Thumbnail Actions']);
         const thumbnailUseRecommendedButton = createServerButtonRow('Use Desktop Recommended', 'thumbnail-use-recommended', handleUseRecommendedThumbnailSettings);
         const thumbnailUseRecommendedMobileButton = createServerButtonRow('Use Mobile Recommended', 'thumbnail-use-recommended-mobile', handleUseRecommendedMobileThumbnailSettings);
         const thumbnailSaveButton = createServerButtonRow('Save Thumbnails', 'thumbnail-save', () => handleServerThumbnailSave({ clearCache: false }));
@@ -1641,9 +1678,6 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
         const saveConfigRestartButton = createServerButtonRow('Save & Restart', 'config-save-restart', () => handleServerAdminSaveConfig({ restart: true }));
         const configNote = createServerStatusRow('Most config changes only take effect after a restart.');
         configSection.append(configField, reloadConfigButton, saveConfigButton, saveConfigRestartButton, configNote);
-
-        column.append(statusSection.section, updateSection.section, thumbnailSection.section, mobileSection.section, actionsSection.section, configSection.section);
-        scroller.appendChild(column);
 
         const state = getServerAdminState();
         state.refs = {
@@ -1713,18 +1747,23 @@ export function createServerTools({ createElement, createShellPanel, hasServerRe
         thumbnailMobileEnabled.addEventListener('change', () => setThumbnailInputsDisabled(isThumbnailLocked()));
         updateServerAdminInteractivity();
 
+        function page(id, ...groups) {
+            const { panel, scroller } = createShellPanel({ id });
+            const column = createElement('div', { className: 'sb-shell-column sb-server-column' });
+            column.append(...groups.map(group => group.section));
+            scroller.append(column);
+            return {
+                id, panel, searchRoot: column,
+                onActivate() {
+                    if (!isShellOpen('right')) return;
+                    if (id === 'server' && state.busy) state.pendingStatus = true;
+                    else if (id === 'server' || !state.thumbnailSettingsLoaded) void refreshServerAdminPanel({ thumbnailsOnly: id === 'thumbnails' });
+                },
+            };
+        }
         return {
-            id: 'server',
-            panel,
-            button: null,
-            searchRoot: column,
-            onActivate: () => {
-                if (!isShellOpen('right')) {
-                    return;
-                }
-
-                void refreshServerAdminPanel({ includeConfig: !getServerAdminState().configLoaded });
-            },
+            server: page('server', statusSection, updateSection, configSection),
+            thumbnails: page('thumbnails', thumbnailSection, mobileSection, actionsSection),
         };
     }
 

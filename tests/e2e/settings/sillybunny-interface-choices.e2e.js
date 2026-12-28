@@ -47,15 +47,15 @@ for (const viewport of VIEWPORTS) {
 
         test('Slider Mode is one choice of three over the two upstream inputs', async ({ page, baseURL }) => {
             await loadSettings(page, baseURL);
-            const appearance = await openSettingsTab(page, 'appearance', 'right');
-            const row = appearance.locator('#sb-slider-mode');
+            const controls = await openSettingsTab(page, 'interface', 'right');
+            const row = controls.locator('#sb-slider-mode');
             await row.scrollIntoViewIfNeeded();
             await expect(row).toBeVisible();
             await expect(row.locator('.sb-boolean-radio-option span')).toHaveText(['None', 'Zen Sliders', 'Mad Lab Mode']);
             // Upstream's inputs stay in the document, out of sight, because their handlers store the two booleans.
             await expect(page.locator('#enableZenSliders')).toBeHidden();
             await expect(page.locator('#enableLabMode')).toBeHidden();
-            await expect(appearance.locator('#enableZenSliders')).toHaveCount(1);
+            await expect(page.locator('#sb-appearance-content #enableZenSliders')).toHaveCount(1);
 
             // The switch functions of power-user.js change the page after a 100 ms delay and then build or remove every slider.
             const slow = { timeout: 20_000 };
@@ -85,15 +85,15 @@ for (const viewport of VIEWPORTS) {
 
         test('the Top Bar Label is one group of three switches and one custom text field', async ({ page, baseURL }) => {
             await loadSettings(page, baseURL);
-            const appearance = await openSettingsTab(page, 'appearance', 'right');
-            const group = appearance.locator('#sb-topbar-label-drawer');
+            const bars = await openSettingsTab(page, 'bars', 'right');
+            const group = bars.locator('#sb-topbar-label-drawer');
             await expect(group).toBeVisible();
             await expect(group.locator('.ds-row-switch')).toHaveCount(3);
             await expect(group.locator('.ds-row-check')).toHaveCount(0);
             await expect(group.locator('.ds-pref-group-subtitle')).toHaveText('Choose what the center label shows');
-            await expect(appearance.locator('[data-sb-category="topbar-custom-text"] .ds-pref-group-subtitle'))
+            await expect(bars.locator('[data-sb-category="topbar-custom-text"] .ds-pref-group-subtitle'))
                 .toHaveText('This only appears in the top bar when the Custom Text switch is enabled above');
-            await expect(appearance.locator('.sb-topbar-custom-text-input')).toHaveCount(1);
+            await expect(bars.locator('.sb-topbar-custom-text-input')).toHaveCount(1);
             await expect(page.locator('#sb-topbar-label-mobile-group, #sb-topbar-custom-text-input-mobile')).toHaveCount(0);
             const isDesktop = viewport.width > 768;
             await expect(group.locator('input[type="checkbox"]:checked')).toHaveCount(isDesktop ? 2 : 1);
@@ -107,10 +107,10 @@ for (const viewport of VIEWPORTS) {
             expect(character).toBeTruthy();
             const isDesktop = viewport.width > 768;
             const mainApi = await page.evaluate(() => window.SillyTavern.getContext().mainApi);
-            const appearance = await openSettingsTab(page, 'appearance', 'right');
-            await appearance.locator('[data-sb-editor-field="topbar-label-custom"]').scrollIntoViewIfNeeded();
-            await appearance.locator('[data-sb-editor-field="topbar-label-custom"]').click();
-            const input = appearance.locator('#sb-topbar-custom-text-input');
+            const bars = await openSettingsTab(page, 'bars', 'right');
+            await bars.locator('[data-sb-editor-field="topbar-label-custom"]').scrollIntoViewIfNeeded();
+            await bars.locator('[data-sb-editor-field="topbar-label-custom"]').click();
+            const input = bars.locator('#sb-topbar-custom-text-input');
             await input.fill('My Label');
             await input.blur();
             await expect(page.locator('#sb-topbar-title')).toHaveText(expectedMixedTopbarTitle(character, { isDesktop, mainApi }));
@@ -129,15 +129,15 @@ for (const viewport of VIEWPORTS) {
                 phone: localStorage.getItem('sb-topbar-label-mobile-part'),
             }));
             expect(stored).toEqual({ parts: '["custom"]', phone: 'custom' });
-            const appearance = await openSettingsTab(page, 'appearance', 'right');
-            await expect(appearance.locator('#sb-topbar-label-desktop-custom')).toBeChecked();
-            await expect(appearance.locator('#sb-topbar-label-desktop-char')).not.toBeChecked();
+            const bars = await openSettingsTab(page, 'bars', 'right');
+            await expect(bars.locator('#sb-topbar-label-desktop-custom')).toBeChecked();
+            await expect(bars.locator('#sb-topbar-label-desktop-char')).not.toBeChecked();
         });
 
         test('Quick Access is offered on the desktop page alone', async ({ page, baseURL }) => {
             await loadSettings(page, baseURL);
-            const appearance = await openSettingsTab(page, 'appearance', 'right');
-            const group = appearance.locator('#sb-quick-access-shortcuts-drawer');
+            const bars = await openSettingsTab(page, 'bars', 'right');
+            const group = bars.locator('#sb-quick-access-shortcuts-drawer');
             await expect(group).toHaveCount(1);
             await expect(group.locator('[data-sb-editor-field^="shortcut-"]')).toHaveCount(6);
             await expect(group.locator('visible=true')).toHaveCount(viewport.width > 768 ? 1 : 0);
