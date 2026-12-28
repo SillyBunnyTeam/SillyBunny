@@ -181,7 +181,7 @@ export function confirmFileContentSync(filePath, expectedSha256, expectedTuple =
         }
         const data = fs.readFileSync(descriptor);
         const tuple = extractStatTuple(fs.fstatSync(descriptor, { bigint: true }));
-        if (!statTuplesEqual(extractStatTuple(initialStats), tuple)
+        if (!statTuplesEqualExceptCtime(extractStatTuple(initialStats), tuple)
             || (expectedTuple && !statTuplesEqual(tuple, expectedTuple))
             || computeSha256(data) !== expectedSha256) {
             return null;
@@ -208,12 +208,23 @@ export function confirmFileContentSync(filePath, expectedSha256, expectedTuple =
  * @returns {boolean}
  */
 export function statTuplesEqual(left, right) {
+    return statTuplesEqualExceptCtime(left, right) && left.ctimeNs === right.ctimeNs;
+}
+
+/**
+ * Compares two stat tuples like `statTuplesEqual()`, but without `ctimeNs`. Antivirus software, backup tools and file
+ * sync change the metadata of a file and leave its content, so a tuple that differs only in `ctimeNs` proves neither
+ * that the content changed nor that it is the same. The caller must then compare the content.
+ * @param {{ dev: bigint, ino: bigint, size: bigint, mtimeNs: bigint, ctimeNs: bigint }|null|undefined} left
+ * @param {{ dev: bigint, ino: bigint, size: bigint, mtimeNs: bigint, ctimeNs: bigint }|null|undefined} right
+ * @returns {boolean}
+ */
+export function statTuplesEqualExceptCtime(left, right) {
     return Boolean(left && right)
         && sameFileDev(left.dev, right.dev)
         && left.ino === right.ino
         && left.size === right.size
-        && left.mtimeNs === right.mtimeNs
-        && left.ctimeNs === right.ctimeNs;
+        && left.mtimeNs === right.mtimeNs;
 }
 
 /**
@@ -1087,7 +1098,8 @@ export function writeAtomicBackupFileSync(filePath, data, encoding = 'utf8') {
  * recovery (chat lists, export, other tools) would see an unparseable file until then.
  *
  * When a reliable pre-verified `expectedStatTuple` is provided, verifies all 5 stat fields on the
- * open file descriptor and path instead of re-reading and re-hashing the active file.
+ * open file descriptor and path instead of re-reading and re-hashing the active file. When only
+ * `ctimeNs` differs, the file is read and compared with `expectedFileHash`.
  *
  * @param {string} filePath Active chat path
  * @param {Buffer} dataBuffer New UTF-8 JSONL bytes
@@ -1144,11 +1156,13 @@ export function writeChatFileInPlaceFast(filePath, dataBuffer, {
             if (!targetMutated) {
                 const descriptorTuple = extractStatTuple(descriptorStats);
                 const pathTuple = extractStatTuple(pathStats);
-                if (expectedStatTuple && isReliablePathStatTuple(expectedStatTuple)) {
-                    if (!statTuplesEqual(descriptorTuple, expectedStatTuple) || !statTuplesEqual(pathTuple, expectedStatTuple)) {
-                        throw Object.assign(new Error(`Refused to overwrite a changed file: ${filePath}`), { code: 'ESTALE' });
-                    }
-                } else if (expectedFileHash) {
+                const isExpectedTuple = isEqual => isEqual(descriptorTuple, expectedStatTuple) && isEqual(pathTuple, expectedStatTuple);
+                const hasExpectedTuple = Boolean(expectedStatTuple) && isReliablePathStatTuple(expectedStatTuple);
+                const isProvenByTuple = hasExpectedTuple && isExpectedTuple(statTuplesEqual);
+                if (hasExpectedTuple && !isProvenByTuple && !(expectedFileHash && isExpectedTuple(statTuplesEqualExceptCtime))) {
+                    throw Object.assign(new Error(`Refused to overwrite a changed file: ${filePath}`), { code: 'ESTALE' });
+                }
+                if (!isProvenByTuple && expectedFileHash) {
                     readOriginalData = Buffer.alloc(Number(descriptorStats.size));
                     let offset = 0;
                     while (offset < readOriginalData.byteLength) {
@@ -1156,7 +1170,9 @@ export function writeChatFileInPlaceFast(filePath, dataBuffer, {
                         if (bytesRead === 0) break;
                         offset += bytesRead;
                     }
-                    if (computeSha256(readOriginalData) !== expectedFileHash) {
+                    // The read stops at the size from before it, so an append since then shows only in a new stat.
+                    if (computeSha256(readOriginalData) !== expectedFileHash
+                        || !statTuplesEqualExceptCtime(extractStatTuple(fs.fstatSync(fileDescriptor, { bigint: true })), descriptorTuple)) {
                         throw Object.assign(new Error(`Refused to overwrite a changed file: ${filePath}`), { code: 'ESTALE' });
                     }
                 }

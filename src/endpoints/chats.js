@@ -63,6 +63,7 @@ import {
     maybeInjectChatIoFault,
     pruneBackupsByPrefix,
     statTuplesEqual,
+    statTuplesEqualExceptCtime,
     withValidationTime,
     writeChatFileInPlaceFast,
     writeAtomicBackupFileSync,
@@ -742,8 +743,7 @@ function readChatFileSnapshot(filePath) {
         const descriptorChanged = finalDescriptorStats.dev !== initialDescriptorStats.dev
             || finalDescriptorStats.ino !== initialDescriptorStats.ino
             || finalDescriptorStats.size !== initialDescriptorStats.size
-            || finalDescriptorStats.mtimeNs !== initialDescriptorStats.mtimeNs
-            || finalDescriptorStats.ctimeNs !== initialDescriptorStats.ctimeNs;
+            || finalDescriptorStats.mtimeNs !== initialDescriptorStats.mtimeNs;
         const regularPathChangedTarget = initialPathStats.isFile()
             && !sameFileIdentity(initialDescriptorStats, initialPathStats);
         if (pathChanged || descriptorChanged || regularPathChangedTarget || offset !== data.byteLength) {
@@ -771,14 +771,19 @@ function assertChatFileSnapshotCurrent(filePath, expectedSnapshot) {
     }
 }
 
-function assertChatFileStatTupleCurrent(filePath, expectedStatTuple) {
+// SillyBunny: like upstream's integrity check, a new change time alone does not refuse a save. The content decides then, and also for a tuple that does not prove it.
+function assertChatFileStatTupleCurrent(filePath, expectedStatTuple, expectedSha256, { provesContent }) {
     let currentStats;
     try {
         currentStats = fs.lstatSync(filePath, { bigint: true });
     } catch (error) {
         throw Object.assign(new Error(`Chat file changed after it was checked: ${filePath}`, { cause: error }), { code: 'ESTALE' });
     }
-    if (!currentStats.isFile() || currentStats.isSymbolicLink() || !statTuplesEqual(extractStatTuple(currentStats), expectedStatTuple)) {
+    const currentStatTuple = extractStatTuple(currentStats);
+    const isCurrent = currentStats.isFile() && !currentStats.isSymbolicLink()
+        && ((provesContent && statTuplesEqual(currentStatTuple, expectedStatTuple))
+            || (statTuplesEqualExceptCtime(currentStatTuple, expectedStatTuple) && confirmFileContentSync(filePath, expectedSha256)));
+    if (!isCurrent) {
         throw Object.assign(new Error(`Chat file changed after it was checked: ${filePath}`), { code: 'ESTALE' });
     }
 }
@@ -1601,12 +1606,10 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
 
     if (unchangedChatData !== null && (currentStatTuple || currentSnapshot)) {
         try {
-            if (settledStatTuple) {
-                assertChatFileStatTupleCurrent(filePath, settledStatTuple);
-            } else if (currentSnapshot) {
+            if (currentSnapshot && !settledStatTuple) {
                 assertChatFileSnapshotCurrent(filePath, currentSnapshot);
-            } else if (!confirmFileContentSync(filePath, currentSha256, currentStatTuple)) {
-                throw Object.assign(new Error(`Chat file changed after it was checked: ${filePath}`), { code: 'ESTALE' });
+            } else {
+                assertChatFileStatTupleCurrent(filePath, currentStatTuple, currentSha256, { provesContent: Boolean(settledStatTuple) });
             }
         } catch (error) {
             chatStateCache.invalidate(filePath);
