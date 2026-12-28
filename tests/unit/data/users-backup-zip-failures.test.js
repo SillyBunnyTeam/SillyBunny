@@ -283,6 +283,22 @@ describe('POST /api/users/import-sillytavern/zip, a rename into place that the f
         expect(reply).toEqual({ status: 507, body: { error: 'Not enough free storage.' } });
     });
 
+    test('imports into folders that exist, although Bun on Windows cannot create a read-only folder again', async () => {
+        writeExistingChat();
+        const mkdirSync = fs.mkdirSync;
+        spies.push(jest.spyOn(fs, 'mkdirSync').mockImplementation((directory, ...options) => {
+            if (fs.existsSync(directory)) {
+                throw Object.assign(new Error(`EEXIST: file already exists, mkdir '${directory}'`), { code: 'EEXIST', syscall: 'mkdir' });
+            }
+            return mkdirSync(directory, ...options);
+        }));
+
+        const reply = await importZip(await createZip({ ...SETTINGS, [CHAT]: 'from the archive' }));
+
+        expect(reply).toMatchObject({ status: 200, body: { importedFiles: 2 } });
+        expect(fs.readFileSync(memberFile(CHAT), 'utf8')).toBe('from the archive');
+    });
+
     describeWithFileModes('where files have POSIX modes', () => {
         test('keeps the owner-only permission bits of secrets.json when the import replaces it, and no setuid bit', async () => {
             fs.mkdirSync(harness.userRoot(OPEN_MEMBER.handle), { recursive: true });

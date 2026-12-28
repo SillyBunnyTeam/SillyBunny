@@ -238,6 +238,17 @@ function emitImportWarning(onWarning, message) {
     console.warn(warningMessage);
 }
 
+/**
+ * Creates a folder that is missing, and throws when it cannot, so that a full disk ends the import.
+ * It leaves an existing folder alone, because Bun's recursive mkdir fails on an existing read-only folder on Windows.
+ * @param {string} directory
+ */
+function createMissingDirectory(directory) {
+    if (!fs.existsSync(directory)) {
+        fs.mkdirSync(directory, { recursive: true });
+    }
+}
+
 async function copyDirectoryTree(sourceDirectory, destinationDirectory, {
     overwrite = false,
     protectedRoots = new Set(),
@@ -310,7 +321,7 @@ async function copyDirectoryTree(sourceDirectory, destinationDirectory, {
             continue;
         }
 
-        await fsPromises.mkdir(path.dirname(destinationPath), { recursive: true });
+        createMissingDirectory(path.dirname(destinationPath));
         await fsPromises.copyFile(sourcePath, destinationPath);
         copiedFiles++;
         // SillyBunny: count the file for the import progress log.
@@ -370,7 +381,7 @@ async function copyAllowedFolderContents(sourceRoot, targetRoot, canRead, onFile
             continue;
         }
 
-        await fsPromises.mkdir(path.dirname(destinationPath), { recursive: true });
+        createMissingDirectory(path.dirname(destinationPath));
         await fsPromises.copyFile(sourcePath, destinationPath);
         copiedEntries++;
         // SillyBunny: count the copied file for the import progress log.
@@ -802,7 +813,7 @@ async function writeZipEntries(zipFilePath, targetRoot, basePath, onFileImported
 
                 if (entry.fileName.endsWith('/')) {
                     try {
-                        fs.mkdirSync(path.join(targetRoot, relativePath), { recursive: true });
+                        createMissingDirectory(path.join(targetRoot, relativePath));
                     } catch (dirError) {
                         finalize(dirError);
                         return;
@@ -819,7 +830,7 @@ async function writeZipEntries(zipFilePath, targetRoot, basePath, onFileImported
 
                     const destinationPath = path.join(targetRoot, relativePath);
                     try {
-                        fs.mkdirSync(path.dirname(destinationPath), { recursive: true });
+                        createMissingDirectory(path.dirname(destinationPath));
                     } catch (dirError) {
                         readStream.on('error', () => { });
                         readStream.destroy();
