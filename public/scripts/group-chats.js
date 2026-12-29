@@ -119,7 +119,7 @@ import { createStatusPage } from './sillybunny-editor/status-page.js'; // SillyB
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { compressRequest } from './request-compression.js';
-import { fetchWithCsrfRetry } from './csrf-token-refresh.js';
+import { fetchSave, fetchWithCsrfRetry } from './csrf-token-refresh.js';
 import { noteServerAnswer } from './sillybunny-request-errors.js'; // SillyBunny: what an answer says beside its body.
 import { chat_completion_sources, oai_settings } from './openai.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
@@ -701,11 +701,12 @@ let groupChatQueueOrder = new Map();
  * @param {boolean} reload Whether to reload characters after saving
  */
 async function _save(group, reload = true) {
-    const response = await fetch('/api/groups/edit', {
+    // SillyBunny: the save waits for the sign-in when the account was signed out.
+    const response = await fetchSave('/api/groups/edit', () => ({
         method: 'POST',
         headers: getRequestHeaders(),
         body: JSON.stringify(group),
-    });
+    }));
     // SillyBunny: surface metadata-save failures so chat rename can roll back consistently.
     if (!response.ok) {
         throw new Error(`Could not save group ${group.id}.`);

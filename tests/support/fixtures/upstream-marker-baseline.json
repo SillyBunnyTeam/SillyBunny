@@ -793,7 +793,6 @@
             "e1d04f7693ec": "getUniqueQuickReplySetLinksBySetName(this.setList).filter(it => !it.se"
         },
         "public/scripts/extensions/quick-reply/src/QuickReplySet.js": {
-            "81e3f646e78f": "import { debounceAsync, warn } from './shared.js';",
             "0a10b08d9930": "const key = getQuickReplySetNameKey(name);",
             "58a5ebd8a319": "ta.focus({ preventScroll: true });",
             "2e34e6b2566d": "for (const qrs of getUniqueQuickReplySetsByName(QuickReplySet.list)) {",
@@ -1106,7 +1105,6 @@
             "28abe18a5256": "console.log(JSON.stringify(collection));",
             "a9354f6e92ab": "console.log(JSON.stringify(message));",
             "497db5d346e9": "if (oai_settings.chat_completion_source === chat_completion_sources.LI",
-            "4e8ae96a70fd": "openai_settings[value] = presetBody;",
             "72baab7319be": "console.log('Logit bias reordered:', JSON.stringify(preset));",
             "afa3538176e8": "normalizeLogitBiasState().push(entry);",
             "d90513a0d9b4": "const preset = normalizeLogitBiasState();",

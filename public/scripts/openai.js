@@ -148,6 +148,7 @@ import { getKoboldCppChatState, refreshKoboldCppModels } from './sillybunny-kobo
 import { OPENAI_SETTINGS_GROUPS, groupSettingsIntoDrawers, syncGroupedSettingsVisibility } from './sillybunny-settings-content.js';
 // SillyBunny: failed requests show the provider's own message and a hint instead of only the HTTP reason.
 import { createFailedResponseError, showRequestError, getFailureStatus } from './sillybunny-request-errors.js';
+import { fetchSave } from './csrf-token-refresh.js'; // SillyBunny: see saveOpenAIPreset().
 import { isProviderErrorPayload } from './sillybunny-provider-message.js';
 // SillyBunny: model details for the shared picker rows of the Connections select rows.
 import { registerOptionDetails } from './sillybunny-editor/option-details.js';
@@ -6475,7 +6476,8 @@ function refreshLogitBiasPresetOptions() {
  */
 async function saveOpenAIPreset(name, settings, triggerUi = true) {
     const presetBody = getChatCompletionPreset(settings);
-    const savePresetSettings = await fetch('/api/presets/save', {
+    // SillyBunny: the save waits for the sign-in when the account was signed out.
+    const savePresetSettings = await fetchSave('/api/presets/save', () => ({
         method: 'POST',
         headers: getRequestHeaders(),
         body: JSON.stringify({
@@ -6483,7 +6485,7 @@ async function saveOpenAIPreset(name, settings, triggerUi = true) {
             name: name,
             preset: presetBody,
         }),
-    });
+    })); // SillyBunny: see above.
 
     if (savePresetSettings.ok) {
         const data = await savePresetSettings.json();

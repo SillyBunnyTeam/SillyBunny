@@ -400,6 +400,7 @@ export async function importGroupChatsModule(options = {}) {
         compressRequest: jest.fn(async request => request),
     }));
     await jest.unstable_mockModule(pub('scripts/csrf-token-refresh.js'), () => ({
+        fetchSave: jest.fn(async (resource, buildInit) => globalThis.fetch(resource, await buildInit())),
         fetchWithCsrfRetry: options.fetchWithCsrfRetry ?? jest.fn(async (url, initOrFn) => globalThis.fetch(url, typeof initOrFn === 'function' ? await initOrFn() : initOrFn)),
     }));
     await jest.unstable_mockModule(pub('scripts/openai.js'), () => ({

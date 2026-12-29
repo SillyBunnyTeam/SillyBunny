@@ -274,7 +274,7 @@ import {
 } from './scripts/tags.js';
 // SillyBunny: migrate the opt-in legacy tag folders after both settings stores load.
 import { convertLegacyTagFolders } from './scripts/sillybunny-folders.js';
-import { isTokenForThisPage } from './scripts/csrf-token-refresh.js'; // SillyBunny: a page takes no token of another account.
+import { fetchSave, isTokenForThisPage } from './scripts/csrf-token-refresh.js'; // SillyBunny: a page takes no token of another account, and a save waits for its own.
 import { seedQuickImageGenFirstRun, showFirstRunWelcome } from './scripts/sillybunny-first-run-defaults.js'; // SillyBunny: first-run extension defaults and the first-run Welcome dialog.
 import { extractProviderMessage, getThrownResponseFailure, noteServerAnswer, noteSignedOut, showRequestError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: failed generation requests say what went wrong and what to do.
 import { checkOpenRouterAuth, initSecrets, readSecretState } from './scripts/secrets.js';
@@ -17365,12 +17365,13 @@ export async function createOrEditCharacter(e, saveReceipt) {
                 formData.set('allow_empty_definition_save', 'true');
             }
 
-            const fetchResult = await fetch(url, {
+            // SillyBunny: the save waits for the sign-in when the account was signed out.
+            const fetchResult = await fetchSave(url, () => ({
                 method: 'POST',
-                headers: headers,
+                headers: getRequestHeaders({ omitContentType: true }),
                 body: formData,
                 cache: 'no-cache',
-            });
+            }));
 
             if (!fetchResult.ok) {
                 throw new Error(await fetchResult.text() || 'Fetch result is not ok');

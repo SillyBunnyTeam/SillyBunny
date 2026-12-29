@@ -35,6 +35,7 @@ await jest.unstable_mockModule(pub('i18n.js'), () => createI18nMock());
 const harness = useToastrHarness();
 const { advance, finishAnimations } = harness;
 
+let canSendAgain;
 let checkSignIn;
 let showSignedOut;
 let store;
@@ -56,7 +57,7 @@ async function signIn(handle) {
 
 beforeAll(async () => {
     globalThis.toastr = harness.toastr;
-    ({ checkSignIn, showSignedOut } = await import('../../../public/scripts/sillybunny-signed-out.js'));
+    ({ canSendAgain, checkSignIn, showSignedOut } = await import('../../../public/scripts/sillybunny-signed-out.js'));
     store = harness.toastQueue.notificationStore;
 });
 
@@ -134,6 +135,41 @@ describe('an account that was signed out while the page is open', () => {
         await settle();
         expect(banner().querySelector('.toast-title').textContent).toBe('Your account was signed out');
         expect(saveSettings).not.toHaveBeenCalled();
+    });
+});
+
+describe('a save that the server refused', () => {
+    test('waits for the sign-in of its account, however many wait, and is then sent again', async () => {
+        const usedToken = pageToken;
+        const answers = [];
+        for (const name of ['first', 'second']) canSendAgain(usedToken).then(mayGo => answers.push([name, mayGo]));
+        await settle();
+        expect(banner().querySelector('.toast-title').textContent).toBe('Your account was signed out');
+        await signIn('bob');
+        expect(answers).toEqual([]);
+
+        await signIn('alice');
+        expect(answers).toEqual([['first', true], ['second', true]]);
+    });
+
+    test('goes again at once with a token that was renewed meanwhile', async () => {
+        account = 'alice';
+        serverToken = 'renewed';
+        await expect(Promise.all([canSendAgain('stale one'), canSendAgain(pageToken)])).resolves.toEqual([true, true]);
+        expect(banner()).toBeNull();
+    });
+
+    test('does not go again when neither the account nor the token was the cause', async () => {
+        account = 'alice';
+        pageToken = serverToken;
+        await expect(canSendAgain(pageToken)).resolves.toBe(false);
+        expect(saveSettings).not.toHaveBeenCalled();
+    });
+
+    test('is not given up when the server cannot be reached for the check', async () => {
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        refreshCsrfToken.mockRejectedValueOnce(new TypeError('offline'));
+        await expect(canSendAgain(pageToken)).resolves.toBe(false);
     });
 });
 

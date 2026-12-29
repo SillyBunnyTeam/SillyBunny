@@ -7,6 +7,7 @@ import { debounceAsync, warn } from './shared.js';
 import { QuickReply } from './QuickReply.js';
 import { getQuickReplySetNameKey, getUniqueQuickReplySetsByName } from './quick-reply-set-list.js';
 import { t } from '../../../i18n.js';
+import { fetchSave } from '../../../csrf-token-refresh.js'; // SillyBunny: see performSave().
 
 export class QuickReplySet {
     /**@type {QuickReplySet[]}*/ static list = [];
@@ -373,11 +374,12 @@ export class QuickReplySet {
     }
 
     async performSave() {
-        const response = await fetch('/api/quick-replies/save', {
+        // SillyBunny: the save waits for the sign-in when the account was signed out.
+        const response = await fetchSave('/api/quick-replies/save', () => ({
             method: 'POST',
             headers: getRequestHeaders(),
             body: JSON.stringify(this),
-        });
+        }));
 
         if (response.ok) {
             this.rerender();

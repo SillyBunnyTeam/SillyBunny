@@ -1,3 +1,4 @@
+import { importOrReport } from './deferred-module.js';
 const INVALID_CSRF_TOKEN_TEXT = 'Invalid CSRF token';
 
 /** The account that this page was loaded for, or null on a server that names none. Undefined until the first token. */
@@ -54,4 +55,26 @@ export async function fetchWithCsrfRetry(resource, buildInit, { refreshCsrfToken
         return response;
     }
     return fetchFn(resource, await buildInit());
+}
+
+const canSendAgain = async token => (await importOrReport(import('./sillybunny-signed-out.js'), 'the sign-in check'))?.canSendAgain(token);
+
+/**
+ * Sends a save. When the server refuses it because of the account of this page, the save waits as on a slow connection until that
+ * account has signed in again, and is then sent with the new token. Its caller sees neither the refusal nor the wait, so nothing
+ * that the user changed meanwhile is lost. A refusal with another cause comes back.
+ * @param {string} resource
+ * @param {() => RequestInit|Promise<RequestInit>} buildInit Builds the request for each attempt, with `getRequestHeaders()`
+ * @returns {Promise<Response>}
+ */
+export async function fetchSave(resource, buildInit) {
+    for (;;) {
+        const built = buildInit();
+        // A request that is ready goes out in this tick, because a page that is closing gets no later one.
+        const init = built instanceof Promise ? await built : built;
+        const response = await fetch(resource, init);
+        if (response.status !== 403 || !await canSendAgain(init.headers['X-CSRF-Token'])) {
+            return response;
+        }
+    }
 }

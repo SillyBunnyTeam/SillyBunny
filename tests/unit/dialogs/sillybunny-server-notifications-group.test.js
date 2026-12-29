@@ -30,11 +30,12 @@ await jest.unstable_mockModule(pub('sillybunny-home/shell-targets.js'), () => ({
 await jest.unstable_mockModule(pub('sillybunny-switcher/library.js'), () => ({ openItem: jest.fn(async () => true) }));
 await jest.unstable_mockModule(pub('sillybunny-request-errors.js'), () => ({ noteServerAnswer: jest.fn() }));
 
-const { advance, finishAnimations, flush, toastQueue, toastr } = useToastrHarness();
+const harness = useToastrHarness();
+const { advance, finishAnimations, flush } = harness;
 let server;
 
 beforeAll(async () => {
-    globalThis.toastr = toastr;
+    globalThis.toastr = harness.toastr;
     server = await import('../../../public/scripts/sillybunny-server-notifications.js');
 });
 
@@ -54,7 +55,7 @@ test.each([
         return { ok: true, status: 200, json: async () => ({ notifications: [{ ...notification }] }) };
     });
     await server.syncServerNotifications();
-    window.jQuery(toastQueue.notificationStore.entries[0].entry.element).trigger('click');
+    window.jQuery(harness.toastQueue.notificationStore.entries[0].entry.element).trigger('click');
     await advance(300);
     await finishAnimations();
     for (let turn = 0; turn < 8; turn += 1) await flush();
@@ -62,5 +63,5 @@ test.each([
     expect(openGroupChat.mock.calls).toEqual(isOpened ? [[GROUP, chat]] : []);
     expect(openChat).toBe(isOpened ? 'Old day' : 'Another chat');
     expect(dismissed).toEqual(isOpened ? [chat] : []);
-    expect(toastQueue.notificationStore.entries).toHaveLength(isOpened ? 0 : 1);
+    expect(harness.toastQueue.notificationStore.entries).toHaveLength(isOpened ? 0 : 1);
 });
