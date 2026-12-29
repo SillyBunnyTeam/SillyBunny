@@ -72,6 +72,6 @@ describe('a notice on the real notification store', () => {
         withdrawNotice(over);
         await finishAnimations();
         expect(hasNotice(stays)).toBe(true);
-        expect(store.entries).toHaveLength(1);
+        expect(cards()).toHaveLength(1);
     });
 });
