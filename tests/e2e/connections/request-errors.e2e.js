@@ -260,22 +260,24 @@ test.describe('the toast of a failed request on a phone and in forced colours', 
             expect((edge.borderStyle !== 'none' && edge.borderWidth !== '0px') || (edge.outlineStyle !== 'none' && edge.outlineWidth !== '0px'), JSON.stringify(edge)).toBe(true);
         });
 
-        test('gives the toasts of every type the same edge', async ({ page }) => {
+        test('gives the notifications of every type the same edge', async ({ page }) => {
             await failOnce(page);
-            await page.evaluate(() => {
-                window.toastr.warning('A warning.', 'Heads up');
-                window.toastr.success('A success.', 'Done');
-                window.toastr.info('A note.', 'Note');
-            });
-            await expect(page.locator(['error', 'warning', 'success', 'info'].map(kind => `${TOAST_SELECTOR}.toast-${kind}`).join(', '))).not.toHaveCount(0);
 
-            const edges = await page.locator(TOAST_SELECTOR).evaluateAll(nodes => nodes.map((node) => {
-                const style = getComputedStyle(node);
-                return { type: ['toast-error', 'toast-warning', 'toast-success', 'toast-info'].find(name => node.classList.contains(name)), outlineStyle: style.outlineStyle, outlineWidth: style.outlineWidth };
-            }));
-
-            expect([...new Set(edges.map(edge => edge.type))].sort(), 'every type is on screen').toEqual(['toast-error', 'toast-info', 'toast-success', 'toast-warning']);
-            expect(edges.filter(edge => edge.outlineStyle === 'none' || edge.outlineWidth === '0px'), 'the toasts without an edge').toEqual([]);
+            for (const type of ['error', 'warning', 'success', 'info']) {
+                // One banner shows at a time, so each type takes the place of the one before it.
+                await page.evaluate((kind) => {
+                    window.toastr.remove();
+                    window.toastr[kind]('A message.', 'A title');
+                }, type);
+                const banner = page.locator(`${TOAST_SELECTOR}.toast-${type}`);
+                await expect(banner).toBeVisible();
+                const edge = await banner.evaluate((node) => {
+                    const { outlineStyle, outlineWidth } = getComputedStyle(node);
+                    return { outlineStyle, outlineWidth };
+                });
+                expect(edge.outlineStyle, `the edge of the ${type}`).not.toBe('none');
+                expect(edge.outlineWidth, `the edge of the ${type}`).not.toBe('0px');
+            }
         });
     });
 });
