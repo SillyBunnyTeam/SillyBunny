@@ -92,7 +92,7 @@ describe('the daily update check', () => {
         globalThis.toastr = { info };
         await expect(check(createStorage(), answer(update))).resolves.toBe(true);
 
-        expect(info.mock.calls).toEqual([[text, 'A new SillyBunny update is available!', { about: 'server-update', escapeHtml: true, onclick: expect.any(Function) }]]);
+        expect(info.mock.calls).toEqual([[text, 'A new SillyBunny update is available!', { about: 'server-update', from: { page: 'server' }, escapeHtml: true, onclick: expect.any(Function) }]]);
         info.mock.calls[0][2].onclick();
         expect(openShellTarget).toHaveBeenCalledWith('server');
     });

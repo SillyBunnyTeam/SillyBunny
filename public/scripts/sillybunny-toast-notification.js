@@ -432,10 +432,58 @@ export const NOTIFICATION_LIMIT = 50;
 const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
 
 /**
+ * @typedef {object} Message One message, from its call to its end.
+ * @property {any} $toast The jQuery element toastr returned.
+ * @property {HTMLElement} element
+ * @property {string} form
+ * @property {string} state Where it is, one of `MESSAGE`.
+ * @property {string} [goesTo] Where a message that leaves will be: `LISTED`, `RUNNING` or `GONE`.
+ * @property {boolean} [canReturn] A pointer that comes over a message that leaves brings it back. Its time was over, and nobody took it away.
+ * @property {boolean} [isUntold] Its caller took it away, and does not hear of its end.
+ * @property {boolean} [isReplaced] A newer message took its place while the user held it, so it goes with its banner.
+ * @property {Function} [endInToastr] toastr's own end of a message that it made without the wrapper.
+ *
+ * What follows is unset for such a message.
+ * @property {Record<string, any>} options The options object that toastr's own closures read.
+ * @property {Record<string, any>} [response] What toastr publishes about the message.
+ * @property {string} type
+ * @property {any} message What the caller passed as the text.
+ * @property {string} [about] What the message is about, as its call says it.
+ * @property {import('./sillybunny-toast-form.js').MessageSource|null} from Who or what it is about.
+ * @property {string|null} words What it says. Null when it has something of its own, so that no other message is a repeat of it.
+ * @property {boolean} hasCallbacks Its call has functions that hear of this message.
+ * @property {boolean} high The toast asked to show at once.
+ * @property {number} urgency The place of a notification that waits: critical, then `priority: 'high'`, then the rest.
+ * @property {boolean} routine An info or success message that asks for nothing and leaves by itself.
+ * @property {boolean} critical An error or a warning that the caller made stay with a timeOut of 0.
+ * @property {number|undefined} raisedAt When it happened, for a message that the server kept until now. It goes into the list at
+ *     that time and shows no banner.
+ * @property {boolean} persistent The caller made it stay with a timeOut of 0.
+ * @property {boolean} work It stands for work that runs, which only its caller ends.
+ * @property {boolean} canDismiss Nobody knows whether its caller ends it, because an extension or a script of the user made it.
+ * @property {() => void} [unwatchShare]
+ * @property {boolean} [hasNoToast] It stands for work that raised no message (`addWork()`), so no call of toastr ends it.
+ * @property {boolean} [isSilent] The ring does not show it.
+ * @property {boolean} [isAside] It shows at once and holds no place, so it does not keep the messages behind it waiting.
+ * @property {boolean} [resumed] The toast was shown and pushed back by a high-priority toast.
+ * @property {boolean} [bannered] It has been on screen.
+ * @property {number} timeOut
+ * @property {number|undefined} extendedTimeOut Of a notification: the call's own value only.
+ * @property {number} [shownAt]
+ * @property {boolean} [hurried] The toast leaves early, because another one waits.
+ * @property {ReturnType<typeof createBannerTimer>} [timer] Unset for a message that stays until its caller ends it.
+ * @property {() => void} dismiss Takes the message away for good, wherever it is.
+ * @property {Function|undefined} onShown
+ * @property {boolean} [isShownTold]
+ * @property {boolean} [isEndTold]
+ */
+
+/**
  * @typedef {object} RaisedNotification What the store needs to know of a message.
  * @property {HTMLElement} element The live card.
  * @property {string} state Where it is, one of `MESSAGE`.
  * @property {string} [goesTo] Where it is when it has left: in the list, or gone.
+ * @property {import('./sillybunny-toast-form.js').MessageSource|null} [from] Who or what it is about.
  * @property {boolean} critical It stays until it is dismissed, and shows its banner under Do Not Disturb.
  * @property {boolean} routine It goes with its banner, and enters the list only when it had none.
  * @property {number} [raisedAt] When it happened, if that is not now.

@@ -104,6 +104,7 @@ function reportUnusedProfile(profileName) {
         type: 'warning',
         title: t`Connection profile “${profileName}” was not used`,
         text: t`Conversation mode sent your chat to ${getMainConnectionName(main_api)} instead`,
+        from: { page: 'connections' },
     });
 }
 

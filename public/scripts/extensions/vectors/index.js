@@ -215,6 +215,11 @@ function getFileCollectionId(fileUrl) {
     return `file_${getStringHash(fileUrl)}`;
 }
 
+// SillyBunny: the progress line is on the settings page only, and a run can take minutes, so it is running work in the notification centre too.
+function syncVectorizingWork(work) {
+    void import('../../sillybunny-running-work.js').then(({ syncWork }) => syncWork('vectorize', work && { ...work, from: { extension: 'vectors' }, hasRing: true })).catch(error => console.warn('Running work did not load:', error));
+}
+
 async function onVectorizeAllClick() {
     try {
         if (!settings.enabled_chats) {
@@ -243,6 +248,7 @@ async function onVectorizeAllClick() {
         let finished = false;
         let initialPending = null; // total items pending at the start of this run — set on first sync return
         $('#vectorize_progress').show();
+        syncVectorizingWork({ title: t`Vectorizing “${name}”` }); // SillyBunny: see there.
         $('#vectorize_progress_percent').text('0');
         $('#vectorize_progress_eta').text('...');
 
@@ -286,6 +292,7 @@ async function onVectorizeAllClick() {
 
             $('#vectorize_progress_percent').text(processedPercent);
             $('#vectorize_progress_eta').text(remainingTime);
+            syncVectorizingWork({ title: t`Vectorizing “${name}”`, progress: processedPercent / 100 }); // SillyBunny: see there.
         }
         if (skippedHashes.size > 0) {
             toastr.warning(`${skippedHashes.size} message(s) skipped due to errors. Click Vectorize All again to retry.`, 'Vectorization partial');
@@ -297,6 +304,7 @@ async function onVectorizeAllClick() {
         console.error('Vectors: Failed to vectorize all', error);
     } finally {
         $('#vectorize_progress').hide();
+        syncVectorizingWork(null); // SillyBunny: see there.
     }
 }
 
@@ -817,6 +825,7 @@ async function vectorizeFile(fileText, fileName, collectionId, chunkSize, overla
 
         for (let i = 0; i < items.length; i += batchSize) {
             toastBody.text(`${i}/${items.length} (${Math.round((i / items.length) * 100)}%) chunks processed`);
+            toast.attr('data-sb-progress', i / items.length); // SillyBunny: how far it is, for the notification centre.
             const chunkedBatch = items.slice(i, i + batchSize);
             await insertVectorItems(collectionId, chunkedBatch);
         }

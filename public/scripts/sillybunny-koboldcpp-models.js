@@ -476,7 +476,7 @@ async function switchKoboldCppModel(name, mode, scriptSignal) {
         startStatusLoading();
     }
     const ownStatusLoadingStart = statusLoadingStarts;
-    const progressToast = toastr.info(getProgressText(name), title, { timeOut: 0, extendedTimeOut: 0, tapToDismiss: false });
+    const progressToast = toastr.info(getProgressText(name), title, { timeOut: 0, extendedTimeOut: 0, tapToDismiss: false, from: { page: 'connections' } });
 
     /** @type {'restarted'|'timeout'|'cancelled'|'rejected'|'failed'} */
     let outcome;

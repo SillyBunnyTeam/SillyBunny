@@ -462,13 +462,19 @@ export function isWork(type, optionsOverride) {
     return type === 'info' && hasOwnValue(optionsOverride, 'timeOut') && !(Number(optionsOverride.timeOut) > 0) && !optionsOverride.stays;
 }
 
-const EXTENSION_ADDRESS = /\/scripts\/extensions\/third-party\/([^/]+)\//;
+/**
+ * Who or what a message is about, by the ids that the app has: a page is one of `SHELL_TARGETS`, and an extension is its folder, such as
+ * `vectors` or `third-party/Timelines`. A call says it with the option `from`. A message of an extension needs none, see `readCaller()`.
+ * @typedef {{ avatar: string } | { group: string } | { persona: string } | { conversation: string } | { page: string } | { extension: string }} MessageSource
+ */
+
+const EXTENSION_ADDRESS = /\/scripts\/extensions\/((?:third-party\/)?[^/\s]+)\//;
 
 /**
- * Which third-party extension calls, by the addresses in a stack that starts with the function that asks. The app's own code can be in a
- * bundle, and an extension of the user always loads from its own address.
+ * Which extension calls, by the addresses in a stack that starts with the function that asks. Each one loads from its own folder, also in
+ * the frontend build.
  * @param {string|undefined} stack
- * @returns {string|null|undefined} The folder of the extension, null for the app's own code, and undefined when the browser does not say
+ * @returns {string|null|undefined} The folder of the extension, null for the rest of the app, and undefined when the browser does not say
  *     who calls: WebKit leaves out a caller whose call is the last thing that it does.
  */
 export function readCaller(stack) {

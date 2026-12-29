@@ -24,6 +24,7 @@ const REQUEST_TIMEOUT_MS = 20_000;
  * @property {string} title
  * @property {string} text
  * @property {import('./server-generations.js').ChatTarget} [chat]
+ * @property {import('./sillybunny-toast-form.js').MessageSource} [from]
  * @property {() => boolean} [holds]
  * @property {() => unknown} [onPress]
  */
@@ -36,11 +37,13 @@ const WORDS = {
         type: 'error',
         title: t`Your backups could not be saved`,
         text: t`Check that the server has free disk space and can write to its backups folder`,
+        from: { page: 'data-security' },
     }),
     'backup-incomplete': ({ count }) => ({
         type: 'warning',
         title: t`Your backup is incomplete`,
         text: count === 1 ? t`1 file was left out of the archive` : t`${count} files were left out of the archive`,
+        from: { page: 'data-security' },
     }),
     'reply-ready': ({ chat: file, preview, avatar, group }) => {
         const target = { chat: group ? { group } : { avatar }, file };
@@ -57,12 +60,14 @@ const WORDS = {
         type: 'error',
         title: t`Server plugin “${plugin}” could not start`,
         text: t`Please check SillyBunny’s server console for details`,
+        from: { page: 'server' },
         onPress: openServerPage,
     }),
     'migration-incomplete': ({ count }) => ({
         type: 'error',
         title: count === 1 ? t`1 user file could not be moved` : t`${count} user files could not be moved`,
         text: t`Please check SillyBunny’s server console for details`,
+        from: { page: 'server' },
     }),
 };
 
@@ -217,7 +222,7 @@ export async function reportRecoveredChat(subject) {
         type: 'warning',
         title: t`“${name}” was opened from a recovery copy`,
         text: t`The chat file was damaged or missing. The newest messages may be lost`,
-        ...(!subject.conversationId && { chat: subject }),
+        ...(subject.conversationId ? { from: { conversation: subject.conversationId } } : { chat: subject }),
     });
 }
 
@@ -227,6 +232,7 @@ export function reportIncompleteRename({ id, name }) {
         type: 'warning',
         title: t`Rename of ${name} is incomplete`,
         text: t`Some conversations will still use the old name`,
+        from: { avatar: id },
     });
 }
 

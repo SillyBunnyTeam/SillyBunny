@@ -78,7 +78,7 @@ function notifyUpdate({ changes, version }) {
     const text = changes === 1
         ? version ? t`Version ${version} is ready to install with 1 change` : t`1 change is ready to install`
         : version ? t`Version ${version} is ready to install with ${changes} changes` : t`${changes} changes are ready to install`;
-    raiseNotice('server-update', { type: 'info', title: t`A new SillyBunny update is available!`, text, onclick: () => openShellTarget('server') });
+    raiseNotice('server-update', { type: 'info', title: t`A new SillyBunny update is available!`, text, from: { page: 'server' }, onclick: () => openShellTarget('server') });
 }
 
 /**

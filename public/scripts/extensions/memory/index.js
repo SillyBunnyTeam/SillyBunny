@@ -531,7 +531,7 @@ async function forceSummarizeChat(quiet) {
     const skipWIAN = extension_settings.memory.SkipWIAN;
     const { key, name, chat } = describeOpenChat(); // SillyBunny: another chat can be open when the summary ends.
 
-    const toast = quiet ? jQuery() : toastr.info(t`Summarizing chat...`, 'Please wait', { timeOut: 0, extendedTimeOut: 0 });
+    const toast = quiet ? jQuery() : toastr.info(t`Please wait...`, t`Summarizing chat...`, { timeOut: 0, extendedTimeOut: 0 }); // SillyBunny: the title says what runs.
     // SillyBunny: a request that failed left the progress message on screen, and the failure was not named.
     let value;
     try {

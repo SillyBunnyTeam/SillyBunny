@@ -5557,11 +5557,11 @@ async function generateMediaSwipe(mediaAttachment, message, onStart, onComplete,
             result.height = mediaAttachment.height;
         }
     } finally {
+        await loaderHandle.hide(); // SillyBunny: first, because nothing would take its message away if one of the others failed.
         onComplete();
         restoreOriginalDimensions(dimensions);
         extension_settings.sd.seed = extension_settings.sd.original_seed;
         delete extension_settings.sd.original_seed;
-        await loaderHandle.hide();
     }
 
     if (!result.url) {

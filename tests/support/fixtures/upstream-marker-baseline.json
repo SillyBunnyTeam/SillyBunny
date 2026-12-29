@@ -163,9 +163,6 @@
         "public/css/file-form.css": {
             "c9ea536cfed9": "color: inherit;"
         },
-        "public/css/loader.css": {
-            "4de036ea6db2": "transition: opacity var(--sb-transition-fast), color var(--sb-transiti"
-        },
         "public/css/login.css": {
             "57b9cf6928cb": "body.login .userSelect .userName {"
         },
@@ -697,8 +694,6 @@
             "67d45e978055": "* @param {object|null} [initialSettingsPayload=null] Raw /api/settings",
             "297cfe45afdf": "let origin = data.remoteUrl || getExtensionHomePage(manifests[id]);",
             "db45f5057976": "const isDisabled = isExtensionDisabled(id);",
-            "5577dd309336": "if (!Object.entries(manifests).some(([id, manifest]) => isExternalExte",
-            "db45f5057976~2": "const isDisabled = isExtensionDisabled(id);",
             "669a262bd724": "if ((forceAll || manifest.auto_update) && isExternalExtension(id)) {",
             "dbfb1cfdaa22": "for (const [name, manifest] of Object.entries(manifests).filter(([, x]",
             "ce69e06852be": "if (!throwOnError) {",

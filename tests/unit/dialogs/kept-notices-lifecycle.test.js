@@ -44,6 +44,16 @@ describe('a notice on the real notification store', () => {
         expect(isWorkHeld()).toBe(false);
     });
 
+    test('is about the owner of its chat, unless it names something else', () => {
+        const chat = { chat: { avatar: 'nova.png' }, file: 'Main' };
+        raiseNotice('one', { ...UNSAVED, chat });
+        raiseNotice('two', { ...UNSAVED, chat, from: { extension: 'in-chat-agents' } });
+        raiseNotice('three', UNSAVED);
+        store.open({ arrive() {}, start() {}, leave: (_card, remove) => remove(), close() {} });
+        expect(store.entries.map(({ entry }) => entry.from)).toEqual([null, { extension: 'in-chat-agents' }, { avatar: 'nova.png' }]);
+        store.close();
+    });
+
     test('is forgotten when the whole list is cleared', async () => {
         raiseNotice('preset:story', { type: 'error', title: 'Your preset could not be saved', text: 'Check the server connection' });
         await advance(10000);

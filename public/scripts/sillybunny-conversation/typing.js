@@ -85,7 +85,7 @@ export function getPrimaryTypingParticipant(avatar = getCurrentCharAvatar(), { c
 function syncTypingWork(conversation, avatar) {
     const participant = activeTypingParticipants.get(conversation)?.get(avatar);
     void import('../sillybunny-running-work.js')
-        .then(({ syncTyping }) => syncTyping(`${conversation}:${avatar}`, participant?.name ?? null))
+        .then(({ syncTyping }) => syncTyping(`${conversation}:${avatar}`, participant ? { avatar, name: participant.name } : null))
         .catch(error => console.warn('[SillyBunny] Running work did not load:', error));
 }
 

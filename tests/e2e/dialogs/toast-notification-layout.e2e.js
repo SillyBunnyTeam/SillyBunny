@@ -639,6 +639,13 @@ test.describe('on a coarse pointer', () => {
             expect(hit.visibleHeight, 'the fill and the ring stay 32px (34px for Dismiss)').toBeGreaterThanOrEqual(32);
         }
         expect(await card.locator('#t1').evaluate(node => node.getBoundingClientRect().height), 'the target is at least 44px').toBeGreaterThanOrEqual(44);
+
+        await card.locator('#t2').evaluate(node => node.remove());
+        const [before, after] = await card.evaluate((node) => {
+            const [outer, inner] = [node, node.querySelector('#t1')].map(element => element.getBoundingClientRect());
+            return [inner.left - outer.left, outer.right - inner.right];
+        });
+        expect(Math.abs(before - after), 'a lone button has the same space at both ends').toBeLessThanOrEqual(1);
     });
 });
 

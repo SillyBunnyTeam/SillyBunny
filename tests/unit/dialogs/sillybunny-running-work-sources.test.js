@@ -8,6 +8,8 @@ import { useToastrHarness } from '../../support/util/toastr-harness.js';
 // Work that has no toast: a source says what runs now, and one card for each stands with the other running work.
 const listeners = new Map();
 const app = {
+    characters: [{ name: 'Nova', avatar: 'nova.png' }, { name: 'Maren Holt', avatar: 'other.png' }, { name: 'Maren Holt', avatar: 'maren.png' }],
+    this_chid: 2,
     name1: 'Ada',
     name2: 'Maren Holt',
     stopGeneration: jest.fn(),
@@ -15,6 +17,7 @@ const app = {
     eventSource: { on: (event, listener) => listeners.set(event, listener) },
 };
 jest.unstable_mockModule('../../../public/script.js', () => app);
+jest.unstable_mockModule('../../../public/scripts/personas.js', () => ({ user_avatar: 'ada.png' }));
 jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 const harness = useToastrHarness();
@@ -63,6 +66,10 @@ describe('work that has no toast', () => {
         expect(listener).toHaveBeenCalledTimes(1);
         running.syncWork('narration', { ...narration('One'), hasRing: true });
         expect(listener).toHaveBeenCalledTimes(1);
+        running.syncWork('narration', { ...narration('One'), hasRing: true, progress: 0.25 });
+        expect(store.running).toEqual({ count: 1, share: 0.25 });
+        running.syncWork('narration', { ...narration('One'), hasRing: true });
+        expect(store.running).toEqual({ count: 1, share: null });
         running.syncWork('narration', null);
         expect(store.running.count).toBe(0);
     });
@@ -96,10 +103,11 @@ describe('work that has no toast', () => {
 });
 
 test('a character that writes in Conversation mode has a card, in any conversation and without the ring', () => {
-    running.syncTyping('maren:1', 'Maren');
-    running.syncTyping('ada:2', 'Ada');
+    running.syncTyping('maren:1', { avatar: 'maren.png', name: 'Maren' });
+    running.syncTyping('ada:2', { avatar: 'ada.png', name: 'Ada' });
     expect(cards()).toEqual([['Maren', 'Writing a message', []], ['Ada', 'Writing a message', []]]);
     expect(store.running.count).toBe(0);
+    expect(store.works.map(({ from }) => from)).toEqual([{ avatar: 'ada.png' }, { avatar: 'maren.png' }]);
     running.syncTyping('maren:1', null);
     running.syncTyping('ada:2', null);
     expect(cards()).toEqual([]);
@@ -121,6 +129,8 @@ describe('the reply of the open chat', () => {
     test('has a card with Stop for as long as the generation holds the chat', async () => {
         await generating(true);
         expect(cards()).toEqual([['Maren Holt', 'Writing a reply', ['Stop']]]);
+        // Two characters can have one name.
+        expect(store.works[0].from).toEqual({ avatar: 'maren.png' });
         store.workshop.querySelector('button').click();
         expect(app.stopGeneration).toHaveBeenCalledTimes(1);
         await generating(false);
@@ -136,6 +146,7 @@ describe('the reply of the open chat', () => {
         start('impersonate');
         await generating(true);
         expect(cards()).toEqual([['Ada', 'Writing your message', ['Stop']]]);
+        expect(store.works[0].from).toEqual({ persona: 'ada.png' });
         await generating(false);
     });
 

@@ -817,7 +817,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
 
     function showSaveError() {
         const name = draft.name || getPersonaRecord(currentId)?.name || '';
-        raiseNotice(saveNotice, { type: 'error', title: t`Persona could not be saved`, text: t`Your changes to “${name}” remain in the editor` });
+        raiseNotice(saveNotice, { type: 'error', title: t`Persona could not be saved`, text: t`Your changes to “${name}” remain in the editor`, from: currentId ? { persona: currentId } : { page: 'personas' } });
     }
 
     function acceptSave(receipt, id, created) {

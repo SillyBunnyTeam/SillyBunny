@@ -42,6 +42,7 @@ export function reportReplacedModel({ source, previous, builtIn, current }) {
         type: 'warning',
         title: t`Your model was changed to “${current}”`,
         text: t`${provider} no longer lists “${previous}”`,
+        from: { page: 'connections' },
         onclick: () => openShellTarget('connections'),
     });
 }
@@ -50,7 +51,7 @@ const presetNoticeOf = name => `chat-completion-preset:${name}`;
 
 /** A Chat Completion preset that was not saved is named, because the user can read the message after another one was chosen. @param {string} name */
 export function reportUnsavedPreset(name) {
-    raiseNotice(presetNoticeOf(name), { type: 'error', title: t`Your preset could not be saved`, text: t`Check the server connection, then save “${name}” again` });
+    raiseNotice(presetNoticeOf(name), { type: 'error', title: t`Your preset could not be saved`, text: t`Check the server connection, then save “${name}” again`, from: { page: 'presets' } });
 }
 
 /** @param {string} name */

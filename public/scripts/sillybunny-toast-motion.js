@@ -112,53 +112,8 @@ const POSITION_CLASSES = [
 
 let initialized = false;
 
-/**
- * @typedef {object} Message One message, from its call to its end.
- * @property {any} $toast The jQuery element toastr returned.
- * @property {HTMLElement} element
- * @property {string} form
- * @property {string} state Where it is, one of `MESSAGE`.
- * @property {string} [goesTo] Where a message that leaves will be: `LISTED`, `RUNNING` or `GONE`.
- * @property {boolean} [canReturn] A pointer that comes over a message that leaves brings it back. Its time was over, and nobody took it away.
- * @property {boolean} [isUntold] Its caller took it away, and does not hear of its end.
- * @property {boolean} [isReplaced] A newer message took its place while the user held it, so it goes with its banner.
- * @property {Function} [endInToastr] toastr's own end of a message that it made without the wrapper.
- *
- * What follows is unset for such a message.
- * @property {Record<string, any>} options The options object that toastr's own closures read.
- * @property {Record<string, any>} [response] What toastr publishes about the message.
- * @property {string} type
- * @property {any} message What the caller passed as the text.
- * @property {string} [about] What the message is about, as its call says it.
- * @property {string|null} words What it says. Null when it has something of its own, so that no other message is a repeat of it.
- * @property {boolean} hasCallbacks Its call has functions that hear of this message.
- * @property {boolean} high The toast asked to show at once.
- * @property {number} urgency The place of a notification that waits: critical, then `priority: 'high'`, then the rest.
- * @property {boolean} routine An info or success message that asks for nothing and leaves by itself.
- * @property {boolean} critical An error or a warning that the caller made stay with a timeOut of 0.
- * @property {number|undefined} raisedAt When it happened, for a message that the server kept until now. It goes into the list at
- *     that time and shows no banner.
- * @property {boolean} persistent The caller made it stay with a timeOut of 0.
- * @property {boolean} work It stands for work that runs, which only its caller ends.
- * @property {boolean} canDismiss Nobody knows whether its caller ends it, because an extension or a script of the user made it.
- * @property {() => void} [unwatchShare]
- * @property {string} [source] What keeps it, for work that has no toast (`addWork()`).
- * @property {boolean} [isSilent] The ring does not show it.
- * @property {boolean} [isAside] It shows at once and holds no place, so it does not keep the messages behind it waiting.
- * @property {boolean} [resumed] The toast was shown and pushed back by a high-priority toast.
- * @property {boolean} [bannered] It has been on screen.
- * @property {number} timeOut
- * @property {number|undefined} extendedTimeOut Of a notification: the call's own value only.
- * @property {number} [shownAt]
- * @property {boolean} [hurried] The toast leaves early, because another one waits.
- * @property {ReturnType<typeof createBannerTimer>} [timer] Unset for a message that stays until its caller ends it.
- * @property {() => void} dismiss Takes the message away for good, wherever it is.
- * @property {Function|undefined} onShown
- * @property {boolean} [isShownTold]
- * @property {boolean} [isEndTold]
- */
-
-/** @typedef {import('./sillybunny-toast-notification.js').Said & { hasCallbacks: boolean, canDismiss: boolean }} Said */
+/** @typedef {import('./sillybunny-toast-notification.js').Message} Message */
+/** @typedef {import('./sillybunny-toast-notification.js').Said & { from: import('./sillybunny-toast-form.js').MessageSource|null, hasCallbacks: boolean, canDismiss: boolean }} Said */
 
 /**
  * @typedef {object} FormQueue
@@ -193,7 +148,7 @@ const listedMessages = () => notificationStore.entries.map(({ entry }) => /** @t
 /** @returns {Message[]} */
 const works = () => /** @type {any[]} */ (notificationStore.works);
 /** @returns {Message[]} The work that a call of toastr stands for. */
-const toastWorks = () => works().filter(({ source }) => source === undefined);
+const toastWorks = () => works().filter(({ hasNoToast }) => !hasNoToast);
 
 /** The in-app notifications that the user has not dismissed. The title of the top bar and the notification centre read it. */
 export const notificationStore = createNotificationStore({
@@ -1019,11 +974,11 @@ function toastEntry(type, message, said, effective, optionsOverride, high, { $to
 
 /**
  * Puts the card of work that has no toast into the centre.
- * @param {HTMLElement} element @param {string} source
+ * @param {HTMLElement} element @param {import('./sillybunny-toast-form.js').MessageSource|null} from
  */
-export function addWork(element, source) {
+export function addWork(element, from) {
     const entry = /** @type {any} */ ({
-        $toast: jQuery(element), element, source, type: 'info', form: NOTIFICATION_FORM, state: WAITING, options: {}, response: {}, work: true, isUntold: true, isSilent: true,
+        $toast: jQuery(element), element, from, hasNoToast: true, type: 'info', form: NOTIFICATION_FORM, state: WAITING, options: {}, response: {}, work: true, isUntold: true, isSilent: true,
     });
     notificationStore.raise(entry);
     moveToCentre(entry);
@@ -1173,8 +1128,11 @@ function wrapNotifier(toastr, type) {
         const work = isWork(type, optionsOverride) && !isHiddenByClass(element);
         const high = !work && isHighPriority(message, effective);
         const hasCallbacks = CALLBACKS.some(name => typeof optionsOverride?.[name] === 'function');
-        const canDismiss = work && (Boolean(optionsOverride.canDismiss) || readCaller(new Error().stack) !== null);
-        const said = { about, critical, work, canDismiss, hasCallbacks, words: wordsOf({ element, type, options: response.options, hasCallbacks }) };
+        const caller = readCaller(new Error().stack);
+        // The app's own work always ends, also that of a bundled extension.
+        const canDismiss = work && (Boolean(optionsOverride.canDismiss) || caller === undefined || Boolean(caller?.startsWith('third-party/')));
+        const from = optionsOverride?.from ?? (caller ? { extension: caller } : null);
+        const said = { about, from, critical, work, canDismiss, hasCallbacks, words: wordsOf({ element, type, options: response.options, hasCallbacks }) };
         const repeated = [...allQueues.flatMap(placesIn), ...listedMessages()].filter(older => repeats(said, older));
         // A repeat that brings nothing new keeps the older message. A node can be the caller's own, which it goes on to change.
         const same = said.words !== null && typeof message === 'string' && !high && Number(effective.timeOut) > 0

@@ -514,18 +514,18 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-29, SillyTavern 1.20.0 sync |
 | Owner | The toast and notification forms work. |
 
-### `public/scripts/action-loader.js`, `public/scripts/action-loader-slashcommands.js` and `public/scripts/slash-commands.js` - messages that are not running work
+### `public/scripts/action-loader.js`, `public/scripts/action-loader-slashcommands.js`, `public/scripts/slash-commands.js`, `public/scripts/backgrounds.js`, `public/scripts/extensions.js`, `public/scripts/power-user.js`, `public/scripts/extensions/expressions/index.js`, `public/scripts/extensions/memory/index.js`, `public/scripts/extensions/stable-diffusion/index.js` and `public/scripts/extensions/vectors/index.js` - what runs, and how far it is
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/action-loader.js` [`canDismiss` of `ActionLoaderHandle`; options of `#createToast()`]; `public/scripts/action-loader-slashcommands.js` [`/loader-show`]; `public/scripts/slash-commands.js` [`echoCallback()`] |
-| Area | Info messages with a `timeOut` of 0. |
-| Divergence reason | Such a message stands for running work, whose banner leaves. A loader that covers the page and an `/echo` that stays until it is dismissed are none, and a script can show a loader and never hide it. |
-| Target seam | The options `stays` and `canDismiss` of a `toastr` call, read in `public/scripts/sillybunny-toast-motion.js` (`docs/DIALOGS.md` § The Notification Centre). |
-| Adapter shape | One option for each call, marked `SillyBunny:`; `canDismiss` goes from the loader's options to its toast. |
-| Protecting tests | `tests/unit/dialogs/sillybunny-running-work.test.js`. |
-| Validation | 2026-12-29: root and tests lint; unit suite. |
-| Rollback path | Remove the two options and the `canDismiss` parameter. |
+| File | `public/scripts/action-loader.js` [`canDismiss` and `from` of `ActionLoaderHandle`; `#createToast()`]; `public/scripts/action-loader-slashcommands.js` [`/loader-show`]; `public/scripts/slash-commands.js` [`echoCallback()`]; `public/scripts/backgrounds.js` [`convertFileIfVideo()`]; `public/scripts/extensions.js` [`autoUpdateExtensions()`]; `public/scripts/power-user.js` [the Custom CSS wand]; `public/scripts/extensions/expressions/index.js` [removing, cleaning, splitting and generating sprites]; `public/scripts/extensions/memory/index.js` [`forceSummarizeChat()`]; `public/scripts/extensions/stable-diffusion/index.js` [`generateMediaSwipe()`]; `public/scripts/extensions/vectors/index.js` [`vectorizeFile()`; `syncVectorizingWork()` and its calls in `onVectorizeAllClick()`] |
+| Area | Info messages with a `timeOut` of 0, which stand for running work. |
+| Divergence reason | The notification centre keeps such a card until its caller ends it, on every path. A covering loader and a lasting `/echo` are no work, and a script can forget its loader. Three titles said "Please wait", and Vectorize All showed its progress on its settings page only. |
+| Target seam | The options `stays`, `canDismiss` and `from` of a `toastr` call, `data-sb-progress` on its card (`docs/DIALOGS.md` § The Notification Centre), and `syncWork()` in `public/scripts/sillybunny-running-work.js`. |
+| Adapter shape | One option or one line for each call, marked `SillyBunny:`. The title and the text of the three messages change places. Two lines of `expressions/index.js` move above the message, and `loaderHandle.hide()` is the first line of its `finally`. The loader's Stop is a button with the word, so `public/css/loader.css` has no rules for its icon. |
+| Protecting tests | `tests/unit/dialogs/sillybunny-running-work.test.js`; `tests/unit/dialogs/notification-sources.test.js`; `tests/unit/extensions/job-kept-notices.test.js`. |
+| Validation | 2026-12-29: root and tests lint; unit suite. No run with a real model or image server. |
+| Rollback path | Remove the options, the lines and `syncVectorizingWork()`, and restore the order of the moved lines and texts. |
 | Last reviewed | 2026-12-29, SillyTavern 1.20.0 sync |
 | Owner | The toast and notification forms work. |
 

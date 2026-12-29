@@ -519,6 +519,7 @@
 @media (pointer: coarse) {
     #sb-notification-list .sb-toast-actions > :is(button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], .menu_button) {
         --sb-n-target-extra: calc((44px - 32px) / 2);
+        max-width: none;
         margin: calc(var(--sb-n-target-extra) * -1);
         border: var(--sb-n-target-extra) solid transparent;
         border-radius: calc(var(--sb-radius-control) + var(--sb-n-target-extra));

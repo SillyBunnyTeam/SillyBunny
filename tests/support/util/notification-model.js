@@ -477,7 +477,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
                 return;
             }
             const card = known?.card ?? Object.assign(document.createElement('div'), { className: 'toast' });
-            const source = known ?? { card, ...harness.toastQueue.addWork(card, name) };
+            const source = known ?? { card, ...harness.toastQueue.addWork(card, null) };
             source.hasRing = hasRing;
             source.update({ hasRing });
             world.sources.set(name, source);

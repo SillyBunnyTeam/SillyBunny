@@ -21,6 +21,7 @@ const shared = () => ({ console, noteAutomaticSummary, openExtensionSettings, ra
 const inert = () => new Proxy(() => {}, { get: (_target, name, chain) => (name === 'then' ? undefined : () => chain) });
 
 describe('Vectorize All', () => {
+    const syncVectorizingWork = jest.fn();
     const DONE = 'success | Vectorization successful | All messages of “Chat A” vectorized';
     const STOPPED = 'warning | Vectorization of “Chat A” stopped | Open the chat and run Vectorize All again';
 
@@ -33,6 +34,7 @@ describe('Vectorize All', () => {
         const context = vm.createContext({
             ...shared(),
             $: inert,
+            syncVectorizingWork,
             cachedSummaries: new Map(), skippedHashes,
             describeOpenChat: () => ({ key: `${owner} ${chatId}`, name: chatId }),
             getBatchSize: () => 5,
@@ -65,6 +67,14 @@ describe('Vectorize All', () => {
         expect(toastr.lines()).toEqual([STOPPED]);
         await vectorize([-1]);
         expect(toastr.lines()).toEqual([DONE]);
+    });
+
+    test.each([['to its end', [5, 0], [0, 0.5, 1]], ['until it was blocked', [5, undefined], [0, 0.5]]])('runs %s as work that says how far it is', async (_name, steps, shares) => {
+        syncVectorizingWork.mockClear();
+        await vectorize(steps);
+        const works = syncVectorizingWork.mock.calls.map(([work]) => work);
+        expect(works.pop()).toBeNull();
+        expect(works.map(({ title, progress = 0 }) => [title, progress])).toEqual(shares.map(share => ['Vectorizing “Chat A”', share]));
     });
 
     test('that skipped messages is no success', async () => {
@@ -141,7 +151,12 @@ describe('Character Expressions', () => {
             withExpressionGenerationLock: run => run(),
         });
         loadDeclarations(context, 'scripts/extensions/expressions/index.js', ['onClickGenerateMissingSprites']);
+        const progress = [];
+        const { info } = toastr;
+        toastr.info = (...call) => Object.assign(info(...call), { attr: (_name, share) => progress.push(share) });
         await context.onClickGenerateMissingSprites({ stopPropagation() {}, preventDefault() {} });
+        // Two sprites, and the second one failed.
+        expect(progress).toEqual([0.5, 1]);
         expect(toastr.lines()[0]).toBe('success | Sprite generation | Generated 1 expression sprite(s)');
         toastr.live[0].options.onclick();
         expect(openExtensionSettings).toHaveBeenCalledWith('.expression_settings');

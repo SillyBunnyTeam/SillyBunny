@@ -2139,7 +2139,7 @@ async function updateExtension(extensionName, quiet, timeout = null) {
     } catch (error) {
         console.error('Extension update error:', error);
         // SillyBunny: an update that the user started says why it ended. An automatic one would raise a message for each extension of an offline start.
-        if (!quiet) raiseNotice(`extension-update:${extensionName}`, { type: 'error', title: t`Extension update failed`, text: t`Check the server connection, then update “${extensionName.replace(/^\//, '')}” again` });
+        if (!quiet) raiseNotice(`extension-update:${extensionName}`, { type: 'error', title: t`Extension update failed`, text: t`Check the server connection, then update “${extensionName.replace(/^\//, '')}” again`, from: { extension: extensionName.replace(/^(?:third-party)?\/?/, 'third-party/') } });
     }
 }
 
@@ -2893,7 +2893,7 @@ async function checkForExtensionUpdates(force) {
 
     if (updatesAvailable.length > 0) {
         // SillyBunny: a click opens the list, and the message stays in the notification centre because of that.
-        raiseNotice('extension-updates', { type: 'info', title: t`Extension updates are currently available`, text: updatesAvailable.map(x => `• ${x}`).join('\n'), onclick: showExtensionsDetails });
+        raiseNotice('extension-updates', { type: 'info', title: t`Extension updates are currently available`, text: updatesAvailable.map(x => `• ${x}`).join('\n'), from: { page: 'extensions' }, onclick: showExtensionsDetails });
     }
 }
 
@@ -2907,7 +2907,7 @@ async function autoUpdateExtensions(forceAll) {
         return;
     }
 
-    const banner = toastr.info(t`Auto-updating extensions. This may take several minutes.`, t`Please wait...`, { timeOut: 10000, extendedTimeOut: 10000 });
+    const banner = toastr.info(t`Please wait...`, t`Auto-updating extensions. This may take several minutes.`, { timeOut: 0, extendedTimeOut: 0, from: { page: 'extensions' } }); // SillyBunny: running work, which the notification centre keeps until every update has ended. Its title says what it is.
     const isCurrentUserAdmin = isAdmin();
     const promises = [];
     const autoUpdateTimeout = 60 * 1000;

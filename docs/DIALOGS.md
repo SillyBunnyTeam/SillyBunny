@@ -319,6 +319,10 @@ The list under the top bar's title is a surface of its own. What it looks like i
   `about`, type, title and text decide. A message that offers an action is never a repeat, and neither is a call with a function
   of its own (`onclick`, `onShown`, `onHidden`, `onCloseClick`), because its caller waits for this message. It works the same for
   a toast.
+- **Who or what it is from:** the option `from` names it by an id of the app: `{ avatar }`, `{ group }`, `{ persona }`,
+  `{ conversation }`, `{ page }` (one of `SHELL_TARGETS`) or `{ extension }`, the folder of a bundled one. The state of the message holds
+  it, and the picture of an entry will come from it. A message of an extension needs no `from`: `readCaller()` reads the folder from the
+  call's stack. `raiseNotice()` takes the owner of its `chat`. Leave it out when a message is about neither a person nor a feature.
 - **Running work:** an info call with `timeOut: 0`. Its card is in `notificationStore.workshop`, an element of the centre apart from
   the list, once its banner is over. End it on every path, in a `finally`, with `toastr.clear($toast)`: nothing else does, and its
   card has no Dismiss.
@@ -326,9 +330,10 @@ The list under the top bar's title is a surface of its own. What it looks like i
     centre reads a text such as "13/40" or "33%".
   - Work without a toast, such as a reply that is being written, calls `syncWork(key, work)` (`sillybunny-running-work.js`) with
     what runs now, or with null, as often as that may have changed. Load the module with `import()` when the work starts.
+  - The title says what runs and the text what else there is, because a row of running work can show the title alone.
   - `stays: true` marks a message that is no work, because it asks something or covers the page. It stays on screen.
   - `canDismiss: true` gives the card a Dismiss. It is for a call whose end depends on a user's script. A third-party extension's
-    card has it without the option; `readCaller()` knows the extension by its address.
+    card has it without the option.
 - **Not a menu:** it does not use `openPopover()`, because that turns into a bottom sheet in the mobile layout and this
   list stays a panel under the top bar at every width. It is not modal: it has `role="dialog"` without `aria-modal`, and
   the page behind it stays usable.

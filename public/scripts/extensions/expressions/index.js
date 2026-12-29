@@ -1837,6 +1837,7 @@ async function onClickRemoveAllSprites(event) {
                 failedCount++;
                 console.error(`[${MODULE_NAME}] Failed to delete sprite ${file.fileName}:`, error);
             }
+            deleteToast.attr('data-sb-progress', (deletedCount + failedCount) / spriteFiles.length); // SillyBunny: how far it is, for the notification centre.
         }
     } finally {
         toastr.clear(deleteToast);
@@ -1880,8 +1881,8 @@ async function onClickRedoSpriteCleanup(event) {
     if (!confirmed) return;
 
     await withExpressionGenerationLock(async () => {
+        const { uploadName } = getExpressionGenerationTarget(name); // SillyBunny: before the toast, which nothing would clear if this failed.
         const cleanupToast = toastr.info(t`Cleaning expression sprites…`, t`Sprite generation`, { timeOut: 0, extendedTimeOut: 0 }); // SillyBunny: capitalisation and ellipsis by DESIGN.md
-        const { uploadName } = getExpressionGenerationTarget(name);
         let cleanedCount = 0;
         let failedCount = 0;
 
@@ -1897,6 +1898,7 @@ async function onClickRedoSpriteCleanup(event) {
                     failedCount++;
                     console.error(`[${MODULE_NAME}] Failed to clean sprite ${file.fileName}:`, error);
                 }
+                cleanupToast.attr('data-sb-progress', (cleanedCount + failedCount) / spriteFiles.length); // SillyBunny: how far it is, for the notification centre.
             }
         } finally {
             toastr.clear(cleanupToast);
@@ -1948,8 +1950,8 @@ async function onClickUploadSpriteSheet(event) {
             if (!file) return;
 
             await withExpressionGenerationLock(async () => {
+                const sourceUrl = URL.createObjectURL(file); // SillyBunny: before the toast, which nothing would clear if this failed.
                 const uploadToast = toastr.info(t`Splitting uploaded character sheet…`, t`Sprite generation`, { timeOut: 0, extendedTimeOut: 0 }); // SillyBunny: capitalisation and ellipsis by DESIGN.md
-                const sourceUrl = URL.createObjectURL(file);
                 let generatedCount = 0;
                 let failedCount = 0;
 
@@ -2024,6 +2026,7 @@ async function onClickGenerateMissingSprites(event) {
                     const generated = await generateAndUploadExpressionSprite(expression, spriteFolderName, { showToast: false });
                     if (generated) generatedCount++;
                     else failedCount++;
+                    generationToast.attr('data-sb-progress', (generatedCount + failedCount) / missingLabels.length); // SillyBunny: how far it is, for the notification centre.
                 }
             }
         } finally {

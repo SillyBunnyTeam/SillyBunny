@@ -2069,7 +2069,7 @@ export async function prepareOpenAIMessages({
     } catch (error) {
         if (error instanceof TokenBudgetExceededError) {
             // SillyBunny: only a reply that was asked for tells the user; a token count or a background request keeps to the note in the Prompt Manager.
-            if (isUserReply) raiseNotice(promptsNotice, { type: 'error', title: t`Prompts exceed the context size`, text: t`Raise the context size or turn off some prompts` });
+            if (isUserReply) raiseNotice(promptsNotice, { type: 'error', title: t`Prompts exceed the context size`, text: t`Raise the context size or turn off some prompts`, from: { page: 'presets' } });
             chatCompletion.log('Mandatory prompts exceed the context size.');
             promptManager.error = t`Not enough free tokens for mandatory prompts. Raise your token limit or disable custom prompts.`;
         } else if (error instanceof InvalidCharacterNameError) {
@@ -2137,7 +2137,7 @@ export async function prepareOpenAIMessages({
         const { promptTokens, promptTokenBudget, exceeded } = await checkPostInterceptChatBudget(chat, userSettings, countChatCompletionPayloadTokensOpenAIAsync);
         if (exceeded) {
             // SillyBunny: the message says that no reply is coming, and stays in the notification centre until a prompt fits.
-            if (isUserReply) raiseNotice(agentsNotice, { type: 'error', title: t`Agents exceed prompt length`, text: t`Your reply was not requested, because the prompt has ${promptTokens} tokens and the limit is ${promptTokenBudget}` });
+            if (isUserReply) raiseNotice(agentsNotice, { type: 'error', title: t`Agents exceed prompt length`, text: t`Your reply was not requested, because the prompt has ${promptTokens} tokens and the limit is ${promptTokenBudget}`, from: { extension: 'in-chat-agents' } });
             chatCompletion.log(`Pre-generation intercepts exceed the context size. Tokens: ${promptTokens}. Budget: ${promptTokenBudget}.`);
             promptManager.error = t`Pre-generation intercepts made the prompt too large. Reduce intercept output, raise your token limit, or disable the intercept agent.`;
             promptManager.render(false);

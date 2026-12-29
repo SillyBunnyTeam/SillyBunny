@@ -240,6 +240,7 @@ export function followNotificationStore(notificationStore) {
  * @param {'error'|'warning'|'info'|'success'} notice.type An info or success message has a button or a click action, or nothing keeps it.
  * @param {string} notice.title
  * @param {string} notice.text
+ * @param {import('./sillybunny-toast-form.js').MessageSource} [notice.from] Who or what it is about. The owner of `chat`, unless it says something else.
  * @param {{ label: string, run: () => unknown }} [notice.button] A press on it also ends the notice.
  * @param {() => unknown} [notice.onclick] What a click on the notice does.
  * @param {boolean} [notice.staysAfterButton] A press on the button leaves the notice, for the caller to withdraw.
@@ -250,7 +251,7 @@ export function followNotificationStore(notificationStore) {
  * @param {Notice['chat']} [notice.chat]
  * @param {() => boolean} [notice.holds] Asked again by `settleNotices()`. An action that would no longer do what the notice says is over.
  */
-export function raiseNotice(key, { type, title, text, button, staysAfterButton = false, onclick, critical = false, holdsWork = critical, timeOut, raisedAt, chat, holds }) {
+export function raiseNotice(key, { type, title, text, button, staysAfterButton = false, onclick, critical = false, holdsWork = critical, timeOut, raisedAt, chat, from = chat?.chat, holds }) {
     const { toastr } = globalThis;
     if (!toastr) {
         return;
@@ -263,6 +264,7 @@ export function raiseNotice(key, { type, title, text, button, staysAfterButton =
     }
     const options = {
         about: key, // The notification centre takes away the earlier message about the same thing.
+        ...(from && { from }),
         ...(onclick && { onclick: () => void onclick() }),
         ...(critical ? { timeOut: 0, extendedTimeOut: 0 } : timeOut && { timeOut }),
         ...(staysAfterButton && { tapToDismiss: false }),
@@ -338,8 +340,9 @@ export const summaryNoticeOf = chat => `chat-summary:${chat}`;
  * @param {string} chat The chat file or conversation.
  * @param {string} name What the user calls it.
  * @param {boolean} worked
+ * @param {import('./sillybunny-toast-form.js').MessageSource} [from]
  */
-export function noteAutomaticSummary(chat, name, worked) {
+export function noteAutomaticSummary(chat, name, worked, from) {
     if (worked) {
         failedSummaries.delete(chat);
         withdrawNotice(summaryNoticeOf(chat));
@@ -352,6 +355,7 @@ export function noteAutomaticSummary(chat, name, worked) {
             type: 'warning',
             title: t`Your chat could not be summarized`,
             text: t`The last ${count} automatic summaries for “${name}” failed`,
+            from,
         });
     }
 }

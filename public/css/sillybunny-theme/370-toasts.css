@@ -600,6 +600,8 @@ body #toast-container[class] > .sb-form-notification .sb-toast-actions > :is(but
 @media (pointer: coarse) {
     body #toast-container[class] > .sb-form-notification .sb-toast-actions > :is(button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], .menu_button) {
         --sb-n-target-extra: calc((44px - 32px) / 2);
+        /* The extra lies outside the row, and `.menu_button` would keep a lone button inside it. */
+        max-width: none;
         margin: calc(var(--sb-n-target-extra) * -1);
         border: var(--sb-n-target-extra) solid transparent;
         border-radius: calc(var(--sb-radius-control) + var(--sb-n-target-extra));

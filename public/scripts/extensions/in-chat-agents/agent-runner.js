@@ -4801,7 +4801,7 @@ function reportUnfinishedAgents(runs, consequence) {
         if (status === 'changed' || status === 'unchanged') {
             withdrawNotice(notice);
         } else if (['error', 'empty-response'].includes(status) && getGlobalSettings()?.promptTransformShowNotifications) {
-            raiseNotice(notice, { type: 'warning', title: t`${agentName} could not finish`, text: consequence, chat });
+            raiseNotice(notice, { type: 'warning', title: t`${agentName} could not finish`, text: consequence, chat, from: { extension: 'in-chat-agents' } });
         }
     }
 }

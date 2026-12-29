@@ -265,7 +265,7 @@ function clearSubmittedComposer(input, { avatar, groupId, personaId }) {
 /** The text, the files and the reply target are the only copy of a message that was not sent, and they stay in the composer. */
 function reportUnsentMessage(notice, { avatar, groupId }) {
     const name = groupId ? getConversationName(groupId) : getCharacterForAvatar(avatar)?.name || 'Character';
-    raiseNotice(notice, { type: 'error', title: t`Message to ${name} could not be sent`, text: t`Your message remains saved` });
+    raiseNotice(notice, { type: 'error', title: t`Message to ${name} could not be sent`, text: t`Your message remains saved`, from: groupId ? { conversation: groupId } : { avatar } });
 }
 
 export async function submitConversationInput() {

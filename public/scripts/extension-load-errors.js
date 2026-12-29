@@ -138,6 +138,7 @@ export function reportFailedExtensions(names, showDetails, storage) {
         type: 'warning',
         title: names.length === 1 ? t`1 extension could not be loaded` : t`${names.length} extensions could not be loaded`,
         text: names.join(', '),
+        from: { page: 'extensions' },
         button: { label: t`Show Details`, run: showDetails },
     });
 }
@@ -153,6 +154,7 @@ export function raiseReloadNotice(extensionName, describe) {
         type: 'success',
         title: describe(extensionName.replace(/^\//, '')),
         text: t`Reload the page to apply pending extension updates`,
+        from: { extension: extensionName.replace(/^(?:third-party)?\/?/, 'third-party/') },
         button: { label: t`Reload`, run: async () => (await import('./sillybunny-safe-reload.js')).reloadSafely() },
         staysAfterButton: true,
     });

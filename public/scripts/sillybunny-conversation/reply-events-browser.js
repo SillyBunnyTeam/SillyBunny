@@ -63,6 +63,7 @@ export function showLostReplyNotice({ item, regenerate }) {
         type: 'warning',
         title: t`Reply in “${name}” was lost`,
         text: t`The server restarted before the reply was finished`,
+        from: { conversation: item.conversation },
         button: regenerate ? { label: t`Regenerate`, run: askAgain } : undefined,
         staysAfterButton: Boolean(regenerate),
         holds: () => hasConversationChat(address) && (!regenerate || !conversationData.chat(address) || describeEnd(address) === end),
@@ -71,7 +72,7 @@ export function showLostReplyNotice({ item, regenerate }) {
 
 export function showFailedReplyNotice(item) {
     const title = t`Reply in “${getConversationChatName(item.conversation, item.chat)}” was not added`;
-    const options = { ...SAFE_TOAST_OPTIONS, about: `failed-reply:${item.conversation}:${item.chat}` };
+    const options = { ...SAFE_TOAST_OPTIONS, about: `failed-reply:${item.conversation}:${item.chat}`, from: { conversation: item.conversation } };
     if (['trigger-changed', 'target-changed'].includes(item.reason)) {
         globalThis.toastr?.warning?.(t`The chat changed in the meantime`, title, options);
     } else {

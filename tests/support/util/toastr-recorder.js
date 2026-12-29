@@ -25,7 +25,8 @@ export function createToastrRecorder() {
     };
     const show = type => jest.fn((message, title, options = {}) => {
         live.filter(earlier => options.about && earlier.options.about === options.about).forEach(take);
-        const entry = { type, title: textOf(title), text: textOf(message), message, options, $toast: [{ parentElement: {}, isConnected: true, closest: () => null }] };
+        const entry = { type, title: textOf(title), text: textOf(message), message, options, attributes: {}, $toast: [{ parentElement: {}, isConnected: true, closest: () => null }] };
+        entry.$toast.attr = (name, value) => { entry.attributes[name] = value; };
         live.push(entry);
         return entry.$toast;
     });

@@ -307,7 +307,7 @@ async function backupUserData(handle, callback) {
     } catch (error) {
         console.error('Error backing up user data:', error);
         // SillyBunny: an export can take minutes, so its failure is a notification, which stays in the notification centre. A download that broke off fails here too.
-        raiseNotice(BACKUP_NOTICE, { type: 'error', title: t`Your backup could not be exported`, text: t`Check the server connection, then download the backup again` });
+        raiseNotice(BACKUP_NOTICE, { type: 'error', title: t`Your backup could not be exported`, text: t`Check the server connection, then download the backup again`, from: { page: 'data-security' } });
     }
 }
 
@@ -560,7 +560,7 @@ async function restoreSnapshot(name, callback) {
         callback();
     } catch (error) {
         console.error('Error restoring snapshot:', error);
-        raiseNotice(RESTORE_NOTICE, { type: 'error', title: t`Your settings snapshot could not be restored`, text: t`Check the server connection, then try again` }); // SillyBunny: one entry, which ends once a restore works.
+        raiseNotice(RESTORE_NOTICE, { type: 'error', title: t`Your settings snapshot could not be restored`, text: t`Check the server connection, then try again`, from: { page: 'data-security' } }); // SillyBunny: one entry, which ends once a restore works.
     }
 }
 
@@ -639,7 +639,7 @@ async function makeSnapshot(callback) {
         callback();
     } catch (error) {
         console.error('Error making snapshot:', error);
-        raiseNotice(SNAPSHOT_NOTICE, { type: 'error', title: t`Your settings snapshot could not be created`, text: t`Check the server connection, then try again` }); // SillyBunny: as above.
+        raiseNotice(SNAPSHOT_NOTICE, { type: 'error', title: t`Your settings snapshot could not be created`, text: t`Check the server connection, then try again`, from: { page: 'data-security' } }); // SillyBunny: as above.
     }
 }
 

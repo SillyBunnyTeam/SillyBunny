@@ -275,6 +275,7 @@ function showMessageNotice(avatar, message, { chatId = '', groupId = null, perso
         type: 'info',
         title: t`New message from ${name}`,
         text: stripPreviewText(message.mes) || 'New Conversation message',
+        from: groupId ? { conversation: conversationId } : { avatar },
         timeOut: 6000,
         onclick: () => openConversationById(conversationId, { chatId: target.chatId }),
         holds: () => {
@@ -319,6 +320,7 @@ export function reportMissedReminder({ id: conversationId }, reminder) {
         type: 'error',
         title: t`Reminder from ${name} could not be delivered`,
         text: t`“${reminder.text}” was due at ${time}`,
+        from: { conversation: conversationId },
         onclick: async () => {
             if (await openConversationById(conversationId)) {
                 const { openConversationDetails } = await import('./chrome.js');
@@ -351,12 +353,13 @@ function showDataError({ code, address, unsaved }) {
             type: 'error',
             title: t`Your conversation with ${getConversationName(address.conversationId)} could not be saved`,
             text: t`Check the server connection and keep this page open until the chat saves`,
+            from: { conversation: address.conversationId },
             critical: true,
             holds: () => hasConversationChat(address),
         });
     } else if (address && code === 'destructive') {
         withdrawNotice(saveNoticeOf(address));
-        globalThis.toastr?.error?.(t`Saving them would have removed most of its messages`, t`Your changes to the conversation with ${getConversationName(address.conversationId)} were undone`, { ...SAFE_TOAST_OPTIONS, about: `conversation-undone:${address.conversationId}:${address.chatId}` });
+        globalThis.toastr?.error?.(t`Saving them would have removed most of its messages`, t`Your changes to the conversation with ${getConversationName(address.conversationId)} were undone`, { ...SAFE_TOAST_OPTIONS, about: `conversation-undone:${address.conversationId}:${address.chatId}`, from: { conversation: address.conversationId } });
     } else {
         globalThis.toastr?.error?.('Try the change again.', 'A conversation change was not saved', { ...SAFE_TOAST_OPTIONS, preventDuplicates: true });
     }

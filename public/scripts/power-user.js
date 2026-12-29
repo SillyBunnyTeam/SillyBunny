@@ -1697,7 +1697,7 @@ async function handleCustomCssAiWandClick() {
 
         // SillyBunny: Custom CSS stays editable during generation, so the result is checked against the CSS the AI saw.
         const startCss = String(power_user.custom_css ?? '');
-        progress = globalThis.toastr?.info?.('Generating custom CSS…', '', { timeOut: 0, extendedTimeOut: 0 });
+        progress = globalThis.toastr?.info?.('Generating custom CSS…', '', { timeOut: 0, extendedTimeOut: 0, from: { page: 'ui-theme' } });
         deactivateSendButtons({ markBodyGenerating: false });
         sendDeactivated = true;
 

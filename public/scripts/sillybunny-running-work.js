@@ -5,15 +5,18 @@
  * of these that starts.
  */
 
-import { eventSource, event_types, name1, name2, stopGeneration } from '../script.js';
+import { characters, eventSource, event_types, name1, name2, stopGeneration, this_chid } from '../script.js';
 import { t } from './i18n.js';
+import { user_avatar } from './personas.js';
 import { addWork } from './sillybunny-toast-motion.js';
 
 /**
  * @typedef {object} Work
  * @property {string} title Who or what it is.
+ * @property {import('./sillybunny-toast-form.js').MessageSource|null} [from]
  * @property {string} [text] What happens.
  * @property {{ id: string, name: string, icon?: string, run: () => void }[]} [controls] The icon stands in place of the name.
+ * @property {number} [progress] How far it is, from 0 to 1, when that is known.
  * @property {boolean} [hasRing] The user started it, and nothing in view shows that it runs, so the title of the top bar does.
  */
 
@@ -34,7 +37,9 @@ function createCard() {
 }
 
 /** Writes only what differs, because the focus can be on a control, and a change of the text would draw the list again. */
-function fill(card, { title, text = '', controls = [] }) {
+function fill(card, { title, text = '', controls = [], progress }) {
+    if (progress === undefined) delete card.dataset.sbProgress;
+    else card.dataset.sbProgress = String(progress);
     for (const [name, value] of [['toast-title', title], ['sb-work-text', text]]) {
         const part = card.querySelector(`.${name}`);
         if (part.textContent !== value) part.textContent = value;
@@ -80,15 +85,22 @@ export function syncWork(key, work) {
     const card = known?.card ?? createCard();
     fill(card, work);
     if (!known) {
-        known = { card, ...addWork(card, key) };
+        known = { card, ...addWork(card, work.from ?? null) };
         works.set(key, known);
     }
     known.update({ hasRing: Boolean(work.hasRing) });
 }
 
-/** A character that writes in Conversation mode. @param {string} key @param {string|null} name */
-export function syncTyping(key, name) {
-    syncWork(`conversation:${key}`, name === null ? null : { title: name, text: t`Writing a message` });
+/** A character that writes in Conversation mode. @param {string} key @param {{ avatar: string, name: string }|null} participant */
+export function syncTyping(key, participant) {
+    syncWork(`conversation:${key}`, participant && { title: participant.name, text: t`Writing a message`, from: { avatar: participant.avatar } });
+}
+
+/** The person that a name of the open chat stands for. @returns {import('./sillybunny-toast-form.js').MessageSource|null} */
+export function findPerson(name) {
+    if (name === name1) return { persona: user_avatar };
+    const character = [characters[this_chid], ...characters].find(candidate => candidate?.name === name);
+    return character ? { avatar: character.avatar } : null;
 }
 
 // The reply of the open Roleplay chat
@@ -113,6 +125,7 @@ function syncReply() {
     syncWork('reply', {
         title: isOwn ? name1 : name2,
         text: isOwn ? t`Writing your message` : t`Writing a reply`,
+        from: findPerson(isOwn ? name1 : name2),
         controls: [{ id: 'stop', name: t`Stop`, run: () => stopGeneration() }],
         hasRing: isChatCovered(),
     });

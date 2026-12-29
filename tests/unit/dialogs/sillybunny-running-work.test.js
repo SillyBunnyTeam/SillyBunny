@@ -248,14 +248,34 @@ describe('who calls', () => {
     test.each([
         ['the app', at('scripts/sillybunny-toast-motion.js', 'scripts/backgrounds.js'), null],
         ['the bundle', at('chunks/app-1a2b.js', 'chunks/app-1a2b.js'), null],
-        ['a bundled extension', at('chunks/app-1a2b.js', 'scripts/extensions/vectors/index.js'), null],
-        ['an extension', at('chunks/app-1a2b.js', 'scripts/extensions/third-party/Some%20Extension/src/index.js'), 'Some Extension'],
-        ['an extension through the app\'s loader', at('chunks/a.js', 'scripts/action-loader.js', 'scripts/extensions/third-party/ST-Tool/index.js'), 'ST-Tool'],
-        ['an extension in WebKit\'s words', 'info@https://my.home/chunks/a.js:1:2\nrun@https://my.home/scripts/extensions/third-party/ST-Tool/index.js:3:4', 'ST-Tool'],
+        ['a bundled extension', at('chunks/app-1a2b.js', 'frontend-assets/scripts/extensions/vectors/index-0a1b2c.js'), 'vectors'],
+        ['the app through a file that all extensions share', at('scripts/sillybunny-toast-motion.js', 'scripts/extensions/shared.js'), null],
+        ['an extension', at('chunks/app-1a2b.js', 'scripts/extensions/third-party/Some%20Extension/src/index.js'), 'third-party/Some Extension'],
+        ['an extension through the app\'s loader', at('chunks/a.js', 'scripts/action-loader.js', 'scripts/extensions/third-party/ST-Tool/index.js'), 'third-party/ST-Tool'],
+        ['an extension in WebKit\'s words', 'info@https://my.home/chunks/a.js:1:2\nrun@https://my.home/scripts/extensions/third-party/ST-Tool/index.js:3:4', 'third-party/ST-Tool'],
         ['nobody that the browser names', at('scripts/sillybunny-toast-motion.js'), undefined],
         ['a browser without a stack', undefined, undefined],
     ])('%s', (name, stack, caller) => {
         expect(readCaller(stack)).toBe(caller);
+    });
+});
+
+describe('who or what a message is about', () => {
+    const about = () => store.entries.map(({ entry }) => entry.from);
+
+    test('is what its call says, or the extension that calls, or nothing', () => {
+        toastr.error('One', 'Persona', { from: { persona: 'ada.png' } });
+        asExtension(toastr, 'error', 'Two', 'Extension');
+        asExtension(toastr, 'error', 'Three', 'Extension with a source', { from: { page: 'connections' } });
+        toastr.error('Four', 'Nothing');
+        store.open({ arrive() {}, start() {}, leave: (_card, remove) => remove(), close() {} });
+        expect(about()).toEqual([null, { page: 'connections' }, { extension: 'third-party/Some-Extension' }, { persona: 'ada.png' }]);
+        store.close();
+    });
+
+    test('is known for running work too', () => {
+        work('Reading', { from: { extension: 'vectors' } });
+        expect(store.works.map(({ from }) => from)).toEqual([{ extension: 'vectors' }]);
     });
 });
 

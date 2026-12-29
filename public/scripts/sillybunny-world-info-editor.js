@@ -206,6 +206,7 @@ function reportUnsavedLorebook(name) {
         type: 'error',
         title: t`World Info could not be saved`,
         text: t`Check the entries in “${name}”, then save again`,
+        from: { page: 'world-info' },
         onclick: () => openWorldInfoEditor(name),
     });
 }

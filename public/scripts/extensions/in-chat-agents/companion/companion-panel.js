@@ -914,6 +914,7 @@ function reportCompanionResult({ messageIndex, agentId } = {}) {
         title: t`${name} could not write its note`,
         text: t`Please check the companion panel in “${chatName}” for details`,
         chat: target,
+        from: { extension: 'in-chat-agents' },
         // Another chat can be open by the time of the click. A temporary chat cannot be opened again.
         onclick: isTemporaryChat() ? undefined : async () => {
             if (await openRoleplayChat(target)) {

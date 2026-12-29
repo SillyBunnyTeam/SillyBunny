@@ -130,6 +130,8 @@ export class ActionLoaderHandle {
         onHide = null,
         predisposed = false,
         canDismiss = false, // SillyBunny: true for a caller that may never hide it, so that the user can take its toast away.
+        /** @type {import('./sillybunny-toast-form.js').MessageSource|undefined} */
+        from = undefined, // SillyBunny: what the loader is about, for the notification centre.
     } = {}) {
         if (predisposed) {
             this.#disposed = true;
@@ -157,7 +159,7 @@ export class ActionLoaderHandle {
 
         // Create toast if needed
         if (toastMode !== ActionLoaderToastMode.NONE) {
-            this.#createToast(message, title, toastMode, stopTooltip, canDismiss); // SillyBunny: canDismiss
+            this.#createToast(message, title, toastMode, stopTooltip, { canDismiss, from }); // SillyBunny: the options for the notification centre
         }
     }
 
@@ -168,7 +170,7 @@ export class ActionLoaderHandle {
      * @param {ActionLoaderToastMode} toastMode - Toast mode
      * @param {string} stopTooltip - Tooltip for stop button
      */
-    #createToast(message, title, toastMode, stopTooltip, canDismiss) { // SillyBunny: canDismiss
+    #createToast(message, title, toastMode, stopTooltip, centreOptions) { // SillyBunny: centreOptions
         const toastContent = document.createElement('div');
         toastContent.className = 'action-loader-toast';
 
@@ -185,8 +187,11 @@ export class ActionLoaderHandle {
 
         // Add stop button if mode is STOPPABLE
         if (toastMode === ActionLoaderToastMode.STOPPABLE) {
-            const stopButton = document.createElement('i');
-            stopButton.className = 'fa-solid fa-stop-circle action-loader-stop interactable';
+            // SillyBunny: the word and not the square, which needs Play and Pause beside it (DESIGN.md).
+            const stopButton = document.createElement('button');
+            stopButton.type = 'button';
+            stopButton.className = 'menu_button action-loader-stop';
+            stopButton.textContent = t`Stop`;
             stopButton.title = stopTooltip;
             stopButton.addEventListener('click', (e) => {
                 e.preventDefault();
@@ -204,7 +209,7 @@ export class ActionLoaderHandle {
             escapeHtml: false,
             // SillyBunny: the overlay covers the way to the notification centre, so this toast keeps its Stop on screen.
             stays: this.#blocking,
-            canDismiss,
+            ...centreOptions,
         });
     }
 

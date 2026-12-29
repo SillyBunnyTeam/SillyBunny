@@ -287,7 +287,7 @@ function showRunningToast(ids) {
                 post(CANCEL_URL, { id, commitPartial: true }).catch(() => undefined);
             }
         }));
-    runningToast = toastr.info(content, t`Reply in progress`, { timeOut: 0, extendedTimeOut: 0, tapToDismiss: false, escapeHtml: false });
+    runningToast = toastr.info(content, t`Reply in progress`, { timeOut: 0, extendedTimeOut: 0, tapToDismiss: false, escapeHtml: false, from: describeOpenChat().chat.chat });
 }
 
 /** What a retry adds to or replaces: the end of the open chat, with the text and the swipes that an identity leaves out. */
@@ -457,7 +457,7 @@ export function describeOpenChat() {
 /** @param {any} item Generation that ended without a reply in the chat @param {ChatTarget} target Its chat */
 function showFailedNotice({ reason }, target) {
     const title = t`Reply in “${getChatName(target)}” was not added`;
-    const options = { about: `failed-reply:${getTargetKey(target)}` };
+    const options = { about: `failed-reply:${getTargetKey(target)}`, from: target.chat };
     if (CHAT_CHANGED_REASONS.has(reason)) {
         toastr.warning(t`The chat changed in the meantime`, title, options);
     } else {
@@ -519,7 +519,7 @@ async function regenerateLostReply(item, target, key) {
  * @param {{ mesId: number, identity: string|null, text: string }} edit The message as it was when the edit was opened
  */
 export function reportClosedEdit({ mesId, identity, text }) {
-    const { key: chatKey, name: chatName } = describeOpenChat();
+    const { key: chatKey, name: chatName, chat: { chat: from } } = describeOpenChat();
     const key = `closed-edit:${hashCommitText(JSON.stringify([chatKey, mesId, identity, text]))}`;
     if (hasNotice(key)) {
         return;
@@ -528,6 +528,7 @@ export function reportClosedEdit({ mesId, identity, text }) {
         type: 'warning',
         title: t`Your message edit in “${chatName}” was closed`,
         text: t`A new reply replaced the message before your edit was saved`,
+        from,
         critical: true,
         button: { label: t`Show Text`, run: () => showClosedEdit(text, () => withdrawNotice(key)) },
         staysAfterButton: true,

@@ -112,14 +112,14 @@ export async function updateConversationMemorySummary(avatar = getCurrentCharAva
             return true;
         }
         if (!notify) {
-            noteAutomaticSummary(memoryKey, name, false);
+            noteAutomaticSummary(memoryKey, name, false, { conversation: conversationRecord?.id });
         }
     } catch (error) {
         console.warn('Conversation Mode: memory summary update failed', error);
         if (notify) {
             toastr.warning('Conversation memory refresh failed. Check console for details.');
         } else {
-            noteAutomaticSummary(memoryKey, name, false);
+            noteAutomaticSummary(memoryKey, name, false, { conversation: conversationRecord?.id });
         }
     } finally {
         memorySummaryBusyAvatars.delete(memoryKey);
