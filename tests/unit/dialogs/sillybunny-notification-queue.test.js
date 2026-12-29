@@ -234,6 +234,7 @@ describe('after a hover', () => {
     test('it waits 600ms more, once, for a pointer that stayed near', async () => {
         const $toast = notice('error', 'Failed');
         enter($toast, 100, 100);
+        await advance(300);
         leave($toast, 100, 90);
         move(110, 75);
         await advance(200);
@@ -244,9 +245,49 @@ describe('after a hover', () => {
         expect(leavingOrGone($toast)).toBe(true);
     });
 
-    test('a banner that appeared under a resting pointer still leaves after its time', async () => {
+    test('a pointer that only passes leaves the banner the time that it had left, and its progress bar goes on', async () => {
+        const $toast = notice('error', 'Failed', { extendedTimeOut: 1500, progressBar: true });
+        const bars = () => harness.animations.filter(({ keyframes }) => keyframes[0].width === '100%');
+        await advance(1000);
+        enter($toast, 100, 100);
+        expect(bars().map(({ paused }) => paused)).toEqual([true]);
+        await advance(299);
+        leave($toast, 100, 90);
+        expect(bars().map(({ paused }) => paused)).toEqual([false]);
+        move(400, 20);
+        await advance(2999);
+        expect(leavingOrGone($toast)).toBe(false);
+        await advance(1);
+        expect(leavingOrGone($toast)).toBe(true);
+    });
+
+    test('once the pointer has stayed, a pass is an exit like any other', async () => {
+        const $toast = notice('error', 'Failed');
+        enter($toast, 100, 100);
+        await advance(300);
+        leave($toast, 100, 90);
+        enter($toast, 100, 100);
+        leave($toast, 100, 90);
+        move(400, 20);
+        await advance(200);
+        expect(leavingOrGone($toast)).toBe(true);
+    });
+
+    test('a banner that appeared under a pointer on its way keeps its time', async () => {
         const $toast = notice('error', 'Failed');
         document.elementFromPoint = () => $toast[0];
+        point('mouseover', $toast[0], { x: 500, y: 500 });
+        await advance(200);
+        leave($toast, 500, 20);
+        await advance(3799);
+        expect(leavingOrGone($toast)).toBe(false);
+        await advance(1);
+        expect(leavingOrGone($toast)).toBe(true);
+    });
+
+    test('a banner that appeared under a resting pointer still leaves after its time', async () => {
+        const $toast = notice('error', 'Failed');
+        // The pointer has not moved, so the card came to it, whatever is at that place while the card still slides in.
         point('mouseover', $toast[0], { x: 500, y: 500 });
         await advance(4000);
         expect(leavingOrGone($toast)).toBe(true);
@@ -270,6 +311,7 @@ describe('after a hover', () => {
     test('the call\'s own time after a hover replaces Shell\'s', async () => {
         const $toast = notice('error', 'Failed', { timeOut: 9000, extendedTimeOut: 1500 });
         enter($toast, 100, 100);
+        await advance(300);
         leave($toast, 100, 90);
         move(400, 400);
         await advance(1499);
@@ -310,6 +352,16 @@ describe('after a hover', () => {
         expect(leavingOrGone($toast)).toBe(false);
         expect(banner()).toBe($toast[0]);
         expect(isListed($toast)).toBe(false);
+    });
+
+    test('a banner that slides from under a resting pointer goes, though the browser reports the pointer again', async () => {
+        const $toast = notice('error', 'Failed');
+        await advance(4000);
+        expect(leavingOrGone($toast)).toBe(true);
+        point('mouseover', $toast[0], { x: 500, y: 500 });
+        expect(leavingOrGone($toast)).toBe(true);
+        await finishAnimations();
+        expect(isListed($toast)).toBe(true);
     });
 
     test('a hover over an entry of the list does nothing', async () => {

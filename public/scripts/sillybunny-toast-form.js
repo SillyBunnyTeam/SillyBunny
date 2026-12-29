@@ -377,7 +377,8 @@ export function isHiddenByClass(element) {
  * timeout, and every message is made held.
  * @param {HTMLElement} element
  * @param {Record<string, any>} options
- * @returns {(duration: number|null) => void} Runs the bar down over the duration, or stops it where it is for null.
+ * @returns {(duration: number|null, resumes?: boolean) => void} Runs the bar down over the duration, stops it where it is for
+ *     null, or lets it run on from there.
  */
 export function createProgressBar(element, { progressBar, progressClass = 'toast-progress' }) {
     const bar = progressBar ? childWithClass(element, progressClass) : null;
@@ -386,9 +387,13 @@ export function createProgressBar(element, { progressBar, progressClass = 'toast
     }
     /** @type {Animation|undefined} */
     let running;
-    return (duration) => {
+    return (duration, resumes = false) => {
         if (duration === null) {
             running?.pause();
+            return;
+        }
+        if (resumes && running) {
+            running.play();
             return;
         }
         running?.cancel();

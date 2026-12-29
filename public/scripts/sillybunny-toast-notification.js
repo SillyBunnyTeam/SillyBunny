@@ -261,6 +261,8 @@ const LEFT_TIMEOUT = 200;
 const LONGER_LEFT_TIMEOUT = 600;
 /** How near, in px (Shell's `MOUSE_LEFT_ACTOR_THRESHOLD`). */
 const NEAR_DISTANCE = 20;
+/** A shorter stay of the pointer is a pass on its way to the top bar, which lies right above the banner, and not a hover. */
+const HOVER_MIN_STAY = 300;
 /** How long a banner waits before it looks again whether the user has let go of it. */
 const RECHECK_TIMEOUT = 1000;
 
@@ -277,7 +279,8 @@ export function trackPointer(document) {
 /**
  * Times a banner as GNOME Shell does (messageTray.js), in place of toastr's own timers, which know one delay after a hover
  * and stop for good when a field inside the card had the focus as the time ran out. The timer stands still while the
- * pointer is over the card, a finger is on it, or the focus or a text selection is inside.
+ * pointer is over the card, a finger is on it, or the focus or a text selection is inside. A pointer that only passes over
+ * the card leaves it the time that it had left; once the pointer has stayed, every later exit follows Shell.
  *
  * A real hover sends jQuery's `mouseenter` and `mouseleave` with the browser's event. The app runs the same two handlers
  * by hand, without an event, for a finger and for the focus; the banner then stays for its whole time once more.
@@ -287,13 +290,17 @@ export function trackPointer(document) {
  * @param {number} [options.releaseTimeOut] The call's own time after a hover, in place of Shell's.
  * @param {boolean} [options.holdOnHover]
  * @param {() => void} options.expire
- * @param {(duration: number|null) => void} [options.onRun] The timer runs for this long, or stands still.
- * @returns {{ start: () => void, stop: () => void }}
+ * @param {(duration: number|null, resumes?: boolean) => void} [options.onRun] The timer runs for this long, or stands still for
+ *     null. `resumes` says that it goes on from where it stood.
+ * @returns {{ start: () => void, stop: () => void, canReturn: () => boolean }} `canReturn` is false for a banner whose time is
+ *     over while the pointer has not moved since: the browser reports the pointer as entering again when the banner slides, and
+ *     a banner that comes back for that would have no timer.
  */
 export function createBannerTimer($toast, { timeOut, releaseTimeOut, holdOnHover = true, expire, onRun = () => {} }) {
     /** @type {HTMLElement} */
     const element = $toast[0];
     let timer = 0;
+    let endsAt = 0;
     /** The app and the browser report a hover for a card in the list too, which has no time. */
     let active = false;
     /** Where the pointer was when the banner showed, until the first hover. */
@@ -302,15 +309,23 @@ export function createBannerTimer($toast, { timeOut, releaseTimeOut, holdOnHover
     let resting = null;
     /** Where the pointer left the banner. */
     let left = null;
+    let enteredAt = 0;
+    let hasStayed = false;
+    /** Where the pointer was when the time ran out. */
+    let atEnd = null;
+
+    const isAt = place => pointer.x === place.x && pointer.y === place.y;
+    const canReturn = () => atEnd === null || !isAt(atEnd) || hasFocus();
 
     const hold = () => {
         clearTimeout(timer);
         onRun(null);
     };
-    const run = (duration) => {
+    const run = (duration, resumes = false) => {
         clearTimeout(timer);
         timer = window.setTimeout(end, duration);
-        onRun(duration);
+        endsAt = performance.now() + duration;
+        onRun(duration, resumes);
     };
     const hasFocus = () => element.contains(element.ownerDocument.activeElement);
 
@@ -319,23 +334,26 @@ export function createBannerTimer($toast, { timeOut, releaseTimeOut, holdOnHover
         left = null;
         if (near) {
             run(LONGER_LEFT_TIMEOUT);
-        } else if (resting && (pointer.x !== resting.x || pointer.y !== resting.y)) {
+        } else if (resting && !isAt(resting)) {
             resting = { ...pointer };
             run(RECHECK_TIMEOUT);
         } else if (hasFocus() || hasSelectedText(element)) {
             run(RECHECK_TIMEOUT);
         } else {
+            atEnd = { x: pointer.x, y: pointer.y };
             expire();
         }
     }
 
     $toast.on('mouseenter', ({ originalEvent }) => {
-        if (!active || (originalEvent && (pointer.type === 'touch' || !holdOnHover))) {
+        if (!active || (originalEvent && (pointer.type === 'touch' || !holdOnHover || !canReturn()))) {
             return;
         }
+        atEnd = null;
         left = null;
-        const appearedUnder = originalEvent && atShow !== null
-            && element.contains(element.ownerDocument.elementFromPoint?.(atShow.x, atShow.y) ?? null);
+        enteredAt = performance.now();
+        const appearedUnder = originalEvent && atShow !== null && (isAt(atShow)
+            || element.contains(element.ownerDocument.elementFromPoint?.(atShow.x, atShow.y) ?? null));
         atShow = null;
         if (appearedUnder) {
             // The browser reports a hover though the pointer has not moved, and such a banner still has to leave.
@@ -346,10 +364,16 @@ export function createBannerTimer($toast, { timeOut, releaseTimeOut, holdOnHover
         hold();
     });
     $toast.on('mouseleave', ({ originalEvent }) => {
-        if (!active || (originalEvent && (pointer.type === 'touch' || !holdOnHover))) {
+        if (!active || atEnd !== null || (originalEvent && (pointer.type === 'touch' || !holdOnHover))) {
             return;
         }
-        if (releaseTimeOut !== undefined) {
+        if (originalEvent) {
+            hasStayed ||= performance.now() - enteredAt >= HOVER_MIN_STAY;
+        }
+        if (originalEvent && !hasStayed) {
+            // The time of a banner that appeared under the pointer has not stood still.
+            if (!resting) run(Math.max(0, endsAt - enteredAt), true);
+        } else if (releaseTimeOut !== undefined) {
             run(releaseTimeOut);
         } else if (originalEvent) {
             left = { x: pointer.x, y: pointer.y };
@@ -365,6 +389,8 @@ export function createBannerTimer($toast, { timeOut, releaseTimeOut, holdOnHover
             atShow = Number.isFinite(pointer.x) && pointer.type !== 'touch' ? { x: pointer.x, y: pointer.y } : null;
             left = null;
             resting = null;
+            hasStayed = false;
+            atEnd = null;
             active = true;
             run(timeOut);
         },
@@ -372,6 +398,7 @@ export function createBannerTimer($toast, { timeOut, releaseTimeOut, holdOnHover
             active = false;
             hold();
         },
+        canReturn,
     };
 }
 
@@ -441,7 +468,11 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
     /** @type {NotificationView|null} */
     let view = null;
     let doNotDisturb = readDoNotDisturb();
-    /** The cards of the list. It stays in the page while the list is closed, so that a caller can still remove its card. */
+    /**
+     * The element of the centre and the list in it. Both are in the page from the start: a caller can remove its own card
+     * from the list at any time, and an element that comes into the body later restyles the whole page.
+     */
+    let panel = null;
     let list = null;
 
     const find = element => records.find(record => record.entry.element === element);
@@ -450,17 +481,20 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
 
     function getList() {
         if (!list) {
+            panel = document.createElement('div');
+            panel.id = 'sb-notification-centre';
+            panel.hidden = true;
             list = document.createElement('div');
             list.id = 'sb-notification-list';
-            list.hidden = true;
+            panel.append(list);
             if (typeof MutationObserver === 'function') {
                 new MutationObserver(() => {
                     listed().filter(({ entry }) => !entry.element.isConnected).forEach(({ entry }) => store.forget(entry.element));
                 }).observe(list, { childList: true });
             }
         }
-        if (!list.isConnected) {
-            document.body.append(list);
+        if (!panel.isConnected) {
+            document.body.append(panel);
         }
         return list;
     }
@@ -550,6 +584,11 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
 
         get list() {
             return getList();
+        },
+        /** The element of the centre, which holds nothing but the list until the centre is opened. */
+        get panel() {
+            getList();
+            return panel;
         },
         /** @returns {NotificationRecord[]} The entries of the list, newest first. */
         get entries() {

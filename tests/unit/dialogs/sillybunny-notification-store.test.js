@@ -60,7 +60,7 @@ describe('the entries', () => {
     test('are live cards in a hidden element of the page', () => {
         const entry = listed('Failed');
         expect(entry.element.isConnected).toBe(true);
-        expect(entry.element.closest('[hidden]')).toBe(store.list);
+        expect(entry.element.closest('[hidden]')).toBe(store.panel);
     });
 
     test('carry the time at which the message was raised, and a renewed banner carries the newer time and comes first', () => {

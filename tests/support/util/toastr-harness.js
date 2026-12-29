@@ -73,6 +73,9 @@ export function useToastrHarness() {
                 pause() {
                     animation.paused = true;
                 },
+                play() {
+                    animation.paused = false;
+                },
             };
             harness.animations.push(animation);
             return animation;

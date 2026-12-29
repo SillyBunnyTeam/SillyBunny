@@ -281,10 +281,11 @@ function sbToastIn({ complete } = {}) {
         return this;
     }
 
-    if (leaving.has(element) && dismissed.has(element)) {
-        return this;
-    }
     if (leaving.has(element)) {
+        const entry = queued.get(element);
+        if (dismissed.has(element) || (element !== pressed?.[0] && entry?.timer?.canReturn() === false)) {
+            return this;
+        }
         // Hovering a toast while it leaves keeps it, like toastr's stop(true, true) + fadeIn.
         leaving.delete(element);
         stopMotion(element);
@@ -292,7 +293,7 @@ function sbToastIn({ complete } = {}) {
         element.classList.remove(TOAST_LEAVING_CLASS);
         // The notifications that closed the gap move back.
         shiftOthersAround(element, () => unpin(element));
-        keepShown(queued.get(element));
+        keepShown(entry);
         complete?.call(element);
         return this;
     }
