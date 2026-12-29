@@ -28,9 +28,9 @@
 
 ## A save that the server refuses because of the account
 
-- **Rule:** Send a save that runs by itself, or that an editor holds, through `fetchSave()` (`public/scripts/csrf-token-refresh.js`), and build its request in the function that you pass. A save that must not wait asks `noteRefusedSave()` before it shows a message. A new way to sign in calls `announceSignIn()`.
-- **Why:** After a sign-out the server answers 403. A save that takes this as a failure drops what the user changed until the next edit, and each one blames the connection. Most routes write whatever they get, so a save that still waits after the sign-in can replace what the user changed elsewhere meanwhile. Only the settings and the chats refuse an old state.
-- **Guard:** partial: `tests/unit/server/csrf-token-refresh.test.js` (`fetchSave()`), `tests/e2e/dialogs/signed-out-account.e2e.js` (no save over a later change in the same browser). Nothing finds a new save that uses `fetch()`, and a sign-in on another device cannot be heard.
+- **Rule:** Send a save through `fetchSave()` (`public/scripts/csrf-token-refresh.js`) and build its request in the function that you pass. A save that must not wait asks `noteRefusedSave()` before it shows a message. A new way to sign in calls `announceSignIn()`.
+- **Why:** A save that takes the 403 as a failure drops the user's changes. One that waits past the sign-in replaces newer ones, because only settings and chats refuse an old state.
+- **Guard:** partial: `tests/unit/server/csrf-token-refresh.test.js`, `tests/e2e/dialogs/signed-out-account.e2e.js`. Nothing finds a save that uses `fetch()`, and a sign-in on another device goes unheard.
 
 ## Card script isolation
 
