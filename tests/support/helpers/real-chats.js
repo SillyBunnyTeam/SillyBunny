@@ -38,6 +38,25 @@ export async function startWithRealChats(page, model) {
     }, `http://127.0.0.1:${model.port}`);
 }
 
+/** The chat files that a test has written. @type {WeakMap<import('@playwright/test').Page, { avatar?: string, group?: string, file: string }[]>} */
+const written = new WeakMap();
+
+/** Deletes the chats of a test. The next test of the worker has the same account, and opens the newest chat of a character. */
+export async function removeChats(page) {
+    // A save that is still on its way would write the file again.
+    await page.route(/\/api\/chats\/(?:group\/)?save$/, route => route.abort());
+    await page.evaluate(async (chats) => {
+        const { getRequestHeaders } = await import('/script.js');
+        for (const { avatar, group, file } of chats) {
+            await fetch(group ? '/api/chats/group/delete' : '/api/chats/delete', {
+                method: 'POST',
+                headers: getRequestHeaders(),
+                body: JSON.stringify(group ? { id: file } : { chatfile: `${file}.jsonl`, avatar_url: avatar }),
+            });
+        }
+    }, written.get(page) ?? []);
+}
+
 /**
  * Writes a new chat file.
  * @param {import('@playwright/test').Page} page
@@ -59,6 +78,7 @@ export async function writeChat(page, { avatar, group }, messages) {
         if (!response.ok) throw new Error(`The chat was not written: ${response.status}`);
         return messages.map(getMessageIdentity);
     }, { avatar, group, file, messages });
+    written.set(page, [...written.get(page) ?? [], { avatar, group, file }]);
     return { file, identities };
 }
 

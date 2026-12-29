@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { GatedModel } from '../../support/helpers/gated-model.js';
-import { openChat, readChat, readTexts, reply, startWithRealChats, user, writeChat } from '../../support/helpers/real-chats.js';
+import { openChat, readChat, readTexts, removeChats, reply, startWithRealChats, user, writeChat } from '../../support/helpers/real-chats.js';
 import { openPage } from '../../support/app/open.js';
 
 /*
@@ -33,7 +33,10 @@ test.beforeEach(async () => {
     await model.start();
 });
 
-test.afterEach(() => model.stop());
+test.afterEach(async ({ page }) => {
+    await removeChats(page);
+    await model.stop();
+});
 
 async function start(page) {
     const characters = await startWithRealChats(page, model);
