@@ -92,16 +92,17 @@ body.bubblechat .mes {
     box-shadow: none !important;
 }
 
-/* Exclude selection mode so mobile card overrides do not collapse the start gutter or cover the delete tint. */
-body.bubblechat #sheld:not([data-selection-mode='true']) .mes {
+/* Exclude selection mode so mobile card overrides do not collapse the start gutter or cover the delete tint. :where() keeps the
+   specificity of `body.bubblechat .mes`, because toggle-dependent.css overrides this padding on the last message without an avatar. */
+body.bubblechat .mes:not(:where(#sheld[data-selection-mode='true'] .mes)) {
     padding: 6px 8px !important;
 }
 
-body.bubblechat #sheld:not([data-selection-mode='true']) .mes[is_user='true'] {
+body.bubblechat .mes[is_user='true']:not(:where(#sheld[data-selection-mode='true'] .mes)) {
     background-color: var(--SmartThemeUserMesBlurTintColor) !important;
 }
 
-body.bubblechat #sheld:not([data-selection-mode='true']) .mes[is_user='false'] {
+body.bubblechat .mes[is_user='false']:not(:where(#sheld[data-selection-mode='true'] .mes)) {
     background-color: var(--SmartThemeBotMesBlurTintColor) !important;
 }
 
