@@ -57,7 +57,29 @@ export async function fetchWithCsrfRetry(resource, buildInit, { refreshCsrfToken
     return fetchFn(resource, await buildInit());
 }
 
-const canSendAgain = async token => (await importOrReport(import('./sillybunny-signed-out.js'), 'the sign-in check'))?.canSendAgain(token);
+/** What this page holds because the server refuses it until the account signs in again. @type {Set<unknown>} */
+const heldSaves = new Set();
+export const holdSave = what => void heldSaves.add(what);
+export const releaseSave = what => void heldSaves.delete(what);
+export const hasHeldSaves = () => heldSaves.size > 0;
+/** The user has given them up. */
+export const giveUpHeldSaves = () => heldSaves.clear();
+
+/**
+ * Whether the server refused a request because of the account of this page: nobody is signed in, or the token is not the one of the
+ * session. A refusal of what the request holds has neither mark.
+ * @param {Response} response
+ * @returns {Promise<boolean>}
+ */
+export async function isAccountRefusal(response) {
+    return response?.status === 403 && (Boolean(response.headers?.get?.('X-Signed-Out')) || await isInvalidCsrfTokenResponse(response));
+}
+
+/** The token that a request had. A request that was compressed has a `Headers` object. @param {RequestInit} [request] */
+export const getSentToken = request => (request ? new Headers(request.headers).get('X-CSRF-Token') ?? undefined : undefined);
+
+/** How often a save goes out again at once with a new token. A server that refuses those too will not take the next one. */
+const MAX_RENEWALS = 3;
 
 /**
  * Sends a save. When the server refuses it because of the account of this page, the save waits as on a slow connection until that
@@ -68,13 +90,24 @@ const canSendAgain = async token => (await importOrReport(import('./sillybunny-s
  * @returns {Promise<Response>}
  */
 export async function fetchSave(resource, buildInit) {
-    for (;;) {
-        const built = buildInit();
-        // A request that is ready goes out in this tick, because a page that is closing gets no later one.
-        const init = built instanceof Promise ? await built : built;
-        const response = await fetch(resource, init);
-        if (response.status !== 403 || !await canSendAgain(init.headers['X-CSRF-Token'])) {
-            return response;
+    const save = {};
+    try {
+        for (let renewals = 0; ;) {
+            const built = buildInit();
+            // A request that is ready goes out in this tick, because a page that is closing gets no later one.
+            const init = built instanceof Promise ? await built : built;
+            const response = await fetch(resource, init);
+            if (response.status !== 403) {
+                return response;
+            }
+            holdSave(save);
+            const signedOut = await importOrReport(import('./sillybunny-signed-out.js'), 'the sign-in check');
+            const outcome = await signedOut?.canSendAgain(getSentToken(init));
+            if (!outcome || (outcome === 'renewed' && ++renewals > MAX_RENEWALS)) {
+                return response;
+            }
         }
+    } finally {
+        releaseSave(save);
     }
 }

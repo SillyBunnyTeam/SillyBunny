@@ -6,11 +6,16 @@ import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 const leaveEditor = jest.fn(async () => true);
 const flushSaves = jest.fn(async () => true);
 const ask = jest.fn();
+/** Lets a save that the server refused go on, or not. */
+let signIn;
+const canSendAgain = jest.fn(() => new Promise((resolve) => { signIn = resolve; }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-signed-out.js', () => ({ canSendAgain }));
 await jest.unstable_mockModule('../../../public/script.js', () => ({ flushPendingChatSavesForNavigation: flushSaves }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/navigation.js', () => ({ confirmActiveEditorLeave: leaveEditor }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/leave-dialog.js', () => ({ askLeaveEditor: ask }));
 const { reloadSafely } = await import('../../../public/scripts/sillybunny-safe-reload.js');
 const { isWorkHeld, raiseNotice, withdrawNotices } = await import('../../../public/scripts/sillybunny-request-errors.js');
+const { fetchSave } = await import('../../../public/scripts/csrf-token-refresh.js');
 
 describe('a reload that a message offers', () => {
     const reload = jest.fn();
@@ -48,5 +53,32 @@ describe('a reload that a message offers', () => {
         await expect(reloadSafely({ reload })).resolves.toBe(true);
         expect(ask).toHaveBeenLastCalledWith({ save: false });
         expect(isWorkHeld()).toBe(false);
+    });
+
+    test('asks about a save that waits for a sign-in, until it has gone out or the user has given it up', async () => {
+        const save = () => fetchSave('/api/worldinfo/edit', () => ({ method: 'POST', headers: {}, body: '{}' }));
+        globalThis.fetch = jest.fn().mockResolvedValueOnce({ status: 403 }).mockResolvedValueOnce({ status: 200 }).mockResolvedValue({ status: 403 });
+        const waiting = save();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(isWorkHeld()).toBe(true);
+        ask.mockResolvedValueOnce('cancel');
+        await expect(reloadSafely({ reload })).resolves.toBe(false);
+
+        signIn(true);
+        await waiting;
+        expect(isWorkHeld()).toBe(false);
+
+        void save();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        ask.mockResolvedValueOnce('discard');
+        await expect(reloadSafely({ reload })).resolves.toBe(true);
+        expect(isWorkHeld()).toBe(false);
+        expect(ask).toHaveBeenCalledTimes(2);
+    });
+
+    test('asks nothing about an account that was signed out while everything is saved', async () => {
+        raiseNotice('signed-out', { type: 'warning', title: 'Your account was signed out', text: '', critical: true, holdsWork: false });
+        await expect(reloadSafely({ reload })).resolves.toBe(true);
+        expect(ask).not.toHaveBeenCalled();
     });
 });

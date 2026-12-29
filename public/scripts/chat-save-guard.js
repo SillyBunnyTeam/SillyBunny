@@ -1,6 +1,6 @@
 import { getCommitChatKey } from './generation-commit-plan.js';
 import { t } from './i18n.js';
-import { raiseNotice, withdrawNotice } from './sillybunny-request-errors.js';
+import { noteRefusedSave, raiseNotice, withdrawNotice } from './sillybunny-request-errors.js';
 
 export function getDebouncedChatSaveAbortReason({
     scheduledGroupId,
@@ -139,6 +139,22 @@ export function reportUnsavedChat(target, { wouldShrink = false } = {}) {
         critical: true,
         chat: target,
     });
+}
+
+/**
+ * Looks why the server refused a save. When it was the account, the message about the account stands for every chat, also for one
+ * that had a message of its own.
+ * @param {SavedChat} target
+ * @param {Response} response
+ * @param {RequestInit} [request] As in `noteRefusedSave()`
+ * @returns {Promise<boolean>} Whether it was the account.
+ */
+export async function isChatHeldForSignIn(target, response, request) {
+    const isHeld = await noteRefusedSave(response, request);
+    if (isHeld) {
+        withdrawNotice(saveNoticeOf(target));
+    }
+    return isHeld;
 }
 
 /** The chat file holds everything now. @param {SavedChat} target */

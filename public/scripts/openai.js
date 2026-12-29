@@ -6714,7 +6714,8 @@ async function onPresetImportFileChange(e) {
     // SillyBunny: migrate before merging an import with an existing preset's provider lists.
     migrateNanoGptProviderSettings(presetBody);
 
-    const savePresetSettings = await fetch('/api/presets/save', {
+    // SillyBunny: the save waits for the sign-in when the account was signed out.
+    const savePresetSettings = await fetchSave('/api/presets/save', () => ({
         method: 'POST',
         headers: getRequestHeaders(),
         body: JSON.stringify({
@@ -6722,7 +6723,7 @@ async function onPresetImportFileChange(e) {
             name: name,
             preset: presetBody,
         }),
-    }).catch(() => null); // SillyBunny: a request without an answer is a failed save too.
+    })).catch(() => null); // SillyBunny: a request without an answer is a failed save too.
 
     if (!savePresetSettings?.ok) {
         reportUnsavedPreset(name); // SillyBunny: names the preset.

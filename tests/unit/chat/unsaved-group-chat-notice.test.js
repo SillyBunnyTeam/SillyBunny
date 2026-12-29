@@ -7,6 +7,19 @@ const UNSAVED = 'error | Your chat could not be saved | Check the server connect
 
 const answer = (status, body = {}) => ({ ok: status === 200, status, statusText: 'failure', json: async () => body, text: async () => '' });
 
+const SIGNED_OUT = 'warning | Your account was signed out | Your changes will not be saved until the next sign-in';
+/** What the server answers to a save without an account, and to one with the token of an earlier session. */
+const refusal = (isSignedOut = true) => ({
+    ok: false, status: 403, statusText: 'Forbidden',
+    headers: { get: name => (isSignedOut && name === 'X-Signed-Out' ? 'true' : null) },
+    clone() { return this; },
+    text: async () => (isSignedOut ? 'Forbidden' : 'Invalid CSRF token. Please refresh the page and try again.'),
+    json: async () => { throw new SyntaxError('Not JSON'); },
+});
+const settle = async () => {
+    for (let turn = 0; turn < 20; turn += 1) await new Promise(resolve => setTimeout(resolve, 0));
+};
+
 let toastr;
 /** What the server answers to the next save. A function can throw, as a request without an answer does. */
 let onSave;
@@ -30,6 +43,7 @@ async function openGroupChat() {
         fetch: load,
         chat: [{ mes: 'Hello', extra: {} }],
         chat_metadata: {},
+        script: { saveSettings: async () => {} },
         fetchWithCsrfRetry: async url => (url === '/api/chats/group/save' ? onSave() : load(url)),
     });
     window.toastr = toastr;
@@ -53,6 +67,15 @@ describe('a Roleplay chat with a group that cannot be saved', () => {
         onSave = () => answer(200, { integrity: 'later' });
         await chat.save();
         expect(toastr.live).toEqual([]);
+    });
+
+    test('is one message about the account when nobody is signed in', async () => {
+        const chat = await openGroupChat();
+        onSave = () => refusal();
+        await chat.save();
+        await chat.save();
+        await settle();
+        expect(toastr.lines()).toEqual([SIGNED_OUT]);
     });
 
     test('a save that would remove most of the chat says so', async () => {

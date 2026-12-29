@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globa
 
 const canSendAgain = jest.fn();
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-signed-out.js', () => ({ canSendAgain }));
-const { fetchSave, fetchWithCsrfRetry, isInvalidCsrfTokenResponse } = await import('../../../public/scripts/csrf-token-refresh.js');
+const { fetchSave, fetchWithCsrfRetry, hasHeldSaves, isInvalidCsrfTokenResponse } = await import('../../../public/scripts/csrf-token-refresh.js');
 
 function responseWith(status, body) {
     return new Response(body, { status });
@@ -107,7 +107,7 @@ describe('fetchSave', () => {
     beforeEach(() => {
         token = 'stale';
         canSendAgain.mockReset();
-        canSendAgain.mockImplementation(async () => { token = 'fresh'; return true; });
+        canSendAgain.mockImplementation(async () => { token = 'fresh'; return 'signed-in'; });
     });
     const nativeFetch = globalThis.fetch;
     afterEach(() => { globalThis.fetch = nativeFetch; });
@@ -120,6 +120,24 @@ describe('fetchSave', () => {
         expect(sentTokens()).toEqual(['stale', 'fresh']);
     });
 
+    test('knows the token of a compressed save, whose headers are an object of their own', async () => {
+        globalThis.fetch = jest.fn().mockResolvedValueOnce({ status: 403 }).mockResolvedValue({ status: 200 });
+        await fetchSave('/api/test', async () => ({ method: 'POST', headers: new Headers({ 'X-CSRF-Token': 'stale' }) }));
+        expect(canSendAgain.mock.calls).toEqual([['stale']]);
+    });
+
+    test('gives up when the server refuses each new token, and holds the save until then', async () => {
+        const refusal = { status: 403 };
+        canSendAgain.mockImplementation(async () => {
+            expect(hasHeldSaves()).toBe(true);
+            return 'renewed';
+        });
+        globalThis.fetch = jest.fn(async () => refusal);
+        await expect(send()).resolves.toBe(refusal);
+        expect(globalThis.fetch).toHaveBeenCalledTimes(4);
+        expect(hasHeldSaves()).toBe(false);
+    });
+
     test('sends a save that is ready at once, because the page can be closing', () => {
         globalThis.fetch = jest.fn(async () => ({ status: 200 }));
         void send();
@@ -128,7 +146,7 @@ describe('fetchSave', () => {
 
     test('gives back a refusal that has another cause, and any other answer at once', async () => {
         const refusal = { status: 403 };
-        canSendAgain.mockResolvedValue(false);
+        canSendAgain.mockResolvedValue(null);
         globalThis.fetch = jest.fn(async () => refusal);
         await expect(send()).resolves.toBe(refusal);
         expect(sentTokens()).toEqual(['stale']);

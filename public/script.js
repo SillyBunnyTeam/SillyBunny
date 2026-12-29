@@ -48,7 +48,7 @@ import { avoidsAutoTextFocus, createFieldFocusWatch, focusForTyping, isCoarseTou
 // SillyBunny: mobile inline message edit framing, composer hiding, and Android Back dismissal.
 import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from './scripts/sillybunny-mobile-message-edit.js';
 // SillyBunny: enqueueChatSave bounds each queued chat save by upstream's hard timeout.
-import { enqueueChatSave, getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason, reportSavedChat, reportUnsavedChat } from './scripts/chat-save-guard.js';
+import { enqueueChatSave, getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason, isChatHeldForSignIn, reportSavedChat, reportUnsavedChat } from './scripts/chat-save-guard.js';
 import {
     commitChatStaging,
     fetchChatRaw,
@@ -276,7 +276,7 @@ import {
 import { convertLegacyTagFolders } from './scripts/sillybunny-folders.js';
 import { fetchSave, isTokenForThisPage } from './scripts/csrf-token-refresh.js'; // SillyBunny: a page takes no token of another account, and a save waits for its own.
 import { seedQuickImageGenFirstRun, showFirstRunWelcome } from './scripts/sillybunny-first-run-defaults.js'; // SillyBunny: first-run extension defaults and the first-run Welcome dialog.
-import { extractProviderMessage, getThrownResponseFailure, isWorkHeld, noteServerAnswer, noteSignedOut, runContinue, showRequestError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: failed generation requests say what went wrong and what to do.
+import { extractProviderMessage, getThrownResponseFailure, isWorkHeld, noteRefusedSave, noteServerAnswer, noteSignedOut, runContinue, showRequestError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: failed generation requests say what went wrong and what to do.
 import { checkOpenRouterAuth, initSecrets, readSecretState } from './scripts/secrets.js';
 import { markdownExclusionExt } from './scripts/showdown-exclusion.js';
 import { markdownUnderscoreExt } from './scripts/showdown-underscore.js';
@@ -3964,7 +3964,7 @@ export async function reloadCurrentChatUnsafe() {
     // SillyBunny: the server says when it restored the chat from its recovery copy.
     const fetchImpl = async (...request) => {
         const response = await fetch(...request);
-        noteServerAnswer(response, targetChatId);
+        noteServerAnswer(response, { chat: targetGroup ? { group: String(targetGroup) } : { avatar: characters[targetChid]?.avatar }, file: String(targetChatId) });
         return response;
     };
 
@@ -12008,9 +12008,9 @@ export async function renameCharacter(name = null, { silent = false, renameChats
 
     try {
         if (response.ok) {
-            noteServerAnswer(response, newValue); // SillyBunny: the server says when conversations kept the old name.
             const data = await response.json();
             const newAvatar = data.avatar;
+            noteServerAnswer(response, { id: newAvatar, name: newValue }); // SillyBunny: the server says when conversations kept the old name.
 
             const oldName = getCharaFilename(null, { manualAvatarKey: oldAvatar });
             const newName = getCharaFilename(null, { manualAvatarKey: newAvatar });
@@ -12118,7 +12118,7 @@ async function renamePastChats(oldAvatar, newAvatar, newName) {
             });
 
             if (getChatResponse.ok) {
-                noteServerAnswer(getChatResponse, fileNameWithoutExtension); // SillyBunny: the server says when it restored the chat from its recovery copy.
+                noteServerAnswer(getChatResponse, { chat: { avatar: newAvatar }, file: fileNameWithoutExtension }); // SillyBunny: the server says when it restored the chat from its recovery copy.
                 const currentChat = await getChatResponse.json();
 
                 for (const message of currentChat) {
@@ -12133,7 +12133,8 @@ async function renamePastChats(oldAvatar, newAvatar, newName) {
 
                 await eventSource.emit(event_types.CHARACTER_RENAMED_IN_PAST_CHAT, currentChat, oldAvatar, newAvatar);
 
-                const saveChatRequest = await compressRequest({
+                // SillyBunny: the save waits for the sign-in when the account was signed out.
+                const saveChatResponse = await fetchSave('/api/chats/save', () => compressRequest({
                     method: 'POST',
                     headers: getRequestHeaders(),
                     body: JSON.stringify({
@@ -12143,8 +12144,7 @@ async function renamePastChats(oldAvatar, newAvatar, newName) {
                         avatar_url: newAvatar,
                     }),
                     cache: 'no-cache',
-                });
-                const saveChatResponse = await fetch('/api/chats/save', saveChatRequest);
+                }));
 
                 if (!saveChatResponse.ok) {
                     throw new Error('Could not save chat');
@@ -12505,7 +12505,7 @@ async function saveChatImmediately(...args) {
             signal,
         });
         const result = await fetch('/api/chats/save', saveChatRequest);
-        noteServerAnswer(result); // SillyBunny: an account that was signed out is told so.
+        isRefusalReported = await isChatHeldForSignIn(saveTarget, result, saveChatRequest); // SillyBunny: an account that was signed out has one message for all its chats.
         // SillyBunny: once the queue abandons this save, a newer save may already hold a newer integrity slug.
         if (signal?.aborted) throw signal.reason;
 
@@ -12961,7 +12961,7 @@ export async function getChat({ allowMissingPersisted = false, switchMenu = true
         if (!response.ok) {
             throw new Error('Chat could not be loaded');
         }
-        noteServerAnswer(response, resolvedChat.chatName); // SillyBunny: the server says when it restored the chat from its recovery copy.
+        noteServerAnswer(response, { chat: { avatar: characters[characterId].avatar }, file: resolvedChat.chatName }); // SillyBunny: the server says when it restored the chat from its recovery copy.
 
         data = await response.json();
     } catch (error) {
@@ -13777,7 +13777,7 @@ async function saveSettingsInner(loopCounter = 0) {
             cache: 'no-cache',
         });
         const result = await fetch('/api/settings/save', saveSettingsRequest);
-        noteServerAnswer(result); // SillyBunny: an account that was signed out is told so.
+        if (await noteRefusedSave(result, saveSettingsRequest)) return null; // SillyBunny: an account that was signed out is told so, once.
 
         if (result.status === 409) {
             const conflict = await result.json().catch(() => ({}));
@@ -15134,7 +15134,7 @@ export async function getChatsFromFiles(data, isGroupChat) {
             if (!chatResponse.ok) {
                 return;
             }
-            noteServerAnswer(chatResponse, file_name.replace('.jsonl', '')); // SillyBunny: as in getChat().
+            noteServerAnswer(chatResponse, { chat: isGroupChat ? { group: String(selected_group) } : { avatar: characters[context.characterId].avatar }, file: file_name.replace('.jsonl', '') }); // SillyBunny: as in getChat().
 
             const currentChat = await chatResponse.json();
             if (!isGroupChat) {
@@ -15409,7 +15409,7 @@ async function loadChatForAutoLabel(fileName, { isGroupChat, groupId, characterI
     if (!response.ok) {
         throw new Error('Could not load chat for labeling.');
     }
-    noteServerAnswer(response, fileName); // SillyBunny: as in getChat().
+    noteServerAnswer(response, { chat: isGroupChat ? { group: String(groupId) } : { avatar: characters[characterId]?.avatar }, file: fileName }); // SillyBunny: as in getChat().
 
     return await response.json();
 }
@@ -18569,7 +18569,7 @@ export async function deleteCharacter(characterKey, { deleteChats = true } = {})
             toastr.error(`${response.status} ${response.statusText}`, t`Failed to delete character`);
             continue;
         }
-        noteServerAnswer(response, character.name); // SillyBunny: the server says when conversations are still there.
+        noteServerAnswer(response, { id: character.avatar, name: character.name }); // SillyBunny: the server says when conversations are still there.
 
         accountStorage.removeItem(`AlertWI_${character.avatar}`);
         accountStorage.removeItem(`AlertRegex_${character.avatar}`);

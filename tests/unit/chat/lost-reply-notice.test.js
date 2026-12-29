@@ -108,7 +108,7 @@ async function startApp({ group = null, online = 'Valid' } = {}) {
         }
         close() {}
     };
-    const { describeOpenChat, initServerGenerations, reportClosedEdit } = await import('../../../public/scripts/server-generations.js');
+    const { describeOpenChat, initServerGenerations, openRoleplayChat, reportClosedEdit } = await import('../../../public/scripts/server-generations.js');
     const { hasNotice } = await import('../../../public/scripts/sillybunny-request-errors.js');
     initServerGenerations();
 
@@ -118,6 +118,7 @@ async function startApp({ group = null, online = 'Valid' } = {}) {
         Generate,
         hasNotice,
         notifyNotConnected,
+        openRoleplayChat,
         reportClosedEdit,
         toastr,
         open,
@@ -228,6 +229,30 @@ describe('the notice of a lost reply', () => {
         await press(lost);
         expect(toastr.live).not.toContain(lost);
         expect([app.open, Generate.mock.calls]).toEqual(['Chat B', []]);
+    });
+
+    test('its chat does not open over another one that the user opened while the server was asked for it', async () => {
+        const { app, open, openRoleplayChat } = await loseAndLeave();
+        await open('Chat B');
+        const target = { chat: { avatar: 'Nova.png' }, file: 'Chat A' };
+        const { fetch } = globalThis;
+        globalThis.fetch = jest.fn(async (...request) => {
+            await open(UNNAMED);
+            return fetch(...request);
+        });
+        await expect(openRoleplayChat(target)).resolves.toBe(false);
+        expect(app.open).toBe(UNNAMED);
+
+        globalThis.fetch = fetch;
+        await expect(openRoleplayChat(target)).resolves.toBe(true);
+        expect(app.open).toBe('Chat A');
+    });
+
+    test('its chat is told apart from one that is gone', async () => {
+        const { app, openRoleplayChat } = await loseAndLeave();
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        delete app.files['Chat A'];
+        await expect(openRoleplayChat({ chat: { avatar: 'Nova.png' }, file: 'Chat A' })).resolves.toBeNull();
     });
 
     test('stays without a connection, and says what is missing before it opens another chat', async () => {

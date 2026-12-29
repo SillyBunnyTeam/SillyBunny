@@ -3986,7 +3986,7 @@ async function fetchGroupChatFiles(chatContext) {
                     headers: getRequestHeadersFromContext(chatContext.context),
                     body: JSON.stringify({ id: chatId }),
                 }), { refreshCsrfToken });
-                noteServerAnswer(response, chatId);
+                noteServerAnswer(response, { chat: { group: String(chatContext.group.id) }, file: String(chatId) });
 
                 if (!response.ok) {
                     if (response.status === 404) {

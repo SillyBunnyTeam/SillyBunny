@@ -149,27 +149,27 @@ describe('a save that the server refused', () => {
         expect(answers).toEqual([]);
 
         await signIn('alice');
-        expect(answers).toEqual([['first', true], ['second', true]]);
+        expect(answers).toEqual([['first', 'signed-in'], ['second', 'signed-in']]);
     });
 
     test('goes again at once with a token that was renewed meanwhile', async () => {
         account = 'alice';
         serverToken = 'renewed';
-        await expect(Promise.all([canSendAgain('stale one'), canSendAgain(pageToken)])).resolves.toEqual([true, true]);
+        await expect(Promise.all([canSendAgain('stale one'), canSendAgain(pageToken)])).resolves.toEqual(['renewed', 'renewed']);
         expect(banner()).toBeNull();
     });
 
     test('does not go again when neither the account nor the token was the cause', async () => {
         account = 'alice';
         pageToken = serverToken;
-        await expect(canSendAgain(pageToken)).resolves.toBe(false);
+        await expect(canSendAgain(pageToken)).resolves.toBeNull();
         expect(saveSettings).not.toHaveBeenCalled();
     });
 
     test('is not given up when the server cannot be reached for the check', async () => {
         jest.spyOn(console, 'warn').mockImplementation(() => {});
         refreshCsrfToken.mockRejectedValueOnce(new TypeError('offline'));
-        await expect(canSendAgain(pageToken)).resolves.toBe(false);
+        await expect(canSendAgain(pageToken)).resolves.toBeNull();
     });
 });
 

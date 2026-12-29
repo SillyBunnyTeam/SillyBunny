@@ -1,4 +1,5 @@
 import { flushPendingChatSavesForNavigation } from '../script.js';
+import { giveUpHeldSaves } from './csrf-token-refresh.js';
 import { askLeaveEditor } from './sillybunny-editor/leave-dialog.js';
 import { confirmActiveEditorLeave } from './sillybunny-editor/navigation.js';
 import { isWorkHeld, withdrawNotices } from './sillybunny-request-errors.js';
@@ -18,7 +19,8 @@ export async function reloadSafely({ reload = () => window.location.reload() } =
             return false;
         }
         // The user has given it up, so the browser does not ask about it again.
-        withdrawNotices(({ critical }) => critical);
+        withdrawNotices(({ holdsWork }) => holdsWork);
+        giveUpHeldSaves();
     }
     reload();
     return true;

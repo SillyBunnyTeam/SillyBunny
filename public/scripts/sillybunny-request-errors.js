@@ -1,3 +1,4 @@
+import { getSentToken, hasHeldSaves, isAccountRefusal } from './csrf-token-refresh.js';
 import { importOrReport } from './deferred-module.js';
 import { MODEL_FAILURE_REASON } from './generation-commit-plan.js';
 import { t } from './i18n.js';
@@ -157,12 +158,28 @@ export function noteSignedOut() {
 }
 
 /**
+ * Notes that the server refused to save the settings or a chat because of the account of this page. One message about the account
+ * stands for all of them, and the page saves them again after the sign-in.
+ * @param {Response} response
+ * @param {RequestInit} [request] The request, when its token can be older than the one of this page.
+ * @returns {Promise<boolean>} Whether that was the reason, so that the caller has no message of its own.
+ */
+export async function noteRefusedSave(response, request) {
+    if (!await isAccountRefusal(response)) {
+        return false;
+    }
+    const signedOut = await loadSignedOut();
+    return Boolean(await signedOut?.holdRefusedSave({ hasNoAccount: Boolean(response.headers.get('X-Signed-Out')), usedToken: getSentToken(request) }));
+}
+
+/**
  * Tells the user what the headers of an answer say beside its body. The code that does it loads only when there is something
  * to tell, which is rare.
  * @param {Response} response
- * @param {string} [name] The chat, character or persona that the request was about.
+ * @param {import('./sillybunny-server-notifications.js').Subject} [subject] What the request was about. Not needed for a request whose
+ *     answer can say only that the account was signed out.
  */
-export function noteServerAnswer(response, name = '') {
+export function noteServerAnswer(response, subject) {
     const header = key => response?.headers?.get?.(key) ?? null;
     if (response?.status === 403 && header('X-Signed-Out') !== null) {
         noteSignedOut();
@@ -171,7 +188,7 @@ export function noteServerAnswer(response, name = '') {
     }
     for (const [key, report] of Object.entries(ANSWER_REPORTS)) {
         if (header(key) !== null) {
-            void importOrReport(import('./sillybunny-server-notifications.js'), 'the notifications of the server').then(module => module?.[report](name));
+            void importOrReport(import('./sillybunny-server-notifications.js'), 'the notifications of the server').then(module => module?.[report](subject));
         }
     }
 }
@@ -183,6 +200,7 @@ export function noteServerAnswer(response, name = '') {
  * @property {any} toast
  * @property {string} words
  * @property {boolean} critical
+ * @property {boolean} holdsWork This page alone holds what it is about.
  * @property {boolean} isStored Whether the notification centre knows it, so that its end is heard.
  * @property {{ chat: { avatar?: string, group?: string }, file: string }} [chat] The Roleplay chat that it is about.
  * @property {() => boolean} [holds]
@@ -193,6 +211,12 @@ const notices = new Map();
 /** @type {{ has: (element: Element) => boolean }|null} */
 let store = null;
 
+/** The user has dismissed the notice, or the list has dropped it. */
+function isLetGo(key) {
+    const { toast, isStored } = notices.get(key);
+    return isStored && !store.has(toast[0]);
+}
+
 /**
  * Lets go of a notice, and of all that its actions hold, once the user has dismissed it or the list has dropped it.
  * @param {{ has: (element: Element) => boolean, subscribe: (listener: () => void) => unknown }} notificationStore
@@ -200,10 +224,8 @@ let store = null;
 export function followNotificationStore(notificationStore) {
     store = notificationStore;
     notificationStore.subscribe(() => {
-        for (const [key, { toast, isStored }] of notices) {
-            if (isStored && !notificationStore.has(toast[0])) {
-                notices.delete(key);
-            }
+        for (const key of [...notices.keys()].filter(isLetGo)) {
+            notices.delete(key);
         }
     });
 }
@@ -222,11 +244,13 @@ export function followNotificationStore(notificationStore) {
  * @param {() => unknown} [notice.onclick] What a click on the notice does.
  * @param {boolean} [notice.staysAfterButton] A press on the button leaves the notice, for the caller to withdraw.
  * @param {boolean} [notice.critical] It stays on screen until it is dismissed or withdrawn. Only for work that this page alone holds, or when the user cannot go on.
+ * @param {boolean} [notice.holdsWork] Whether leaving the page would lose something. A critical notice says so, unless it is told otherwise.
  * @param {number} [notice.timeOut]
+ * @param {number} [notice.raisedAt] When it happened, if that is not now. Such a notice goes into the notification centre without a banner.
  * @param {Notice['chat']} [notice.chat]
  * @param {() => boolean} [notice.holds] Asked again by `settleNotices()`. An action that would no longer do what the notice says is over.
  */
-export function raiseNotice(key, { type, title, text, button, staysAfterButton = false, onclick, critical = false, timeOut, chat, holds }) {
+export function raiseNotice(key, { type, title, text, button, staysAfterButton = false, onclick, critical = false, holdsWork = critical, timeOut, raisedAt, chat, holds }) {
     const { toastr } = globalThis;
     if (!toastr) {
         return;
@@ -242,17 +266,18 @@ export function raiseNotice(key, { type, title, text, button, staysAfterButton =
         ...(onclick && { onclick: () => void onclick() }),
         ...(critical ? { timeOut: 0, extendedTimeOut: 0 } : timeOut && { timeOut }),
         ...(staysAfterButton && { tapToDismiss: false }),
+        ...(raisedAt !== undefined && { raisedAt }),
     };
     const toast = button
         ? toastr[type](...withButton(title, text, button), { ...options, escapeHtml: false })
         : toastr[type](text, title, { ...options, escapeHtml: true });
-    notices.set(key, { toast, words, critical, isStored: Boolean(store?.has(toast[0])), chat, holds });
+    notices.set(key, { toast, words, critical, holdsWork, isStored: Boolean(store?.has(toast[0])), chat, holds });
 }
 
-export const hasNotice = key => notices.has(key);
+export const hasNotice = key => notices.has(key) && !isLetGo(key);
 
-/** Whether a notice says that this page alone holds work of the user, so that leaving the page would lose it. */
-export const isWorkHeld = () => [...notices.values()].some(({ critical }) => critical);
+/** Whether this page alone holds work of the user, as a notice says or because it waits for a sign-in, so that leaving would lose it. */
+export const isWorkHeld = () => hasHeldSaves() || [...notices.values()].some(({ holdsWork }) => holdsWork);
 
 /** Ends every notice that a rule picks. @param {(notice: Notice, key: string) => boolean} isOver */
 export function withdrawNotices(isOver) {

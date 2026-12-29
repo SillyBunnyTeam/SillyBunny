@@ -7,6 +7,7 @@
  */
 
 import { getCurrentChatId, getRequestHeaders, refreshCsrfToken, saveChatConditional, saveSettings } from '../script.js';
+import { holdSave, releaseSave } from './csrf-token-refresh.js';
 import { t } from './i18n.js';
 import { raiseNotice, withdrawNotice } from './sillybunny-request-errors.js';
 
@@ -16,6 +17,10 @@ let isSigningIn = false;
 let isSignedOut = false;
 /** @type {Promise<void>|null} */
 let checking = null;
+/** The settings or a chat were refused, and the page has not saved them since. */
+let isPageUnsaved = false;
+let isSavingAgain = false;
+const OPEN_PAGE = 'the settings and the open chat';
 /** Saves that wait for the sign-in. @type {(() => void)[]} */
 const waiting = [];
 
@@ -25,6 +30,7 @@ function showMessage() {
         title: t`Your account was signed out`,
         text: t`Your changes will not be saved until the next sign-in`,
         critical: true,
+        holdsWork: false, // Only a save that was refused is work, see `holdRefusedSave()`.
         button: {
             label: t`Sign In`,
             run: () => {
@@ -76,8 +82,8 @@ async function renewToken() {
         }
         return;
     }
-    // The token was good, so the refusal had another cause, and another save would only be refused again.
-    if (!isSignedOut && token === staleToken) {
+    // The token was good, so the refusal had another cause, unless something else has renewed it since.
+    if (!isSignedOut && token === staleToken && !isPageUnsaved) {
         return;
     }
     isSignedOut = false;
@@ -91,14 +97,41 @@ async function renewToken() {
 
 /** The settings and the chat do not wait for the sign-in, because a save that waits would hold back the navigation. */
 async function saveOpenPage() {
-    await saveSettings();
-    if (getCurrentChatId() !== undefined) await saveChatConditional();
+    isSavingAgain = true;
+    try {
+        await saveSettings();
+        if (getCurrentChatId() !== undefined) await saveChatConditional();
+    } finally {
+        isSavingAgain = false;
+        isPageUnsaved = false;
+        releaseSave(OPEN_PAGE);
+    }
+}
+
+/**
+ * The server refused the settings or a chat because of the account. The page holds them until it has saved again.
+ * @param {object} refusal
+ * @param {boolean} refusal.hasNoAccount The server said that nobody is signed in.
+ * @param {string} [refusal.usedToken] The CSRF token that the save had, when it can be older than the one of this page.
+ * @returns {Promise<boolean>} Whether the message about the account stands for this save. It does not when the server refuses the
+ *     new token as well, because then no sign-in will help.
+ */
+export async function holdRefusedSave({ hasNoAccount, usedToken = getToken() }) {
+    if (hasNoAccount) {
+        showSignedOut();
+    } else if (isSavingAgain && !isSignedOut && usedToken === getToken()) {
+        return false;
+    }
+    isPageUnsaved = true;
+    holdSave(OPEN_PAGE);
+    if (!hasNoAccount) await checkSignIn();
+    return true;
 }
 
 /**
  * Waits until the page may write again, for a save that the server refused with 403.
  * @param {string} usedToken The CSRF token that the save had
- * @returns {Promise<boolean>} False when the refusal had another cause than the account
+ * @returns {Promise<'signed-in'|'renewed'|null>} Null when the refusal had another cause than the account
  */
 export async function canSendAgain(usedToken) {
     if (!isSignedOut && getToken() === usedToken) {
@@ -106,7 +139,7 @@ export async function canSendAgain(usedToken) {
     }
     if (isSignedOut) {
         await new Promise(resolve => waiting.push(resolve));
-        return true;
+        return 'signed-in';
     }
-    return getToken() !== usedToken;
+    return getToken() === usedToken ? null : 'renewed';
 }

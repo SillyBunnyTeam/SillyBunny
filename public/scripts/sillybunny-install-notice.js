@@ -2,7 +2,7 @@ import { getRequestHeaders } from '../script.js';
 import { event_types, eventSource } from './events.js';
 import { t } from './i18n.js';
 import { openShellTarget } from './sillybunny-home/shell-targets.js';
-import { announceServerUpdate } from './sillybunny-request-errors.js';
+import { announceServerUpdate, raiseNotice } from './sillybunny-request-errors.js';
 import { isAdmin } from './user.js';
 import { accountStorage } from './util/AccountStorage.js';
 
@@ -78,7 +78,7 @@ function notifyUpdate({ changes, version }) {
     const text = changes === 1
         ? version ? t`Version ${version} is ready to install with 1 change` : t`1 change is ready to install`
         : version ? t`Version ${version} is ready to install with ${changes} changes` : t`${changes} changes are ready to install`;
-    globalThis.toastr?.info(text, t`A new SillyBunny update is available!`, { escapeHtml: true, onclick: () => openShellTarget('server') });
+    raiseNotice('server-update', { type: 'info', title: t`A new SillyBunny update is available!`, text, onclick: () => openShellTarget('server') });
 }
 
 /**

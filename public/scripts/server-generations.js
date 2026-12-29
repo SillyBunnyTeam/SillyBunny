@@ -107,11 +107,17 @@ function getOpenChatTarget() {
 }
 
 /**
- * @param {ChatTarget} target Open chat
+ * @param {ChatTarget} target
  * @returns {string}
  */
-function getTargetKey(target) {
+export function getTargetKey(target) {
     return JSON.stringify([target.chat.avatar ?? '', target.chat.group ?? '', target.file]);
+}
+
+/** Whether a chat is on screen. A temporary chat hides the saved one of its character. @param {ChatTarget} target */
+export function isOpenChat(target) {
+    const open = getOpenChatTarget();
+    return open !== null && getTargetKey(open) === getTargetKey(target);
 }
 
 /**
@@ -359,16 +365,14 @@ async function hasChat({ chat: { avatar, group }, file }) {
  * Opens a Roleplay chat and shows it, wherever the user is in the app. An open editor with changes and a temporary chat ask first,
  * before anything has changed. The notices of a chat that is gone end here.
  * @param {ChatTarget} target
- * @returns {Promise<boolean>} Whether it is the open chat now. It is not when the user stays where they are, while a reply is
- * written, or when the chat is gone or does not load.
+ * @returns {Promise<boolean|null>} Whether it is the open chat now. It is not when the user stays where they are or goes elsewhere
+ * meanwhile, while a reply is written, or when the chat does not load. Null when the chat is gone.
  */
 export async function openRoleplayChat(target) {
     const { chat: { avatar, group }, file } = target;
-    const key = getTargetKey(target);
-    const isOpen = () => {
-        const open = getOpenChatTarget();
-        return open !== null && getTargetKey(open) === key;
-    };
+    const isOpen = () => isOpenChat(target);
+    const getPlace = () => JSON.stringify([selected_group, characters[this_chid]?.avatar, getCurrentChatId()]);
+    const placeOfPress = getPlace();
     const isThere = isOpen() || await hasChat(target).catch((error) => {
         console.warn('Could not look for the chat of a notification:', error);
     });
@@ -378,6 +382,9 @@ export async function openRoleplayChat(target) {
             forgetChat(target);
         }
         toastr.warning(t`Failed to open recent chat. See console for details.`);
+        return isThere === false ? null : false;
+    }
+    if (getPlace() !== placeOfPress) {
         return false;
     }
     if (!await confirmActiveEditorLeave() || (!isOpen() && !await leaveTemporaryChat()) || isGenerating()) {
@@ -431,7 +438,7 @@ async function forgetDeletedChats(file) {
  * @param {ChatTarget} target
  * @returns {string}
  */
-function getChatName({ chat: { avatar, group }, file }) {
+export function getChatName({ chat: { avatar, group }, file }) {
     const owner = group ? groups.find(({ id }) => String(id) === group) : characters.find(character => character.avatar === avatar);
     return getKnownChatName(file, owner?.name);
 }
@@ -466,11 +473,6 @@ function showFailedNotice({ reason }, target) {
 function showLostNotice(item, target) {
     const key = `lost-reply:${item.id}`;
     const end = describeChatEnd();
-    const targetKey = getTargetKey(target);
-    const isOpen = () => {
-        const open = getOpenChatTarget();
-        return open !== null && getTargetKey(open) === targetKey;
-    };
     const canRetry = getLostReplyRetry(item) !== null;
     raiseNotice(key, {
         type: 'warning',
@@ -479,7 +481,7 @@ function showLostNotice(item, target) {
         button: canRetry ? { label: t`Regenerate`, run: () => regenerateLostReply(item, target, key) } : undefined,
         staysAfterButton: canRetry,
         chat: target,
-        holds: canRetry ? () => !isOpen() || describeChatEnd() === end : undefined,
+        holds: canRetry ? () => !isOpenChat(target) || describeChatEnd() === end : undefined,
     });
 }
 

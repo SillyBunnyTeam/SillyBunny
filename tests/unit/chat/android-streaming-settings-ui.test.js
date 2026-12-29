@@ -600,7 +600,7 @@ async function bootRealScriptAndPowerUser({
             normalizeFoldersData: jest.fn(data => data ?? {}),
         },
         'scripts/sillybunny-first-run-defaults.js': { seedQuickImageGenFirstRun: jest.fn(), showFirstRunWelcome: jest.fn() },
-        'scripts/sillybunny-request-errors.js': { noteServerAnswer: jest.fn(), noteSignedOut: jest.fn(), followNotificationStore: jest.fn(), isWorkHeld: () => false, raiseNotice: jest.fn(), runContinue: jest.fn((_chat, generate) => generate()), withdrawNotice: jest.fn(), extractProviderMessage: jest.fn(() => ''), getThrownResponseFailure: jest.fn(() => null), showRequestError: jest.fn() },
+        'scripts/sillybunny-request-errors.js': { noteRefusedSave: jest.fn(async () => false), noteServerAnswer: jest.fn(), noteSignedOut: jest.fn(), followNotificationStore: jest.fn(), isWorkHeld: () => false, raiseNotice: jest.fn(), runContinue: jest.fn((_chat, generate) => generate()), withdrawNotice: jest.fn(), extractProviderMessage: jest.fn(() => ''), getThrownResponseFailure: jest.fn(() => null), showRequestError: jest.fn() },
         'scripts/secrets.js': { checkOpenRouterAuth: jest.fn(), initSecrets: jest.fn(), readSecretState: jest.fn(async () => {}) },
         'scripts/showdown-exclusion.js': { markdownExclusionExt: jest.fn(() => []) },
         'scripts/showdown-underscore.js': { markdownUnderscoreExt: jest.fn(() => []) },

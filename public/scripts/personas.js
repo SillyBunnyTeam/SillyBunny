@@ -1682,7 +1682,7 @@ async function deletePersona(avatarId, { silent = false } = {}) {
 
     if (request.ok) {
         console.log(`Deleted avatar ${avatarId}`);
-        noteServerAnswer(request, name); // SillyBunny: the server says when conversations are still there.
+        noteServerAnswer(request, { id: avatarId, name }); // SillyBunny: the server says when conversations are still there.
         delete power_user.personas[avatarId];
         delete power_user.persona_descriptions[avatarId];
         const appendixMetadata = getLegacyPersonaAppendicesMetadata();

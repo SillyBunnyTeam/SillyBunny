@@ -6,6 +6,7 @@ import v8 from 'node:v8';
 
 import { EventEmitter } from '../../../public/lib/eventemitter.js';
 import { event_types } from '../../../public/scripts/events.js';
+import * as csrfTokenRefresh from '../../../public/scripts/csrf-token-refresh.js';
 
 const pub = relative => fileURLToPath(new URL(`../../../public/${relative}`, import.meta.url));
 let cachedJQuerySource = null;
@@ -400,6 +401,7 @@ export async function importGroupChatsModule(options = {}) {
         compressRequest: jest.fn(async request => request),
     }));
     await jest.unstable_mockModule(pub('scripts/csrf-token-refresh.js'), () => ({
+        ...csrfTokenRefresh,
         fetchSave: jest.fn(async (resource, buildInit) => globalThis.fetch(resource, await buildInit())),
         fetchWithCsrfRetry: options.fetchWithCsrfRetry ?? jest.fn(async (url, initOrFn) => globalThis.fetch(url, typeof initOrFn === 'function' ? await initOrFn() : initOrFn)),
     }));
