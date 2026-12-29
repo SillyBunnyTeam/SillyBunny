@@ -66,7 +66,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-motion.js', (
     MOTION_FAST: 0,
     MOTION_SLOW: 0,
 }));
-await jest.unstable_mockModule('../../../public/scripts/world-info.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/world-info.js', () => ({ openWorldInfoEditor: jest.fn(),
     createWorldInfoEntry: jest.fn(),
     deleteWIOriginalDataValue: jest.fn(),
     deleteWorldInfoEntry: jest.fn(),

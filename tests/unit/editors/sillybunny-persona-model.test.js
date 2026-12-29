@@ -771,7 +771,7 @@ describe('targetable persona API', () => {
         const { personas, mocks } = await setupPersonas({
             script: { saveSettings: jest.fn(async () => result) },
         });
-        await expect(personas.savePersonaSettingsNow()).resolves.toBe(Boolean(result));
+        await expect(personas.savePersonaSettingsNow()).resolves.toBe(result);
         expect(mocks.script.saveSettings).toHaveBeenCalledWith(0, { returnResult: true });
     });
 

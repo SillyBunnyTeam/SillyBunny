@@ -3588,9 +3588,10 @@ export function projectActivePersona() {
     $('#persona_lore_button').toggleClass('world_set', !!power_user.persona_description_lorebook);
 }
 
+/** @returns {Promise<boolean|null>} Whether the personas are saved, null when they are not and the user has been told why. */
 export async function savePersonaSettingsNow() {
     try {
-        return Boolean(await saveSettings(0, { returnResult: true }));
+        return await saveSettings(0, { returnResult: true });
     } catch {
         return false;
     }

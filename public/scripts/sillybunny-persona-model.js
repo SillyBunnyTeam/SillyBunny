@@ -223,7 +223,7 @@ export async function commit(deps, avatarId, baseline, draft) {
             deps.project();
             if (applied.renamed) deps.setUserName(applied.renamed.oldName);
         }
-        return { ok: false, reason: 'save', ...(saveError === undefined ? {} : { error: saveError }) };
+        return { ok: false, reason: 'save', ...(saved === null && { isReported: true }), ...(saveError === undefined ? {} : { error: saveError }) };
     }
 
     appliedSnapshots.delete(applied);

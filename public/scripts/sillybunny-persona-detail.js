@@ -2,6 +2,7 @@ import { characters, default_avatar, default_user_avatar, getMobileThumbnailUrl,
 import { createLazyImage } from './sillybunny-editor/lazy-image.js';
 import { groups, getGroupAvatar } from './group-chats.js';
 import { t, translate } from './i18n.js';
+import { raiseNotice, withdrawNotice } from './sillybunny-request-errors.js';
 import { getTokenCountAsync } from './tokenizers.js';
 import { world_names } from './world-info.js';
 import {
@@ -97,6 +98,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
     const initialRecord = mode === 'edit' ? getPersonaRecord(avatarId) : null;
     if (mode === 'edit' && !initialRecord) throw new RangeError(`Persona ${avatarId} no longer exists`);
     const instanceId = `sb-persona-detail-${++nextDetailId}`;
+    const saveNotice = `persona-save:${instanceId}`;
     let currentId = mode === 'create' ? null : avatarId;
     let currentMode = mode;
     let baseline = model.personaToDraft(initialRecord ?? undefined);
@@ -637,7 +639,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         try {
             await action();
         } catch {
-            if (!destroyed) showSaveError();
+            if (!destroyed) showActionError();
         } finally {
             immediateBusy = false;
             if (!destroyed) refreshStates();
@@ -808,8 +810,14 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         renderBanner();
     }
 
-    function showSaveError() {
+    /** For an action that saves at once, so the editor holds nothing of it. */
+    function showActionError() {
         toastr.error(t`The persona change could not be saved.`);
+    }
+
+    function showSaveError() {
+        const name = draft.name || getPersonaRecord(currentId)?.name || '';
+        raiseNotice(saveNotice, { type: 'error', title: t`Persona could not be saved`, text: t`Your changes to “${name}” remain in the editor` });
     }
 
     function acceptSave(receipt, id, created) {
@@ -819,6 +827,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
             refresh('persona', id);
             return;
         }
+        withdrawNotice(saveNotice);
         const live = model.personaToDraft(record);
         const submitted = copyDraft(receipt.snapshot);
         for (const key of model.DRAFT_KEYS) model.rebaseKey(live, submitted, draft, key);
@@ -834,6 +843,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         onSaved({ avatarId: id, created });
     }
 
+    /** @returns {Promise<boolean|null>} Whether the new persona is saved, null when it is not and the user has been told why. */
     async function persistCreated(receipt) {
         if (provisionalId && !getPersonaRecord(provisionalId)) provisionalId = null;
         provisionalId ||= await createPersonaRecord({ name: receipt.snapshot.name, title: receipt.snapshot.title, description: receipt.snapshot.description });
@@ -848,9 +858,10 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         }
         const deps = getPersonaModelDeps();
         const result = await model.commit(deps, provisionalId, model.personaToDraft(record), receipt.snapshot);
-        if (!result.ok) return false;
+        if (!result.ok) return result.isReported ? null : false;
         // The default creation path can leave no remaining changed keys; it still needs an acknowledged save.
-        if (!result.keys.length && !await deps.save()) return false;
+        const saved = result.keys.length ? true : await deps.save();
+        if (!saved) return saved;
         acceptSave(receipt, provisionalId, true);
         return true;
     }
@@ -859,12 +870,12 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         if (missing || !model.validateDraft(receipt.snapshot).ok) return;
         try {
             if (currentMode === 'create') {
-                if (!await persistCreated(receipt) && receipt.isCurrent()) showSaveError();
+                if (await persistCreated(receipt) === false && receipt.isCurrent()) showSaveError();
                 return;
             }
             const result = await model.commit(getPersonaModelDeps(), currentId, baseline, receipt.snapshot);
             if (result.ok) acceptSave(receipt, currentId, false);
-            else if (receipt.isCurrent()) showSaveError();
+            else if (receipt.isCurrent() && !result.isReported) showSaveError();
         } catch {
             if (receipt.isCurrent()) showSaveError();
         }
@@ -876,8 +887,9 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         const receipt = session.captureSaveReceipt();
         rescueSave = Promise.resolve().then(async () => {
             try {
-                if (!await persistCreated(receipt)) {
-                    if (receipt.isCurrent()) showSaveError();
+                const saved = await persistCreated(receipt);
+                if (!saved) {
+                    if (saved === false && receipt.isCurrent()) showSaveError();
                     return false;
                 }
                 return !session.isDirty();
@@ -901,6 +913,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
 
     function discard() {
         if (destroyed || session.getState().saving || rescueSave) return;
+        withdrawNotice(saveNotice);
         session.discard();
         return resetDiscardedState();
     }
@@ -912,9 +925,9 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         const id = provisionalId;
         provisionalId = null;
         try {
-            if (!await deletePersonaRecord(id, { silent: true }) && !destroyed) showSaveError();
+            if (!await deletePersonaRecord(id, { silent: true }) && !destroyed) showActionError();
         } catch {
-            if (!destroyed) showSaveError();
+            if (!destroyed) showActionError();
         }
     }
 
@@ -1028,6 +1041,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
             stopMotion(description);
             stopMotion(preview);
             dismissDraftRecoveryToast();
+            withdrawNotice(saveNotice);
             window.removeEventListener('pagehide', flushDraft);
             root.removeEventListener('keydown', onKeydown, true);
             releaseRowIds(root);

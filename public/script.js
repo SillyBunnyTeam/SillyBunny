@@ -13665,7 +13665,8 @@ export async function saveSettings(loopCounter = 0, { returnResult = false } = {
     const saveTask = settingsSaveQueue.then(() => saveSettingsInner(loopCounter));
     settingsSaveQueue = saveTask.catch(() => {});
     const saved = await saveTask;
-    // SillyBunny: acknowledgement is opt-in; extensions rely on the default undefined result.
+    // SillyBunny: acknowledgement is opt-in; extensions rely on the default undefined result. It is true for a save, null for one
+    // that failed and that the user has been told of, and false for one that did not run.
     return returnResult ? saved : undefined;
 }
 
@@ -13679,7 +13680,7 @@ async function saveSettingsInner(loopCounter = 0) {
 
     if (settingsConflictReloadRequired) {
         await promptSettingsConflictReload();
-        return false;
+        return null;
     }
 
     const MAX_RETRIES = 3;
@@ -13757,7 +13758,7 @@ async function saveSettingsInner(loopCounter = 0) {
             settingsConflictReloadRequired = true;
             settingsConflictPromptDismissed = false;
             await promptSettingsConflictReload();
-            return false;
+            return null;
         }
 
         if (!result.ok) {
@@ -13787,7 +13788,7 @@ async function saveSettingsInner(loopCounter = 0) {
     } catch (error) {
         console.error('Error saving settings:', error);
         toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Settings could not be saved`);
-        return false;
+        return null;
     }
 }
 

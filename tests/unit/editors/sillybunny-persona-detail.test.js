@@ -2,6 +2,7 @@
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions are synchronous. */
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
+import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 
 const translate = jest.fn((text, key) => key || text);
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
@@ -1046,7 +1047,30 @@ describe('Save receipts, creation, backups and concurrency', () => {
         expect(await controller.save()).toBe(false);
         expect(controller.isDirty()).toBe(true);
         expect(state.persona_descriptions['first.png'].description).toBe('Base description');
-        expect(global.toastr.error).toHaveBeenCalledWith('The persona change could not be saved.');
+        const message = ['Your changes to “First” remain in the editor', 'Persona could not be saved'];
+        expect(global.toastr.error.mock.calls.map(call => call.slice(0, 2))).toEqual([message]);
+    });
+
+    test('a save that fails again adds no second message, and the save that works withdraws it', async () => {
+        global.toastr = createToastrRecorder();
+        const { host, controller } = mount();
+        edit(host, 'description', 'Mine');
+        for (let attempt = 0; attempt < 2; attempt++) {
+            deps.save.mockResolvedValueOnce(false);
+            await controller.save();
+            expect(global.toastr.lines()).toEqual(['error | Persona could not be saved | Your changes to “First” remain in the editor']);
+        }
+        expect(await controller.save()).toBe(true);
+        expect(global.toastr.live).toEqual([]);
+    });
+
+    test('adds nothing to the message that the save of the settings has shown', async () => {
+        const { host, controller } = mount();
+        deps.save.mockResolvedValueOnce(null);
+        edit(host, 'description', 'Mine');
+        expect(await controller.save()).toBe(false);
+        expect(controller.isDirty()).toBe(true);
+        expect(global.toastr.error).not.toHaveBeenCalled();
     });
 
     test('later edits during coalesced saves stay dirty against the submitted snapshot', async () => {
