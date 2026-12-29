@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bun runtime fetcher, ELF auditor, and stager for the SillyBunny Android APK.
 
-Stages official first-party Android Bun binaries (bun-v1.4.5+ `bun-linux-aarch64-android.zip` and
+Stages official first-party Android Bun binaries (bun-v1.5.0+ `bun-linux-aarch64-android.zip` and
 `bun-linux-x64-android.zip`) in the format `RuntimePackagingPlugin` verifies:
     <output>/<abi>/libbun.so
     <output>/bun.json  ->  {"schema": 1, "version": "<version>",
@@ -45,7 +45,7 @@ BUN_OUT = ROOT / 'bun-out'
 RUNTIME_LOCK = ROOT.parent / 'runtime.lock'
 SOURCES_LOCK = ROOT / 'sources.lock'
 CACHE = ROOT / 'cache' / 'sources'
-DEFAULT_VERSION = '1.4.5'
+DEFAULT_VERSION = '1.5.0'
 
 _SPEC = importlib.util.spec_from_file_location('runtime_sources', ROOT / 'sources.py')
 sources = importlib.util.module_from_spec(_SPEC)

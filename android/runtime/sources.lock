@@ -3,34 +3,34 @@
         "archives": {
             "arm64-v8a": {
                 "filename": "bun-linux-aarch64-android.zip",
-                "sha256": "587471d26c8cc685debc5655cd5bf6d95d052a3b4a4956bdc922f8c6f1779396",
-                "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-aarch64-android.zip"
+                "sha256": "9610f78e357d65578f6ce79f0737c8b7ac9e4f0388df43f9986da330b58552df",
+                "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-aarch64-android.zip"
             },
             "x86_64": {
                 "filename": "bun-linux-x64-android.zip",
-                "sha256": "73e963d3e332ac261ef3fad48735bc1b0b7e719142e4484ff7fc0f377412c281",
-                "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64-android.zip"
+                "sha256": "b9c02ffaefa0b98a419893582462437c4d2fd5b40e1b87db9ff63ce2987d6e6c",
+                "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-x64-android.zip"
             }
         },
         "shasums": {
             "filename": "SHASUMS256.txt",
-            "sha256": "d7bb41dfb7becdc2d3d33f0d518e5693c62fba9ac14749426c68fe6e76a2c19d",
-            "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/SHASUMS256.txt"
+            "sha256": "f25043933b8bc3d1410db5723d95f394b42cbbab3c77d79ad72210bed50dcb0a",
+            "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/SHASUMS256.txt"
         },
         "signature": {
             "filename": "SHASUMS256.txt.asc",
-            "sha256": "2091113b267a5a7d5c9859820e91425d37418855f65886d25a785dea27774976",
-            "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/SHASUMS256.txt.asc"
+            "sha256": "144b37d16608a8b6e819333651b598f3ded8f5af722f5ade4cd8233cf8dd0fbe",
+            "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/SHASUMS256.txt.asc"
         },
         "source": {
-            "filename": "bun-a7733435cf40429e3b35c36072769df2052b80f1.tar.gz",
-            "sha256": "f9815b6fbf8459d39936cf42cfd1f632b0e90eb5cd56af7437cac4b540bb6cf8",
-            "url": "https://github.com/oven-sh/bun/archive/a7733435cf40429e3b35c36072769df2052b80f1.tar.gz"
+            "filename": "bun-9749a871ac9f4fec0bc51eea60116890314e5e37.tar.gz",
+            "sha256": "ce826e8ecfd6fe93712f2e09050a361e2ce5cd82e91325f2892e6b201e5b3199",
+            "url": "https://github.com/oven-sh/bun/archive/9749a871ac9f4fec0bc51eea60116890314e5e37.tar.gz"
         },
-        "version": "1.4.5",
+        "version": "1.5.0",
         "webkit": {
-            "commit": "d6375c72affe0f70222cdcb45012b10f0bf3a9d5",
-            "filename": "WebKit-d6375c72affe0f70222cdcb45012b10f0bf3a9d5-subset.tar.gz",
+            "commit": "98ba5155977261a0fdb17431816ab17b7fff031b",
+            "filename": "WebKit-98ba5155977261a0fdb17431816ab17b7fff031b-subset.tar.gz",
             "paths": [
                 "CMakeLists.txt",
                 "CMakePresets.json",
@@ -42,12 +42,12 @@
                 "scripts"
             ],
             "repository": "https://github.com/oven-sh/WebKit",
-            "sha256": "d23591d7256aa914465b9448cad1753c074f4f403c47a5d9dc2ac885369c1543",
-            "size": 375996708,
+            "sha256": "8ddb17c75c02536ccfb0616171d63a6ed3e17f979078e0ee70a039cc770f0fd5",
+            "size": 392791352,
             "tree": {
-                "fileCount": 76785,
-                "sha256": "28c6769a0e02ef64478cf946b239af48fd2d94e93645de6c2fa7cf9703407708",
-                "totalBytes": 1340431925
+                "fileCount": 82586,
+                "sha256": "606b749d1692c475f3236f67fc63e6bcd4a630f495466b02a419809eb84795c5",
+                "totalBytes": 1425950669
             }
         }
     },
@@ -100,7 +100,7 @@
         "source": "node",
         "version": "11.21.3"
     },
-    "runtimeLockSha256": "04220e05f02b3f496586fb159d3cc6c1915c5914b459c6d2b4e7ff02101e7d73",
+    "runtimeLockSha256": "acbaa86aadeee8af9cfa4c026ecb7e6dc15fa47ff31a58009eb5cfe6e18034f0",
     "schema": 1,
     "termux": {
         "buildSystems": [
