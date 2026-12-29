@@ -580,8 +580,8 @@ describe('a repeated message', () => {
         expect(titles()).toEqual(['Failed', 'Other']);
     });
 
-    test('makes one entry of a critical failure, and the newest card with its handlers stays', async () => {
-        const raise = () => toastr.error('<div>Lost <button type="button">Retry</button></div>', 'Reply lost', { escapeHtml: false, ...stays });
+    test('makes one entry of a critical failure, and the newest card stays', async () => {
+        const raise = () => notice('error', 'Reply lost', stays);
         const cards = [raise(), raise(), raise()];
         await finishAnimations();
         await finishAnimations();
@@ -591,10 +591,9 @@ describe('a repeated message', () => {
     });
 
     test('does not take away a banner that the user holds', () => {
-        const markup = '<div>Lost <button type="button">Retry</button></div>';
-        const $first = toastr.error(markup, 'Reply lost', { escapeHtml: false });
-        $first.find('.toast-message button')[0].focus();
-        const $second = toastr.error(markup, 'Reply lost', { escapeHtml: false });
+        const $first = notice('error', 'Reply lost', stays);
+        closeButton($first)[0].focus();
+        const $second = notice('error', 'Reply lost', stays);
         expect(banner()).toBe($first[0]);
         expect(waiting()).toEqual([$second[0]]);
     });

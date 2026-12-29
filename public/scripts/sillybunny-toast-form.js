@@ -47,7 +47,7 @@ let failureLogged = false;
 /**
  * @typedef {object} ToastFormResult
  * @property {'toast'|'notification'} form
- * @property {string} reason The rule that decided: `title`, `onclick`, `buttons`, `blocks`, `width`, `fits` or `error`.
+ * @property {string} reason The rule that decided: `critical`, `title`, `onclick`, `buttons`, `blocks`, `width`, `fits` or `error`.
  */
 
 /**
@@ -55,7 +55,7 @@ let failureLogged = false;
  * @param {string} className A toastr class option; a caller may set several, separated by spaces.
  * @returns {Element|null} The direct child of the toast that carries every class.
  */
-function childWithClass(element, className) {
+export function childWithClass(element, className) {
     const tokens = String(className).split(/\s+/).filter(Boolean);
     if (tokens.length === 0) {
         return null;
@@ -302,24 +302,28 @@ function logFailureOnce(error) {
 }
 
 /**
- * Decides the form of a toast. The first rule that holds decides, in this order: a title with text on a message that is
- * not routine, a click action, more than one button, more than one block of text, a one-line width over
+ * Decides the form of a toast. The first rule that holds decides, in this order: a critical message, a title with text on
+ * a message that is not routine, a click action, more than one button, more than one block of text, a one-line width over
  * `TOAST_MAX_WIDTH_EM`. It never throws: when it fails, the message becomes a notification, which shows every part of it.
  *
  * A toast has one label. A routine message with a title and a text that becomes a toast shows its text alone, so its
  * title gets the `hidden` attribute and stays in the element, where extensions read it.
  * @param {HTMLElement} element The element toastr returned.
  * @param {Record<string, any>} [options] The effective options of the call (`{ ...toastr.options, ...optionsOverride }`).
- * @param {{ type?: string, measure?: (element: HTMLElement) => ToastMeasure }} [call] The kind of the message, and what replaces the browser measurement.
+ * @param {{ type?: string, critical?: boolean, measure?: (element: HTMLElement) => ToastMeasure }} [call] The kind of the message, and what
+ *     replaces the browser measurement.
  * @returns {ToastFormResult}
  */
-export function classifyToast(element, options, { type, measure = measureOnOneLine } = {}) {
+export function classifyToast(element, options, { type, critical = false, measure = measureOnOneLine } = {}) {
     /** @type {HTMLElement|null} */
     let hiddenTitle = null;
     const notification = (reason) => {
         hiddenTitle?.removeAttribute('hidden');
         return { form: NOTIFICATION_FORM, reason };
     };
+    if (critical) {
+        return notification('critical');
+    }
     try {
         const title = /** @type {HTMLElement|null} */ (childWithClass(element, options?.titleClass ?? 'toast-title'));
         const hasTitle = Boolean(title?.textContent.trim());
@@ -407,6 +411,11 @@ function hasOwnValue(options, name) {
     return options != null && options[name] !== undefined;
 }
 
+/** An error or a warning that its call makes stay, with a `timeOut` of 0. A global `toastr.options.timeOut` is not the call's own. */
+export function isCritical(type, optionsOverride) {
+    return (type === 'error' || type === 'warning') && hasOwnValue(optionsOverride, 'timeOut') && !(Number(optionsOverride.timeOut) > 0);
+}
+
 /**
  * A toast keeps the timing of the call. A banner leaves after `NOTIFICATION_TIMEOUT` whatever its kind is, and follows a
  * pointer that leaves it as GNOME Shell's does. A time that the call sets itself replaces these, and a global
@@ -448,6 +457,21 @@ export function duplicateKey(type, title, message, options, high) {
         return null;
     }
     return `${type}\u0000${title ?? ''}\u0000${message}`;
+}
+
+// What its caller runs
+
+/**
+ * Runs a function that the caller of a message gave. An error in it is the caller's, so the page reports it as an uncaught
+ * one, and the message goes on.
+ * @param {() => void} run
+ */
+export function runForCaller(run) {
+    try {
+        run();
+    } catch (error) {
+        globalThis.reportError(error);
+    }
 }
 
 // A press on it
