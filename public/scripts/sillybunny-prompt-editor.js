@@ -552,7 +552,8 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         if (undo) {
             body.append(button(t`Undo`, null, () => {
                 run(undo);
-                toastr.clear(activeToast, { force: true });
+                // The message can be pressed when a later one has taken its place, or from the notification centre.
+                toastr.clear(shown, { force: true });
                 synchronize();
             }));
         }

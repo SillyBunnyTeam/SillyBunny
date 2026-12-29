@@ -362,6 +362,29 @@ describe('Prompt editor item menu', () => {
         expect(fixToastrForDialogs).toHaveBeenCalledTimes(1);
     });
 
+    test('Undo of a removed prompt ends its own message, also from the notification centre, and leaves the later ones', async () => {
+        const column = await mountEditor();
+        const detail = await openPrompt(column, 'first');
+        detail.querySelector('.sb-prompt-more').click();
+        const removed = { identifier: 'first' };
+        fakeModel.remove.mockReturnValueOnce(removed);
+        fakeModel.undoRemove = jest.fn();
+        const shown = { name: 'the message of this prompt' };
+        global.toastr.info.mockReset().mockReturnValueOnce(shown);
+        openActionMenu.mock.calls[0][0].sections[1].items[0].onSelect();
+        await flush();
+        await flush();
+
+        // It runs when the banner ends and the card goes into the list.
+        const [body, , { onHidden }] = global.toastr.info.mock.calls[0];
+        onHidden();
+        global.toastr.clear.mockClear();
+        body.querySelector('button').click();
+
+        expect(fakeModel.undoRemove).toHaveBeenCalledWith(removed);
+        expect(global.toastr.clear.mock.calls).toEqual([[shown, { force: true }]]);
+    });
+
     test('a built-in prompt offers Reset to default and no Delete', async () => {
         const column = await mountEditor();
         const detail = await openPrompt(column, 'main');

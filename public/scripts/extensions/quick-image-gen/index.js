@@ -10911,9 +10911,12 @@ async function insertImageAsNewMessage(entryOrUrl, options = {}) {
         if (getContext?.()?.chat !== chat || chat[messageIndex] !== message) {
             throw new DOMException("Chat changed while saving inserted image", "AbortError");
         }
+        const insertedText = message.mes;
         rememberChatInsertUndo(async () => {
             if (!isChatIdentitySnapshotCurrent(chatIdentity, { requireMetadata: true })) return false;
             if (getContext?.()?.chat !== chat || chat[messageIndex] !== message) return false;
+            // The offer stays in the notification centre, and the user can have written in the message since.
+            if (message.mes !== insertedText) return false;
             // Only ever remove the last message. Splicing out of the middle would leave every later
             // rendered message with a stale index; if the chat has moved on, refuse instead.
             if (chat.length !== messageIndex + 1) return false;
@@ -10991,9 +10994,12 @@ async function insertImageAsHiddenReply(entryOrUrl, options = {}) {
         if (getContext?.()?.chat !== chat || chat[messageIndex] !== message) {
             throw new DOMException("Chat changed while saving hidden image", "AbortError");
         }
+        const insertedText = message.mes;
         rememberChatInsertUndo(async () => {
             if (!isChatIdentitySnapshotCurrent(chatIdentity, { requireMetadata: true })) return false;
             if (getContext?.()?.chat !== chat || chat[messageIndex] !== message) return false;
+            // The offer stays in the notification centre, and the user can have written in the message since.
+            if (message.mes !== insertedText) return false;
             // Only ever remove the last message. Splicing out of the middle would leave every later
             // rendered message with a stale index; if the chat has moved on, refuse instead.
             if (chat.length !== messageIndex + 1) return false;
