@@ -148,7 +148,7 @@ describe('Agents row data on a send made while the Prompt Manager is closed', ()
             preparePromptsForChatCompletion: async () => [], populateChatCompletion: async () => {},
             shouldCheckPostInterceptChatBudget: () => false,
             TokenBudgetExceededError: class extends Error {}, InvalidCharacterNameError: class extends Error {},
-            toastr: { error: jest.fn(), warning: jest.fn() }, t: strings => strings.join(''),
+            raiseNotice: jest.fn(), withdrawNotice: jest.fn(), toastr: { error: jest.fn(), warning: jest.fn() }, t: strings => strings.join(''),
             document: {}, openai_messages_count: 0,
         });
         loadDeclarations(context, 'scripts/openai.js', ['prepareOpenAIMessages']);
