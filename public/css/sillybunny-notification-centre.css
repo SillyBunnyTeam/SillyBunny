@@ -159,7 +159,6 @@
 
 .sb-notification-centre__handle.sb-dialog__handle {
     display: none;
-    box-sizing: border-box;
 }
 
 .sb-notification-centre__announcement {
@@ -188,17 +187,17 @@
     }
 
     .sb-notification-centre__handle.sb-dialog__handle {
-        display: block;
+        display: grid;
+        place-content: center;
         inline-size: 80px;
         block-size: 20px;
         margin: 0 auto 3px;
-        padding: 7px 13px;
         cursor: grab;
     }
 
     .sb-notification-centre__handle.sb-dialog__handle::before {
         content: '';
-        display: block;
+        inline-size: 54px;
         block-size: 6px;
         border-radius: var(--sb-radius-pill);
         background: color-mix(in srgb, currentColor 25%, transparent);
