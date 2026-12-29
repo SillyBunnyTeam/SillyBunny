@@ -5,6 +5,8 @@ import url from 'node:url';
 import express from 'express';
 import { getConfig, getConfigValue, color } from './util.js';
 import { realpathSyncWithFallback } from './path-containment.js';
+// SillyBunny: a plugin that does not start reaches the administrators in the app.
+import { ADMINISTRATORS, raiseNotification } from './sillybunny-notifications.js';
 // SillyBunny: simple-git 4 removes the GIT_* variables that the Android app needs to pass to git.
 import { getAndroidAppGitOptions } from './android-app-gate.js';
 
@@ -92,7 +94,10 @@ export async function loadPlugins(app, pluginsPath) {
             const pluginFilePath = path.join(pluginsPath, file);
 
             if (fs.statSync(pluginFilePath).isDirectory()) {
-                await loadFromDirectory(app, pluginFilePath, exitHooks);
+                // SillyBunny: a folder can offer more than one entry point, so only the last attempt decides whether the plugin started.
+                if (await loadFromDirectory(app, pluginFilePath, exitHooks) === false) {
+                    reportFailedPlugin(file);
+                }
                 continue;
             }
 
@@ -101,7 +106,9 @@ export async function loadPlugins(app, pluginsPath) {
                 continue;
             }
 
-            await loadFromFile(app, pluginFilePath, exitHooks, path.dirname(pluginFilePath));
+            if (!await loadFromFile(app, pluginFilePath, exitHooks, path.dirname(pluginFilePath))) {
+                reportFailedPlugin(file); // SillyBunny: tell the administrators.
+            }
         }
 
         if (loadedPlugins.size > 0) {
@@ -116,19 +123,34 @@ export async function loadPlugins(app, pluginsPath) {
     }
 }
 
+/**
+ * SillyBunny: only the name, because the reason can hold paths. It is in the console of the server.
+ * @param {string} name File or folder name of the plugin
+ */
+function reportFailedPlugin(name) {
+    raiseNotification(ADMINISTRATORS, 'plugin-failed', { plugin: name }, name);
+}
+
+/**
+ * Loads a plugin from its folder.
+ * @returns {Promise<boolean|null>} SillyBunny: whether the plugin started, or null for a folder that holds no plugin
+ */
 async function loadFromDirectory(app, pluginDirectoryPath, exitHooks) {
     const files = fs.readdirSync(pluginDirectoryPath);
 
     // No plugins to load.
     if (files.length === 0) {
-        return;
+        return null;
     }
+
+    let loaded = null;
 
     // Plugin is an npm package.
     const packageJsonFilePath = path.join(pluginDirectoryPath, 'package.json');
     if (fs.existsSync(packageJsonFilePath)) {
-        if (await loadFromPackage(app, packageJsonFilePath, exitHooks)) {
-            return;
+        loaded = await loadFromPackage(app, packageJsonFilePath, exitHooks);
+        if (loaded) {
+            return true;
         }
     }
 
@@ -138,11 +160,14 @@ async function loadFromDirectory(app, pluginDirectoryPath, exitHooks) {
     for (const fileType of fileTypes) {
         const filePath = path.join(pluginDirectoryPath, fileType);
         if (fs.existsSync(filePath)) {
-            if (await loadFromFile(app, filePath, exitHooks, pluginDirectoryPath)) {
-                return;
+            loaded = await loadFromFile(app, filePath, exitHooks, pluginDirectoryPath);
+            if (loaded) {
+                return true;
             }
         }
     }
+
+    return loaded;
 }
 
 /**
@@ -151,7 +176,7 @@ async function loadFromDirectory(app, pluginDirectoryPath, exitHooks) {
  * @param {string} packageJsonPath Path to package.json file
  * @param {Array<Function>} exitHooks Array of functions to be run on plugin exit. Will be pushed to if the plugin has
  * an "exit" function.
- * @returns {Promise<boolean>} Promise that resolves to true if plugin was loaded successfully
+ * @returns {Promise<boolean|null>} Promise that resolves to true if plugin was loaded successfully
  */
 async function loadFromPackage(app, packageJsonPath, exitHooks) {
     try {
@@ -160,6 +185,7 @@ async function loadFromPackage(app, packageJsonPath, exitHooks) {
             const pluginFilePath = path.join(path.dirname(packageJsonPath), packageJson.main);
             return await loadFromFile(app, pluginFilePath, exitHooks, path.dirname(packageJsonPath));
         }
+        return null; // SillyBunny: a package without an entry point is no plugin that failed.
     } catch (error) {
         console.error(`Failed to load plugin from ${packageJsonPath}: ${error}`);
     }

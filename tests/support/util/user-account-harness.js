@@ -145,6 +145,8 @@ export async function startAccountServer({ config = {} } = {}) {
     const { router: publicRouter } = await import('../../../src/endpoints/users-public.js');
     const { router: privateRouter } = await import('../../../src/endpoints/users-private.js');
     const { router: adminRouter } = await import('../../../src/endpoints/users-admin.js');
+    const { router: notificationsRouter } = await import('../../../src/endpoints/sillybunny-notifications.js');
+    const { addUnseenNotifications, markSignedOut } = await import('../../../src/middleware/page-state-headers.js');
 
     await users.initUserStorage(dataRoot);
 
@@ -170,8 +172,11 @@ export async function startAccountServer({ config = {} } = {}) {
         secret: cookieSecret,
     }));
     app.use(users.setUserDataMiddleware);
+    app.use(markSignedOut);
     app.use('/api/users', publicRouter);
     app.use(users.requireLoginMiddleware);
+    app.post('/api/ping', addUnseenNotifications, (_request, response) => response.sendStatus(204));
+    app.use('/api/sillybunny/notifications', notificationsRouter);
     app.use(multer({
         storage: createUploadStorage(path.join(dataRoot, UPLOADS_DIRECTORY)),
         limits: { fieldSize: 500 * 1024 * 1024 },

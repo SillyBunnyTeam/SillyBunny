@@ -27,7 +27,9 @@ const {
     migrateUserData,
     toKey,
 } = await import('../../../src/users.js');
+const { openNotifications, resetNotificationsForTests } = await import('../../../src/sillybunny-notifications.js');
 
+const ADMINISTRATOR = { handle: 'admin', admin: true };
 const DEFAULT_HANDLE = 'default-user';
 const SECOND_HANDLE = 'second-user';
 const BACKUP_DATE = '2026-03-04';
@@ -132,6 +134,7 @@ afterAll(() => {
 
 describe('migrateUserData', () => {
     beforeEach(() => {
+        resetNotificationsForTests();
         jest.useFakeTimers({ now: new Date(`${BACKUP_DATE}T10:00:00Z`) });
     });
 
@@ -149,6 +152,7 @@ describe('migrateUserData', () => {
         expect(byLegacyPath(files, file => readHex(file.currentPath))).toEqual(byLegacyPath(files, file => file.content.toString('hex')));
         expect(files.filter(file => fs.existsSync(file.legacyPath)).map(file => file.legacyRelative)).toEqual([]);
         expect(console.error).not.toHaveBeenCalled();
+        expect(openNotifications(ADMINISTRATOR)).toEqual([]);
     });
 
     test('keeps a byte-identical backup of everything it moves', async () => {
@@ -205,6 +209,8 @@ describe('migrateUserData', () => {
         expect(byLegacyPath(moved, file => readHex(file.currentPath))).toEqual(byLegacyPath(moved, file => file.content.toString('hex')));
         expect(moved.some(file => fs.existsSync(file.legacyPath))).toBe(false);
         expect(console.error).toHaveBeenCalledWith(path.join(process.cwd(), 'public', 'themes'));
+        expect(openNotifications(ADMINISTRATOR)).toEqual([expect.objectContaining({ kind: 'migration-incomplete', values: { count: 1 } })]);
+        expect(openNotifications({ handle: 'member' })).toEqual([]);
     });
 
     test('finishes a layout whose first folders were already moved', async () => {

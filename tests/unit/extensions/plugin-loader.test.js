@@ -210,3 +210,49 @@ describe('plugin loader diagnostics', () => {
         });
     });
 });
+
+describe('a server plugin that does not start', () => {
+    const PLUGIN = 'export const info = { id: "clock", name: "Clock", description: "" };\nexport async function init() {}\n';
+
+    async function loadAndList(files) {
+        const pluginsPath = createPluginsDirectory();
+        for (const [name, content] of Object.entries(files)) {
+            fs.mkdirSync(path.dirname(path.join(pluginsPath, name)), { recursive: true });
+            fs.writeFileSync(path.join(pluginsPath, name), content);
+        }
+        for (const method of ['log', 'error', 'warn']) {
+            jest.spyOn(console, method).mockImplementation(() => undefined);
+        }
+        const { loadPlugins } = await importPluginLoader({ enableServerPlugins: true });
+        await loadPlugins(createApp(), pluginsPath);
+        const { openNotifications } = await import('../../../src/sillybunny-notifications.js');
+        return { shared: openNotifications({ handle: 'admin', admin: true }), member: openNotifications({ handle: 'member' }) };
+    }
+
+    test('is reported once to the administrators, by its name only', async () => {
+        const { shared, member } = await loadAndList({
+            'broken/package.json': JSON.stringify({ main: 'main.mjs' }),
+            'broken/main.mjs': 'throw new Error("no /srv/secret");\n',
+            'broken/index.mjs': 'export const info = {};\n',
+            'single.mjs': 'export default {};\n',
+        });
+
+        expect(shared.map(({ kind, values }) => [kind, values])).toEqual(expect.arrayContaining([
+            ['plugin-failed', { plugin: 'broken' }],
+            ['plugin-failed', { plugin: 'single.mjs' }],
+        ]));
+        expect(shared).toHaveLength(2);
+        expect(member).toEqual([]);
+    });
+
+    test('is not reported when another entry point of its folder starts, or when a folder holds no plugin', async () => {
+        const { shared } = await loadAndList({
+            'clock/package.json': JSON.stringify({ main: 'missing.mjs' }),
+            'clock/index.mjs': PLUGIN,
+            'notes/readme.txt': 'text',
+            'tools/package.json': '{}',
+        });
+
+        expect(shared).toEqual([]);
+    });
+});

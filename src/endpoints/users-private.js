@@ -26,6 +26,8 @@ import { createImportPartialName, movePartialFileIntoPlace, runImportAfterSweepi
 import { STORAGE_FULL_MESSAGE } from '../middleware/uploadStorage.js';
 // SillyBunny: SillyTavern imports write their progress to the server console.
 import { startImportProgressLog } from '../sillybunny-import-progress.js';
+// SillyBunny: an exported backup that lacks files is reported in the app.
+import { raiseNotification } from '../sillybunny-notifications.js';
 // SillyBunny: advance the content-mode cache-clear generation when third-party extensions are synced in-process.
 import { bumpRestartCacheGeneration } from '../server-boot-marker.js';
 
@@ -1083,7 +1085,10 @@ router.post('/backup', async (request, response) => {
             return response.status(400).json({ error: 'Invalid handle' });
         }
 
-        await createBackupArchive(handle, response);
+        // SillyBunny: the answer is the archive itself, so the account that exported learns from the notification centre what it lacks.
+        await createBackupArchive(handle, response, {
+            onIncomplete: count => raiseNotification(request.user.profile.handle, 'backup-incomplete', { count }),
+        });
     } catch (error) {
         console.error('Backup failed', error);
         return response.sendStatus(500);

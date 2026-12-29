@@ -26,6 +26,8 @@ import { filterValidIpPatterns, getIpAddress, getIpFromRequest, retryAfter } fro
 import { extensionsEnabledFeatureGuard } from './endpoints/extensions.js';
 import { setStoredMediaHeaders } from './stored-media-headers.js'; // SillyBunny: gives the stored images route its own content type and nosniff.
 import { BACKUP_DEFLATE_LEVEL, NativeDeflateZipEntry, getZipEntryName, getZipUnixAttributes } from './zip-native-deflate.js'; // SillyBunny: native zlib deflate, Unix modes and cleaned names for the backup ZIP entries.
+import { SIGNED_OUT_HEADER } from './middleware/page-state-headers.js'; // SillyBunny: tells a page that its session ended.
+import { ADMINISTRATORS, raiseNotification } from './sillybunny-notifications.js'; // SillyBunny: a failed migration reaches the administrators in the app.
 import { sameFileIdentity } from './file-identity.js'; // SillyBunny: tolerate libuv < 1.51 Windows lstat dev === 0 when matching against fstat dev.
 
 export const KEY_PREFIX = 'user:';
@@ -452,6 +454,8 @@ export async function migrateUserData() {
     if (errors.length > 0) {
         console.log(color.red('Migration completed with errors. Move the following files manually:'));
         errors.forEach(error => console.error(error));
+        // SillyBunny: only the number, because the paths are for the console of the server.
+        raiseNotification(ADMINISTRATORS, 'migration-incomplete', { count: errors.length });
     }
 
     console.log(color.green('Migration completed!'));
@@ -1266,6 +1270,8 @@ export async function setUserDataMiddleware(request, response, next) {
         request.session.csrfToken = null;
         request.session.version = null;
         request.session = null;
+        // SillyBunny: this answer comes before the middleware that marks the others.
+        response.set(SIGNED_OUT_HEADER, 'true');
         return response.sendStatus(403);
     }
 
@@ -1589,9 +1595,10 @@ function isTransientBackupPathError(error) {
  * A folder with nothing in it is yielded as a directory entry (`directory: true`, name ending in `/`), because no file would otherwise recreate it.
  * The `entryName` of each entry is the cleaned name that the ZIP gets, which can differ from the path on disk (see getZipEntryName()).
  * @param {string} resolvedRoot Real path of the user root directory
+ * @param {string[]} leftOut Takes the paths of the files that the backup cannot hold: links, names that clash in a ZIP, and files that changed during the walk
  * @returns {AsyncGenerator<{ absolutePath: string, entryName: string, size: number, directory?: boolean, mtime?: Date, mode?: number }>} Entries to archive
  */
-async function* walkBackupFiles(resolvedRoot) {
+async function* walkBackupFiles(resolvedRoot, leftOut) {
     // SillyBunny: names on disk can clean to ZIP paths that clash, such as one path twice or a path below a file. The restore then fails or loses an entry, so each ZIP path goes to one entry.
     // An entry whose path on disk is already its ZIP name claims the path during the walk, so it wins over every renamed entry. A renamed entry waits until the walk ends, and renamed files claim before renamed empty folders because a folder has no bytes to lose. A waiting entry gets a new lstat at its turn, and an entry that is gone, became a link or changed its kind by then takes no path.
     const claimedFiles = new Set();
@@ -1698,11 +1705,12 @@ async function* walkBackupFiles(resolvedRoot) {
         }
 
         for (const dirent of dirents) {
+            const absolutePath = path.resolve(currentDir, dirent.name);
             if (dirent.isSymbolicLink()) {
+                leftOut.push(absolutePath);
                 continue;
             }
 
-            const absolutePath = path.resolve(currentDir, dirent.name);
             if (!isPathUnderParent(resolvedRoot, absolutePath)) {
                 continue;
             }
@@ -1726,6 +1734,7 @@ async function* walkBackupFiles(resolvedRoot) {
 
                 const stat = await lstatEntry(absolutePath, false);
                 if (!stat || !claimArchivePath(entryName, archiveName)) {
+                    leftOut.push(absolutePath);
                     continue;
                 }
                 yield { absolutePath, entryName: archiveName, size: stat.size };
@@ -1738,6 +1747,8 @@ async function* walkBackupFiles(resolvedRoot) {
         const stat = await lstatEntry(file.absolutePath, false);
         if (stat && claimArchivePath(file.entryName, file.archiveName)) {
             yield { absolutePath: file.absolutePath, entryName: file.archiveName, size: stat.size };
+        } else {
+            leftOut.push(file.absolutePath);
         }
     }
     for (const folder of renamedFolders) {
@@ -1770,25 +1781,27 @@ function needsZip64Fallback(summary, thresholds = DEFAULT_ZIP64_THRESHOLDS) {
  * being held in memory.
  * @param {string} resolvedRoot Real path of the user root directory
  * @param {{ maxEntries?: number, maxFileBytes?: number, maxTotalBytes?: number }} [thresholds] Optional threshold overrides
- * @returns {Promise<{ needsZip64: boolean, files: Array<{ absolutePath: string, entryName: string, size: number, directory?: boolean, mtime?: Date, mode?: number }> }>} The entries, or an empty list when ZIP64 is needed
+ * @returns {Promise<{ needsZip64: boolean, files: Array<{ absolutePath: string, entryName: string, size: number, directory?: boolean, mtime?: Date, mode?: number }>, leftOut: string[] }>} The entries, or empty lists when ZIP64 is needed
  */
 async function collectBackupFiles(resolvedRoot, thresholds = undefined) {
     /** @type {Array<{ absolutePath: string, entryName: string, size: number, directory?: boolean, mtime?: Date, mode?: number }>} */
     const files = [];
     const summary = { entryCount: 0, totalUncompressedBytes: 0, maxFileBytes: 0 };
+    /** @type {string[]} */
+    const leftOut = [];
 
-    for await (const file of walkBackupFiles(resolvedRoot)) {
+    for await (const file of walkBackupFiles(resolvedRoot, leftOut)) {
         files.push(file);
         summary.entryCount += 1;
         summary.totalUncompressedBytes += file.size;
         summary.maxFileBytes = Math.max(summary.maxFileBytes, file.size);
 
         if (needsZip64Fallback(summary, thresholds)) {
-            return { needsZip64: true, files: [] };
+            return { needsZip64: true, files: [], leftOut: [] };
         }
     }
 
-    return { needsZip64: false, files };
+    return { needsZip64: false, files, leftOut };
 }
 
 /**
@@ -1798,9 +1811,10 @@ async function collectBackupFiles(resolvedRoot, thresholds = undefined) {
  * @param {string} options.handle User handle
  * @param {import('express').Response} options.response Express response or writable stream
  * @param {() => Promise<typeof import('archiver').default>} [options.loadArchiver] Optional archiver loader override
+ * @param {string[]} options.leftOut Takes the paths of the files that could not be opened
  * @returns {Promise<void>}
  */
-async function createBackupArchiveWithArchiver({ files, handle, response, loadArchiver }) {
+async function createBackupArchiveWithArchiver({ files, handle, response, loadArchiver, leftOut }) {
     const archiver = await loadArchiverModule(loadArchiver);
 
     const timestamp = generateTimestamp();
@@ -1911,6 +1925,7 @@ async function createBackupArchiveWithArchiver({ files, handle, response, loadAr
                 // archive.file() would open the path itself, after the walk, and follow a symlink that replaced the file.
                 const opened = await openBackupFile(file.absolutePath);
                 if (!opened) {
+                    leftOut.push(file.absolutePath);
                     continue;
                 }
                 // The client can leave while the file is being opened. Nothing reads or closes the file after that.
@@ -2155,16 +2170,36 @@ async function streamFileIntoZipEntry({ fileHandle, entry, writable, maxFileByte
 }
 
 /**
+ * SillyBunny: tells the caller how many files a finished backup lacks. A file that was deleted during the export is not one of them.
+ * @param {string[]} leftOut Paths
+ * @param {import('express').Response} response The response that got the archive
+ * @param {((count: number) => void)|undefined} onIncomplete
+ */
+async function reportLeftOutFiles(leftOut, response, onIncomplete) {
+    if (!onIncomplete || !leftOut.length || !response.writableFinished) {
+        return;
+    }
+    let count = 0;
+    for (const absolutePath of leftOut) {
+        count += Number(await fs.promises.lstat(absolutePath).then(() => true, () => false));
+    }
+    if (count > 0) {
+        onIncomplete(count);
+    }
+}
+
+/**
  * Creates an archive of the user's data root directory.
  * @param {string} handle User handle
  * @param {import('express').Response} response Express response object to write to
  * @param {object} [options] Optional internal overrides (used by tests)
  * @param {{ maxEntries?: number, maxFileBytes?: number, maxTotalBytes?: number }} [options.zip64Thresholds] Thresholds triggering ZIP64 fallback and streaming ZIP32 bounds. `maxFileBytes` bounds one file, one compressed entry and the cumulative archive offset, because all three are 32-bit fields.
  * @param {() => Promise<typeof import('archiver').default>} [options.loadArchiver] Loader override for optional `archiver` ZIP64 fallback
+ * @param {(count: number) => void} [options.onIncomplete] Runs after the archive has ended, with the number of files that it lacks
  * @returns {Promise<void>} Promise that resolves when the archive is created
  */
 // SillyBunny: stream backups via lazy fflate (native zlib deflate, STORE for compressed media) and fall back to lazy archiver when ZIP64 is required.
-export async function createBackupArchive(handle, response, { zip64Thresholds = undefined, loadArchiver = undefined } = {}) {
+export async function createBackupArchive(handle, response, { zip64Thresholds = undefined, loadArchiver = undefined, onIncomplete = undefined } = {}) {
     const directories = getUserDirectories(handle);
 
     console.info('Backup requested for', handle);
@@ -2172,16 +2207,19 @@ export async function createBackupArchive(handle, response, { zip64Thresholds = 
     const resolvedRoot = await resolveBackupRoot(directories.root);
     const collected = await collectBackupFiles(resolvedRoot, zip64Thresholds);
     if (collected.needsZip64) {
+        const leftOut = [];
         await createBackupArchiveWithArchiver({
-            files: walkBackupFiles(resolvedRoot),
+            files: walkBackupFiles(resolvedRoot, leftOut),
             handle,
             response,
             loadArchiver,
+            leftOut,
         });
+        await reportLeftOutFiles(leftOut, response, onIncomplete);
         return;
     }
 
-    const { files } = collected;
+    const { files, leftOut } = collected;
     const maxFileBytes = zip64Thresholds?.maxFileBytes ?? ZIP32_MAX_FILE_BYTES;
     const { Zip, ZipPassThrough } = await loadFflate();
 
@@ -2278,6 +2316,7 @@ export async function createBackupArchive(handle, response, { zip64Thresholds = 
 
             const opened = await openBackupFile(file.absolutePath);
             if (!opened) {
+                leftOut.push(file.absolutePath);
                 continue;
             }
             const { fileHandle, stat: fdStat } = opened;
@@ -2398,6 +2437,8 @@ export async function createBackupArchive(handle, response, { zip64Thresholds = 
         response.off('close', onResponseClose);
         response.off('error', onResponseError);
     }
+
+    await reportLeftOutFiles(leftOut, response, onIncomplete);
 }
 
 /**

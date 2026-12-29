@@ -79,6 +79,8 @@ import cacheBuster from './middleware/cacheBuster.js';
 import restartCacheClear from './middleware/restartCacheClear.js';
 import corsProxyMiddleware from './middleware/corsProxy.js';
 import hostWhitelistMiddleware from './middleware/hostWhitelist.js';
+// SillyBunny: a page learns from its own requests that its session ended and that the server has notifications for it.
+import { addUnseenNotifications, markSignedOut } from './middleware/page-state-headers.js';
 import userCssMiddleware from './middleware/userCss.js';
 import { createUploadStorage } from './middleware/uploadStorage.js';
 import {
@@ -360,6 +362,8 @@ if (cliArgs.listen) {
 }
 
 app.use(setUserDataMiddleware);
+// SillyBunny: before the CSRF check, because a session that ended loses its token and is refused there.
+app.use(markSignedOut);
 
 // CSRF Protection //
 // SillyBunny: a CSRF token must not be cached by the browser or a proxy, and it follows the cookie of the user.
@@ -576,7 +580,8 @@ app.use('/api/users', usersPublicRouter);
 
 // Everything below this line requires authentication
 app.use(requireLoginMiddleware);
-app.post('/api/ping', (request, response) => {
+// SillyBunny: the ping also carries the number of server notifications that the account has not seen.
+app.post('/api/ping', addUnseenNotifications, (request, response) => {
     if (request.query.extend && request.session) {
         request.session.touch = Date.now();
     }

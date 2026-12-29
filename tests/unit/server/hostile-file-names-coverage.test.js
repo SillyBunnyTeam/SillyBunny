@@ -91,6 +91,8 @@ const NO_NAME_INPUT = {
     'POST /api/sillybunny-conversation/folders/get': 'reads the one folders file',
     'POST /api/sillybunny-conversation/migration/status': 'reports the migration of the user',
     'GET /api/sillybunny/managed-content/status': 'reports the items of the manifest',
+    'POST /api/sillybunny/notifications/open': 'lists the notifications of the account',
+    'POST /api/sillybunny/notifications/dismiss': 'compares ids with a list in memory',
 
     'POST /api/users/get': 'lists accounts',
     'POST /api/users/logout': 'ends the session',

@@ -15,6 +15,7 @@ import { withChatFileLockAsync, withChatFileLocksAsync } from '../chat-file-lock
 import validateAvatarUrlMiddleware from '../middleware/validateFileName.js';
 import { hasPathSeparator } from '../path-containment.js';
 import { renameChatFile } from '../chat-rename.js';
+import { reportAutomaticBackup } from '../sillybunny-backup-health.js'; // SillyBunny: backups that fail reach the user in the app.
 import { resolveConversationChatTarget } from '../conversation-paths.js';
 // SillyBunny: fork-only backup bookkeeping, save comparison and search matching live in their own modules, so the upstream code stays in this file and a sync merges it without a hand port.
 import {
@@ -163,6 +164,7 @@ function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX, h
         }
         if (!fs.existsSync(directory)) {
             console.error(`The chat couldn't be backed up because no directory exists at ${directory}!`);
+            reportAutomaticBackup(handle, 'chat', false); // SillyBunny: tell the user.
             logBackupEvent('chat-backup-skipped', { type: backupType, handle, chat: originalName, reason: 'missing-directory' });
             return;
         }
@@ -181,6 +183,7 @@ function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX, h
             const dedupeResult = checkDuplicateChatBackup(directory, prefix, normalizedHash);
             latestInfo = dedupeResult.latestInfo;
             if (dedupeResult.isDuplicate) {
+                reportAutomaticBackup(handle, 'chat', true);
                 logBackupEvent('chat-backup-skipped', {
                     type: backupType,
                     handle,
@@ -214,6 +217,7 @@ function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX, h
             });
         }
 
+        reportAutomaticBackup(handle, 'chat', true); // SillyBunny: end the notification of an earlier failure.
         logBackupEvent('chat-backup-written', {
             type: backupType,
             handle,
@@ -237,6 +241,7 @@ function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX, h
     } catch (err) {
         // SillyBunny: keep the console format string static so chat names cannot inject format specifiers.
         console.error('Could not backup chat for %s', name, err);
+        reportAutomaticBackup(handle, 'chat', false); // SillyBunny: tell the user.
     }
 }
 
@@ -1626,8 +1631,10 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
                 snapshot = writeLatestChatSnapshot(recoveryTarget, persistedChatData);
             }
             hasRecoverySnapshot = snapshot.stored === true;
+            reportAutomaticBackup(handle, 'chat-recovery', true);
             maybeInjectChatIoFault('after_latest_snapshot');
         } catch (error) {
+            reportAutomaticBackup(handle, 'chat-recovery', false);
             // Recovery storage is supplementary and must not prevent the active chat save.
             console.warn('Failed to write the exact chat recovery snapshot; continuing with the active chat save.', error);
         }

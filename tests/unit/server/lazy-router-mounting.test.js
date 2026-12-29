@@ -33,6 +33,7 @@ const LAZY_MOUNTS = [
     ['/api/sillybunny-conversation', 'sillybunny-conversation'],
     ['/api/sillybunny/themes', 'sillybunny-bundled-themes'],
     ['/api/sillybunny/managed-content', 'sillybunny-managed-content'],
+    ['/api/sillybunny/notifications', 'sillybunny-notifications'],
 ];
 
 describe('lazyRouter', () => {
@@ -298,7 +299,7 @@ describe('setupPrivateEndpoints', () => {
             '/api/backends/chat-completions', '/api/speech', '/api/provider-request', '/api/azure', '/api/volcengine', '/api/minimax',
             '/api/data-maid', '/api/backups', '/api/image-metadata', '/api/server-admin', '/api/in-chat-agents',
             '/api/sillybunny-conversation', '/api/sillybunny/themes',
-            '/api/sillybunny/managed-content',
+            '/api/sillybunny/managed-content', '/api/sillybunny/notifications',
         ]);
     });
 
