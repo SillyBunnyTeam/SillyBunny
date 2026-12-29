@@ -54,6 +54,8 @@ describe('the text filters of TTS', () => {
         ['a regex match that spans paragraphs', { mes: `${hiddenBlock}Answer\nNext` }, { apply_regex: true, regex_pattern: '/<thinking>.*?<\\/thinking>/gs' }, ['Answer', 'Next'], ['Answer Next']],
         ['only quotes', { mes: 'She said "One" and "Two".\n"Three", he said.' }, { narrate_quoted_only: true }, ['"One" ... "Two"', '"Three"'], ['"One" ... "Two" ... "Three"']],
         ['only quotes, with a skipped block and a quote in a formatting tag', { mes: `${hiddenBlock}<b>"Shown"</b> he said.\nThen "Next".` }, { narrate_quoted_only: true, skip_tags: true }, ['"Shown"', '"Next"'], ['"Shown" ... "Next"']],
+        ['only quotes, with a regex that hides a block', { mes: `${hiddenBlock}"Shown"\nThen "Next".` }, { narrate_quoted_only: true, apply_regex: true, regex_pattern: '/<thinking>.*?<\\/thinking>/gs' }, ['"Shown"', '"Next"'], ['"Shown" ... "Next"']],
+        ['no text in asterisks, with an unpaired asterisk in a skipped block', { mes: '<thinking>\nHidden *list\n</thinking>\nHello *waves* there\nNext' }, { narrate_dialogues_only: true, skip_tags: true }, ['Hello there', 'Next'], ['Hello there Next']],
         ['only the translation', { mes: 'One\nTwo', extra: { display_text: 'Uno\nDos' } }, { narrate_translated_only: true }, ['Uno', 'Dos'], ['Uno Dos']],
     ])('%s: by paragraph and as one text', async (_name, message, settings, byParagraph, asOneText) => {
         expect(await narrate(message, { ...settings, narrate_by_paragraphs: true })).toEqual(byParagraph);

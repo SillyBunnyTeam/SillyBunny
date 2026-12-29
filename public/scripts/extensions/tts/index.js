@@ -570,24 +570,17 @@ function prepareTtsText(message, byParagraph = false) {
         text = text.replace(/~~~.*?~~~/gs, '').trim();
     }
 
-    text = filterTtsAsterisks(text, {
-        narrateDialoguesOnly: extension_settings.tts.narrate_dialogues_only,
-        passAsterisks: extension_settings.tts.pass_asterisks,
-    });
-
-    // SillyBunny: Strip tag markup before quote extraction so wrappers preserve dialogue without narrating attributes.
-    if (extension_settings.tts.narrate_quoted_only) {
-        const partJoiner = (ttsProvider?.separator || ' ... ');
-        const joinQuotes = part => joinQuotedBlocks(part, { separator: partJoiner, includeQuotes: true });
-        if (extension_settings.tts.skip_tags) {
-            text = stripTtsTaggedBlocks(text, { preserveFormatting: true });
-        }
-        text = text.replace(/<.*?>/g, '').trim();
-        text = byParagraph ? text.split('\n').map(joinQuotes).join('\n') : joinQuotes(text);
+    if (extension_settings.tts.skip_tags) {
+        // SillyBunny: with only quotes, a formatting tag keeps its content, so that the dialogue in it is narrated.
+        text = extension_settings.tts.narrate_quoted_only
+            ? stripTtsTaggedBlocks(text).trim()
+            : text.replace(/<.*?>[\s\S]*?<\/.*?>/g, '').trim();
     }
 
-    if (extension_settings.tts.skip_tags) {
-        text = text.replace(/<.*?>[\s\S]*?<\/.*?>/g, '').trim();
+    if (!extension_settings.tts.pass_asterisks) {
+        text = extension_settings.tts.narrate_dialogues_only
+            ? text.replace(/\*[^*]*?(\*|$)/g, '').trim() // remove asterisks content
+            : text.replaceAll('*', '').trim(); // remove just the asterisks
     }
 
     if (extension_settings.tts.apply_regex && extension_settings.tts.regex_pattern) {
@@ -1023,19 +1016,8 @@ function parseMessageSegments(text) {
     return segments;
 }
 
-// SillyBunny: filter action blocks before quote extraction so quoted actions remain excluded from dialogue-only narration.
-function filterTtsAsterisks(text, { narrateDialoguesOnly = false, passAsterisks = false } = {}) {
-    if (passAsterisks) {
-        return text;
-    }
-
-    return narrateDialoguesOnly
-        ? text.replace(/\*[^*]*?(\*|$)/g, '').trim()
-        : text.replaceAll('*', '').trim();
-}
-
 // SillyBunny: discard semantic blocks before quote extraction without dropping dialogue wrapped in presentation tags.
-function stripTtsTaggedBlocks(text, { preserveFormatting = false } = {}) {
+function stripTtsTaggedBlocks(text) {
     const formattingTags = new Set([
         'b', 'big', 'em', 'font', 'i', 'mark', 's', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'u',
     ]);
@@ -1046,7 +1028,7 @@ function stripTtsTaggedBlocks(text, { preserveFormatting = false } = {}) {
         previousText = filteredText;
         filteredText = filteredText.replace(
             /<([a-z][\w:-]*)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi,
-            (_block, tagName, content) => preserveFormatting && formattingTags.has(tagName.toLowerCase()) ? content : '',
+            (_block, tagName, content) => formattingTags.has(tagName.toLowerCase()) ? content : '',
         );
     } while (filteredText !== previousText);
 
@@ -1147,6 +1129,13 @@ async function processTtsQueue() {
     }
 
     let text = currentTtsJob.paragraphText ?? prepareTtsText(currentTtsJob);
+
+    if (extension_settings.tts.narrate_quoted_only) {
+        const partJoiner = (ttsProvider?.separator || ' ... ');
+        // SillyBunny: Strip tag markup before quote extraction so wrappers preserve dialogue without narrating attributes.
+        text = text.replace(/<.*?>/g, '').trim();
+        text = joinQuotedBlocks(text, { separator: partJoiner, includeQuotes: true });
+    }
 
     // Remove embedded images
     text = text.replace(/!\[.*?]\([^)]*\)/g, '');
