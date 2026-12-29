@@ -9,7 +9,9 @@ import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 const stored = new Map();
 const accountStorage = { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) };
 const { raiseNotice, withdrawNotice } = await import('../../../public/scripts/sillybunny-request-errors.js');
-const { reportFailedExtensions } = await import('../../../public/scripts/extension-load-errors.js');
+const reloadSafely = jest.fn(async () => false);
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-safe-reload.js', () => ({ reloadSafely }));
+const { raiseReloadNotice, reportFailedExtensions } = await import('../../../public/scripts/extension-load-errors.js');
 
 let toastr;
 
@@ -46,21 +48,19 @@ describe('extensions that are switched on and did not load', () => {
 });
 
 describe('an update of extensions', () => {
-    const reload = jest.fn();
     const showExtensionsDetails = jest.fn();
     let fetch;
 
     function load(names, globals = {}) {
         const context = vm.createContext({
-            AbortSignal, console, fetch: (...args) => fetch(...args), raiseNotice, t: createI18nMock().t, toastr, withdrawNotice,
+            AbortSignal, console, fetch: (...args) => fetch(...args), raiseNotice, raiseReloadNotice, t: createI18nMock().t, toastr, withdrawNotice,
             callExtensionHook: async () => {},
             getExtensionType: () => 'local',
             getRequestHeaders: () => ({}),
             showExtensionsDetails,
-            window: { location: { reload } },
             ...globals,
         });
-        loadDeclarations(context, 'scripts/extensions.js', ['raiseReloadNotice', ...names]);
+        loadDeclarations(context, 'scripts/extensions.js', names);
         return context;
     }
 
@@ -81,7 +81,9 @@ describe('an update of extensions', () => {
             'success | Extension Objective updated to abc1234 | Reload the page to apply pending extension updates',
         ]);
         toastr.press(toastr.live[0]);
-        expect(reload).toHaveBeenCalledTimes(1);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(reloadSafely).toHaveBeenCalledTimes(1);
+        expect(toastr.live).toHaveLength(2); // The user stayed, so the offer stays too.
     });
 
     test('that got no answer says so once when the user started it, and not at an automatic one', async () => {
@@ -120,10 +122,10 @@ describe('an update of extensions', () => {
 
 test('an extension that switched to another branch offers a reload', async () => {
     const context = vm.createContext({
-        console, raiseNotice, t: createI18nMock().t, toastr, withdrawNotice, window: { location: { reload: () => {} } },
+        console, raiseNotice, raiseReloadNotice, t: createI18nMock().t, toastr, withdrawNotice,
         fetch: async () => ({ ok: true }), getRequestHeaders: () => ({}), loadExtensionSettings: async () => {}, showExtensionsDetails: () => {},
     });
-    loadDeclarations(context, 'scripts/extensions.js', ['raiseReloadNotice', 'switchExtensionBranch']);
+    loadDeclarations(context, 'scripts/extensions.js', ['switchExtensionBranch']);
     await context.switchExtensionBranch('/Dice', false, 'beta');
     expect(toastr.lines()).toEqual(['success | Extension Dice switched to beta | Reload the page to apply pending extension updates']);
 });

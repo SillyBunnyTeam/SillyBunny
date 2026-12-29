@@ -156,3 +156,30 @@ test('the text of a closed edit stays until the clipboard has it', async ({ page
     await expect(message).toHaveCount(0);
     expect(await page.evaluate(() => window.sbCopied)).toEqual(['The only copy']);
 });
+
+test('Reload on the message of an updated extension asks while a chat is not saved', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await bootApp(page, { writes: 'stubbed' });
+    const repair = await failRoute(page, '**/api/chats/save', { status: 500, body: 'Internal Server Error' });
+    await showToasts(page);
+    await quietChatForSmoke(page);
+    await selectSampleCharacter(page);
+    await connect(page);
+    await page.evaluate(async () => { window.sbSamePage = true; (await import('/scripts/extension-load-errors.js')).raiseReloadNotice('/Dice', name => `Extension ${name} updated to a1b2c3d`); });
+    await page.locator('#send_textarea').fill('/send Only here');
+    await page.locator('#send_but').click();
+    await expect(banner(page, 'Your chat could not be saved')).toHaveCount(1);
+
+    const reload = page.locator('.toast', { hasText: 'Extension Dice updated' }).locator('button', { hasText: 'Reload' });
+    await reload.dispatchEvent('click');
+    const question = page.locator('dialog.popup[open]', { hasText: 'You have unsaved changes' });
+    await question.getByRole('button', { name: 'Cancel' }).click();
+    expect(await page.evaluate(() => window.sbSamePage)).toBe(true);
+    await expect(reload).toHaveCount(1);
+    await expect(banner(page, 'Your chat could not be saved')).toHaveCount(1);
+
+    repair();
+    await reload.dispatchEvent('click');
+    await question.getByRole('button', { name: 'Discard' }).click();
+    await page.waitForFunction(() => window.sbSamePage === undefined);
+});

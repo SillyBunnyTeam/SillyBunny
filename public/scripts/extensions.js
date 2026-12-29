@@ -14,7 +14,7 @@ import { debounce_timeout } from './constants.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { SimpleMutex } from './util/SimpleMutex.js';
 import { loadStylesheetAsync, prefetchAsset } from './dynamic-styles.js';
-import { createExtensionScriptLoadError, formatExtensionLoadError, reportFailedExtensions } from './extension-load-errors.js';
+import { createExtensionScriptLoadError, formatExtensionLoadError, raiseReloadNotice, reportFailedExtensions } from './extension-load-errors.js';
 import { raiseNotice, withdrawNotice } from './sillybunny-request-errors.js'; // SillyBunny: messages with an action, which stay in the notification centre.
 import { setIconBusy, spinnerMarkup } from './sillybunny-editor/status-page.js'; // SillyBunny: the shared spinner
 import {
@@ -2091,16 +2091,6 @@ async function onUpdateClick() {
     } finally {
         setIconBusy(icon[0], false);
     }
-}
-
-/** SillyBunny: an extension that was updated or switched needs a reload, which the user can start from the message. */
-function raiseReloadNotice(extensionName, describe) {
-    raiseNotice(`extension-reload:${extensionName}`, {
-        type: 'success',
-        title: describe(extensionName.replace(/^\//, '')),
-        text: t`Reload the page to apply pending extension updates`,
-        button: { label: t`Reload`, run: () => window.location.reload() },
-    });
 }
 
 /**

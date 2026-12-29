@@ -123,3 +123,19 @@ export function reportFailedExtensions(names, showDetails, storage) {
         button: { label: t`Show Details`, run: showDetails },
     });
 }
+
+/**
+ * An extension that was updated or switched needs a reload, which the user can start from the message. The message stays when the
+ * user decides not to leave the page yet.
+ * @param {string} extensionName Its folder.
+ * @param {(name: string) => string} describe Gives the title.
+ */
+export function raiseReloadNotice(extensionName, describe) {
+    raiseNotice(`extension-reload:${extensionName}`, {
+        type: 'success',
+        title: describe(extensionName.replace(/^\//, '')),
+        text: t`Reload the page to apply pending extension updates`,
+        button: { label: t`Reload`, run: async () => (await import('./sillybunny-safe-reload.js')).reloadSafely() },
+        staysAfterButton: true,
+    });
+}
