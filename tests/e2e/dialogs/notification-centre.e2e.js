@@ -485,6 +485,149 @@ inEngines(() => {
     });
 });
 
+test('a failure of the app that offers its details is one entry while the details are the same', async ({ page }) => {
+    await start(page);
+    const counts = await page.evaluate(async () => {
+        const { notificationStore } = await import('/scripts/sillybunny-toast-motion.js');
+        notificationStore.setDoNotDisturb(true);
+        const { eventSource, event_types } = await import('/scripts/events.js');
+        const { ToolManager } = await import('/scripts/tool-calling.js');
+        const { executeSlashCommandsWithOptions } = await import('/scripts/slash-commands.js');
+        const { isWebLlmSupported } = await import('/scripts/extensions/shared.js');
+        if (!('gpu' in navigator)) Object.defineProperty(navigator, 'gpu', { value: {} });
+        const toolError = cause => ToolManager.showToolCallError([new Error('It did not answer', { cause })]);
+        // The Restore of the tag manager, without its window and without the file chooser.
+        const input = Object.assign(document.createElement('input'), { type: 'file', id: 'tag_view_restore_input' });
+        const restore = Object.assign(document.createElement('div'), { className: 'tag_view_restore' });
+        document.body.append(input, restore);
+        input.addEventListener('click', event => event.preventDefault());
+        restore.click();
+        const backup = async (name) => {
+            const newest = () => notificationStore.entries[0]?.entry.element;
+            const before = newest();
+            const file = new File([JSON.stringify({ tags: [{ name }], tag_map: {} })], 'tags.json');
+            Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+            input.dispatchEvent(new Event('change'));
+            for (let wait = 0; wait < 100 && newest() === before; wait++) {
+                /** @type {HTMLElement|null} */ (document.querySelector('dialog.popup[open] .popup-button-cancel'))?.click();
+                await new Promise(resolve => setTimeout(resolve, 50));
+            }
+        };
+        const callers = {
+            script: [() => executeSlashCommandsWithOptions('/no-such-command'), () => executeSlashCommandsWithOptions('/another-command')],
+            execution: ['one', 'two'].map(name => () => executeSlashCommandsWithOptions(`/run ${name}`, { handleExecutionErrors: true })),
+            tools: [() => toolError('search'), () => toolError('dice')],
+            tags: [() => backup('No ID'), () => backup('No ID either')],
+            reload: [() => {
+                $('#experimental_macro_engine').trigger('input');
+                return eventSource.emit(event_types.SETTINGS_UPDATED);
+            }],
+            webLlm: [() => {
+                sessionStorage.removeItem('webllm_extension_warning_shown');
+                return isWebLlmSupported();
+            }],
+        };
+        const result = {};
+        for (const [name, failures] of Object.entries(callers)) {
+            notificationStore.clear();
+            for (const fail of failures) {
+                for (let time = 0; time < 3; time++) await fail();
+            }
+            // A critical one is a banner, and the others are in the list.
+            result[name] = [...document.querySelectorAll('.sb-form-notification')].filter(card => notificationStore.has(card)).length;
+        }
+        notificationStore.setDoNotDisturb(false);
+        return result;
+    });
+    expect(counts).toEqual({ script: 2, execution: 2, tools: 2, tags: 2, reload: 1, webLlm: 1 });
+});
+
+test.describe('a toast over the open list', () => {
+    test.use({ contextOptions: { reducedMotion: 'no-preference' } });
+
+    /** Where the one toast stands, and what of the panel it lies over. */
+    const look = page => page.evaluate(() => {
+        // The panel has no footer before the first open.
+        const box = node => node?.getBoundingClientRect() ?? new DOMRect();
+        const over = (first, second) => first.left < second.right && second.left < first.right && first.top < second.bottom && second.top < first.bottom;
+        const toast = box(document.querySelector('#sb-toast-overlay > .sb-form-toast'));
+        const panel = box(document.getElementById('sb-notification-centre'));
+        const base = box(document.querySelector('.sb-notification-centre__base'));
+        return { overBase: over(toast, base), overPanel: over(toast, panel), aboveBase: Math.round(base.top - toast.bottom), belowPanel: Math.round(toast.top - panel.bottom), fromEdge: Math.round(innerHeight - toast.bottom) };
+    });
+    const rest = (page, expected) => expect.poll(() => look(page)).toMatchObject(expected);
+    const say = page => page.evaluate(() => { window.toastr.success('48 characters, 112 chats', '', { timeOut: 60_000 }); });
+    const setPosition = (page, position) => page.evaluate(async (where) => {
+        window.toastr.clear(undefined, { force: true });
+        (await import('/scripts/sillybunny-toast-motion.js')).setToastPosition(where);
+    }, position);
+    const fill = (page, count) => page.evaluate(async (all) => {
+        const { notificationStore } = await import('/scripts/sillybunny-toast-motion.js');
+        notificationStore.setDoNotDisturb(true);
+        for (let index = 1; index <= all; index++) window.toastr.error(`Text ${index}`, `Failure ${index}`);
+        notificationStore.setDoNotDisturb(false);
+    }, count);
+
+    test('at the bottom goes above the footer of a list that reaches its place, also as the list grows and shrinks, and comes back after it', async ({ page }) => {
+        await start(page);
+        await setPosition(page, 'toast-bottom-center');
+        await say(page);
+        await rest(page, { fromEdge: 24 });
+        await title(page).click();
+        await expect(centre(page)).toBeVisible();
+        await rest(page, { overPanel: false, fromEdge: 24 });
+
+        await fill(page, 30);
+        await rest(page, { overBase: false, overPanel: true, aboveBase: 24 });
+        await clear(page).click();
+        await expect(entries(page)).toHaveCount(0);
+        await rest(page, { overPanel: false, fromEdge: 24 });
+        await fill(page, 30);
+        await rest(page, { aboveBase: 24 });
+        await page.keyboard.press('Escape');
+        await expect(centre(page)).toBeHidden();
+        await rest(page, { fromEdge: 24 });
+    });
+
+    test('that comes while the list is open comes in at its place, and one beside the list stays where it is', async ({ page }) => {
+        await start(page);
+        await fill(page, 30);
+        await setPosition(page, 'toast-bottom-center');
+        await title(page).click();
+        await expect(entries(page)).toHaveCount(30);
+        const tops = await page.evaluate(async () => {
+            window.toastr.success('48 characters, 112 chats', '', { timeOut: 60_000 });
+            const seen = new Set();
+            for (let frame = 0; frame < 20; frame++) {
+                await new Promise(requestAnimationFrame);
+                seen.add(Math.round(document.getElementById('sb-toast-overlay').getBoundingClientRect().bottom));
+            }
+            return [...seen];
+        });
+        expect(tops, 'the strip that it slides in does not move under it').toHaveLength(1);
+        await rest(page, { aboveBase: 24 });
+
+        await setPosition(page, 'toast-bottom-right');
+        await say(page);
+        await rest(page, { overPanel: false, fromEdge: 24 });
+    });
+
+    test('at the top goes below a short list, and above the footer of a long one', async ({ page }) => {
+        await start(page);
+        await setPosition(page, 'toast-top-center');
+        await fill(page, 1);
+        await title(page).click();
+        await expect(entry(page, 'Failure 1')).toBeVisible();
+        await say(page);
+        await rest(page, { overPanel: false, belowPanel: 24 });
+        await fill(page, 30);
+        await rest(page, { overBase: false, overPanel: true, aboveBase: 24 });
+        await page.keyboard.press('Escape');
+        await expect(centre(page)).toBeHidden();
+        await expect.poll(() => page.evaluate(() => Math.round(document.querySelector('#sb-toast-overlay > .sb-form-toast').getBoundingClientRect().top - document.getElementById('sb-topbar-primary').getBoundingClientRect().bottom))).toBeLessThan(40);
+    });
+});
+
 test.describe('on a phone', () => {
     test.use({ viewport: PHONE, hasTouch: true, isMobile: true, contextOptions: { reducedMotion: 'no-preference' } });
 
