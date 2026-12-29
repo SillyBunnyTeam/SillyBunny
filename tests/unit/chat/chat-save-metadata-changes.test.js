@@ -176,6 +176,73 @@ describe('a chat file whose metadata changes while its content stays', () => {
         expect(fs.readFileSync(chatFile, 'utf8')).toBe(other);
     });
 
+    test('refuses a save when another program rewrites the file with the same size and modification time during the snapshot read', async () => {
+        const other = toJsonl(makeChat('Other'));
+        const { atime, mtime } = fs.statSync(chatFile);
+        const clock = moveChangeTime();
+        const { readSync } = fs;
+        let isRewritten = false;
+        jest.spyOn(fs, 'readSync').mockImplementation((descriptor, ...rest) => {
+            const bytesRead = readSync(descriptor, ...rest);
+            if (!isRewritten && clock.isChatFile(descriptor)) {
+                isRewritten = true;
+                fs.writeFileSync(chatFile, other);
+                fs.utimesSync(chatFile, atime, mtime);
+            }
+            return bytesRead;
+        });
+
+        await expect(save(makeChat('Mine!'))).rejects.toThrow(/changed while it was being checked/i);
+
+        expect(isRewritten).toBe(true);
+        expect(fs.readFileSync(chatFile, 'utf8')).toBe(other);
+    });
+
+    test('refuses a symlinked chat save when the target is replaced during the snapshot read while change time advances', async () => {
+        const { lstatSync, statSync } = fs;
+        moveChangeTime();
+        jest.spyOn(fs, 'lstatSync').mockImplementation((file, options) => {
+            const stats = lstatSync(file, options);
+            if (file === chatFile) {
+                return Object.assign(Object.create(Object.getPrototypeOf(stats)), stats, {
+                    isFile: () => false,
+                    isSymbolicLink: () => true,
+                });
+            }
+            return stats;
+        });
+        jest.spyOn(fs, 'statSync').mockImplementation((file, options) => {
+            const stats = statSync(file, options);
+            if (file === chatFile) {
+                return Object.assign(Object.create(Object.getPrototypeOf(stats)), stats, {
+                    ino: typeof stats.ino === 'bigint' ? stats.ino + 1n : stats.ino + 1,
+                });
+            }
+            return stats;
+        });
+
+        await expect(save(makeChat('Mine!'))).rejects.toThrow(/changed while it was being checked/i);
+        expect(fs.readFileSync(chatFile, 'utf8')).toBe(toJsonl(makeChat()));
+    });
+
+    test('takes a symlinked chat save when only the target change time advances during the snapshot read', async () => {
+        const { lstatSync } = fs;
+        moveChangeTime();
+        jest.spyOn(fs, 'lstatSync').mockImplementation((file, options) => {
+            const stats = lstatSync(file, options);
+            if (file === chatFile) {
+                return Object.assign(Object.create(Object.getPrototypeOf(stats)), stats, {
+                    isFile: () => false,
+                    isSymbolicLink: () => true,
+                });
+            }
+            return stats;
+        });
+
+        const saved = await save(makeChat('Second'));
+        expect(fs.readFileSync(chatFile, 'utf8')).toBe(toJsonl(makeChat('Second', saved.integrity)));
+    });
+
     test('refuses a save when another program appends a message while the content is compared', async () => {
         const appended = `\n${JSON.stringify({ name: 'User', is_user: true, mes: 'Appended' })}`;
         const clock = moveChangeTime();

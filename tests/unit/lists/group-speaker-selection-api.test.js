@@ -79,14 +79,29 @@ describe('group replies and the speaker bar pick', () => {
     });
 
     test('a background quiet generation leaves the pick for the next reply', async () => {
-        const { groupChats, changes, generations } = await createSpeakerRuntime();
+        const { groupChats, changes, generations, generationOptions } = await createSpeakerRuntime();
         groupChats.setSelectedGroupSpeakerAvatar('alice.png');
 
-        await groupChats.generateGroupWrapper(false, 'quiet', { quiet_prompt: 'Summarize the chat so far.' });
+        await groupChats.generateGroupWrapper(false, 'quiet', { quiet_prompt: 'Summarize the chat so far.', quietToLoud: false });
+        await groupChats.generateGroupWrapper(false, 'quiet', { quiet_prompt: 'Narrate this.', quietToLoud: true, quietName: 'Narrator' });
+        await groupChats.generateGroupWrapper(false, 'quiet', { quiet_prompt: 'Silent default.' });
 
-        expect(generations).toEqual([{ type: 'quiet', avatar: 'bob.png' }]);
+        expect(generations).toEqual([
+            { type: 'quiet', avatar: 'bob.png' },
+            { type: 'quiet', avatar: 'bob.png' },
+            { type: 'quiet', avatar: 'bob.png' },
+        ]);
+        expect(generationOptions[0]).toMatchObject({ quiet_prompt: 'Summarize the chat so far.', quietToLoud: false });
+        expect(generationOptions[1]).toMatchObject({ quiet_prompt: 'Narrate this.', quietToLoud: true, quietName: 'Narrator' });
+        expect(generationOptions[2].quiet_prompt).toBe('Silent default.');
+        expect(generationOptions[2].quietToLoud).toBeUndefined();
         expect(groupChats.getSelectedGroupSpeakerAvatar()).toBe('alice.png');
         expect(changes).toEqual(['alice.png']);
+
+        await groupChats.generateGroupWrapper(false, 'normal', {});
+
+        expect(generationOptions[3].quiet_prompt).toContain('[Group context: write only as Alice.');
+        expect(generationOptions[3].quietToLoud).toBe(true);
     });
 
     for (const type of ['swipe', 'continue']) {
