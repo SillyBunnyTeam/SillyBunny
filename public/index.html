@@ -92,7 +92,7 @@
     <!-- SillyBunny: the mobile surface stylesheet cache key tracks its fork-owned responsive rules. -->
     <link rel="stylesheet" type="text/css" href="css/sillybunny-paper-theme.css?v=322d0661e9" media="(max-width: 768px)">
     <!-- SillyBunny: keep the Characters shell cache key aligned with its fork-owned stylesheet edits. -->
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-tabs.css?v=a5e0dba1eb">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-tabs.css?v=ff79e7a6d0">
     <!-- SillyBunny: the rules that only the settings page needs. The link holds their place in the cascade, after the sheets above, and the settings page loads it when it first opens. -->
     <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-settings.css?v=83e3144fe7" data-sb-media="all">
     <!-- SillyBunny: entity lists and tag filters load after startup; the group editor activates them on open. -->
@@ -179,7 +179,8 @@
             </aside>
             <div id="sb-settings-content">
                 <header id="sb-settings-content-header">
-                    <button id="sb-settings-back" type="button" class="sb-settings-back-button" aria-label="Back to Settings Navigation">
+                    <!-- SillyBunny: the section name is supplied when the Settings page opens. -->
+                    <button id="sb-settings-back" type="button" class="sb-settings-back-button" aria-label="Back to Backend">
                         <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
                     </button>
                     <div class="sb-settings-header-spacer" aria-hidden="true"></div>

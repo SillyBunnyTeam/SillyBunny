@@ -74,7 +74,7 @@ async function openCreateGroup(page, mobile) {
     await page.addStyleTag({ content: `${TOAST_CONTAINERS} { display: none !important; }` });
     await page.locator('#sb-character-toggle').click();
     if (mobile) {
-        await page.getByRole('button', { name: 'Back to Settings Navigation', exact: true }).click();
+        await page.getByRole('button', { name: 'Back to Characters', exact: true }).click();
     }
     await page.getByRole('complementary', { name: 'Settings navigation' }).getByRole('tab', { name: 'Groups' }).click();
     await expect(page.locator('.sb-character-list')).toHaveAttribute('data-view', 'groups');
