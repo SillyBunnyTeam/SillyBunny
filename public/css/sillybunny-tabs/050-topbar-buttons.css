@@ -125,6 +125,17 @@
     --sb-topbar-group-gap: 0px;
 }
 
+/* The button of an extension can take the rest of a phone's bar. The bell then has the room that is left, and lies over no other control. */
+:root[data-sb-topbar-tight='true'] .sb-topbar-brand {
+    min-width: 0;
+}
+
+:root[data-sb-topbar-tight='true'] .sb-brand-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+}
+
 :root[data-sb-topbar-tight='true'] #sb-topbar-primary .sb-topbar-cluster-divider {
     display: none;
 }
