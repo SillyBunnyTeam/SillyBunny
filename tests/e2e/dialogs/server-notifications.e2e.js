@@ -19,7 +19,7 @@ const banner = page => page.locator(NOTIFICATION_FORM_SELECTOR);
 /**
  * Starts the app with a list of the server that the test holds.
  * @param {import('@playwright/test').Page} page
- * @param {object[]} held Entries, newest first
+ * @param {{ id: string, kind: string, minutesAgo: number, values: object }[]} held Entries, newest first
  */
 async function start(page, held) {
     const calls = { opened: 0, dismissed: /** @type {string[]} */ ([]) };
@@ -27,7 +27,8 @@ async function start(page, held) {
     await page.route('**/api/sillybunny/notifications/*', (route) => {
         if (route.request().url().endsWith('/open')) {
             calls.opened += 1;
-            return route.fulfill({ json: { notifications: held } });
+            // The boot can take minutes on a loaded machine, so the age counts from here.
+            return route.fulfill({ json: { notifications: held.map(({ minutesAgo, ...entry }) => ({ ...entry, time: Date.now() - minutesAgo * MINUTE })) } });
         }
         calls.dismissed.push(...route.request().postDataJSON().ids);
         return route.fulfill({ status: 204 });
@@ -37,16 +38,16 @@ async function start(page, held) {
     return calls;
 }
 
-const heldEntries = () => [
-    { id: 'plugin', kind: 'plugin-failed', time: Date.now() - 12 * MINUTE, values: { plugin: 'clock' } },
-    { id: 'backup', kind: 'backup-incomplete', time: Date.now() - 125 * MINUTE, values: { count: 3 } },
-];
+const HELD = Object.freeze([
+    { id: 'plugin', kind: 'plugin-failed', minutesAgo: 12, values: { plugin: 'clock' } },
+    { id: 'backup', kind: 'backup-incomplete', minutesAgo: 125, values: { count: 3 } },
+]);
 
 inEngines(() => {
     for (const [name, viewport] of Object.entries({ desktop: DESKTOP, phone: PHONE })) {
         test(`the dot stands for entries of the server, which load when the list opens (${name})`, async ({ page }) => {
             await page.setViewportSize(viewport);
-            const calls = await start(page, heldEntries());
+            const calls = await start(page, HELD);
             await expect(mark(page)).toHaveAttribute('data-sb-notifications', 'unseen');
             expect(calls.opened, 'the page asked for no entry').toBe(0);
 
@@ -67,7 +68,7 @@ inEngines(() => {
     }
 
     test('a press on an entry of the server does what it says and closes the list', async ({ page }) => {
-        const calls = await start(page, heldEntries());
+        const calls = await start(page, HELD);
         await title(page).click();
         await entries(page).first().getByText('Server plugin').click();
         await expect(centre(page)).toBeHidden();
