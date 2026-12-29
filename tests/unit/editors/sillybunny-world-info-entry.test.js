@@ -511,11 +511,12 @@ describe('explicit save and drafts', () => {
 
     test.each([null, new Error('failure')])('failed persistence (%s) keeps dirty and reports an error', async failure => {
         const saveWorldInfo = jest.fn(async () => { if (failure instanceof Error) throw failure; return failure; });
-        const { host, controller, onSaved } = mount({ deps: { saveWorldInfo } });
+        const reportUnsaved = jest.fn();
+        const { host, controller, onSaved } = mount({ deps: { reportUnsaved, saveWorldInfo } });
         edit(host, 'content', 'Unsaved');
         expect(await controller.save()).toBe(false);
         expect(controller.isDirty()).toBe(true);
-        expect(global.toastr.error).toHaveBeenCalledWith('The entry could not be saved.');
+        expect(reportUnsaved.mock.calls).toEqual([['My book']]);
         expect(onSaved).not.toHaveBeenCalled();
     });
 

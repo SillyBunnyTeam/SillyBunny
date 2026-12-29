@@ -680,10 +680,6 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
         renderBanner();
     }
 
-    function showSaveError() {
-        toastr.error(t`The entry could not be saved.`);
-    }
-
     function acceptSave(receipt, result, savedUid = entryUid) {
         if (!receipt.isCurrent()) return;
         rekeyBook(result.name);
@@ -713,13 +709,10 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
             model.applyDraft(data, uid, baseline, receipt.snapshot, { setOriginal: deps.setOriginal });
             const result = await model.commit(deps, bookName, data);
             committed = result.ok;
-            if (!result.ok) {
-                if (receipt.isCurrent()) showSaveError();
-                return;
-            }
+            if (!result.ok) return;
             acceptSave(receipt, result);
         } catch {
-            if (receipt.isCurrent()) showSaveError();
+            deps.reportUnsaved?.(bookName);
         } finally {
             if (!committed) revertUnsavedKeys(data, uid, previous, receipt.snapshot, keys, deps.setOriginal);
         }
@@ -740,14 +733,11 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
                     createEntry: (...args) => { provisional = deps.createEntry(...args); return provisional; },
                 }, name, data, receipt.snapshot);
                 committed = result.ok;
-                if (!result.ok) {
-                    if (receipt.isCurrent()) showSaveError();
-                    return false;
-                }
+                if (!result.ok) return false;
                 acceptSave(receipt, result, result.entry.uid);
                 return !session.isDirty();
             } catch {
-                if (receipt.isCurrent()) showSaveError();
+                deps.reportUnsaved?.(name);
                 return false;
             } finally {
                 if (!committed && provisional && data.entries[provisional.uid] === provisional) {
