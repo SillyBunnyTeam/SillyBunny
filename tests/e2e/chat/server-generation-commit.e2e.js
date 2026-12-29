@@ -173,7 +173,8 @@ test.describe('server-owned chat generations', () => {
             await reloadApp(page);
             await showToasts(page);
             expect(await page.evaluate(() => window.SillyTavern.getContext().getCurrentChatId()), 'the chat is not open after the reload').not.toBe(chat);
-            const banner = page.locator(NOTIFICATION_FORM_SELECTOR).filter({ hasText: `Reply in “${chat}” is ready` });
+            // The chat has the name that the app gave it, so the message names its character.
+            const banner = page.locator(NOTIFICATION_FORM_SELECTOR).filter({ hasText: 'Reply in “Seraphina” is ready' });
             await expect(banner).toBeVisible({ timeout: 30_000 });
             await expect(banner).toContainText('word0 word1 word2');
 
