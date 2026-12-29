@@ -154,7 +154,7 @@ function showNotice(profile, { key, parameters }) {
     closeNotice(profile.id);
     const message = document.createElement('div');
     message.append(...lines.map(createText));
-    const toast = toastr.warning(message, createText(profile.name ?? ''), { timeOut: 0, extendedTimeOut: 0, escapeHtml: false });
+    const toast = toastr.warning(message, createText(profile.name ?? ''), { escapeHtml: false });
     notices.set(profile.id, { toast, content: describeAppliedContent(profile) });
 }
 

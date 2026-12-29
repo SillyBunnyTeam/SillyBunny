@@ -141,7 +141,7 @@ describe('flagMissingKey', () => {
 });
 
 describe('notifyNoServerKey', () => {
-    test('names the server as text, stays, and offers the key that was used before', () => {
+    test('names the server as text, and offers the key that was used before', () => {
         const toast = createToast();
         const onUse = jest.fn();
         notifyNoServerKey({ server: '<b>host</b>', isDeleted: false, previousKey: 'Cloud key', onUse }, { toast });
@@ -149,7 +149,7 @@ describe('notifyNoServerKey', () => {
         const [message, title, options] = toast.warning.mock.calls[0];
         expect(title.textContent).toBe('<b>host</b>');
         expect(title.childElementCount).toBe(0);
-        expect(options).toMatchObject({ timeOut: 0, extendedTimeOut: 0 });
+        expect(options).not.toHaveProperty('timeOut');
         const body = message.querySelector('[data-sb-connection-notice]');
         expect(body.dataset.sbConnectionNotice).toBe(CONNECTION_NOTICE_KINDS.noServerKey);
         expect(body.textContent).toBe('No API key was sent to this server. Choose one in Manage API keys');

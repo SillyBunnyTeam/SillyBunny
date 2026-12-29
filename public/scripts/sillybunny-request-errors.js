@@ -246,3 +246,40 @@ export function noteAutomaticSummary(chat, name, worked) {
         });
     }
 }
+
+/** The storages of this browser that refused a draft since the page loaded. @type {Set<string>} */
+const refusedStorages = new Set();
+
+/**
+ * Notes whether the browser kept a draft. Nothing is lost at the moment that it does not, so the user is told once for each load
+ * of the page, and the message goes when a later draft is kept.
+ * @param {'local'|'session'} storage
+ * @param {boolean} worked
+ */
+export function noteDraftWrite(storage, worked) {
+    const notice = `drafts:${storage}`;
+    if (worked) {
+        withdrawNotice(notice);
+    } else if (!refusedStorages.has(storage)) {
+        refusedStorages.add(storage);
+        raiseNotice(notice, {
+            type: 'warning',
+            title: t`Drafts could not be saved in this browser`,
+            text: t`Your browser’s storage for SillyBunny is full or blocked`,
+        });
+    }
+}
+
+/**
+ * Runs the Continue that the user pressed, and says so when the model added nothing, because the reply then stays as it was.
+ * @param {{ mes: string, extra?: Record<string, any> }[]} chat The messages of the open chat, which the reply changes in place.
+ * @param {() => Promise<unknown>} generate Gives a `String` for a reply that came to its end, and nothing after an error or a stop.
+ */
+export async function runContinue(chat, generate) {
+    const read = () => JSON.stringify([chat.length, chat.at(-1)?.mes?.trimEnd(), chat.at(-1)?.extra?.reasoning]);
+    const before = read();
+    const reply = await generate();
+    if (reply instanceof String && read() === before) {
+        toastr.info(t`The model added nothing to the reply`);
+    }
+}

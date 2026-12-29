@@ -795,6 +795,7 @@ export async function importScriptModule(options = {}) {
             extractProviderMessage: jest.fn(() => ''),
             getThrownResponseFailure: jest.fn(() => null),
             raiseNotice: jest.fn(),
+            runContinue: jest.fn((_chat, generate) => generate()),
             showRequestError: jest.fn(),
             withdrawNotice: jest.fn(),
         },

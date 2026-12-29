@@ -1,9 +1,33 @@
 import { getRequestHeaders } from '../script.js';
 import { event_types, eventSource } from './events.js';
+import { t } from './i18n.js';
 import { isAdmin } from './user.js';
 import { accountStorage } from './util/AccountStorage.js';
 
 export const INSTALL_NOTICE_STORAGE_KEY = 'sillybunny_install_notice';
+const SERVER_UPDATE_KEY = 'sb_server_updated_to';
+
+/** Notes the version of an update that this page started, for the page that the reload brings. @param {string} version */
+export function markServerUpdate(version) {
+    try {
+        sessionStorage.setItem(SERVER_UPDATE_KEY, version);
+    } catch {
+        // Without storage the update has no message.
+    }
+}
+
+/** Says once that the server runs the version that the user updated to. */
+export function announceServerUpdate() {
+    try {
+        const version = sessionStorage.getItem(SERVER_UPDATE_KEY);
+        sessionStorage.removeItem(SERVER_UPDATE_KEY);
+        if (version) {
+            toastr.success(t`SillyBunny was updated to ${version}`);
+        }
+    } catch {
+        // Blocked storage held no version either.
+    }
+}
 
 /**
  * Shows admins a once-a-day notice when this copy is neither a Git checkout nor Docker.
@@ -16,7 +40,7 @@ export async function doInstallNoticeCheck({
     checkAdmin = isAdmin,
     fetchImpl = globalThis.fetch,
     getHeaders = getRequestHeaders,
-    notify = (message, title) => globalThis.toastr?.warning(message, title, { timeOut: 0, extendedTimeOut: 0, closeButton: true }),
+    notify = (message, title) => globalThis.toastr?.warning(message, title),
     now = new Date(),
 } = {}) {
     if (!checkAdmin()) {
@@ -58,6 +82,7 @@ export async function doInstallNoticeCheck({
  */
 export function initInstallNotice() {
     eventSource.once(event_types.APP_READY, () => {
+        announceServerUpdate();
         void doInstallNoticeCheck().catch(error => console.debug('[SillyBunny] Install notice check failed.', error));
     });
 }

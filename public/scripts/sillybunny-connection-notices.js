@@ -113,7 +113,7 @@ export function flagMissingKey(keyInput, { toast = globalThis.toastr } = {}) {
 }
 
 /**
- * Tells the user that a server gets no API key. The notice stays, because a server that needs a key fails until one is chosen.
+ * Tells the user that a server gets no API key. Its button works in the notification centre too, until a key is chosen.
  * @param {object} notice
  * @param {string} notice.server Address of the server
  * @param {boolean} notice.isDeleted Whether the key of the server was deleted
@@ -144,8 +144,6 @@ export function notifyNoServerKey({ server, isDeleted, previousKey, onUse }, { t
     const title = document.createElement('span');
     title.textContent = server;
     const shown = toast.warning(message, title, {
-        timeOut: 0,
-        extendedTimeOut: 0,
         escapeHtml: false,
         // A per-toast onHidden replaces the global one, which keeps the toast container alive inside open dialogs.
         onHidden: fixToastrForDialogs,
