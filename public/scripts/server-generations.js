@@ -15,6 +15,7 @@ import {
     cleanUpMessage,
     event_types,
     eventSource,
+    Generate,
     getCurrentChatId,
     getGeneratingApi,
     getGeneratingModel,
@@ -27,6 +28,7 @@ import {
     reloadCurrentChat,
     saveChatConditional,
     setEditedMessageId,
+    setSendButtonState,
     swipe,
     this_chid,
     updateMessageBlock,
@@ -69,6 +71,8 @@ let runningToast = null;
 const loadedCommitIds = new Set();
 /** Ids whose outcome this page already showed; the server can repeat them until the acknowledgement lands. */
 const shownIds = new Set();
+/** The messages about lost replies of the open chat. @type {JQuery<HTMLElement>[]} */
+const lostToasts = [];
 
 /**
  * @returns {{ chat: { avatar?: string, group?: string }, file: string }|null} Where the open chat lives on disk
@@ -267,30 +271,39 @@ function showRunningToast(ids) {
 }
 
 /**
- * The same action the user would take by hand to get a lost reply again, if the chat still ends
- * where that reply would have gone.
+ * Generates without the message box, whose text is neither sent nor run.
+ * @param {'normal'|'continue'} type
+ */
+function generateAgain(type) {
+    setSendButtonState(true);
+    return Generate(type, { suppressUserMessage: true });
+}
+
+/**
+ * What asks for a lost reply again, if the open chat still ends where that reply would have gone. It
+ * only adds to the chat, because the user can have read or edited everything that is in it.
  * @param {any} item Lost generation, as listed by the server
- * @returns {(() => unknown)|null}
+ * @returns {(() => unknown)|null|undefined} Null when the chat has changed since, undefined when it
+ * has not and the reply still cannot be asked for that way
  */
 function getLostReplyRetry(item) {
     const lastIndex = chat.length - 1;
     const last = chat[lastIndex];
     if (!last) {
-        return null;
+        return undefined;
     }
     // A save during the stream may have put the unfinished reply on disk.
     const isOwnPlaceholder = !last.is_user && Boolean(item.started) && last.gen_started === item.started;
     const identity = getMessageIdentity(last);
 
     if (item.kind === 'append') {
-        if (selected_group && item.member && chat.length === item.index && identity === item.anchor) {
-            return () => resumeGroupRound([item.member, ...(Array.isArray(item.round) ? item.round : [])]);
+        if (chat.length !== item.index || identity !== item.anchor) {
+            return isOwnPlaceholder ? undefined : null;
         }
-        if (isOwnPlaceholder || (chat.length === item.index && identity === item.anchor)) {
-            // Regenerating onto a user message generates a new reply instead.
-            return () => $('#option_regenerate').trigger('click');
+        if (selected_group) {
+            return item.member ? () => resumeGroupRound([item.member, ...(Array.isArray(item.round) ? item.round : [])]) : undefined;
         }
-        return null;
+        return () => generateAgain('normal');
     }
     if (lastIndex !== item.index || !(isOwnPlaceholder || identity === item.target)) {
         return null;
@@ -298,7 +311,7 @@ function getLostReplyRetry(item) {
     if (item.kind === 'swipe') {
         return () => swipe(null, SWIPE_DIRECTION.RIGHT, { forceMesId: lastIndex, forceSwipeId: last.swipes?.length ?? 1, message: last });
     }
-    return () => $('#option_continue').trigger('click');
+    return () => generateAgain('continue');
 }
 
 /**
@@ -306,25 +319,32 @@ function getLostReplyRetry(item) {
  */
 function showLostToast(item) {
     const retry = getLostReplyRetry(item);
-    const content = $('<div></div>').append($('<div></div>').text(retry
-        ? t`The server restarted while a reply for this chat was being written, so the reply was lost.`
-        : t`The server restarted while a reply for this chat was being written, so the reply was lost. The chat has changed since, so it cannot be regenerated in place.`));
+    const content = $('<div></div>').append($('<div></div>').text(retry === null
+        ? t`The server restarted while a reply for this chat was being written, so the reply was lost. The chat has changed since, so it cannot be regenerated in place.`
+        : t`The server restarted while a reply for this chat was being written, so the reply was lost.`));
     /** @type {JQuery<HTMLElement>|null} */
     let toast = null;
     if (retry) {
         content.append($('<a href="javascript:void(0)"></a>').text(t`Regenerate`).on('click', (event) => {
             event.stopPropagation();
             if (toast) {
-                toastr.clear(toast);
+                toastr.clear(toast, { force: true });
             }
             if (isGenerating()) {
                 toastr.warning(t`Wait for the current reply to finish, then regenerate`);
                 return;
             }
-            retry();
+            // The chat can have changed since the message was shown.
+            const currentRetry = getLostReplyRetry(item);
+            if (currentRetry) {
+                currentRetry();
+            } else {
+                showLostToast(item);
+            }
         }));
     }
     toast = toastr.warning(content, t`Reply lost`, { timeOut: 0, extendedTimeOut: 0, tapToDismiss: !retry, closeButton: true, escapeHtml: false });
+    lostToasts.push(toast);
 }
 
 /**
@@ -520,11 +540,15 @@ async function onChatChanged() {
     clearRunningToast();
     loadedCommitIds.clear();
     const target = getOpenChatTarget();
-    watchedChatKey = target ? getTargetKey(target) : '';
+    const chatKey = target ? getTargetKey(target) : '';
+    if (chatKey !== watchedChatKey) {
+        // The same chat loaded again keeps them, because the server reports a lost reply only once.
+        lostToasts.splice(0).filter(toast => toast[0]?.isConnected).forEach(toast => toastr.clear(toast, { force: true }));
+    }
+    watchedChatKey = chatKey;
     if (!target) {
         return;
     }
-    const chatKey = watchedChatKey;
     const { ids, round } = await finalizeServerCommittedReplies();
     acknowledge(ids);
     if (chatKey !== watchedChatKey) {

@@ -34,6 +34,7 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
     cleanUpMessage: ({ getMessage }) => getMessage,
     event_types: { CHAT_CHANGED, MESSAGE_RECEIVED: 'message_received', CHARACTER_MESSAGE_RENDERED: 'character_message_rendered' },
     eventSource: { on: (name, handler) => scriptEvents.on(name, handler), emit: jest.fn(async () => {}) },
+    Generate: jest.fn(async () => {}),
     getCurrentChatId: () => 'Seraphina - chat',
     getGeneratingApi: () => 'openai',
     getGeneratingModel: () => 'gpt-test',
@@ -46,6 +47,7 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
     reloadCurrentChat: script.reloadCurrentChat,
     saveChatConditional: jest.fn(async () => true),
     setEditedMessageId: script.setEditedMessageId,
+    setSendButtonState: jest.fn(),
     swipe: jest.fn(),
     this_chid: 0,
     updateMessageBlock: jest.fn(async () => {}),
@@ -123,12 +125,13 @@ globalThis.document = {
     getElementById: (id) => (id === 'curEditTextarea' ? dom.editor : null),
 };
 globalThis.EventSource = FakeEventSource;
-const toast = { append: () => toast, text: () => toast, on: () => toast };
+const toast = { append: () => toast, text: jest.fn(() => toast), on: () => toast };
 globalThis.$ = () => toast;
 globalThis.toastr = { info: jest.fn(() => ({})), warning: jest.fn(() => ({})), error: jest.fn(() => ({})), clear: jest.fn() };
 globalThis.fetch = jest.fn(async () => new Response(null, { status: 204 }));
 
 const { createGenerationCommitPlan, initServerGenerations } = await import('../../../public/scripts/server-generations.js');
+const { getMessageIdentity } = await import('../../../public/scripts/generation-commit-plan.js');
 const temporaryChat = await import('../../../public/scripts/sillybunny-temporary-chat-state.js');
 initServerGenerations();
 
@@ -280,6 +283,47 @@ describe('server-generations event stream', () => {
         FakeEventSource.open[0].push([lost]);
         expect(globalThis.toastr.warning).toHaveBeenCalledTimes(1);
         expect(acknowledged()).toEqual([failed.id, lost.id]);
+    });
+
+    test('keeps the message about a lost reply while its chat is loaded again, and ends it with its chat', async () => {
+        const message = [{ isConnected: true }];
+        globalThis.toastr.warning.mockReturnValueOnce(message);
+        FakeEventSource.open[0].push([{ id: 'a4'.repeat(16), state: 'lost', kind: 'append', page: 'page-b', index: 0, anchor: null, started: '' }]);
+        scriptEvents.emit(CHAT_CHANGED);
+        await settle();
+        expect(globalThis.toastr.clear).not.toHaveBeenCalled();
+
+        script.characters[0].chat = 'Seraphina - another chat';
+        try {
+            scriptEvents.emit(CHAT_CHANGED);
+            await settle();
+        } finally {
+            script.characters[0].chat = 'Seraphina - chat';
+        }
+        expect(globalThis.toastr.clear.mock.calls).toEqual([[message, { force: true }]]);
+    });
+
+    test('offers a lost reply again only where that adds to the chat, and says that the chat changed only when it did', () => {
+        const said = (send_date, fields) => ({ name: 'Seraphina', is_user: false, send_date, mes: send_date, extra: {}, ...fields });
+        const started = '2026-12-29T10:00:00.000Z';
+        const push = (id, item) => {
+            toast.text.mockClear();
+            FakeEventSource.open[0].push([{ id: id.repeat(16), state: 'lost', page: 'page-b', started, ...item }]);
+            const texts = toast.text.mock.calls.map(([text]) => text);
+            return { link: texts.includes('Regenerate'), changed: texts.some(text => text.includes('The chat has changed since')) };
+        };
+        script.chat.push(said('one'));
+        const anchor = getMessageIdentity(script.chat[0]);
+
+        expect(push('b1', { kind: 'append', index: 1, anchor })).toEqual({ link: true, changed: false });
+        expect(push('b2', { kind: 'continue', index: 0, target: anchor })).toEqual({ link: true, changed: false });
+
+        script.chat.push(said('unfinished', { gen_started: started }));
+        expect(push('b3', { kind: 'append', index: 1, anchor })).toEqual({ link: false, changed: false });
+
+        script.chat[1] = said('two');
+        expect(push('b4', { kind: 'append', index: 1, anchor })).toEqual({ link: false, changed: true });
+        expect(push('b5', { kind: 'continue', index: 0, target: anchor })).toEqual({ link: false, changed: true });
     });
 
     test('reopens a message edit that the reload for a server-written reply closed', async () => {
