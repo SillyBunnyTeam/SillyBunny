@@ -38,7 +38,7 @@ import { initializeColorPickers } from './sillybunny-color-picker.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
 import { isApplePlatform } from './sillybunny-platform.js';
 import { initializePresetAutosave } from './sillybunny-preset-autosave.js';
-import { adoptComposerMenus, adoptLegacyPopup, FOCUSABLE_SELECTOR } from './sillybunny-editor/sheet-gestures.js';
+import { adoptComposerMenus, adoptLegacyPopup, closeShownMenus, FOCUSABLE_SELECTOR } from './sillybunny-editor/sheet-gestures.js';
 import { openAlert } from './sillybunny-editor/dialog.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { bindRovingFocus } from './sillybunny-editor/list-focus.js';
@@ -369,6 +369,21 @@ function dismissSwitcher() {
 }
 
 /**
+ * Escape and a press anywhere give up on a surface that is still loading.
+ * @param {() => void} giveUp
+ * @returns {() => void} Stops listening.
+ */
+function holdUntilGivenUp(giveUp) {
+    const abort = new AbortController();
+    const options = { capture: true, signal: abort.signal };
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) giveUp();
+    }, options);
+    document.addEventListener('pointerdown', giveUp, options);
+    return () => abort.abort();
+}
+
+/**
  * Opens the quick switcher of the chat mode that is open, and closes one that is open already.
  * @param {{ returnFocusTo?: HTMLElement|null }} [options] Where the focus returns, when that is not the button of the switcher.
  */
@@ -387,16 +402,7 @@ function toggleSwitcher({ returnFocusTo = null } = {}) {
         },
         {
             arg: request,
-            hold: () => {
-                // Escape and a press elsewhere give up on a switcher that is still loading.
-                const abort = new AbortController();
-                const options = { capture: true, signal: abort.signal };
-                document.addEventListener('keydown', event => {
-                    if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) dismissSwitcher();
-                }, options);
-                document.addEventListener('pointerdown', dismissSwitcher, options);
-                return () => abort.abort();
-            },
+            hold: () => holdUntilGivenUp(dismissSwitcher),
         },
     );
 }
@@ -410,6 +416,12 @@ const notificationCentreLoader = createLazyController(
     }),
 );
 const notificationCentreGate = createLoadGate();
+let notificationCentreRequest = 0;
+
+/** Gives up on a notification centre that is still loading. One that is open closes itself when another surface takes the focus. */
+function forgetNotificationCentreRequest() {
+    notificationCentreRequest++;
+}
 
 /**
  * Opens the notification centre, and closes it when it is open.
@@ -422,16 +434,23 @@ function toggleNotificationCentre({ keyboard = false, returnFocusTo = null } = {
         return Promise.resolve();
     }
     closeAllDropdowns({ closeSurfaces: false });
+    // These close themselves at a press elsewhere, which the title keeps from them and a key does not send.
+    closeModeDropdown();
+    closeShownMenus();
+    const request = ++notificationCentreRequest;
     // It loads beside the centre, which does not wait for it.
     const server = importOrReport(import('./sillybunny-server-notifications.js'), 'the notifications of the server');
     return notificationCentreGate(
         'open',
         () => loadControllerOrReport(() => Promise.all([notificationCentreLoader.load(), loadPanelStylesheets('notification-centre')]).then(([centre]) => centre), 'Notifications'),
-        (centre) => {
+        (centre, latest) => {
+            // A window that a key has opened meanwhile would cover it.
+            if (latest !== notificationCentreRequest || getTopmostDialog()) return;
             centre.open({ keyboard, returnFocusTo });
             void server.then(module => module?.syncServerNotifications())
                 .catch(error => console.warn('[SillyBunny] The notifications of the server did not load:', error));
         },
+        { arg: request, hold: () => holdUntilGivenUp(forgetNotificationCentreRequest) },
     );
 }
 
@@ -5458,6 +5477,7 @@ function closeAllDropdowns({ except = '', closeSurfaces = true } = {}) {
 
     // Close persona picker
     dismissSwitcher();
+    forgetNotificationCentreRequest();
 }
 
 function toggleShellPanel(shellKey, tabId = null) {

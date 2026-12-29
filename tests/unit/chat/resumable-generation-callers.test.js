@@ -73,6 +73,8 @@ await jest.unstable_mockModule(pub('scripts/openai-preset-utils.js'), () => ({
     migrateNanoGptProviderSettings: jest.fn(),
 }));
 await jest.unstable_mockModule(pub('scripts/sillybunny-request-errors.js'), () => ({
+    raiseNotice: jest.fn(),
+    withdrawNotice: jest.fn(),
     createFailedResponseError: jest.fn(({ status }) => new Error(`HTTP ${status}`)),
     getFailureStatus: jest.fn(response => response?.status ?? 500),
     showRequestError: jest.fn(({ status }) => ({ message: `HTTP ${status}` })),

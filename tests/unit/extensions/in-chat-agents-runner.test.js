@@ -2,6 +2,7 @@
 /* global globalThis */
 import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { describe, test, expect, jest, beforeEach, afterEach } from '@jest/globals';
+import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 
 function createEventSource() {
     const handlers = new Map();
@@ -320,6 +321,7 @@ describe('in-chat agent post-processing runner', () => {
             })),
         }));
 
+        await jest.unstable_mockModule('../../../public/scripts/server-generations.js', () => ({ describeOpenChat: () => ({ key: 'chat', name: 'Chat', chat: { chat: {}, file: 'Chat' } }) }));
         await jest.unstable_mockModule('../../../public/scripts/events.js', () => ({
             eventSource,
             event_types: eventTypes,
@@ -4107,7 +4109,12 @@ describe('in-chat agent post-processing runner', () => {
         const generationPromise = eventSource.emit(eventTypes.GENERATION_AFTER_COMMANDS, 'normal', {}, false);
         await Promise.resolve();
 
-        expect(globalThis.toastr.info).toHaveBeenCalledWith('Pathfinder is processing lore for this reply…', 'Please wait', { timeOut: 0, extendedTimeOut: 0 });
+        // Without the agents' notifications it shows only once the set wait is over.
+        expect(globalThis.toastr.info).not.toHaveBeenCalled();
+        const { onSlow } = runSidecarRetrieval.mock.calls[0][4];
+        onSlow();
+        onSlow();
+        expect(globalThis.toastr.info.mock.calls).toEqual([['Pathfinder is processing lore for this reply…', '', { timeOut: 0, extendedTimeOut: 0 }]]);
         expect(globalThis.toastr.clear).not.toHaveBeenCalled();
 
         resolveRetrieval();
@@ -5010,6 +5017,53 @@ describe('in-chat agent post-processing runner', () => {
         })]);
     });
 
+    test.each([
+        ['pre-generation', 'The prompt was sent without its changes', () => eventSource.emit(eventTypes.GENERATE_AFTER_COMBINE_PROMPTS, { prompt: 'original', dryRun: false })],
+        ['post-main-generation', 'The reply was kept without its changes', () => eventSource.emit(eventTypes.MAIN_GENERATION_OUTPUT_READY, { type: 'normal', text: 'raw reply', isStreaming: false, cancelled: false })],
+    ])('a %s agent that does not finish is named once while the notifications are on, until it works', async (interceptTiming, text, reach) => {
+        enabledAgents = [createPreInterceptAgent({ preProcess: { interceptTiming } })];
+        const toastr = globalThis.toastr = createToastrRecorder();
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const { initAgentRunner } = await import('../../../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+        callGenericPopup.mockResolvedValue(1002);
+        const run = async () => {
+            await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+            await reach();
+        };
+        const problems = () => toastr.lines().filter(line => line.startsWith('warning'));
+
+        generateQuietPrompt.mockRejectedValue(new Error('offline'));
+        await run();
+        expect(problems()).toEqual([]);
+
+        globalSettings.promptTransformShowNotifications = true;
+        await run();
+        generateQuietPrompt.mockResolvedValue('');
+        await run();
+        expect(problems()).toEqual([`warning | ${enabledAgents[0].name} could not finish | ${text}`]);
+
+        generateQuietPrompt.mockResolvedValue('changed');
+        await run();
+        expect(problems()).toEqual([]);
+    });
+
+    test.each([
+        ['has nothing to ask', { prompt: '' }, async () => 'unused'],
+        ['was stopped by the user', {}, async () => { eventSource.emit(eventTypes.GENERATION_STOPPED); throw new DOMException('Stopped', 'AbortError'); }],
+    ])('an agent that %s is not named as one that did not finish', async (name, agent, answer) => {
+        enabledAgents = [createPreInterceptAgent({ preProcess: { interceptTiming: 'pre-generation' }, ...agent })];
+        const toastr = globalThis.toastr = createToastrRecorder();
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        globalSettings.promptTransformShowNotifications = true;
+        const { initAgentRunner } = await import('../../../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+        generateQuietPrompt.mockImplementation(answer);
+        await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+        await eventSource.emit(eventTypes.GENERATE_AFTER_COMBINE_PROMPTS, { prompt: 'original', dryRun: false });
+        expect(toastr.lines().filter(line => line.includes('could not finish'))).toEqual([]);
+    });
+
     test('falls back to raw output when a post-main intercept fails', async () => {
         enabledAgents = [createPreInterceptAgent({
             preProcess: { interceptTiming: 'post-main-generation' },
@@ -5635,7 +5689,8 @@ describe('in-chat agent post-processing runner', () => {
         expect(chat[0].mes).toBe('Fresh reply without a tracker.');
         expect(chatMetadata.agent_status_data).toBeUndefined();
         expect(generateQuietPrompt).toHaveBeenCalledTimes(1);
-        expect(globalThis.toastr.success).toHaveBeenCalledWith('1 post-process run, 1 error', 'Trackers fixed');
+        expect(globalThis.toastr.warning).toHaveBeenCalledWith('0 fixed, 1 failed', 'Some trackers could not be fixed');
+        expect(globalThis.toastr.success).not.toHaveBeenCalled();
     });
 
     test('manual tracker fix keeps metadata from the newest valid tracker state', async () => {
@@ -8154,9 +8209,6 @@ Helper context.`;
 
         expect(generateQuietPrompt).toHaveBeenCalledTimes(2);
         expect(chat[0].mes).toBe('Repaired by second tracker');
-        expect(globalThis.toastr.success).toHaveBeenCalledWith(
-            expect.stringContaining('1 error'),
-            'Trackers fixed',
-        );
+        expect(globalThis.toastr.warning).toHaveBeenCalledWith('1 fixed, 1 failed', 'Some trackers could not be fixed');
     });
 });

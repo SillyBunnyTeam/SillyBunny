@@ -764,7 +764,7 @@ describe('targetable persona API', () => {
         await expect(model.commit(personas.getPersonaModelDeps(), 'ari.png', baseline, draft)).resolves.toMatchObject({ ok: true });
         expect(state.power_user.persona_description).toBe('Updated base\n\n(Second)\nSecond note');
         expect(state.power_user.persona_descriptions['ari.png'].description).toBe('Updated base');
-        expect(mocks.script.saveSettings).toHaveBeenCalledWith(0, { returnResult: true });
+        expect(mocks.script.saveSettings).toHaveBeenCalledWith(0, expect.objectContaining({ returnResult: true }));
     });
 
     test.each([true, false, undefined])('immediate save returns the acknowledged result for %p', async result => {
@@ -772,7 +772,7 @@ describe('targetable persona API', () => {
             script: { saveSettings: jest.fn(async () => result) },
         });
         await expect(personas.savePersonaSettingsNow()).resolves.toBe(Boolean(result));
-        expect(mocks.script.saveSettings).toHaveBeenCalledWith(0, { returnResult: true });
+        expect(mocks.script.saveSettings).toHaveBeenCalledWith(0, expect.objectContaining({ returnResult: true }));
     });
 
     test('immediate save catches errors', async () => {

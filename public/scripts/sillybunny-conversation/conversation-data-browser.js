@@ -10,7 +10,6 @@ const API_PREFIX = '/api/sillybunny-conversation';
 // only when it is well under that.
 const KEEPALIVE_MAX_CHARACTERS = 60_000;
 const RELOAD_FLAG = 'sb_conversation_reloaded_after_migration';
-const TOAST_OPTIONS = Object.freeze({ escapeHtml: true });
 const LEGACY_STORE_PARTS = ['characters', 'groups', 'reminders', 'legacyThreadPersonaAssignments'];
 
 /** The name that the user knows a chat by. The first chat is "Main" in every conversation, so it goes by its conversation's name. */
@@ -90,20 +89,6 @@ export const conversationData = createConversationData({
     reloadPage: () => reloadPageOnce(),
 });
 
-function showDataEvent(event) {
-    const toastr = globalThis.toastr;
-    if (!toastr) {
-        return;
-    }
-    if (event.type === 'status' && event.status.state === 'failed') {
-        toastr.error('Loading is tried again automatically.', 'Conversations are not available', { ...TOAST_OPTIONS, preventDuplicates: true, timeOut: 0, extendedTimeOut: 0 });
-    } else if (event.type === 'error') {
-        toastr.error('Try the change again.', 'A conversation change was not saved', { ...TOAST_OPTIONS, preventDuplicates: true });
-    } else if (event.type === 'conflict' && (event.lostEdits > 0 || event.lostDeletes > 0)) {
-        toastr.warning('Some edits or deletions made on this page were replaced by the version saved elsewhere.', 'The chat changed elsewhere', { ...TOAST_OPTIONS, preventDuplicates: true });
-    }
-}
-
 /**
  * Downloads a chat as the JSONL file that the server stores, under the name that the server made from the chat's name.
  * @param {{ conversationId: string, chatId: string }} address
@@ -137,7 +122,6 @@ export function installConversationDataHooks({ eventSource, settingsLoaded, refr
             void conversationData.refresh();
         });
     }
-    conversationData.subscribe(showDataEvent);
     const flushForLeaving = () => {
         void conversationData.flush({ keepalive: true });
     };

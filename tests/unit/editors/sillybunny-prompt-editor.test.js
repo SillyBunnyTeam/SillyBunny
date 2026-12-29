@@ -362,6 +362,35 @@ describe('Prompt editor item menu', () => {
         expect(fixToastrForDialogs).toHaveBeenCalledTimes(1);
     });
 
+    test('Undo restores its prompt and takes away its own message, also from the notification centre, and the next removal takes the message before it', async () => {
+        const column = await mountEditor();
+        const removed = { identifier: 'first' };
+        fakeModel.undoRemove = jest.fn();
+        const removeFirst = async () => {
+            openActionMenu.mockClear();
+            const detail = await openPrompt(column, 'first');
+            detail.querySelector('.sb-prompt-more').click();
+            fakeModel.remove.mockReturnValueOnce(removed);
+            openActionMenu.mock.calls[0][0].sections[1].items[0].onSelect();
+            await flush();
+            await flush();
+        };
+        global.toastr.info.mockClear();
+        global.toastr.clear.mockClear();
+        await removeFirst();
+        const [{ value: first }] = global.toastr.info.mock.results;
+        const [body, , { onHidden }] = global.toastr.info.mock.calls[0];
+        // Its banner is over, and the notification centre keeps it.
+        onHidden();
+        body.querySelector('button').click();
+        expect(fakeModel.undoRemove.mock.calls).toEqual([[removed]]);
+        expect(global.toastr.clear.mock.calls).toEqual([[first, { force: true }]]);
+
+        global.toastr.clear.mockClear();
+        await removeFirst();
+        expect(global.toastr.clear.mock.calls).toEqual([[first, { force: true }]]);
+    });
+
     test('a built-in prompt offers Reset to default and no Delete', async () => {
         const column = await mountEditor();
         const detail = await openPrompt(column, 'main');

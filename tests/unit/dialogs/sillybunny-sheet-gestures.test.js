@@ -62,6 +62,23 @@ describe('bindSheetSwipeClose', () => {
         return { ...parts, close, unbind };
     }
 
+    test('closes for a short, fast flick, whose release reports the place of the last move', () => {
+        const { handle, close } = bind();
+        pointer(handle, 'pointerdown', 100, 0);
+        [[115, 8], [135, 16], [160, 24]].forEach(([y, time]) => pointer(handle, 'pointermove', y, time));
+        pointer(handle, 'pointerup', 160, 30);
+        expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    test('springs back when the finger rests after a fast pull, also while it moves sideways', () => {
+        const { handle, close } = bind();
+        pointer(handle, 'pointerdown', 100, 0);
+        [[115, 8], [135, 16], [160, 24]].forEach(([y, time]) => pointer(handle, 'pointermove', y, time));
+        [60, 100, 140, 180].forEach(time => pointer(handle, 'pointermove', 160, time));
+        pointer(handle, 'pointerup', 160, 190);
+        expect(close).not.toHaveBeenCalled();
+    });
+
     test('follows the finger from the handle and closes through the supplied close path on a long swipe', () => {
         const { sheet, backdrop, handle, close } = bind();
 

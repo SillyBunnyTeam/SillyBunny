@@ -26,6 +26,7 @@ export const LEFT_OUT_SOURCES = Object.freeze({
     'public/scripts/extensions/in-chat-agents/pathfinder/tool-confirmation.js': 'the tool confirmation opens when a model calls a tool, which needs a model',
     'public/scripts/extensions/in-chat-agents/prompt-transform-history-ui.js': 'the history popup opens from a message that an agent has rewritten, which needs a model answer',
     'public/scripts/extensions/in-chat-agents/companion/lorebook-sender.js': 'the auxiliary lorebook confirm opens from the companion\'s send flow, which needs a model answer',
+    'public/scripts/server-generations.js': 'the window with the text of a closed message edit opens after a reply that the server finished replaced the message, which needs a model answer',
     'public/scripts/horde.js': 'the timeout popup opens when a Horde request times out, which needs a failing Horde request',
     'public/scripts/textgen-models.js': 'the model download popups open from an Ollama or Tabby connection that answers; the audit server has none',
     'public/scripts/card-script-runtime.js': 'the permission confirm opens for a character card that carries scripts, which no audit character does',

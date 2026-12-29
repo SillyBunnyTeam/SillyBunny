@@ -48,7 +48,7 @@ import { avoidsAutoTextFocus, createFieldFocusWatch, focusForTyping, isCoarseTou
 // SillyBunny: mobile inline message edit framing, composer hiding, and Android Back dismissal.
 import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from './scripts/sillybunny-mobile-message-edit.js';
 // SillyBunny: enqueueChatSave bounds each queued chat save by upstream's hard timeout.
-import { enqueueChatSave, getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason } from './scripts/chat-save-guard.js';
+import { enqueueChatSave, getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason, reportSavedChat, reportUnsavedChat } from './scripts/chat-save-guard.js';
 import {
     commitChatStaging,
     fetchChatRaw,
@@ -276,7 +276,7 @@ import {
 import { convertLegacyTagFolders } from './scripts/sillybunny-folders.js';
 import { fetchSave, isTokenForThisPage } from './scripts/csrf-token-refresh.js'; // SillyBunny: a page takes no token of another account, and a save waits for its own.
 import { seedQuickImageGenFirstRun, showFirstRunWelcome } from './scripts/sillybunny-first-run-defaults.js'; // SillyBunny: first-run extension defaults and the first-run Welcome dialog.
-import { extractProviderMessage, getThrownResponseFailure, noteServerAnswer, noteSignedOut, showRequestError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: failed generation requests say what went wrong and what to do.
+import { extractProviderMessage, getThrownResponseFailure, isWorkHeld, noteServerAnswer, noteSignedOut, runContinue, showRequestError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: failed generation requests say what went wrong and what to do.
 import { checkOpenRouterAuth, initSecrets, readSecretState } from './scripts/secrets.js';
 import { markdownExclusionExt } from './scripts/showdown-exclusion.js';
 import { markdownUnderscoreExt } from './scripts/showdown-underscore.js';
@@ -7724,7 +7724,8 @@ export function createRawPrompt(prompt, api, instructOverride, quietToLoud, syst
  * @prop {JsonSchema} [jsonSchema] JSON schema to use for the structured generation. Usually requires a special instruction.
  * @prop {AbortSignal} [signal] Optional signal to abort the request.
  * @prop {'main'|'auxiliary'|'none'} [cacheScope] Prompt cache lane for local backends.
- * @prop {{ plan: object|null, state: string|null }|null} [commit] SillyBunny: the commit plan of a conversation reply, and where the server's answer to the claim is put.
+ * @prop {{ plan: object|null, state: string|null, onSent?: () => void }|null} [commit]
+ * SillyBunny: the commit plan of a conversation reply, where the server's answer to the claim is put, and what to call when the request has left.
  */
 
 /**
@@ -7853,7 +7854,7 @@ export async function generateRawData({ prompt = '', api = null, instructOverrid
         let data = {};
 
         // SillyBunny: a conversation reply registers its commit plan on the signal that reaches fetchResumable()
-        registerGenerationCommitPlan(abortController.signal, commit?.plan ?? null);
+        registerGenerationCommitPlan(abortController.signal, commit?.plan ?? null, commit?.onSent);
         if (api === 'koboldhorde') {
             data = await generateHorde(prompt.toString(), generateData, abortController.signal, false);
         } else if (api === 'openai') {
@@ -12447,6 +12448,9 @@ async function saveChatImmediately(...args) {
     const resolvedCharacterName = characterName || fallbackCharacter.name;
     const resolvedAvatarUrl = avatarUrl || fallbackCharacter.avatar;
     const integrityKey = getQueuedChatIntegrityKey(resolvedAvatarUrl, fileName);
+    // SillyBunny: a failure is about this file, which can be a branch or a checkpoint and not the open chat, and it is reported once.
+    const saveTarget = { chat: { avatar: resolvedAvatarUrl }, file: fileName };
+    let isRefusalReported = false;
 
     // SillyBunny: a temporary chat with a character is never written. Save as New Chat leaves the temporary state before it saves.
     if (isTemporaryChat()) {
@@ -12510,6 +12514,7 @@ async function saveChatImmediately(...args) {
             recordSuccessfulServerContact();
             const responseData = await result.json().catch(() => ({}));
             if (signal?.aborted) throw signal.reason;
+            reportSavedChat(saveTarget); // SillyBunny: ends the message of an earlier failure.
             rememberQueuedChatIntegrity(integrityKey, responseData?.integrity);
             if (isActiveChatSave && typeof responseData?.integrity === 'string' && responseData.integrity) {
                 chat_metadata.integrity = responseData.integrity;
@@ -12525,8 +12530,9 @@ async function saveChatImmediately(...args) {
 
         if (errorData?.error === 'destructive') {
             console.error(`Chat save refused as destructive (${errorData?.reason}). The file on disk was left unchanged.`);
-            // SillyBunny: capitalisation by DESIGN.md
-            toastr.error(t`This save would have wiped messages, so the chat file was left unchanged. Reload the page to resync.`, t`Chat not saved`);
+            // SillyBunny: this message stays until the user dismisses it or a save works, because every later save is refused too.
+            reportUnsavedChat(saveTarget, { wouldShrink: true });
+            isRefusalReported = true;
             if (throwOnError) {
                 throw new Error('destructive');
             }
@@ -12569,7 +12575,8 @@ async function saveChatImmediately(...args) {
         return await saveChatImmediately({ chatName, withMetadata, metadataSnapshot: metadata, mesId, force: true, chatData, throwOnError, deferBackup, deferSequenceId, allowShrink, activeChatName, characterName, avatarUrl, wasGroupChat, scheduledGeneration, scheduledCharacterId, scheduledGroupId, scheduledChatId, newChat, isLoadOutdated, signal });
     } catch (error) {
         console.error(error);
-        toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Chat could not be saved`);
+        // SillyBunny: this message stays until a save works and asks for no reload, which would lose the newest messages.
+        if (!isRefusalReported) reportUnsavedChat(saveTarget);
         if (throwOnError) {
             throw error;
         }
@@ -13678,14 +13685,17 @@ export async function getSettings() {
 }
 
 //MARK: saveSettings()
-export async function saveSettings(loopCounter = 0, { returnResult = false } = {}) {
+export async function saveSettings(loopCounter = 0, { returnResult = false, onFailureShown } = {}) {
     const saveTask = settingsSaveQueue.then(() => saveSettingsInner(loopCounter));
     settingsSaveQueue = saveTask.catch(() => {});
     const saved = await saveTask;
+    // SillyBunny: a caller with a message of its own can leave it out when the user has been told of the failure.
+    if (saved === null) onFailureShown?.();
     // SillyBunny: acknowledgement is opt-in; extensions rely on the default undefined result.
-    return returnResult ? saved : undefined;
+    return returnResult ? saved === true : undefined;
 }
 
+// SillyBunny: true for a save, false for one that did not run, and null for one that failed and that the user has been told of.
 async function saveSettingsInner(loopCounter = 0) {
     if (deferSettingsSaveForCustomConnection()) return false;
     if (!settingsReady) {
@@ -13696,7 +13706,7 @@ async function saveSettingsInner(loopCounter = 0) {
 
     if (settingsConflictReloadRequired) {
         await promptSettingsConflictReload();
-        return false;
+        return null;
     }
 
     const MAX_RETRIES = 3;
@@ -13775,7 +13785,7 @@ async function saveSettingsInner(loopCounter = 0) {
             settingsConflictReloadRequired = true;
             settingsConflictPromptDismissed = false;
             await promptSettingsConflictReload();
-            return false;
+            return null;
         }
 
         if (!result.ok) {
@@ -13805,7 +13815,7 @@ async function saveSettingsInner(loopCounter = 0) {
     } catch (error) {
         console.error('Error saving settings:', error);
         toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Settings could not be saved`);
-        return false;
+        return null;
     }
 }
 
@@ -18162,7 +18172,7 @@ async function importCharacter(file, { preserveFileName = '', importTags = false
             const message = await result.text();
             let detail;
             try { detail = JSON.parse(message).error; } catch { /* Error responses may be plain text. */ }
-            throw new Error(String(detail || message || result.statusText));
+            throw new Error(String(detail || (message.trimStart().startsWith('<') ? '' : message) || result.statusText)); // A proxy answers with a page.
         }
 
         const data = await result.json();
@@ -18195,7 +18205,8 @@ async function importCharacter(file, { preserveFileName = '', importTags = false
         }
     } catch (error) {
         console.error('Error importing character', error);
-        toastr.error(t`The file is likely invalid or corrupted.`, t`Could not import character`);
+        // SillyBunny: the server names the reason, such as a full disk, which is not always the file.
+        toastr.error(String(error?.message || error), t`Could not import character`);
         // SillyBunny: legacy callers still swallow failures; the operation returns a failed item.
         if (throwOnError) throw error;
     }
@@ -19476,7 +19487,10 @@ jQuery(async function () {
 
             if (is_send_press == false || fromSlashCommand) {
                 is_send_press = true;
-                Generate('continue', buildOrFillAdditionalArgs());
+                // SillyBunny: only a Continue that the user pressed says that the model added nothing. The automatic one brings its options.
+                const generate = () => Generate('continue', buildOrFillAdditionalArgs());
+                if (fromSlashCommand || customData?.generationOptions) generate();
+                else runContinue(chat, generate);
             }
         } else if (id == 'option_delete_mes') {
             setTimeout(() => openMessageDelete(fromSlashCommand, deleteToolCalls), animation_duration);
@@ -20566,7 +20580,7 @@ jQuery(async function () {
     await firstLoadInit();
 
     window.addEventListener('beforeunload', (e) => {
-        if (isChatSaving || hasPendingChatSave() || this_edit_mes_id >= 0) {
+        if (isChatSaving || hasPendingChatSave() || this_edit_mes_id >= 0 || isWorkHeld()) { // SillyBunny: also for work that only a notification still holds, such as a chat that could not be saved.
             e.preventDefault();
             e.returnValue = true;
         }

@@ -2437,7 +2437,7 @@ async function onPersonasRestoreInput(e) {
     }
 
     if (warnings.length) {
-        toastr.success(t`Personas restored with warnings. Check console for details.`, t`Persona Management`);
+        toastr.warning(t`Personas restored with warnings. Check console for details.`, t`Persona Management`); // SillyBunny: a part was skipped, so the notification centre keeps it.
         console.warn(`PERSONA RESTORE REPORT\n====================\n${warnings.join('\n')}`);
     } else {
         toastr.success(t`Personas restored successfully.`, t`Persona Management`);
@@ -3590,9 +3590,10 @@ export function projectActivePersona() {
     $('#persona_lore_button').toggleClass('world_set', !!power_user.persona_description_lorebook);
 }
 
-export async function savePersonaSettingsNow() {
+/** @param {{ onFailureShown?: () => void }} [options] SillyBunny: runs when the save failed and a message has said so. */
+export async function savePersonaSettingsNow({ onFailureShown } = {}) {
     try {
-        return Boolean(await saveSettings(0, { returnResult: true }));
+        return Boolean(await saveSettings(0, { returnResult: true, onFailureShown }));
     } catch {
         return false;
     }

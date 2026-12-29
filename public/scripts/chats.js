@@ -2365,7 +2365,7 @@ export function addDOMPurifyHooks() {
                     t`Use the 'Ext. Media' button to allow it. Click on this message to dismiss.`,
                     t`External media has been blocked`,
                     {
-                        timeOut: 0,
+                        // SillyBunny: without upstream's timeOut of 0, because the notification centre keeps the message.
                         preventDuplicates: true,
                         onclick: () => toastr.clear(warningToast),
                     },

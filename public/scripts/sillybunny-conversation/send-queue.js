@@ -51,6 +51,7 @@ import { createRoundMarker, roundMayContinue, roundMemory } from './rounds.js';
 import { chooseGroupSpeakers } from './speaker-selection.js';
 import { getTalkativeness } from './talkativeness.js';
 import { getConversationActivityContext, maybePostDelayedReplyNotice, withTypingParticipant } from './typing.js';
+import { getConversationMessageRevision } from './message-identity-utils.js';
 import { appendConversationMessage } from './message-writer.js';
 import {
     coalesceConversationQueueItems,
@@ -503,6 +504,9 @@ async function runGroupRound(queueItem, { anchorAvatar, groupId, conversationSet
     }
 }
 
+/** A lost reply is asked for again only while its chat still ends with the message that it ended with, whatever waited in the queue before it. */
+const hasQueuedTail = ({ tail }, messages) => !tail || getConversationMessageRevision(messages.at(-1)) === tail;
+
 export async function processQueuedConversationReply(queueItem) {
     const avatar = queueItem?.avatar;
     if (!avatar) {
@@ -533,7 +537,7 @@ export async function processQueuedConversationReply(queueItem) {
     }
     const chatMessages = getConversationMessages(avatar, { chatId, create: false, groupId, personaId });
     const triggerMessages = resolveConversationQueueTriggerMessages(queueItem, chatMessages);
-    if (!triggerMessages) {
+    if (!triggerMessages || !hasQueuedTail(queueItem, chatMessages)) {
         return;
     }
 
@@ -550,7 +554,7 @@ export async function processQueuedConversationReply(queueItem) {
         personaId,
     });
     const currentTriggerMessages = resolveConversationQueueTriggerMessages(queueItem, currentChatMessages);
-    if (!currentTriggerMessages) {
+    if (!currentTriggerMessages || !hasQueuedTail(queueItem, currentChatMessages)) {
         return;
     }
     const triggeringUserMessage = getLastConversationQueueUserMessage(queueItem, currentChatMessages);
@@ -692,10 +696,11 @@ export function enqueueConversationReply(queueItem) {
  * @param {string} target.chatId
  * @param {string} [target.groupId]
  * @param {string} target.personaId
+ * @param {string} [target.tail] The revision of the last message of the chat, when the reply is only for a chat that still ends with it.
  * @param {{ remaining: string[], started: number }|null} [target.round] The members of a group that answer, in this order, instead of the ones that are chosen.
  * @returns {boolean} False when the user has written nothing in the chat that a reply could answer.
  */
-export function queueForcedConversationReply(avatar, { chatId, groupId = '', personaId, round = null }) {
+export function queueForcedConversationReply(avatar, { chatId, groupId = '', personaId, round = null, tail = '' }) {
     const chatMessages = getConversationMessages(avatar, { chatId, create: false, groupId, personaId });
     if (!chatMessages.some(message => message?.role === 'user')) {
         return false;
@@ -709,6 +714,7 @@ export function queueForcedConversationReply(avatar, { chatId, groupId = '', per
         conversationKey: getConversationKey(avatar, groupId, { personaId }),
         createdAt: Date.now(),
         ...(round ? { round } : {}),
+        ...(tail ? { tail } : {}),
     }, chatMessages));
     void processSendQueue();
     return true;

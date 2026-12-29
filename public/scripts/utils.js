@@ -3085,7 +3085,7 @@ export async function importFromExternalUrl(url, { preserveFileName = null } = {
     if (!request.ok) {
         const responseText = await request.text().catch(() => '');
         const errorMessage = responseText || request.statusText || `HTTP ${request.status}`;
-        toastr.info(errorMessage, 'Custom content import failed');
+        toastr.error(errorMessage, 'Custom content import failed'); // SillyBunny: a failure is an error, which the notification centre keeps.
         console.error('Custom content import failed', request.status, request.statusText, responseText);
         return;
     }

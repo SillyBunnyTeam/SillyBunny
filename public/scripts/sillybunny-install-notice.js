@@ -2,6 +2,7 @@ import { getRequestHeaders } from '../script.js';
 import { event_types, eventSource } from './events.js';
 import { t } from './i18n.js';
 import { openShellTarget } from './sillybunny-home/shell-targets.js';
+import { announceServerUpdate } from './sillybunny-request-errors.js';
 import { isAdmin } from './user.js';
 import { accountStorage } from './util/AccountStorage.js';
 
@@ -21,7 +22,7 @@ export async function doInstallNoticeCheck({
     checkAdmin = isAdmin,
     fetchImpl = globalThis.fetch,
     getHeaders = getRequestHeaders,
-    notify = (message, title) => globalThis.toastr?.warning(message, title, { timeOut: 0, extendedTimeOut: 0, closeButton: true }),
+    notify = (message, title) => globalThis.toastr?.warning(message, title),
     now = new Date(),
 } = {}) {
     if (!checkAdmin()) {
@@ -110,6 +111,7 @@ export async function doUpdateCheck({
 export function initInstallNotice() {
     const checkForUpdate = () => void doUpdateCheck().catch(error => console.debug('[SillyBunny] Update check failed.', error));
     eventSource.once(event_types.APP_READY, () => {
+        announceServerUpdate();
         void doInstallNoticeCheck().catch(error => console.debug('[SillyBunny] Install notice check failed.', error));
         checkForUpdate();
         setInterval(checkForUpdate, UPDATE_CHECK_INTERVAL_MS);

@@ -425,7 +425,6 @@
             "87b8ac564500": "if (!this.#isCurrent(messageId)) return;",
             "2367355edc3b": "async generateBuffered() {",
             "9ca8ec764b71": "if (api === 'openai' && Array.isArray(message.content)) {",
-            "57579656b2d4": "* @prop {boolean} [preserveReasoningBudget=false] Keep the preset's to",
             "a034d57d18eb": "if (externalSignal) {",
             "5e19dab88b7e": "export async function generateRaw({ prompt = '', api = null, instructO",
             "0ee289e1503a": "* @property {boolean} [suppressUserMessage] Ignore composer input, inc",
@@ -514,8 +513,7 @@
             "4e0db4f04d11": "$(document).on('click', '.mes_delete', async function () {",
             "c990e415f503": "$('#clear_all_cache_button').on('click', handleClearAllCacheButtonClic",
             "131d7b41600b": "- '#character_cross',",
-            "8bd49473931f": "- console.log(valueBeforeManualInput);",
-            "541a7ba284b2": "$(document).on('touchstart', CHAT_HISTORY_WINDOW_CONTROL_SELECTOR, fun"
+            "8bd49473931f": "- console.log(valueBeforeManualInput);"
         },
         "public/scripts/BulkEditOverlay.js": {
             "19534ead06a2": "clearChat,",
@@ -692,7 +690,6 @@
             "ff35c53768bb": "* @param {'install' | 'update' | 'delete' | 'enable' | 'disable' | 'ac",
             "404e945aa694": "const extensionName = resolveExtensionName(name);",
             "4321f7a1175f": "const extensionName = resolveExtensionName(name);",
-            "bca20c947cc9": "const clientVersion = CLIENT_VERSION.split(':')[1].replace(/^v/, '');",
             "87fa8d7b4034": "const url = getExtensionAssetUrl(name, manifest.css);",
             "23c5a12f35c0": "return fetch(getExtensionAssetUrl(name, localeFile))",
             "0ebaaf798273": "* Generates HTML string for displaying an extension in the UI.",
@@ -746,7 +743,6 @@
             "ba04abba49f6": "function getMemoryPromptSettings() {",
             "a54d6922b62d": "const value = normalizeSummarySource(event.target.value);",
             "5ea11aae0fee": "if (!isExtensionActive) {",
-            "23042e6bf9d3": "if (!isExtensionActive) {",
             "dff39247579e": "if (!isExtensionActive && value) {",
             "0319272abb96": "}"
         },
@@ -1069,7 +1065,6 @@
             "ada6e93b3c7f": "if (type === 'impersonate' && !promptManager.isPromptDisabledForActive",
             "2fb6ace1441b": "const impersonationPrompt = getEffectiveImpersonationPrompt();",
             "ec65ac771279": "const promptName = typeof prompt.name === 'string' ? prompt.name.trim(",
-            "e23811fbd309": "responseLength = null,",
             "7fbc62ae2d47": "throw new Error(typeof data === 'string' ? data : JSON.stringify(data)",
             "27f3c677e638": "case chat_completion_sources.OPENAI_RESPONSES:",
             "a957a00ac2c0": "const chatModels = model_list.filter(m => m.type === 'chat-completion'",
@@ -1452,8 +1447,7 @@
             "32c828cb6e45": "if (!obj || typeof obj !== 'object') {",
             "56932af88933": "if (!currentObject || typeof currentObject !== 'object') {",
             "08aa5d76336a": "// Finish an earlier hide before its callback can clear the new conten",
-            "3db1909562e8": "* @param {{ mapSillyBunnyToSillyTavern?: boolean }} [options] Comparis",
-            "c999db2d7c91": "const responseText = await request.text().catch(() => '');"
+            "3db1909562e8": "* @param {{ mapSillyBunnyToSillyTavern?: boolean }} [options] Comparis"
         },
         "public/scripts/variables.js": {
             "23b284e004a2": "import { booleanOperandToString, isNumericOperand, isNumericZero, read",
@@ -2250,7 +2244,6 @@
             "36cbb59721c5": "jest.unstable_mockModule('../../../public/script.js', () => ({",
             "2dd36cf6594b": "jest.unstable_mockModule('../../../public/scripts/extensions.js', () =",
             "41a0c7a7cfcc": "jest.unstable_mockModule('../../../public/scripts/power-user.js', () =",
-            "3e2da58fe170": "jest.unstable_mockModule('../../../public/scripts/constants.js', () =>",
             "aa8e231bd430": "const { init } = await import('../../../public/scripts/extensions/vect"
         },
         "tests/unit/server/backend-route-headers.test.js": {

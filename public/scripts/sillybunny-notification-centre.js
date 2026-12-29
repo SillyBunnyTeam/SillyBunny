@@ -31,6 +31,8 @@ const BAR_GAP = 6;
 const FADE_HEIGHT = 68;
 /** More arrivals than this at once come without motion. */
 const ANIMATED_ARRIVALS = 3;
+/** How long, in ms, the messages of a burst wait for each other, so that they come into the list together and without motion. */
+const BURST_PAUSE = 150;
 /** The entries of the first frame, and how many follow in each frame after it, because the first layout of 50 is one long task. */
 const FIRST_ENTRIES = 4;
 const ENTRIES_PER_FRAME = 4;
@@ -95,6 +97,9 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     /** The entry that Tab enters at. @type {HTMLElement|null} */
     let current = null;
     let revealFrame = 0;
+    let revealTimer = 0;
+    let lastArrivalAt = -Infinity;
+    let lastPlacedAt = -Infinity;
     let isClearing = false;
     let nextId = 0;
     /** The time stamp of each card that this module has dressed. @type {WeakMap<HTMLElement, HTMLElement>} */
@@ -127,6 +132,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', t`Notifications`);
     panel.append(viewport, base, arrivals, announcement);
+    store.watchHolder(arrivals);
     list.setAttribute('role', 'list');
     list.setAttribute('aria-label', t`Notifications`);
     blockUpstreamDrawerClose(panel);
@@ -190,6 +196,13 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         record.entry.element.classList.remove(LATER_CLASS);
     }
 
+    /** An entry can wait for its frame, or for its place in the list, and the focus needs it drawn. @param {HTMLElement} card */
+    function showEntry(card) {
+        if (arrivals.contains(card)) placeArrivals();
+        const record = store.entries.find(({ entry }) => entry.element === card);
+        if (record) reveal(record);
+    }
+
     function placeArrivals() {
         const arrived = new Set(arrivals.children);
         store.entries.filter(({ entry }) => arrived.has(entry.element)).forEach(store.placeInOrder);
@@ -200,11 +213,13 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     function revealLater() {
         revealFrame = 0;
         const arrived = placeArrivals();
+        const isFirst = performance.now() - lastPlacedAt > 2 * BURST_PAUSE;
+        if (arrived.size > 0) lastPlacedAt = performance.now();
         const later = store.entries.filter(({ entry }) => entry.element.classList.contains(LATER_CLASS));
         const revealed = later.slice(0, ENTRIES_PER_FRAME);
         revealed.forEach(reveal);
         syncEmpty();
-        if (arrived.size > 0 && arrived.size <= ANIMATED_ARRIVALS && !prefersReducedMotion()) {
+        if (arrived.size > 0 && arrived.size <= ANIMATED_ARRIVALS && isFirst && !prefersReducedMotion()) {
             for (const card of revealed.map(({ entry }) => entry.element).filter(revealedCard => arrived.has(revealedCard) && isInView(revealedCard))) {
                 card.animate(placeKeyframes(card).reverse(), { duration: MESSAGE_TIME, easing: MOTION_EASE_OUT_QUAD });
             }
@@ -212,8 +227,24 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         if (later.length > revealed.length) scheduleReveal();
     }
 
+    /** Every frame that draws entries lays out the whole list, so a burst gets one such frame in each pause. */
     function scheduleReveal() {
-        revealFrame ||= requestAnimationFrame(revealLater);
+        if (revealFrame || revealTimer) return;
+        if (performance.now() - Math.min(lastArrivalAt, lastPlacedAt) < BURST_PAUSE) {
+            revealTimer = window.setTimeout(() => {
+                revealTimer = 0;
+                revealFrame = requestAnimationFrame(revealLater);
+            }, BURST_PAUSE);
+        } else {
+            revealFrame = requestAnimationFrame(revealLater);
+        }
+    }
+
+    function stopRevealing() {
+        cancelAnimationFrame(revealFrame);
+        clearTimeout(revealTimer);
+        revealFrame = 0;
+        revealTimer = 0;
     }
 
     // The motion of an entry: it scales from or to nothing, and its place in the list with it (Shell's ScaleLayout)
@@ -236,12 +267,19 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         return /** @type {HTMLElement|null} */ (beside);
     }
 
-    /** An entry that goes gives the focus to the next one, or to the one before it, as Shell's `_removeMessage()` does. */
-    function passFocusFrom(card) {
-        const hadFocus = card.contains(document.activeElement);
-        const neighbour = entryBeside(card, 'nextElementSibling') ?? entryBeside(card, 'previousElementSibling');
-        if (current === card) setCurrent(neighbour);
-        if (hadFocus) (neighbour ?? dndSwitch).focus({ preventScroll: neighbour === null });
+    /**
+     * An entry that goes gives the focus to the next one, or to the one before it, as Shell's `_removeMessage()` does.
+     * @param {HTMLElement} card
+     * @param {HTMLElement|null} next
+     */
+    function passFocusFrom(card, next) {
+        const active = document.activeElement;
+        // A card that its caller has removed took the focus with it, and nothing else in the open list leaves it on the page.
+        const hadFocus = card.contains(active) || (!card.isConnected && current === card && (active === null || active === document.body));
+        if (current === card) setCurrent(next);
+        if (!hadFocus) return;
+        if (next) showEntry(next);
+        (next ?? dndSwitch).focus({ preventScroll: next === null });
     }
 
     /** What the store tells the open list. @type {import('./sillybunny-toast-notification.js').NotificationView} */
@@ -250,17 +288,20 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             const card = record.entry.element;
             card.classList.add(LATER_CLASS);
             arrivals.append(card);
+            lastArrivalAt = performance.now();
             if (current === null) setCurrent(card);
             announce(card);
             scheduleReveal();
         },
-        leave(card, remove, { animate = true } = {}) {
-            passFocusFrom(card);
+        leave(card, remove, { animate, next }) {
+            passFocusFrom(card, next);
             const finish = () => {
                 remove();
                 syncEmpty();
             };
-            if (!animate || isClearing || prefersReducedMotion() || !isInView(card)) {
+            // The repeats of a burst take their entries away one by one, and each look at a place lays out the whole list.
+            const isBurst = performance.now() - lastArrivalAt < BURST_PAUSE;
+            if (!animate || isClearing || isBurst || prefersReducedMotion() || !isInView(card)) {
                 finish();
                 return;
             }
@@ -376,11 +417,12 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     /** @param {{ restoreFocus?: boolean, animate?: boolean, swipedBy?: number }} [options] `swipedBy` is how far a swipe has moved the panel, in px. */
     function close({ restoreFocus = false, animate = true, swipedBy = 0 } = {}) {
         if (!open) return;
-        const target = open.returnFocusTo?.isConnected ? open.returnFocusTo : trigger;
+        const { returnFocusTo } = open;
+        // The menu that held the focus closed as the list opened.
+        const target = returnFocusTo?.isConnected && returnFocusTo.getClientRects().length > 0 ? returnFocusTo : trigger;
         const hadFocus = panel.contains(document.activeElement);
         open = null;
-        cancelAnimationFrame(revealFrame);
-        revealFrame = 0;
+        stopRevealing();
         placeArrivals();
         store.close();
         markOpen(false);
@@ -437,16 +479,14 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     function onEntryKey(event) {
         const target = /** @type {HTMLElement} */ (event.target);
         const card = cardOf(target);
-        const recordOf = node => store.entries.find(({ entry }) => entry.element === node);
         if (!card || target.matches('input, textarea, select, [contenteditable]')) return;
         const { firstElementChild: first, lastElementChild: last } = list;
         const next = { ArrowDown: entryBeside(card, 'nextElementSibling'), ArrowUp: entryBeside(card, 'previousElementSibling'), Home: first, End: last }[event.key];
         if (next instanceof HTMLElement) {
-            const record = recordOf(next);
-            if (record) reveal(record);
+            showEntry(next);
             next.focus();
         } else if (event.key === 'Delete' || event.key === 'Backspace') {
-            recordOf(card)?.entry.dismiss();
+            store.entries.find(({ entry }) => entry.element === card)?.entry.dismiss();
         } else if ((event.key === 'Enter' || event.key === ' ') && target === card) {
             card.click();
         } else {

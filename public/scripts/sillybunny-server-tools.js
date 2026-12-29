@@ -6,6 +6,7 @@ import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { createDataSecurityGroup } from './sillybunny-data-security.js';
 import { isUpdateCheckOn, setUpdateCheckOn } from './sillybunny-install-notice.js';
 import { t } from './i18n.js';
+import { markServerUpdate } from './sillybunny-request-errors.js';
 
 const SB_CONSOLE_LOG_LIMIT = 260;
 const SB_CONSOLE_LOG_REFRESH_MS = 2500;
@@ -991,12 +992,16 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
         await refreshThumbnailDraft(requestServerAdmin('/api/server-admin/config/thumbnail-settings/get'), state.lastModifiedMs);
     }
 
-    async function waitForServerReturn(expectedRevision = '', { clearCacheBeforeReload = false, previousServerBootId = '' } = {}) {
+    async function waitForServerReturn(expectedRevision = '', { clearCacheBeforeReload = false, previousServerBootId = '', isUpdate = false } = {}) {
         let sawOffline = false;
 
-        async function reloadAfterOptionalCacheClear() {
+        async function reloadAfterOptionalCacheClear(version) {
             if (clearCacheBeforeReload && typeof window.SillyBunnyClearFrontendCache === 'function') {
                 await window.SillyBunnyClearFrontendCache({ skipConfirmation: true, saveBeforeClear: false });
+            }
+            // The clear above empties the storage of the session too.
+            if (isUpdate && version.pkgVersion) {
+                markServerUpdate(version.pkgVersion);
             }
             location.reload();
         }
@@ -1012,7 +1017,7 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
 
                 const version = await response.json().catch(() => ({}));
                 if (hasServerReturnedAfterRestart(version, { expectedRevision, previousServerBootId, sawOffline })) {
-                    await reloadAfterOptionalCacheClear();
+                    await reloadAfterOptionalCacheClear(version);
                     return true;
                 }
             } catch {
@@ -1461,7 +1466,7 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
 
             const expectedRevision = String(result?.version?.gitRevision ?? result?.repository?.currentCommit ?? '').trim();
             const autoClearCacheEnabled = Boolean(getSillyTavernContext()?.powerUserSettings?.auto_clear_cache_on_update);
-            const restarted = await waitForServerReturn(expectedRevision, { clearCacheBeforeReload: autoClearCacheEnabled });
+            const restarted = await waitForServerReturn(expectedRevision, { clearCacheBeforeReload: autoClearCacheEnabled, isUpdate: true });
 
             if (!restarted) {
                 state.restarting = false;

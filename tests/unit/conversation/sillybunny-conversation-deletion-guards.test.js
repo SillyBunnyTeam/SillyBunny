@@ -302,6 +302,7 @@ describe('a page that is closing', () => {
             startConversationWorker: jest.fn(),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/notifications.js'), () => ({
+            installConversationDataNotices: jest.fn(),
             getActiveConversationKey: jest.fn(() => ''),
             updateConversationNotificationIndicators: jest.fn(),
             updateModeToggleUnread: jest.fn(),

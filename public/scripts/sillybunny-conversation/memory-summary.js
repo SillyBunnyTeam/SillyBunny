@@ -8,12 +8,14 @@ import {
 import {
     getActiveConversationChat,
     getConversationGroupIdForAvatar,
+    getConversationChatName,
     getConversationPersonaId,
     getConversationRecord,
     getConversationKey,
     getCurrentCharAvatar,
     parsePositiveInt,
 } from './context.js';
+import { noteAutomaticSummary } from '../sillybunny-request-errors.js';
 import { conversationData } from './conversation-data-browser.js';
 import { generateConversationRaw } from './generation.js';
 import { getConversationMessagesRevision } from './message-identity-utils.js';
@@ -75,6 +77,7 @@ export async function updateConversationMemorySummary(avatar = getCurrentCharAva
     }
     const sourceRevision = getConversationMessagesRevision(messages);
 
+    const name = getConversationChatName(conversationRecord?.id, chat?.id);
     memorySummaryBusyAvatars.add(memoryKey);
     try {
         const previousSummary = getConversationMemorySummary(avatar, { chatId, groupId, personaId });
@@ -102,15 +105,21 @@ export async function updateConversationMemorySummary(avatar = getCurrentCharAva
                 return false;
             }
             saveConversationMemorySummary(avatar, response.trim(), messages.length, { chatId, groupId, personaId });
+            noteAutomaticSummary(memoryKey, name, true);
             if (notify) {
                 toastr.success('Conversation memory refreshed');
             }
             return true;
         }
+        if (!notify) {
+            noteAutomaticSummary(memoryKey, name, false);
+        }
     } catch (error) {
         console.warn('Conversation Mode: memory summary update failed', error);
         if (notify) {
             toastr.warning('Conversation memory refresh failed. Check console for details.');
+        } else {
+            noteAutomaticSummary(memoryKey, name, false);
         }
     } finally {
         memorySummaryBusyAvatars.delete(memoryKey);

@@ -1,6 +1,9 @@
-import { describe, expect, test } from '@jest/globals';
-import { createEditorDraftStore } from '/scripts/sillybunny-editor/drafts.js';
+import { describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { createEditorSession, DIRTY_DEBOUNCE_MS, DRAFT_INTERVAL_MS } from '/scripts/sillybunny-editor/session.js';
+
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
+const { createEditorDraftStore } = await import('/scripts/sillybunny-editor/drafts.js');
 
 function createDelayedSave() {
     let snapshot = { name: 'Saved' };

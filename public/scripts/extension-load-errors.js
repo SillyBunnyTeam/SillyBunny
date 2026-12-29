@@ -1,3 +1,6 @@
+import { t } from './i18n.js';
+import { hasNotice, raiseNotice, withdrawNotice } from './sillybunny-request-errors.js';
+
 const UNKNOWN_EXTENSION_LOAD_ERROR = 'Unknown extension load error';
 
 function isNonEmptyString(value) {
@@ -97,4 +100,60 @@ export function createExtensionScriptLoadError(name, url, event) {
     error.extensionScriptUrl = targetUrl;
 
     return error;
+}
+
+const REPORTED_KEY = 'sillybunny_failed_extensions_reported';
+const FAILED_NOTICE = 'failed-extensions';
+
+/** @returns {string[]} The names that the last start reported. A stored value that is no list counts as none. */
+function readReported(storage) {
+    try {
+        const names = JSON.parse(storage.getItem(REPORTED_KEY) || '[]');
+        return Array.isArray(names) ? names : [];
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * Tells the user which extensions that are switched on did not load. The same extensions are reported once, and not at each start.
+ * A later activation, such as the one that follows the connection to Extras, brings a message that is still there up to date.
+ * @param {string[]} names Their display names.
+ * @param {() => unknown} showDetails Opens the list of extensions, which has the reasons.
+ * @param {Pick<Storage, 'getItem'|'setItem'>} storage Remembers what was reported, for the account.
+ */
+export function reportFailedExtensions(names, showDetails, storage) {
+    const reported = readReported(storage);
+    if (names.length !== reported.length || names.some(name => !reported.includes(name))) {
+        storage.setItem(REPORTED_KEY, JSON.stringify(names));
+    }
+    if (!names.length) {
+        withdrawNotice(FAILED_NOTICE);
+        return;
+    }
+    if (names.every(name => reported.includes(name)) && !hasNotice(FAILED_NOTICE)) {
+        return;
+    }
+    raiseNotice(FAILED_NOTICE, {
+        type: 'warning',
+        title: names.length === 1 ? t`1 extension could not be loaded` : t`${names.length} extensions could not be loaded`,
+        text: names.join(', '),
+        button: { label: t`Show Details`, run: showDetails },
+    });
+}
+
+/**
+ * An extension that was updated or switched needs a reload, which the user can start from the message. The message stays when the
+ * user decides not to leave the page yet.
+ * @param {string} extensionName Its folder.
+ * @param {(name: string) => string} describe Gives the title.
+ */
+export function raiseReloadNotice(extensionName, describe) {
+    raiseNotice(`extension-reload:${extensionName}`, {
+        type: 'success',
+        title: describe(extensionName.replace(/^\//, '')),
+        text: t`Reload the page to apply pending extension updates`,
+        button: { label: t`Reload`, run: async () => (await import('./sillybunny-safe-reload.js')).reloadSafely() },
+        staysAfterButton: true,
+    });
 }

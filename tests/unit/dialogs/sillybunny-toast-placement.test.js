@@ -30,6 +30,7 @@ import {
     sheetToastInset,
     sheetsAbove,
     stackOffset,
+    toastOverCentre,
     updateToastPlacement,
 } from '../../../public/scripts/sillybunny-toast-placement.js';
 
@@ -62,6 +63,23 @@ describe('the composer', () => {
         expect(composerInset({ top: 900, bottom: 1000, height: 100 }, 800)).toBe(0);
         expect(composerInset({ top: -200, bottom: -100, height: 100 }, 800)).toBe(0);
         expect(composerInset(null, 800)).toBe(0);
+    });
+});
+
+describe('a toast that the open notification centre reaches', () => {
+    // A window of 900px with a composer of 60px, and a toast of 46px that has 82px with its margins.
+    const measures = { layoutHeight: 900, inset: 60, extent: 82 };
+
+    test('at the bottom goes above the footer, and stays where a shorter panel leaves it clear', () => {
+        expect(toastOverCentre({ ...measures, edge: 'bottom', panelBottom: 892, baseTop: 846 })).toEqual({ inset: 54 + 6 });
+        expect(toastOverCentre({ ...measures, edge: 'bottom', panelBottom: 800, baseTop: 700 })).toEqual({ inset: 200 });
+        expect(toastOverCentre({ ...measures, edge: 'bottom', panelBottom: 758, baseTop: 700 })).toBeNull();
+    });
+
+    test('at the top goes below the panel, and above the footer where the window has no room', () => {
+        expect(toastOverCentre({ ...measures, edge: 'top', panelBottom: 758, baseTop: 700 })).toEqual({ top: 758 });
+        // The toast has 24px above it in the strip and 12px below it, and keeps 24px from the footer.
+        expect(toastOverCentre({ ...measures, edge: 'top', panelBottom: 759, baseTop: 700 })).toEqual({ top: 700 - 82 - 12 });
     });
 });
 

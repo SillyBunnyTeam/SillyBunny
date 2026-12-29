@@ -45,6 +45,9 @@ import { isTemporaryChat } from '../../sillybunny-temporary-chat-state.js';
 // SillyBunny: The shared alert keeps vector-index deletion Cancel-focused and non-default.
 import { openAlert } from '../../sillybunny-editor/dialog.js';
 import { t } from '../../i18n.js';
+import { openExtensionSettings } from '../../sillybunny-home/shell-targets.js'; // SillyBunny: the message of a finished run opens the settings.
+import { describeOpenChat } from '../../server-generations.js'; // SillyBunny: names the chat in the message of its run.
+import { raiseNotice, withdrawNotice } from '../../sillybunny-request-errors.js'; // SillyBunny: a run has one entry in the notification centre.
 import { adoptPositionRadios } from '../../sillybunny-editor/adapters/utility-dialogs.js'; // SillyBunny: the injection positions are select rows.
 
 // SillyBunny: no chat id while the chat is temporary, so its chat collection is never listed, filled, queried or purged.
@@ -225,6 +228,11 @@ async function onVectorizeAllClick() {
             return;
         }
 
+        // SillyBunny: the message of the run can be read after another chat was opened.
+        const { key, name } = describeOpenChat();
+        const notice = `vectorize:${key}`;
+        withdrawNotice(notice); // SillyBunny: a new run replaces the result of the last one.
+
         // Clear all cached summaries to ensure that new ones are created
         // upon request of a full vectorise
         cachedSummaries.clear();
@@ -245,8 +253,15 @@ async function onVectorizeAllClick() {
             }
 
             const startTime = Date.now();
-            const remaining = await synchronizeChat(batchSize);
+            const isStillOpen = () => describeOpenChat().key === key && settings.enabled_chats; // SillyBunny: two characters can have chats with the same name.
+            const remaining = await synchronizeChat(batchSize, isStillOpen);
             const elapsed = Date.now() - startTime;
+
+            // SillyBunny: the progress line goes the same way at the end, so a run that stops says so.
+            if (remaining === undefined || !isStillOpen()) {
+                raiseNotice(notice, { type: 'warning', title: t`Vectorization of “${name}” stopped`, text: t`Open the chat and run Vectorize All again` });
+                throw new Error(remaining === undefined ? 'Another process blocked the vectorization' : 'Chat changed');
+            }
 
             if (remaining === null) {
                 // synchronizeChat already surfaced a toast; bail out of the loop.
@@ -271,13 +286,12 @@ async function onVectorizeAllClick() {
 
             $('#vectorize_progress_percent').text(processedPercent);
             $('#vectorize_progress_eta').text(remainingTime);
-
-            if (chatId !== getCurrentChatId()) {
-                throw new Error('Chat changed');
-            }
         }
         if (skippedHashes.size > 0) {
             toastr.warning(`${skippedHashes.size} message(s) skipped due to errors. Click Vectorize All again to retry.`, 'Vectorization partial');
+        } else {
+            // SillyBunny: a run can take minutes, and a click opens the settings, so the notification centre keeps the result.
+            raiseNotice(notice, { type: 'success', title: t`Vectorization successful`, text: t`All messages of “${name}” vectorized`, onclick: () => openExtensionSettings('.vectors_settings') });
         }
     } catch (error) {
         console.error('Vectors: Failed to vectorize all', error);
@@ -449,7 +463,7 @@ async function summarize(hashedMessages, endpoint = 'main', { skipOnFailure = fa
     return hashedMessages;
 }
 
-async function synchronizeChat(batchSize = 5) {
+async function synchronizeChat(batchSize = 5, isStillWanted = () => true) { // SillyBunny: Vectorize All stops when its chat is no longer open.
     if (!settings.enabled_chats) {
         return -1;
     }
@@ -458,8 +472,9 @@ async function synchronizeChat(batchSize = 5) {
         await waitUntilCondition(() => !syncBlocked && !is_send_press, 1000);
     } catch {
         console.log('Vectors: Synchronization blocked by another process');
-        return -1;
+        return undefined; // SillyBunny: -1 also means that nothing is left to do.
     }
+    if (!isStillWanted()) return undefined; // SillyBunny: another chat was opened during the wait.
 
     try {
         syncBlocked = true;
@@ -1770,7 +1785,8 @@ async function onVectorizeAllFilesClick() {
         }
 
         if (allSuccess) {
-            toastr.success(t`All files vectorized`, 'Vectorization successful');
+            // SillyBunny: as above, with the settings behind a click.
+            raiseNotice('vectorize-files', { type: 'success', title: t`Vectorization successful`, text: t`All files vectorized`, onclick: () => openExtensionSettings('.vectors_settings') });
         } else {
             toastr.warning(t`Some files failed to vectorize. Check browser console for more details.`, 'Vector Storage');
         }

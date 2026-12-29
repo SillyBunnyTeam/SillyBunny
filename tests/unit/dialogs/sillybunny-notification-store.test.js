@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { NOTIFICATION_LIMIT, createNotificationStore } from '../../../public/scripts/sillybunny-toast-notification.js';
+import { MESSAGE, NOTIFICATION_LIMIT, createNotificationStore } from '../../../public/scripts/sillybunny-toast-notification.js';
 
 const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
 
@@ -13,19 +13,29 @@ function message(name, { type = 'error', text = `${name} text`, button = '', ...
     const element = document.createElement('div');
     element.className = `toast toast-${type}`;
     element.innerHTML = `<div class="toast-title">${name}</div><div class="toast-message">${text}${button}</div>`;
-    const entry = { element, type, options: {}, critical: false, routine: false, ...rest };
+    const entry = { element, type, options: {}, state: MESSAGE.WAITING, critical: false, routine: false, ...rest };
     entry.dismiss = jest.fn(() => {
-        store.forget(element);
-        element.remove();
+        entry.state = MESSAGE.LEAVING;
+        entry.goesTo = MESSAGE.GONE;
+        store.remove(element, () => {
+            entry.state = MESSAGE.GONE;
+            store.forget(element);
+            element.remove();
+        });
     });
     return entry;
+}
+
+function enter(entry) {
+    entry.state = MESSAGE.LISTED;
+    store.enter(entry.element);
 }
 
 /** Raises a message that gets no banner, or whose banner is over. */
 function listed(name, options) {
     const entry = message(name, options);
     store.raise(entry);
-    store.enter(entry.element);
+    enter(entry);
     return entry;
 }
 
@@ -52,7 +62,7 @@ describe('the entries', () => {
         listed('Third');
         expect(names()).toEqual(['Third', 'Second']);
 
-        store.enter(slow.element);
+        enter(slow);
         expect(names()).toEqual(['Third', 'Second', 'Slow']);
         expect(cards()).toEqual(['Third', 'Second', 'Slow']);
     });
@@ -71,7 +81,7 @@ describe('the entries', () => {
         listed('Newer');
         jest.setSystemTime(3000);
         store.renew(older.element);
-        store.enter(older.element);
+        enter(older);
         expect(store.entries.map(({ time }) => time)).toEqual([3000, 2000]);
         expect(cards()).toEqual(['Older', 'Newer']);
     });
@@ -89,6 +99,20 @@ describe('the entries', () => {
         expect(names().at(-1)).toBe('1');
     });
 
+    test('lose the oldest one that is not critical when the list is full, and never the newest of these', () => {
+        store = createNotificationStore({ limit: 3 });
+        listed('Critical 1', { critical: true });
+        listed('A');
+        listed('B');
+        listed('Critical 2', { critical: true });
+        expect(names()).toEqual(['Critical 2', 'B', 'Critical 1']);
+        listed('Critical 3', { critical: true });
+        listed('Critical 4', { critical: true });
+        expect(names()).toEqual(['Critical 4', 'Critical 3', 'Critical 2', 'B', 'Critical 1']);
+        listed('C');
+        expect(names()).toEqual(['C', 'Critical 4', 'Critical 3', 'Critical 2', 'Critical 1']);
+    });
+
     test('a banner that shows or waits does not count against the limit and is not dropped for it', () => {
         store = createNotificationStore({ limit: 2 });
         const banner = message('Banner');
@@ -99,15 +123,22 @@ describe('the entries', () => {
         expect(banner.dismiss).not.toHaveBeenCalled();
     });
 
-    test('go when their caller removes the card itself', async () => {
+    test('are looked through when a caller removes a card, from the list or on its way there', async () => {
+        const findLost = jest.fn();
+        store = createNotificationStore({ findLost });
         const entry = listed('Failed');
-        const listener = jest.fn();
-        store.subscribe(listener);
+        const holder = document.createElement('div');
+        store.panel.append(holder);
+        store.watchHolder(holder);
+        holder.append(listed('On its way').element);
+        await Promise.resolve();
+        findLost.mockClear();
         entry.element.remove();
         await Promise.resolve();
-        expect(names()).toEqual([]);
-        expect(store.has(entry.element)).toBe(false);
-        expect(listener).toHaveBeenCalled();
+        expect(findLost).toHaveBeenCalledTimes(1);
+        holder.firstElementChild.remove();
+        await Promise.resolve();
+        expect(findLost).toHaveBeenCalledTimes(2);
     });
 
     test('all go with clear(), and a banner stays', () => {
@@ -125,17 +156,19 @@ describe('a repeated message', () => {
     const button = '<button type="button">Retry</button>';
 
     test.each([
-        ['an error with the same words', {}, true],
-        ['a critical error with a button', { critical: true, button }, true],
-        ['a warning with a button', { type: 'warning', button }, true],
-        ['an info message without an action', { type: 'info' }, true],
-        ['an info message with a button, which can be about another thing', { type: 'info', button }, false],
-        ['a success message with a click action', { type: 'success', options: { onclick: () => {} } }, false],
-    ])('%s', (name, options, repeats) => {
+        ['an error with the same words', {}, {}, true],
+        ['an info message without an action', { type: 'info' }, {}, true],
+        ['a critical error of an ordinary one', {}, { critical: true }, true],
+        ['an ordinary error of a critical one', { critical: true }, { critical: false }, false],
+        ['a critical error with a button, which can be about another thing', { critical: true, button }, {}, false],
+        ['an info message with a button', { type: 'info', button }, {}, false],
+        ['a warning with a link', { type: 'warning', button: '<a href="#">Retry</a>' }, {}, false],
+        ['a success message with a click action', { type: 'success', options: { onclick: () => {} } }, {}, false],
+    ])('%s', (name, options, changes, repeats) => {
         const older = listed('Chat not saved', options);
-        const newer = message('Chat not saved', options);
+        const newer = message('Chat not saved', { ...options, ...changes });
         store.raise(newer);
-        expect(store.repeatOf(newer)).toBe(repeats ? older : null);
+        expect(store.repeatsOf(newer)).toEqual(repeats ? [older] : []);
     });
 
     test('has the same kind, title and text', () => {
@@ -146,8 +179,21 @@ describe('a repeated message', () => {
             message('Chat not saved', { text: 'Another reason' }),
         ]) {
             store.raise(other);
-            expect(store.repeatOf(other)).toBeNull();
+            expect(store.repeatsOf(other)).toEqual([]);
         }
+    });
+
+    test('is read as the two cards are now, and not one that is on its way out', () => {
+        const older = listed('Chat not saved');
+        const newer = message('Chat not saved');
+        store.raise(newer);
+        older.element.querySelector('.toast-message').innerHTML += button;
+        expect(store.repeatsOf(newer)).toEqual([]);
+        older.element.querySelector('button').remove();
+        expect(store.repeatsOf(newer)).toEqual([older]);
+        older.state = MESSAGE.LEAVING;
+        older.goesTo = MESSAGE.GONE;
+        expect(store.repeatsOf(newer)).toEqual([]);
     });
 });
 
@@ -157,7 +203,7 @@ describe('the indicator', () => {
         expect(store.indicator).toBe('none');
         store.raise(entry);
         expect(store.indicator).toBe('none');
-        store.enter(entry.element);
+        enter(entry);
         expect(store.indicator).toBe('unseen');
     });
 
@@ -193,7 +239,7 @@ describe('the open list', () => {
         store = createNotificationStore({
             takeBanner(entry) {
                 taken.push(entry);
-                store.enter(entry.element);
+                enter(entry);
             },
         });
         const banners = ['A', 'B'].map(name => message(name));
@@ -215,7 +261,7 @@ describe('the open list', () => {
 
         const remove = jest.fn();
         store.remove(entry.element, remove);
-        expect(open.leave).toHaveBeenCalledWith(entry.element, remove, { animate: true });
+        expect(open.leave).toHaveBeenCalledWith(entry.element, remove, { animate: true, next: null });
         store.close();
         store.remove(entry.element, remove);
         expect(open.leave).toHaveBeenCalledTimes(1);
@@ -227,20 +273,26 @@ describe('the open list', () => {
         const open = view();
         store.open(open);
         const oldest = listed('Oldest');
-        oldest.dismiss = () => {
-            store.forget(oldest.element);
-            store.remove(oldest.element, () => oldest.element.remove());
-        };
-        listed('Newest');
-        expect(open.leave).toHaveBeenCalledWith(oldest.element, expect.any(Function), { animate: false });
+        const newest = listed('Newest');
+        expect(open.leave).toHaveBeenCalledWith(oldest.element, expect.any(Function), { animate: false, next: newest.element });
         expect(names()).toEqual(['Newest']);
     });
 
+    test('hears which entry follows the one that goes: the next, or the one before it', () => {
+        const open = view();
+        store.open(open);
+        const [third, second, first] = ['Third', 'Second', 'First'].map(name => listed(name));
+        const nextOf = (entry) => {
+            entry.dismiss();
+            return open.leave.mock.calls.at(-1)[2].next;
+        };
+        expect(nextOf(second)).toBe(third.element);
+        expect(nextOf(third)).toBe(first.element);
+        expect(nextOf(first)).toBeNull();
+    });
+
     test('drops a routine message whose banner had shown as it closes, and keeps one that never had a banner', () => {
-        const shown = message('Shown', { type: 'info', routine: true });
-        store.raise(shown);
-        store.bannerShown(shown.element);
-        store.enter(shown.element);
+        listed('Shown', { type: 'info', routine: true, bannered: true });
         listed('Never shown', { type: 'info', routine: true });
         store.open(view());
         expect(names()).toEqual(['Never shown', 'Shown']);
@@ -254,6 +306,22 @@ describe('Do Not Disturb', () => {
         store.setDoNotDisturb(true);
         expect(store.allowsBanner(message('Ordinary'))).toBe(false);
         expect(store.allowsBanner(message('Critical', { critical: true }))).toBe(true);
+    });
+
+    test('retires the ordinary banners as it comes on, here or in another tab, and not as it goes off', () => {
+        const retired = [];
+        store = createNotificationStore({ retireBanner: entry => retired.push(entry) });
+        store.start();
+        const [first, second] = [message('Shown', { state: MESSAGE.SHOWN }), message('Waiting')];
+        [first, second, message('Critical', { critical: true }), message('Leaving', { state: MESSAGE.LEAVING })].forEach(store.raise);
+        listed('Listed');
+        store.setDoNotDisturb(true);
+        expect(retired).toEqual([first, second]);
+        store.setDoNotDisturb(false);
+        expect(retired).toHaveLength(2);
+        localStorage.setItem(DO_NOT_DISTURB_KEY, 'true');
+        window.dispatchEvent(new StorageEvent('storage', { key: DO_NOT_DISTURB_KEY, newValue: 'true' }));
+        expect(retired).toHaveLength(4);
     });
 
     test('is remembered by the browser', () => {

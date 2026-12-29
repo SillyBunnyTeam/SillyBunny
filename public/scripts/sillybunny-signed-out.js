@@ -8,9 +8,11 @@
 
 import { getCurrentChatId, getRequestHeaders, refreshCsrfToken, saveChatConditional, saveSettings } from '../script.js';
 import { t } from './i18n.js';
+import { raiseNotice, withdrawNotice } from './sillybunny-request-errors.js';
 
-/** The message, or null when there is none. The Sign In button also ends it. @type {any} */
-let message = null;
+const NOTICE = 'signed-out';
+/** The user went to the login page, which ends the message. */
+let isSigningIn = false;
 let isSignedOut = false;
 /** @type {Promise<void>|null} */
 let checking = null;
@@ -18,19 +20,19 @@ let checking = null;
 const waiting = [];
 
 function showMessage() {
-    const signIn = document.createElement('button');
-    signIn.type = 'button';
-    signIn.className = 'menu_button';
-    signIn.textContent = t`Sign In`;
-    signIn.addEventListener('click', () => {
-        message = null;
-        window.open('/login', '_blank', 'noopener');
+    raiseNotice(NOTICE, {
+        type: 'warning',
+        title: t`Your account was signed out`,
+        text: t`Your changes will not be saved until the next sign-in`,
+        critical: true,
+        button: {
+            label: t`Sign In`,
+            run: () => {
+                isSigningIn = true;
+                window.open('/login', '_blank', 'noopener');
+            },
+        },
     });
-    const text = document.createElement('div');
-    text.textContent = t`Your changes will not be saved until the next sign-in`;
-    const content = document.createElement('div');
-    content.append(text, signIn);
-    message = toastr.warning(content, t`Your account was signed out`, { escapeHtml: false, timeOut: 0, extendedTimeOut: 0 });
 }
 
 /** Says once that the account of this page is not signed in, and looks for a sign-in when the user comes back to the page. */
@@ -66,8 +68,12 @@ async function renewToken() {
     const staleToken = getToken();
     const token = await refreshCsrfToken();
     if (token === null) {
-        if (!isSignedOut) showSignedOut();
-        else if (message === null) showMessage();
+        if (!isSignedOut) {
+            showSignedOut();
+        } else if (isSigningIn) {
+            isSigningIn = false;
+            showMessage();
+        }
         return;
     }
     // The token was good, so the refusal had another cause, and another save would only be refused again.
@@ -77,8 +83,8 @@ async function renewToken() {
     isSignedOut = false;
     window.removeEventListener('focus', onReturn);
     document.removeEventListener('visibilitychange', onReturn);
-    if (message) toastr.clear(message, { force: true });
-    message = null;
+    isSigningIn = false;
+    withdrawNotice(NOTICE);
     waiting.splice(0).forEach(resolve => resolve());
     void saveOpenPage().catch(error => console.warn('Could not save after the sign-in:', error));
 }

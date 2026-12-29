@@ -313,10 +313,18 @@ The list under the top bar's title is a surface of its own. What it looks like i
 - **A column of sections:** the entries are one section of the view, and the footer stays below it. The picture of an
   entry comes from `pictureOf()`.
 
+- **What a message is about:** a `toastr` call takes the option `about`, which toastr ignores. It is a string that names the one
+  thing the message is about, such as `chat:Maren.png/2026-12-29`. The newest message about a thing takes the place of the
+  older one, whatever its type, words and buttons are, and two messages with the same words about two things stay two. Without
+  `about`, type, title and text decide, and a message that offers an action is never a repeat. A toast has no place in the
+  list, so it takes no one's place.
 - **Not a menu:** it does not use `openPopover()`, because that turns into a bottom sheet in the mobile layout and this
   list stays a panel under the top bar at every width. It is not modal: it has `role="dialog"` without `aria-modal`, and
   the page behind it stays usable.
-- **One at a time:** opening it closes an open menu, picker or popover, and opening one of those closes it.
+- **One at a time:** opening it closes an open menu, picker or popover, the composer's menus too
+  (`closeShownMenus()`), and opening one of those closes it.
+- **The first open loads it:** Escape, a press elsewhere and a modal dialog give up on an open that is still loading
+  (`holdUntilGivenUp()`, which the quick switcher uses too).
 - **Not in the dialog layer:** it is not a `<dialog>`, so `getTopmostDialog()` and the page chain do not list it. A modal
   dialog makes the title inert, so the list cannot open under one.
 - **Escape and Back:** both close it before anything behind it.

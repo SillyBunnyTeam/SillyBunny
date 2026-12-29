@@ -2,6 +2,7 @@
 /* global globalThis, toastr */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom uses synchronous DOM assertions. */
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 
 let onlineStatus = 'Connected';
 let currentAvatar = 'Nova.png';
@@ -40,6 +41,8 @@ await jest.unstable_mockModule('../../../public/scripts/chats.js', () => ({
     appendFileContent,
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
+    getCharacterForAvatar: () => ({ name: 'Nova' }),
+    getConversationName: () => 'The Crew',
     ensureDirectConversation,
     getConversationGroupIdForAvatar: () => currentGroupId,
     getConversationPersonaId: () => currentPersonaId,
@@ -279,6 +282,49 @@ describe('submitConversationInput concurrency and draft safety', () => {
         expect(appendFileContent).toHaveBeenCalledTimes(1);
         expect(promptContext).toContain('Attached file: notes.txt');
         expect(promptContext).toContain('Attached file text: Contents of notes.txt');
+    });
+
+    describe('a message that could not be sent', () => {
+        const NOT_SENT = 'error | Message to Nova could not be sent | Your message remains saved';
+        const fail = () => Promise.reject(new Error('Failed to fetch'));
+
+        beforeEach(() => {
+            globalThis.toastr = createToastrRecorder();
+            jest.spyOn(console, 'error').mockImplementation(() => {});
+        });
+
+        test.each([
+            ['the conversation could not be made', () => { conversationRecord = null; ensureDirectConversation.mockImplementationOnce(fail); }],
+            ['the chat did not load', () => ensureConversationChatLoaded.mockImplementationOnce(fail)],
+            ['the chat is gone', () => ensureConversationChatLoaded.mockResolvedValueOnce(null)],
+            ['the chat did not take it', () => appendConversationChatMessage.mockReturnValueOnce(null)],
+        ])('raises one notification when %s, and the next message that is sent withdraws it', async (name, breakOnce) => {
+            for (let attempt = 0; attempt < 2; attempt++) {
+                breakOnce();
+                input.value = 'Hello Nova';
+                await submitConversationInput();
+                expect(input.value).toBe('Hello Nova');
+                expect(globalThis.toastr.lines()).toEqual([NOT_SENT]);
+            }
+
+            await submitConversationInput();
+            expect(input.value).toBe('');
+            expect(globalThis.toastr.live).toEqual([]);
+        });
+
+        test('says nothing of a message when the user asked only for a reply', async () => {
+            ensureConversationChatLoaded.mockImplementationOnce(fail);
+            await submitConversationInput();
+            expect(globalThis.toastr.live).toEqual([]);
+        });
+
+        test('names the group', async () => {
+            currentGroupId = 'conv_group';
+            ensureConversationChatLoaded.mockResolvedValueOnce(null);
+            input.value = 'Hello all';
+            await submitConversationInput();
+            expect(globalThis.toastr.live[0].title).toBe('Message to The Crew could not be sent');
+        });
     });
 
     describe('a message that the chat does not take', () => {

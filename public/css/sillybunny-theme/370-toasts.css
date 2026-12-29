@@ -24,7 +24,7 @@
 
 #sb-toast-overlay:is(.toast-top-left, .toast-top-center, .toast-top-right) {
     top: var(--sb-toast-cb-top, 0px);
-    margin-top: var(--sb-topbar-layout-offset, var(--topBarBlockSize));
+    margin-top: var(--sb-toast-top-inset, var(--sb-topbar-layout-offset, var(--topBarBlockSize)));
     clip-path: inset(0 -100vmax -100vmax);
 }
 

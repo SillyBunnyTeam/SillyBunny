@@ -190,6 +190,7 @@ await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/media.js'), 
     getParticipantNamesForDisplay: () => [],
     renderConversationParticipantStack: jest.fn(),
 }));
+await jest.unstable_mockModule(pub('scripts/sillybunny-connection-notices.js'), () => ({ notifyNotConnected: jest.fn() }));
 await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/timers.js'), () => ({
     clearConversationTimeouts: jest.fn(() => { mockEnv.scheduledTimeouts.length = 0; }),
     setConversationTimeout: jest.fn(fn => {

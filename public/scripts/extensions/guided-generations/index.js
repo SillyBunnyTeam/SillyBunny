@@ -19,6 +19,7 @@ import {
     shouldWarnOldExtensionDeprecated,
 } from './scripts/legacyForkWarning.js';
 import { simpleSend } from './scripts/simpleSend.js';
+import { notificationStore } from '../../sillybunny-toast-motion.js';
 
 const oldExtensionKey = 'GuidedGenerations-Extension';
 const oldExtensionName = 'third-party/GuidedGenerations-Extension';
@@ -124,18 +125,19 @@ function maybeWarnOldExtensionDeprecated() {
         return;
     }
 
-    toastr.warning(
+    const toast = toastr.warning(
         'The old Guided Generations fork is deprecated and can conflict with the native Guided Generations port. Uninstall or disable the third-party fork.',
         'Guided Generations fork deprecated',
-        {
-            timeOut: 0,
-            extendedTimeOut: 0,
-            tapToDismiss: false,
-            closeButton: true,
-            preventDuplicates: true,
-            onCloseClick: () => markOldExtensionWarningDismissed(),
-        },
+        { tapToDismiss: false, preventDuplicates: true },
     );
+    // Dismiss, Delete and Clear all mean that the user has seen it. A message that only times out stays in the notification centre.
+    const element = toast?.[0];
+    const stopWatching = notificationStore.subscribe(() => {
+        if (element && !notificationStore.has(element)) {
+            stopWatching();
+            markOldExtensionWarningDismissed();
+        }
+    });
 }
 
 function setElementValue(element, value) {

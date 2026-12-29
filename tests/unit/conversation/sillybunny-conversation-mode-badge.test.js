@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 // What the page tells the control for the chat mode in the top bar (`sillybunny-tabs.js` draws it): the unread count of
 // the conversations, while the user is not in Conversation Mode. The mode publishes the count and its name, and the bar
@@ -17,15 +18,18 @@ const conversationState = {
     originalFaviconHref: '',
 };
 
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ playMessageSound: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/lazy-parts.js', () => ({ selectConversation: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/constants.js', () => ({
     CHROME_IDS: { listToggle: 'list-toggle' },
+    CONVERSATION_OPENED_EVENT: 'sb:conversation-opened',
     CONVERSATION_UNREAD_CHANGED_EVENT: UNREAD_CHANGED,
     CONVERSATION_UNREAD_DATASET: { text: TEXT, name: NAME },
     SAFE_TOAST_OPTIONS: {},
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
+    getConversationName: () => 'Nova',
     clearLegacyConversationUnreadStorage: () => 0,
     getCharacterForAvatar: () => null,
     getConversationGroupIdForAvatar: () => '',

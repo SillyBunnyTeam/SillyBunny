@@ -296,6 +296,37 @@ describe('server-owned chat generations', () => {
         expect(callsTo(CLAIM_URL)).toHaveLength(1);
     });
 
+    describe('says that the request has left', () => {
+        const send = async (answer, { stopFirst = false, stopLater = false } = {}) => {
+            const controller = new AbortController();
+            const onSent = jest.fn();
+            registerGenerationCommitPlan(controller.signal, null, onSent);
+            fetchMock.mockImplementation(answer);
+            if (stopFirst) controller.abort();
+            const request = () => fetchResumable('/generate', { method: 'POST', headers: {}, body: '{}', signal: controller.signal })
+                .then(response => response.text()).catch(() => undefined);
+            const first = request();
+            if (stopLater) controller.abort();
+            await first;
+            await request();
+            return onSent.mock.calls.length;
+        };
+        const answers = status => async () => new Response('{}', { status });
+        const waits = (_url, { signal }) => new Promise((_resolve, reject) => {
+            if (signal.aborted) reject(signal.reason);
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+
+        test.each([
+            ['once for an answer', answers(200), {}, 1],
+            ['once for a refusal', answers(429), {}, 1],
+            ['once for a reply that is stopped while the model writes it', waits, { stopLater: true }, 1],
+            ['never for one that was stopped before', waits, { stopFirst: true }, 0],
+        ])('%s', async (_name, answer, options, times) => {
+            expect(await send(answer, options)).toBe(times);
+        });
+    });
+
     test('retries a claim the server did not get before the reply ends', async () => {
         const controller = new AbortController();
         registerGenerationCommitPlan(controller.signal, PLAN);

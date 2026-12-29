@@ -77,6 +77,13 @@ describe('notifyNotConnected', () => {
         expect(toast.warning).toHaveBeenCalledTimes(2);
     });
 
+    test('says what it is about, so that the next one takes its place in the notification centre', () => {
+        const toast = createToast();
+        notifyNotConnected({ toast, openTarget: jest.fn() });
+        flagMissingKey(null, { toast });
+        expect(toast.warning.mock.calls.map(([, , { about }]) => about)).toEqual(['connection-notice:Not connected to API!', 'connection-notice:Missing key']);
+    });
+
     test('does not stack a second notice while the first is on screen', () => {
         const toast = createToast();
         notifyNotConnected({ toast, openTarget: jest.fn() });
@@ -141,7 +148,7 @@ describe('flagMissingKey', () => {
 });
 
 describe('notifyNoServerKey', () => {
-    test('names the server as text, stays, and offers the key that was used before', () => {
+    test('names the server as text, and offers the key that was used before', () => {
         const toast = createToast();
         const onUse = jest.fn();
         notifyNoServerKey({ server: '<b>host</b>', isDeleted: false, previousKey: 'Cloud key', onUse }, { toast });
@@ -149,7 +156,7 @@ describe('notifyNoServerKey', () => {
         const [message, title, options] = toast.warning.mock.calls[0];
         expect(title.textContent).toBe('<b>host</b>');
         expect(title.childElementCount).toBe(0);
-        expect(options).toMatchObject({ timeOut: 0, extendedTimeOut: 0 });
+        expect(options).not.toHaveProperty('timeOut');
         const body = message.querySelector('[data-sb-connection-notice]');
         expect(body.dataset.sbConnectionNotice).toBe(CONNECTION_NOTICE_KINDS.noServerKey);
         expect(body.textContent).toBe('No API key was sent to this server. Choose one in Manage API keys');

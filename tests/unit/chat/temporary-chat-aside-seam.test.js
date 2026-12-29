@@ -57,6 +57,7 @@ await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/conversation
     getCurrentGroupConversationMembers: jest.fn(() => []),
     getGroupAsideKey: jest.fn(() => ''),
 }));
+await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/notifications.js'), () => ({ reportMissedReminder: jest.fn() }));
 await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/members.js'), () => ({
     isCharacterMentionedInText: jest.fn(() => false),
 }));

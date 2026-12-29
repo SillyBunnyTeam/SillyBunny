@@ -801,7 +801,14 @@ export async function importScriptModule(options = {}) {
             noteSignedOut: jest.fn(),
             extractProviderMessage: jest.fn(() => ''),
             getThrownResponseFailure: jest.fn(() => null),
+            followNotificationStore: jest.fn(),
+            isWorkHeld: jest.fn(() => false),
+            markServerUpdate: jest.fn(),
+            noteDraftWrite: jest.fn(),
+            raiseNotice: jest.fn(),
+            runContinue: jest.fn((_chat, generate) => generate()),
             showRequestError: jest.fn(),
+            withdrawNotice: jest.fn(),
         },
         'scripts/secrets.js': {
             checkOpenRouterAuth: jest.fn(),
@@ -1147,6 +1154,7 @@ export async function importScriptModule(options = {}) {
             settleGenerationCommit: jest.fn(),
         },
         'scripts/server-generations.js': {
+            describeOpenChat: () => ({ key: 'chat', name: 'Chat', chat: { chat: {}, file: 'Chat' } }),
             createGenerationCommitPlan: jest.fn(() => null),
             initServerGenerations: jest.fn(),
             reloadServerCommittedReply: jest.fn(async () => false),

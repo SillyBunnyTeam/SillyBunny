@@ -14,7 +14,8 @@ import { debounce_timeout } from './constants.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { SimpleMutex } from './util/SimpleMutex.js';
 import { loadStylesheetAsync, prefetchAsset } from './dynamic-styles.js';
-import { createExtensionScriptLoadError, formatExtensionLoadError } from './extension-load-errors.js';
+import { createExtensionScriptLoadError, formatExtensionLoadError, raiseReloadNotice, reportFailedExtensions } from './extension-load-errors.js';
+import { raiseNotice, withdrawNotice } from './sillybunny-request-errors.js'; // SillyBunny: messages with an action, which stay in the notification centre.
 import { setIconBusy, spinnerMarkup } from './sillybunny-editor/status-page.js'; // SillyBunny: the shared spinner
 import {
     EXTENSION_BOOT_ACTIVATION_ACTION,
@@ -97,6 +98,8 @@ function escapeCssAttributeValue(value) {
  * @type {Set<string>}
  */
 const extensionLoadErrors = new Set();
+/** SillyBunny: the display names of the extensions that are switched on and did not load. */
+const failedExtensionNames = new Set();
 
 // SillyBunny: extensions append settings UI into shared columns; keep that surface resilient.
 const extensionSettingsHostIds = ['extensions_settings', 'extensions_settings2'];
@@ -1298,6 +1301,7 @@ export async function getManifests(names, inlineManifests = null) {
  */
 async function activateExtensions() {
     extensionLoadErrors.clear();
+    failedExtensionNames.clear(); // SillyBunny: for the message about the extensions that did not load.
     const clientVersion = CLIENT_VERSION.split(':')[1].replace(/^v/, '');
     const extensions = sortExtensionBootEntries(Object.entries(manifests));
     const extensionNames = extensions.map(x => x[0]);
@@ -1357,6 +1361,7 @@ async function activateExtensions() {
                     .catch(err => {
                         const loadError = formatExtensionLoadError(err);
                         console.error('Could not activate extension', name, loadError, err);
+                        failedExtensionNames.add(displayName); // SillyBunny: as above.
                         extensionLoadErrors.add(t`Extension "${displayName}" failed to load: ${loadError}`);
                     })
                     .finally(() => {
@@ -1378,21 +1383,26 @@ async function activateExtensions() {
             }
         } else if (activationState.action === EXTENSION_BOOT_ACTIVATION_ACTION.MISSING_MODULES) {
             console.warn(t`Extension "${name}" did not load. Missing required Extras module(s): "${activationState.missingModules.join(', ')}"`);
+            failedExtensionNames.add(displayName); // SillyBunny: as above.
             extensionLoadErrors.add(t`Extension "${displayName}" did not load. Missing required Extras module(s): "${activationState.missingModules.join(', ')}"`);
         } else if (activationState.action === EXTENSION_BOOT_ACTIVATION_ACTION.DISABLED_DEPENDENCIES) {
             console.warn(t`Extension "${name}" did not load. Required extensions exist but are disabled: "${activationState.disabledDependencies.join(', ')}". Enable them first, then reload.`);
+            failedExtensionNames.add(displayName); // SillyBunny: as above.
             extensionLoadErrors.add(t`Extension "${displayName}" did not load. Required extensions exist but are disabled: "${activationState.disabledDependencies.join(', ')}". Enable them first, then reload.`);
         } else if (activationState.action === EXTENSION_BOOT_ACTIVATION_ACTION.MISSING_DEPENDENCIES) {
             console.warn(t`Extension "${name}" did not load. Missing required extensions: "${activationState.missingDependencies.join(', ')}"`);
+            failedExtensionNames.add(displayName); // SillyBunny: as above.
             extensionLoadErrors.add(t`Extension "${displayName}" did not load. Missing required extensions: "${activationState.missingDependencies.join(', ')}"`);
         } else if (activationState.action === EXTENSION_BOOT_ACTIVATION_ACTION.CLIENT_VERSION_UNSUPPORTED) {
             console.warn(t`Extension "${name}" did not load. Requires ST client version ${minClientVersion}, but current version is ${clientVersion}.`);
+            failedExtensionNames.add(displayName); // SillyBunny: as above.
             extensionLoadErrors.add(t`Extension "${displayName}" did not load. Requires ST client version ${minClientVersion}, but current version is ${clientVersion}.`);
         }
     }
 
     await Promise.allSettled(promises);
     $('#extensions_details').toggleClass('warning', extensionLoadErrors.size > 0);
+    reportFailedExtensions([...failedExtensionNames], showExtensionsDetails, accountStorage); // SillyBunny: the button of the panel is out of sight.
 }
 
 async function connectClickHandler() {
@@ -2110,6 +2120,7 @@ async function updateExtension(extensionName, quiet, timeout = null) {
         }
 
         const data = await response.json();
+        withdrawNotice(`extension-update:${extensionName}`); // SillyBunny: the server answered this time.
 
         if (!quiet) {
             void showExtensionsDetails();
@@ -2122,10 +2133,13 @@ async function updateExtension(extensionName, quiet, timeout = null) {
         } else {
             const fullExtensionName = extensionName.startsWith('third-party') ? extensionName : `third-party${extensionName}`;
             await callExtensionHook(fullExtensionName, 'update');
-            toastr.success(t`Extension ${extensionName} updated to ${data.shortCommitHash}`, t`Reload the page to apply updates`);
+            // SillyBunny: an automatic update runs during the start, so the message keeps its Reload button in the notification centre.
+            raiseReloadNotice(extensionName, name => t`Extension ${name} updated to ${data.shortCommitHash}`);
         }
     } catch (error) {
         console.error('Extension update error:', error);
+        // SillyBunny: an update that the user started says why it ended. An automatic one would raise a message for each extension of an offline start.
+        if (!quiet) raiseNotice(`extension-update:${extensionName}`, { type: 'error', title: t`Extension update failed`, text: t`Check the server connection, then update “${extensionName.replace(/^\//, '')}” again` });
     }
 }
 
@@ -2544,7 +2558,7 @@ async function switchExtensionBranch(extensionName, isGlobal, branch) {
             return;
         }
 
-        toastr.success(t`Extension ${extensionName} switched to ${branch}`, t`Reload the page to apply updates`);
+        raiseReloadNotice(extensionName, name => t`Extension ${name} switched to ${branch}`); // SillyBunny: as above, with a Reload button.
         await loadExtensionSettings({}, false, false);
         void showExtensionsDetails();
     } catch (error) {
@@ -2878,7 +2892,8 @@ async function checkForExtensionUpdates(force) {
     await Promise.allSettled(promises);
 
     if (updatesAvailable.length > 0) {
-        toastr.info(`${updatesAvailable.map(x => `• ${x}`).join('\n')}`, t`Extension updates available`);
+        // SillyBunny: a click opens the list, and the message stays in the notification centre because of that.
+        raiseNotice('extension-updates', { type: 'info', title: t`Extension updates are currently available`, text: updatesAvailable.map(x => `• ${x}`).join('\n'), onclick: showExtensionsDetails });
     }
 }
 

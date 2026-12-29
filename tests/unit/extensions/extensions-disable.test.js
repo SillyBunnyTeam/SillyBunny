@@ -474,6 +474,7 @@ describe('disabled extensions', () => {
         }));
         jest.unstable_mockModule('../../../public/scripts/reasoning.js', () => ({ removeReasoningFromString: v => v }));
         jest.unstable_mockModule('../../../public/scripts/macros.js', () => ({ MacrosParser: { registerMacro: jest.fn() } }));
+        jest.unstable_mockModule('../../../public/scripts/server-generations.js', () => ({ describeOpenChat: jest.fn() }));
         jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/adapters/utility-dialogs.js', () => ({ adoptSummarizeSettings: jest.fn() }));
 
         const memory = await import('../../../public/scripts/extensions/memory/index.js');

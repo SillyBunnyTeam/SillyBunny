@@ -185,7 +185,7 @@ describe('the event stream of the conversations of a user', () => {
             finish();
             const pending = await events.until(items => items[0]?.state === 'failed');
 
-            expect(pending).toEqual([expect.objectContaining({ state: 'failed', reason: 'trigger-changed', conversation: CONVERSATION })]);
+            expect(pending).toEqual([expect.objectContaining({ state: 'failed', reason: 'trigger-deleted', conversation: CONVERSATION })]);
         });
 
         test('a reply that a page acknowledged is not sent again', async () => {

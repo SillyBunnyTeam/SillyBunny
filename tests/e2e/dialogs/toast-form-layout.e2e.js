@@ -17,7 +17,8 @@ test.beforeEach(async ({ page }) => {
     await page.addScriptTag({ content: await readFile(FIXTURE, 'utf8') });
 });
 
-const STAY = { timeOut: 0, extendedTimeOut: 0 };
+/** Longer than a test. An error or a warning with a `timeOut` of 0 is critical, and so no toast. */
+const STAY = { timeOut: 90_000, extendedTimeOut: 90_000 };
 
 /** Shows a toast that stays, and waits until it has slid in. */
 async function showToast(page, kind, message, options = STAY) {
@@ -53,7 +54,7 @@ const boxOf = locator => locator.evaluate((node) => {
 
 test.describe('the parts of a toast', () => {
     test('are a status glyph, the label, one button and the close button, in that order, and an info toast has no glyph', async ({ page }) => {
-        await page.evaluate(() => window.toastr.error('<span>Could not remove it</span> <button type="button" class="menu_button" id="fx-retry">Retry</button>', '', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false }));
+        await page.evaluate(() => window.toastr.error('<span>Could not remove it</span> <button type="button" class="menu_button" id="fx-retry">Retry</button>', '', { timeOut: 90_000, extendedTimeOut: 90_000, escapeHtml: false }));
         const toast = page.locator(TOAST_FORM_SELECTOR);
         await expect(toast).toBeVisible();
         await expect.poll(() => toast.evaluate(node => node.getAnimations().length)).toBe(0);

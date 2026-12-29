@@ -6,13 +6,13 @@ import { getSettings } from './tree-store.js';
 
 // Throttled so a multi-stage pipeline failure doesn't stack toasts
 let lastSidecarIssueToastAt = 0;
-function notifySidecarIssue(message, level = 'warning') {
+function notifySidecarIssue(message) {
     const now = Date.now();
     if (now - lastSidecarIssueToastAt < 60000) {
         return;
     }
     lastSidecarIssueToastAt = now;
-    globalThis.toastr?.[level]?.(message, 'Pathfinder sidecar');
+    globalThis.toastr?.warning?.(message, 'Pathfinder sidecar');
 }
 
 /**
@@ -44,6 +44,7 @@ export async function sidecarGenerateWithProfile(prompt, systemPrompt = '', prof
     if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
     messages.push({ role: 'user', content: prompt });
 
+    let profileFailed = false;
     // Try specified profile first
     if (ctx?.ConnectionManagerRequestService && profileId) {
         const CMRS = ctx.ConnectionManagerRequestService;
@@ -63,6 +64,7 @@ export async function sidecarGenerateWithProfile(prompt, systemPrompt = '', prof
                 throw err;
             }
             console.warn(`[Pathfinder] Sidecar via profile "${profileId}" failed:`, err);
+            profileFailed = true;
             notifySidecarIssue('Connection profile request failed; falling back to the main model.');
         }
     }
@@ -83,7 +85,7 @@ export async function sidecarGenerateWithProfile(prompt, systemPrompt = '', prof
             throw err;
         }
         console.warn('[Pathfinder] Sidecar via main model failed:', err);
-        notifySidecarIssue('Sidecar generation failed; Pathfinder retrieval was skipped.', 'error');
-        throw err;
+        // The caller tells the user what is missing because of it.
+        throw Object.assign(err instanceof Error ? err : new Error(String(err)), profileFailed && { failure: 'connections' });
     }
 }

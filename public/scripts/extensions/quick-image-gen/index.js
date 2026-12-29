@@ -10594,6 +10594,19 @@ function rollbackInsertedMessage(ctx, chat, message, expectedIndex, identity = c
     if (messageElement.length) messageElement.remove();
 }
 
+// What a user can change in a message that holds an inserted image. Described before the message is shown or saved, because an
+// edit during the save would otherwise count as part of the insert.
+function describeInsertedMessage(message) {
+    const { media = [], files = [], file, reasoning = "" } = message.extra ?? {};
+    return JSON.stringify([message.name, message.mes, media.map(({ url }) => url), files.length, Boolean(file), reasoning, message.swipes?.length ?? 1]);
+}
+
+// The offer stays in the notification centre, so the user can have written in the message, or be writing in it now.
+function isInsertedMessageUntouched(message, messageIndex, inserted) {
+    const editedIndex = document.getElementById("curEditTextarea")?.closest(".mes")?.getAttribute("mesid");
+    return editedIndex !== String(messageIndex) && describeInsertedMessage(message) === inserted;
+}
+
 // Taking an image back out of the chat. Each insert records how to reverse itself; the
 // reversal refuses to act unless the exact thing it added is still there, so an undo can
 // never eat a later edit or a different image.
@@ -10896,6 +10909,7 @@ async function insertImageAsNewMessage(entryOrUrl, options = {}) {
     };
 
     const messageIndex = chat.length;
+    const inserted = describeInsertedMessage(message);
     let checkpointRegistered = false;
     try {
         chat.push(message);
@@ -10914,6 +10928,7 @@ async function insertImageAsNewMessage(entryOrUrl, options = {}) {
         rememberChatInsertUndo(async () => {
             if (!isChatIdentitySnapshotCurrent(chatIdentity, { requireMetadata: true })) return false;
             if (getContext?.()?.chat !== chat || chat[messageIndex] !== message) return false;
+            if (!isInsertedMessageUntouched(message, messageIndex, inserted)) return false;
             // Only ever remove the last message. Splicing out of the middle would leave every later
             // rendered message with a stale index; if the chat has moved on, refuse instead.
             if (chat.length !== messageIndex + 1) return false;
@@ -10976,6 +10991,7 @@ async function insertImageAsHiddenReply(entryOrUrl, options = {}) {
     };
 
     const messageIndex = chat.length;
+    const inserted = describeInsertedMessage(message);
     let checkpointRegistered = false;
     try {
         chat.push(message);
@@ -10994,6 +11010,7 @@ async function insertImageAsHiddenReply(entryOrUrl, options = {}) {
         rememberChatInsertUndo(async () => {
             if (!isChatIdentitySnapshotCurrent(chatIdentity, { requireMetadata: true })) return false;
             if (getContext?.()?.chat !== chat || chat[messageIndex] !== message) return false;
+            if (!isInsertedMessageUntouched(message, messageIndex, inserted)) return false;
             // Only ever remove the last message. Splicing out of the middle would leave every later
             // rendered message with a stale index; if the chat has moved on, refuse instead.
             if (chat.length !== messageIndex + 1) return false;

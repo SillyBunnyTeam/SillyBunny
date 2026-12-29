@@ -163,6 +163,7 @@ inEngines(() => {
                     return '.dialog-generated { color: red; }';
                 };
                 $('#customCSS').val('.dialog-existing { color: blue; }').trigger('input');
+                window.toastr.error('A message that has nothing to do with it', 'Critical', { timeOut: 0, extendedTimeOut: 0 });
             });
             const popup = await openMiscDialog(page, 'css');
             await expectFrame(popup, viewport);
@@ -175,6 +176,9 @@ inEngines(() => {
             await expect.poll(() => page.evaluate(() => window.__miscCssRequest?.profile)).toBe('misc-profile-2');
             await expect.poll(() => page.evaluate(async () => (await import('/scripts/power-user.js')).power_user.custom_css)).toBe('.dialog-existing { color: blue; }\n\n.dialog-generated { color: red; }');
             await expect.poll(() => state.settings.some(settings => settings.power_user.custom_css.includes('.dialog-generated'))).toBe(true);
+            await expect(page.locator('.toast-message', { hasText: 'Generating custom CSS' })).toHaveCount(0);
+            // The page setup hides the messages, so this reads whether the card is still there.
+            await expect(page.locator('#toast-container > .toast', { hasText: 'Critical' })).toHaveCount(1);
         });
 
         test(`Screenshot range retains raw parseInt input and rejects invalid values at ${size}`, async ({ page }) => {

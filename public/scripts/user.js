@@ -8,8 +8,12 @@ import { importOrReport } from './deferred-module.js';
 import { t } from './i18n.js';
 // SillyBunny: what the ping says about the account and about the server's notifications.
 import { eventSource, event_types } from './events.js';
-import { noteServerAnswer } from './sillybunny-request-errors.js';
+import { noteServerAnswer, raiseNotice, withdrawNotice } from './sillybunny-request-errors.js'; // A failure has one entry, which goes when the next try works.
 import { notificationStore } from './sillybunny-toast-motion.js';
+
+const BACKUP_NOTICE = 'user-backup';
+const SNAPSHOT_NOTICE = 'settings-snapshot';
+const RESTORE_NOTICE = 'settings-restore';
 
 /**
  * @type {import('../../src/users.js').UserViewModel} Logged in user
@@ -271,8 +275,6 @@ async function createUser(form, callback) {
  * @returns {Promise<void>}
  */
 async function backupUserData(handle, callback) {
-    // SillyBunny: every failure shows one toast, whatever the server answered or whenever the download broke off.
-    let reported = false;
     try {
         toastr.info(t`Please wait for the download to start.`, 'Backup Requested');
         const response = await fetch('/api/users/backup', {
@@ -282,13 +284,7 @@ async function backupUserData(handle, callback) {
         });
 
         if (!response.ok) {
-            // SillyBunny: a body that is not JSON does not throw here, and the server's message, when there is one, is the one toast.
-            const data = await response.json().catch(() => ({}));
-            if (data.error) {
-                toastr.error(data.error, 'Failed to backup user data');
-                reported = true;
-            }
-            throw new Error('Failed to backup user data');
+            throw new Error(`Failed to backup user data: ${await response.text().catch(() => '')}`); // SillyBunny: the console has the server's reason.
         }
 
         const includesSecrets = await canViewSecrets();
@@ -306,13 +302,12 @@ async function backupUserData(handle, callback) {
         a.download = filename;
         a.click();
         URL.revokeObjectURL(url);
+        withdrawNotice(BACKUP_NOTICE); // SillyBunny: this export worked.
         callback();
     } catch (error) {
         console.error('Error backing up user data:', error);
-        // SillyBunny: a failure without a server message, a broken download included, shows the general message.
-        if (!reported) {
-            toastr.error('Backup export failed. Please try again.');
-        }
+        // SillyBunny: an export can take minutes, so its failure is a notification, which stays in the notification centre. A download that broke off fails here too.
+        raiseNotice(BACKUP_NOTICE, { type: 'error', title: t`Your backup could not be exported`, text: t`Check the server connection, then download the backup again` });
     }
 }
 
@@ -548,7 +543,7 @@ async function restoreSnapshot(name, callback) {
         );
 
         if (confirm !== POPUP_RESULT.AFFIRMATIVE) {
-            throw new Error('Restore snapshot cancelled');
+            return; // SillyBunny: Cancel is no failure.
         }
 
         const response = await fetch('/api/settings/restore-snapshot', {
@@ -558,14 +553,14 @@ async function restoreSnapshot(name, callback) {
         });
 
         if (!response.ok) {
-            const data = await response.json();
-            toastr.error(data.error || 'Unknown error', 'Failed to restore snapshot');
-            throw new Error('Failed to restore snapshot');
+            throw new Error(`Failed to restore snapshot: ${await response.text().catch(() => '')}`); // SillyBunny: most failures are plain text, and the console has them.
         }
 
+        withdrawNotice(RESTORE_NOTICE); // SillyBunny: this restore worked.
         callback();
     } catch (error) {
         console.error('Error restoring snapshot:', error);
+        raiseNotice(RESTORE_NOTICE, { type: 'error', title: t`Your settings snapshot could not be restored`, text: t`Check the server connection, then try again` }); // SillyBunny: one entry, which ends once a restore works.
     }
 }
 
@@ -636,15 +631,15 @@ async function makeSnapshot(callback) {
         });
 
         if (!response.ok) {
-            const data = await response.json();
-            toastr.error(data.error || 'Unknown error', 'Failed to make snapshot');
-            throw new Error('Failed to make snapshot');
+            throw new Error(`Failed to make snapshot: ${await response.text().catch(() => '')}`); // SillyBunny: as above.
         }
+        withdrawNotice(SNAPSHOT_NOTICE);
 
         toastr.success(t`Snapshot created successfully`, 'Snapshot Created');
         callback();
     } catch (error) {
         console.error('Error making snapshot:', error);
+        raiseNotice(SNAPSHOT_NOTICE, { type: 'error', title: t`Your settings snapshot could not be created`, text: t`Check the server connection, then try again` }); // SillyBunny: as above.
     }
 }
 

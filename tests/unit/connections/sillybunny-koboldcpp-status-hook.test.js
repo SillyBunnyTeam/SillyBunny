@@ -141,6 +141,8 @@ await jest.unstable_mockModule(resolvePublic('scripts/utils.js'), () => ({
     isObject: value => value !== null && typeof value === 'object',
 }));
 await jest.unstable_mockModule(resolvePublic('scripts/sillybunny-request-errors.js'), () => ({
+    raiseNotice: jest.fn(),
+    withdrawNotice: jest.fn(),
     createFailedResponseError: () => new Error('failed'),
     extractProviderMessage: () => '',
     showRequestError: () => {},

@@ -1213,7 +1213,13 @@ for (const width of [1440, 390]) {
             await reloadApp(page);
             await seedEditorAgents(page);
             await editor.open('pre');
-            await page.locator('#sb_draft_restore_btn').click();
+            const restore = page.locator('#sb_draft_restore_btn');
+            await expect(restore).toHaveCount(1);
+            // The offer goes with its editor: a Discard that is pressed later would delete a newer draft.
+            await editor.open('post');
+            await expect(restore).toHaveCount(0);
+            await editor.open('pre');
+            await restore.click();
             await expect(editor.name).toHaveValue('Recovered draft');
             expect(editor.saves()).toHaveLength(0);
             await editor.discard.click();

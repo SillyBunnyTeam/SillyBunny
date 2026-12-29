@@ -247,9 +247,11 @@ test.describe('a message whose toastClass is not toast', () => {
                     // eslint-disable-next-line no-new-func
                     const lookOf = new Function(`return (${source})`)();
                     const result = {};
+                    // With a timeOut of 0 an error is no toast, and with another one a short info message is no notification.
+                    const timeOut = heading ? 0 : 90_000;
                     for (const toastClass of ['toast', 'foo']) {
                         window.toastr.clear();
-                        const element = window.toastr[toastKind]('A short message', heading, { timeOut: 0, extendedTimeOut: 0, toastClass, tapToDismiss: false })[0];
+                        const element = window.toastr[toastKind]('A short message', heading, { timeOut, extendedTimeOut: timeOut, toastClass, tapToDismiss: false })[0];
                         await new Promise(resolve => setTimeout(resolve, 450));
                         result[toastClass] = { look: lookOf(element), isForm: element.matches(formSelector), hasToastClass: element.classList.contains('toast') };
                     }
