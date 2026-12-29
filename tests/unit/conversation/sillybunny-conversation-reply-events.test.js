@@ -266,11 +266,13 @@ describe('a reply that failed', () => {
         expect(page.acknowledge.mock.calls.flatMap(([ids]) => ids)).toHaveLength(reasons.length);
     });
 
-    test('never shows a reason that the server worded itself, such as a conflict that names a path', async () => {
-        stream().send([failed('conflict: /home/user/SillyBunny/data/default-user/conversations/x.jsonl changed'), failed('something new')]);
+    test('is shown when only the server knows the reason, because the reply is missing all the same', async () => {
+        const reasons = ['conflict: /home/user/SillyBunny/data/default-user/conversations/x.jsonl changed', 'corrupt'];
+
+        stream().send(reasons.map(failed));
         await jest.advanceTimersByTimeAsync(0);
 
-        expect(page.showFailed).not.toHaveBeenCalled();
+        expect(page.showFailed).toHaveBeenCalledTimes(2);
         expect(page.acknowledge).toHaveBeenCalledTimes(1);
     });
 

@@ -22,6 +22,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     MEMORY_SUMMARY_RESPONSE_TOKENS: 1,
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
+    getConversationChatName: () => 'Nova',
     getConversationName: () => 'Nova',
     getActiveConversationChat: jest.fn(),
     getConversationGroupIdForAvatar: jest.fn(() => ''),

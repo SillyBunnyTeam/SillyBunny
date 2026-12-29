@@ -72,7 +72,7 @@ for (const viewport of [DESKTOP, PHONE]) {
             // The page of the extension is not open, so the button takes the click of a script.
             await page.locator('#vectors_vectorize_all').dispatchEvent('click');
             const message = banner(page, 'Vectorization successful');
-            await expect(message).toContainText(/All messages of “.+” vectorized/);
+            await expect(message).toContainText('All messages of “Seraphina” vectorized');
             await expect(page.locator('.vectors_settings')).not.toBeInViewport();
 
             await message.click();

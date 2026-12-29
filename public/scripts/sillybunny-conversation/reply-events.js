@@ -6,17 +6,16 @@
  * - `committed`: the reply is a pending message in the chat. A page that has the chat loaded reads it again, so that
  *   the finalizer lands it. For a chat that is not loaded the list is read again once, for the badge and the preview;
  *   the reply is landed when that chat is opened.
- * - `failed`: shown only for a failure of the model or the provider. The refusals of the server's validity rule are the
- *   queue's own silent drop, and any other reason is a text that the server worded and may hold a path, so it is
- *   never shown.
+ * - `failed`: shown, except for the refusals of the server's validity rule, which are the queue's own silent drop. The
+ *   reason itself is never shown, because the server can have worded it and it may hold a path.
  * - `lost`: a restart took the reply. A notice, with Regenerate when the chat still ends in the message that it answered.
  *
  * Whatever belongs to the page comes in through the arguments, so that a test drives it with a fake stream.
  */
 
-import { MODEL_FAILURE_REASON } from '../generation-commit-plan.js';
-
 const COMMITTED_REFRESH_DELAY_MS = 500;
+/** The refusals of `src/conversation-generation-commit.js`: the chat no longer has a place for the reply. */
+const REFUSED_REASONS = new Set(['trigger-changed', 'target-changed', 'reply-landed', 'no-user-message', 'speaker-gone', 'missing', 'invalid-target']);
 
 const addressOf = item => ({ conversationId: item.conversation, chatId: item.chat });
 
@@ -184,7 +183,7 @@ export function createReplyEvents({
             } else if (item.state === 'failed') {
                 if (!handled.has(item.id)) {
                     handled.add(item.id);
-                    if (item.page !== pageId && MODEL_FAILURE_REASON.test(String(item.reason ?? ''))) {
+                    if (item.page !== pageId && !REFUSED_REASONS.has(item.reason)) {
                         page.showFailed(item);
                     }
                 }

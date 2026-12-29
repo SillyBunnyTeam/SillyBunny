@@ -7,9 +7,9 @@ import { event_types, eventSource } from '../events.js';
 import { getActiveGenerationIds, onActiveGenerationsChange, onServerOwnedReplyMissing, pageId } from '../resumable-generation.js';
 import { queueForcedConversationReply } from './send-queue.js';
 import { t } from '../i18n.js';
-import { raiseNotice, withdrawNotice } from '../sillybunny-request-errors.js';
+import { describeFailedReply, raiseNotice, withdrawNotice } from '../sillybunny-request-errors.js';
 import { SAFE_TOAST_OPTIONS } from './constants.js';
-import { getConversationName } from './context.js';
+import { getConversationChatName } from './context.js';
 import { conversationData } from './conversation-data-browser.js';
 import { getCharacterForAvatar } from './media.js';
 import { isPendingServerReply } from './pending-reply.js';
@@ -36,19 +36,11 @@ const lostReplies = new Map();
 const lostNoticeOf = id => `lost-reply:${id}`;
 const lastMessageOf = address => conversationData.chat(address)?.messages.at(-1)?.id ?? '';
 
-/** The conversation, and its chat too when it has several. */
-function getChatName({ conversation, chat }) {
-    const name = getConversationName(conversation);
-    const chats = conversationData.get(conversation)?.chats ?? [];
-    const chatName = chats.length > 1 ? chats.find(entry => entry.id === chat)?.name : '';
-    return chatName ? `${name}: ${chatName}` : name;
-}
-
 /**
  * @param {{ item: Record<string, any>, regenerate: (() => void)|null }} notice
  */
 export function showLostReplyNotice({ item, regenerate }) {
-    const name = getChatName(item);
+    const name = getConversationChatName(item.conversation, item.chat);
     raiseNotice(lostNoticeOf(item.id), {
         type: 'warning',
         title: t`Reply in “${name}” was lost`,
@@ -72,8 +64,8 @@ function withdrawLostReplies(isOver) {
 }
 
 export function showFailedReplyNotice(item) {
-    const name = getChatName(item);
-    globalThis.toastr?.error?.(t`The model did not return a reply`, t`Reply in “${name}” was not added`, { ...SAFE_TOAST_OPTIONS });
+    const name = getConversationChatName(item.conversation, item.chat);
+    globalThis.toastr?.error?.(describeFailedReply(item.reason), t`Reply in “${name}” was not added`, { ...SAFE_TOAST_OPTIONS });
 }
 
 const events = createReplyEvents({

@@ -40,6 +40,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     promptConversationText: jest.fn(async () => null),
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
+    getConversationChatName: jest.fn(() => ''),
     getConversationName: jest.fn(() => ''),
     clearLegacyConversationUnreadStorage: jest.fn(),
     getCharacterForAvatar: avatar => ({ avatar, name: 'Aster' }),

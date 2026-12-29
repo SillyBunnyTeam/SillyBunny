@@ -6,8 +6,8 @@ import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 
 const listeners = { data: [], removal: [] };
 let chatMessages = [];
+let chatName = () => 'Nova and Orion';
 const data = {
-    name: 'Nova and Orion',
     chat: jest.fn(() => ({ messages: chatMessages })),
     get: jest.fn(() => null),
     onRemoval: listener => listeners.removal.push(listener),
@@ -24,7 +24,7 @@ await jest.unstable_mockModule('../../../public/scripts/resumable-generation.js'
     pageId: 'page',
 }));
 await jest.unstable_mockModule(mode('send-queue'), () => ({ queueForcedConversationReply: jest.fn() }));
-await jest.unstable_mockModule(mode('context'), () => ({ getConversationName: () => data.name }));
+await jest.unstable_mockModule(mode('context'), () => ({ getConversationChatName: (...chat) => chatName(...chat) }));
 await jest.unstable_mockModule(mode('conversation-data-browser'), () => ({ conversationData: data }));
 await jest.unstable_mockModule(mode('media'), () => ({ getCharacterForAvatar: () => null }));
 await jest.unstable_mockModule(mode('reply-finalizer-browser'), () => ({ acknowledgeGenerations: jest.fn(), finalizePendingReplies: jest.fn(), wasReplyLanded: () => false }));
@@ -52,20 +52,13 @@ describe('the notice of a lost reply', () => {
         expect(typeof globalThis.toastr.live[0].message).toBe('string');
     });
 
-    test('names the chat too when the conversation has several', () => {
-        data.get.mockReturnValueOnce({ chats: [{ id: 'main', name: 'Main' }, { id: 'trip', name: 'Trip' }] });
-        showLostReplyNotice({ item: { ...item, chat: 'trip' }, regenerate: null });
-
-        expect(globalThis.toastr.live[0].title).toBe('Reply in “Nova and Orion: Trip” was lost');
-    });
-
     test('offers Regenerate, and one lost reply in each of two chats is one entry for each', () => {
         const regenerate = [jest.fn(), jest.fn()];
+        chatName = (conversationId, chatId) => `${conversationId} ${chatId}`;
         showLostReplyNotice({ item, regenerate: regenerate[0] });
-        data.name = 'Orion';
         showLostReplyNotice({ item: { ...item, id: 'lost-2', conversation: 'conv_3' }, regenerate: regenerate[1] });
-        data.name = 'Nova and Orion';
-        expect(globalThis.toastr.live).toHaveLength(2);
+        chatName = () => 'Nova and Orion';
+        expect(globalThis.toastr.live.map(({ title }) => title)).toEqual(['Reply in “conv_2 main” was lost', 'Reply in “conv_3 main” was lost']);
 
         globalThis.toastr.press(globalThis.toastr.live[0]);
         expect(regenerate[0]).toHaveBeenCalledTimes(1);
@@ -89,11 +82,15 @@ describe('the notice of a lost reply', () => {
 });
 
 describe('the notice of a failed reply', () => {
-    test('says in which conversation the model returned no reply', () => {
+    test.each([
+        ['the model returned none', 'status-500', 'The model did not return a reply'],
+        ['the server could not write it', 'error', 'Please check SillyBunny’s server console for details'],
+        ['of a conflict that names a path', 'conflict: /home/user/x.jsonl changed', 'Please check SillyBunny’s server console for details'],
+    ])('names the conversation when %s, and never shows the reason of the server', (name, reason, text) => {
         globalThis.toastr = createToastrRecorder();
-        showFailedReplyNotice({ id: 'gen-1', conversation: 'conv_2', chat: 'main', reason: 'status-500' });
+        showFailedReplyNotice({ id: 'gen-1', conversation: 'conv_2', chat: 'main', reason });
 
-        expect(globalThis.toastr.lines()).toEqual(['error | Reply in “Nova and Orion” was not added | The model did not return a reply']);
+        expect(globalThis.toastr.lines()).toEqual([`error | Reply in “Nova and Orion” was not added | ${text}`]);
         expect(globalThis.toastr.live[0].options.escapeHtml).toBe(true);
     });
 });

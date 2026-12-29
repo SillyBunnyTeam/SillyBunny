@@ -623,6 +623,7 @@ describe('native dialog replacements execute through real modules and shared Ale
         await jest.unstable_mockModule(pub('scripts/sillybunny-temporary-chat-state.js'), () => ({ isTemporaryChat: () => false }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/dialog.js'), () => ({ openAlert }));
         await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({ t: strings }));
+        await jest.unstable_mockModule(pub('scripts/server-generations.js'), () => ({ describeOpenChat: jest.fn() }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/adapters/utility-dialogs.js'), () => ({ adoptPositionRadios: jest.fn() }));
 
         const vectors = await import('../../../public/scripts/extensions/vectors/index.js');

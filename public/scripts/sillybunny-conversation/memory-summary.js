@@ -8,7 +8,7 @@ import {
 import {
     getActiveConversationChat,
     getConversationGroupIdForAvatar,
-    getConversationName,
+    getConversationChatName,
     getConversationPersonaId,
     getConversationRecord,
     getConversationKey,
@@ -77,7 +77,7 @@ export async function updateConversationMemorySummary(avatar = getCurrentCharAva
     }
     const sourceRevision = getConversationMessagesRevision(messages);
 
-    const name = groupId ? getConversationName(groupId) : getCharacterForAvatar(avatar)?.name || 'Character';
+    const name = getConversationChatName(conversationRecord?.id, chat?.id);
     memorySummaryBusyAvatars.add(memoryKey);
     try {
         const previousSummary = getConversationMemorySummary(avatar, { chatId, groupId, personaId });

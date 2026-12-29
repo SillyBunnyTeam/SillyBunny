@@ -8,6 +8,8 @@ import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 
 const LOST = file => `warning | Reply in “${file}” was lost | The server restarted before the reply was finished`;
 const scripts = '../../../public/scripts';
+/** The name of a chat that the user has not named. */
+const UNNAMED = 'Nova - 2026-12-29@15h07m55s628ms';
 const message = (name, mes) => ({ name, mes, is_user: name === 'You', send_date: `sent ${mes}`, extra: {}, swipes: [mes], swipe_id: 0 });
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
@@ -19,12 +21,13 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 async function startApp({ group = null } = {}) {
     jest.resetModules();
     const files = {
+        [UNNAMED]: [message('You', 'Hi')],
         'Chat A': [message('You', 'Hi'), message('Nova', 'Hello'), message('You', 'Go on')],
         'Chat B': [message('You', 'Hey'), message('Nova', 'A reply that has to stay')],
     };
     const app = { files, open: '', generating: false, stays: false, acted: [], streams: [] };
     const chat = [];
-    const characters = [{ avatar: 'Nova.png', chat: '' }];
+    const characters = [{ avatar: 'Nova.png', name: 'Nova', chat: '' }];
     const events = new EventEmitter();
     const open = async (file) => {
         app.open = file;
@@ -73,6 +76,7 @@ async function startApp({ group = null } = {}) {
     await jest.unstable_mockModule(`${scripts}/group-chats.js`, () => ({
         getGroupRoundRemaining: () => [],
         group_generation_id: null,
+        groups: [{ id: 'group', name: 'The Crew' }],
         openGroupById: accept,
         openGroupChat: (_id, file) => open(file),
         resumeGroupRound: act('round'),
@@ -105,11 +109,12 @@ async function startApp({ group = null } = {}) {
         close() {}
     };
     const toastr = globalThis.toastr = createToastrRecorder();
-    const { initServerGenerations } = await import('../../../public/scripts/server-generations.js');
+    const { describeOpenChat, initServerGenerations } = await import('../../../public/scripts/server-generations.js');
     initServerGenerations();
 
     return {
         app,
+        describeOpenChat,
         toastr,
         open,
         emit: name => events.emit(name),
@@ -224,6 +229,14 @@ describe('the notice of a lost reply', () => {
         expect(toastr.lines()).toEqual([LOST('Chat A'), LOST('Chat B')]);
     });
 
+    test.each([[null, 'Nova'], ['group', 'The Crew']])('names a chat that the user has not named by its character or group (%s)', async (group, name) => {
+        const { toastr, open, lose } = await startApp({ group });
+        await open(UNNAMED);
+        await lose({ kind: 'append', index: 9, anchor: 'another message' });
+        await lose({ kind: 'append', state: 'failed', page: 'other', id: 'failed', reason: 'empty-reply' });
+        expect(toastr.lines()).toEqual([LOST(name), `error | Reply in “${name}” was not added | The model did not return a reply`]);
+    });
+
     test('has no button when its chat had moved on before it was raised', async () => {
         const { toastr, open, lose } = await startApp();
         await open('Chat A');
@@ -236,11 +249,25 @@ describe('the notice of a lost reply', () => {
 test.each([
     ['the chat changed', { page: 'other', reason: 'chat-changed' }, 'warning', 'The chat changed in the meantime'],
     ['the model failed', { page: 'other', reason: 'empty-reply' }, 'error', 'The model did not return a reply'],
-    ['of a reason that only the server knows', { page: 'other', reason: 'EACCES: /home/user/chat.jsonl' }, 'error', ''],
+    ['the server could not write it', { page: 'other', reason: 'error' }, 'error', 'Please check SillyBunny’s server console for details'],
+    ['of a reason that only the server knows', { page: 'other', reason: 'EACCES: /home/user/chat.jsonl' }, 'error', 'Please check SillyBunny’s server console for details'],
 ])('a reply that was not added because %s names its chat', async (name, item, type, text) => {
     const { toastr, open, lose } = await startApp();
     await open('Chat A');
     await lose({ kind: 'append', state: 'failed', ...item });
     await lose({ kind: 'append', state: 'failed', ...item });
     expect(toastr.lines()).toEqual([`${type} | Reply in “Chat A” was not added | ${text}`]);
+});
+
+test('chats that the user has not named share the name of their character, and each has a key of its own', async () => {
+    const { describeOpenChat, open } = await startApp();
+    await open(UNNAMED);
+    const first = describeOpenChat();
+    await open('Chat A');
+    const named = describeOpenChat();
+    expect([first.name, named.name]).toEqual(['Nova', 'Chat A']);
+
+    const crew = await startApp({ group: 'group' });
+    await crew.open('Chat A');
+    expect(new Set([first.key, named.key, crew.describeOpenChat().key]).size).toBe(3);
 });

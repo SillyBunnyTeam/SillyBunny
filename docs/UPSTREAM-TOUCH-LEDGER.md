@@ -626,8 +626,8 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/scripts/extensions/memory/index.js` [`forceSummarizeChat()`, `summarizeChat()` and its three sources, `onChatEvent()`]; `public/scripts/extensions/vectors/index.js` [`onVectorizeAllClick()`, `synchronizeChat()`, the files job]; `public/scripts/extensions/expressions/index.js` [`onClickGenerateMissingSprites()`, `onClickExpressionUploadPackButton()`] |
 | Area | Results of long extension jobs in the notification centre. |
 | Divergence reason | A failed summary left its progress message on screen for good, a vectorization that stopped looked like one that ended, and a sprite pack without images said nothing. The result of a job of several minutes left after a few seconds. |
-| Target seam | `raiseNotice()` and `noteAutomaticSummary()` in `public/scripts/sillybunny-request-errors.js`; `openExtensionSettings()` in `public/scripts/sillybunny-home/shell-targets.js`. |
-| Adapter shape | The sources of a summary return it, throw on an empty one and return nothing when there is nothing to do. `forceSummarizeChat()` clears its progress in `finally`. `synchronizeChat()` answers `undefined` when another process blocks it, not `-1`. Results of the vectors and sprites jobs open the extension's settings on a click. A pack of 0 images is a warning. |
+| Target seam | `raiseNotice()` and `noteAutomaticSummary()` in `public/scripts/sillybunny-request-errors.js`; `openExtensionSettings()` in `public/scripts/sillybunny-home/shell-targets.js`; `describeOpenChat()` in `public/scripts/server-generations.js`. |
+| Adapter shape | The sources of a summary return it, throw on an empty one and return nothing when there is nothing to do. `forceSummarizeChat()` clears its progress in `finally`. `synchronizeChat()` answers `undefined` when another process blocks it, not `-1`. Results of the vectors and sprites jobs open the extension's settings on a click. Each job reads the key and the name of its chat before it starts. A pack of 0 images is a warning. |
 | Protecting tests | `tests/unit/extensions/job-kept-notices.test.js`; `tests/unit/conversation/conversation-mode-scoped-profile.test.js` (Conversation mode's summaries). |
 | Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
 | Rollback path | Restore upstream's `toastr` calls, the `-1` of a blocked `synchronizeChat()`, and the warnings with an empty `return` in the three sources of a summary, and remove the marked imports. |
@@ -5258,15 +5258,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/regex/index.js` [`reloadChatIfOpen()`; its six uses in place of `reloadCurrentChat()`: delete a script, allow embedded scripts, delete every script of a type, reorder, and the scoped and preset toggles] |
+| File | `public/scripts/extensions/regex/index.js` [`reloadChatIfOpen()`; its six uses in place of `reloadCurrentChat()`: delete a script, allow embedded scripts, delete every script of a type, reorder, and the scoped and preset toggles; `notifyReloadCurrentChat()`: the click on its message] |
 | Area | Regex extension: redrawing the chat after a script change. |
-| Divergence reason | Upstream reloads the chat after these changes even when none is open, which refetches the whole character list and redraws the neutral screen for nothing. Upstream guards only `applyPreset`. |
+| Divergence reason | Upstream reloads the chat after these changes even when none is open, which refetches the whole character list and redraws the neutral screen for nothing. Upstream guards only `applyPreset`. The message about a preset with scripts stays in the notification centre, and a late click must not reload another chat. |
 | Target seam | None: one local helper in the file. |
-| Adapter shape | `reloadChatIfOpen()` calls `reloadCurrentChat()` only when `getCurrentChatId()` returns a chat. The call sites that already check for an open chat stay as they are. |
+| Adapter shape | `reloadChatIfOpen()` calls `reloadCurrentChat()` only when `getCurrentChatId()` returns a chat. The call sites that already check for an open chat stay as they are. `notifyReloadCurrentChat()` keeps the character or group and the chat that were open, and its click reloads only that chat. |
 | Protecting tests | `tests/unit/extensions/regex-preset-reload-guard.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Replace each `reloadChatIfOpen()` call with `reloadCurrentChat()` and delete the helper and the `SillyBunny:` comments of its calls. No saved data changes. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Validation | 2026-12-29: root and tests lint, full unit suite. |
+| Rollback path | Replace each `reloadChatIfOpen()` call with `reloadCurrentChat()`, delete the helper and the `SillyBunny:` comments of its calls, and give `notifyReloadCurrentChat()` upstream's `onclick`. No saved data changes. |
+| Last reviewed | 2026-12-29, notification centre, phase 3. |
 | Owner | UI overhaul integrator. |
 
 ### `public/script.js`, `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/kai-settings.js`, `public/scripts/nai-settings.js`, `public/scripts/horde.js`, `public/scripts/custom-request.js`, `src/util.js`, `src/endpoints/backends/chat-completions.js`, `src/endpoints/backends/text-completions.js`, `src/endpoints/anthropic.js`, and `src/endpoints/google.js` - provider request errors

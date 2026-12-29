@@ -63,6 +63,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
     getConversationGroupById: () => null,
+    getConversationChatName: () => 'Nova and Orion',
     getConversationName: () => 'Nova and Orion',
     getConversationPersonaId: () => 'p.png',
     getRoleplayCurrentCharacter: () => null,

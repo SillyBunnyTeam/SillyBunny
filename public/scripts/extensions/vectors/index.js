@@ -46,6 +46,7 @@ import { isTemporaryChat } from '../../sillybunny-temporary-chat-state.js';
 import { openAlert } from '../../sillybunny-editor/dialog.js';
 import { t } from '../../i18n.js';
 import { openExtensionSettings } from '../../sillybunny-home/shell-targets.js'; // SillyBunny: the message of a finished run opens the settings.
+import { describeOpenChat } from '../../server-generations.js'; // SillyBunny: names the chat in the message of its run.
 import { raiseNotice, withdrawNotice } from '../../sillybunny-request-errors.js'; // SillyBunny: a run has one entry in the notification centre.
 import { adoptPositionRadios } from '../../sillybunny-editor/adapters/utility-dialogs.js'; // SillyBunny: the injection positions are select rows.
 
@@ -214,9 +215,6 @@ function getFileCollectionId(fileUrl) {
     return `file_${getStringHash(fileUrl)}`;
 }
 
-// SillyBunny: one entry in the notification centre for each chat.
-const vectorizeNoticeOf = chatId => `vectorize:${chatId}`;
-
 async function onVectorizeAllClick() {
     try {
         if (!settings.enabled_chats) {
@@ -230,7 +228,9 @@ async function onVectorizeAllClick() {
             return;
         }
 
-        const notice = vectorizeNoticeOf(chatId);
+        // SillyBunny: the message of the run can be read after another chat was opened.
+        const { key, name } = describeOpenChat();
+        const notice = `vectorize:${key}`;
         withdrawNotice(notice); // SillyBunny: a new run replaces the result of the last one.
 
         // Clear all cached summaries to ensure that new ones are created
@@ -258,7 +258,7 @@ async function onVectorizeAllClick() {
 
             // SillyBunny: the progress line goes the same way at the end, so a run that stops says so.
             if (remaining === undefined || chatId !== getCurrentChatId()) {
-                raiseNotice(notice, { type: 'warning', title: t`Vectorization of “${chatId}” stopped`, text: t`Open the chat and run Vectorize All again` });
+                raiseNotice(notice, { type: 'warning', title: t`Vectorization of “${name}” stopped`, text: t`Open the chat and run Vectorize All again` });
                 throw new Error(remaining === undefined ? 'Another process blocked the vectorization' : 'Chat changed');
             }
 
@@ -290,7 +290,7 @@ async function onVectorizeAllClick() {
             toastr.warning(`${skippedHashes.size} message(s) skipped due to errors. Click Vectorize All again to retry.`, 'Vectorization partial');
         } else {
             // SillyBunny: a run can take minutes, and a click opens the settings, so the notification centre keeps the result.
-            raiseNotice(notice, { type: 'success', title: t`Vectorization successful`, text: t`All messages of “${chatId}” vectorized`, onclick: () => openExtensionSettings('.vectors_settings') });
+            raiseNotice(notice, { type: 'success', title: t`Vectorization successful`, text: t`All messages of “${name}” vectorized`, onclick: () => openExtensionSettings('.vectors_settings') });
         }
     } catch (error) {
         console.error('Vectors: Failed to vectorize all', error);

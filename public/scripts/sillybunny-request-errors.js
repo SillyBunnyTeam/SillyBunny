@@ -1,3 +1,4 @@
+import { MODEL_FAILURE_REASON } from './generation-commit-plan.js';
 import { t } from './i18n.js';
 import { extractProviderMessage } from './sillybunny-provider-message.js';
 
@@ -217,6 +218,17 @@ export function withdrawNotice(key) {
     if (toast?.[0]?.parentElement) {
         globalThis.toastr.clear(toast, { force: true });
     }
+}
+
+/**
+ * Why a reply that the server finished alone is not in its chat. A reason that only the server knows can hold a path, so it is not
+ * shown, and the server has written it to its console.
+ * @param {string} [reason] Of the failed commit
+ */
+export function describeFailedReply(reason = '') {
+    return MODEL_FAILURE_REASON.test(reason)
+        ? t`The model did not return a reply`
+        : t`Please check SillyBunny’s server console for details`;
 }
 
 /** How many automatic summaries of each chat have failed one after the other. @type {Map<string, number>} */

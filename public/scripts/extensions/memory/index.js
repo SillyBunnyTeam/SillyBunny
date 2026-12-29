@@ -24,6 +24,7 @@ import { dragElement } from '../../RossAscends-mods.js';
 import { getTextTokens, getTokenCountAsync, tokenizers } from '../../tokenizers.js';
 import { debounce_timeout } from '../../constants.js';
 import { t } from '../../i18n.js'; // SillyBunny: names the popout's Close button.
+import { describeOpenChat } from '../../server-generations.js'; // SillyBunny: names the chat in the messages about its summary.
 import { noteAutomaticSummary, raiseNotice, summaryNoticeOf } from '../../sillybunny-request-errors.js'; // SillyBunny: failed summaries stay in the notification centre.
 import { SlashCommandParser } from '../../slash-commands/SlashCommandParser.js';
 import { SlashCommand } from '../../slash-commands/SlashCommand.js';
@@ -495,12 +496,12 @@ async function onChatEvent() {
     }
 
     // SillyBunny: summaries that keep failing leave the memory of the chat old, so they are counted.
-    const chatId = context.chatId;
+    const { key, name } = describeOpenChat();
     summarizeChat(context)
-        .then(summary => summary && noteAutomaticSummary(chatId, chatId, true))
+        .then(summary => summary && noteAutomaticSummary(key, name, true))
         .catch((error) => {
             console.error(error);
-            if (error?.name !== 'AbortError') noteAutomaticSummary(chatId, chatId, false);
+            if (error?.name !== 'AbortError') noteAutomaticSummary(key, name, false);
         })
         .finally(() => {
             lastMessageId = context.chat?.length ?? null;
@@ -525,6 +526,7 @@ async function forceSummarizeChat(quiet) {
 
     const context = getContext();
     const skipWIAN = extension_settings.memory.SkipWIAN;
+    const { key, name } = describeOpenChat(); // SillyBunny: another chat can be open when the summary ends.
 
     const toast = quiet ? jQuery() : toastr.info(t`Summarizing chat...`, 'Please wait', { timeOut: 0, extendedTimeOut: 0 });
     // SillyBunny: a request that failed left the progress message on screen, and the failure was not named.
@@ -535,10 +537,10 @@ async function forceSummarizeChat(quiet) {
             : await summarizeChatWebLLM(context, true);
     } catch (error) {
         console.error('Failed to summarize chat', error);
-        if (error?.name !== 'AbortError') raiseNotice(summaryNoticeOf(context.chatId), {
+        if (error?.name !== 'AbortError') raiseNotice(summaryNoticeOf(key), {
             type: 'error',
             title: t`Your chat could not be summarized`,
-            text: t`Check the connection, then summarize “${context.chatId}” again`,
+            text: t`Check the connection, then summarize “${name}” again`,
         });
         return '';
     } finally {
@@ -549,7 +551,7 @@ async function forceSummarizeChat(quiet) {
         return ''; // SillyBunny: there was nothing to summarize.
     }
 
-    noteAutomaticSummary(context.chatId, context.chatId, true);
+    noteAutomaticSummary(key, name, true);
     if (!quiet) toastr.success(t`Your chat summary was updated`);
     return value;
 }

@@ -1,4 +1,5 @@
 import { characters, saveSettingsDebounced, this_chid } from '../../script.js';
+import { getKnownChatName } from '../chat-label.js';
 import { extension_settings } from '../extensions.js';
 import { groups, selected_group } from '../group-chats.js';
 import { user_avatar } from '../personas.js';
@@ -105,6 +106,16 @@ export function getConversationName(conversationId) {
         return toGroupRecord(view).name;
     }
     return (view && getCharacterForAvatar(view.characters[0] ?? 'none')?.name) || 'Character';
+}
+
+/** The names that the app itself gives the chats of a conversation. */
+const AUTOMATIC_CHAT_NAME = /^(?:Main|Conversation|New chat|Chat \d+)?$/;
+
+/** What the user knows one chat of a conversation by: the name that the user gave it, or else the conversation. A chat that came from Roleplay keeps its name. */
+export function getConversationChatName(conversationId, chatId) {
+    const name = conversationData.get(String(conversationId))?.chats?.find(({ id }) => id === chatId)?.name ?? '';
+    const owner = getConversationName(conversationId);
+    return AUTOMATIC_CHAT_NAME.test(name) ? owner : getKnownChatName(name, owner);
 }
 
 export function getConversationGroupById(groupId, { personaId = getConversationPersonaId() } = {}) {

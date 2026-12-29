@@ -56,6 +56,7 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
 await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => ({
     getGroupRoundRemaining: () => [],
     group_generation_id: null,
+    groups: [],
     openGroupById: jest.fn(),
     openGroupChat: jest.fn(),
     resumeGroupRound: jest.fn(async () => {}),
@@ -63,7 +64,7 @@ await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => (
 }));
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const raiseNotice = jest.fn();
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-request-errors.js', () => ({ raiseNotice, withdrawNotice: jest.fn() }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-request-errors.js', () => ({ describeFailedReply: jest.fn(), raiseNotice, withdrawNotice: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({ copyText: jest.fn(), trimSpaces: text => text.trim() }));
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({ getCurrentReasoningEffort: () => null }));
 await jest.unstable_mockModule('../../../public/scripts/reasoning.js', () => ({

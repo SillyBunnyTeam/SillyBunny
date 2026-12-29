@@ -746,7 +746,6 @@
             "ba04abba49f6": "function getMemoryPromptSettings() {",
             "a54d6922b62d": "const value = normalizeSummarySource(event.target.value);",
             "5ea11aae0fee": "if (!isExtensionActive) {",
-            "23042e6bf9d3": "if (!isExtensionActive) {",
             "dff39247579e": "if (!isExtensionActive && value) {",
             "0319272abb96": "}"
         },
@@ -2256,7 +2255,6 @@
             "36cbb59721c5": "jest.unstable_mockModule('../../../public/script.js', () => ({",
             "2dd36cf6594b": "jest.unstable_mockModule('../../../public/scripts/extensions.js', () =",
             "41a0c7a7cfcc": "jest.unstable_mockModule('../../../public/scripts/power-user.js', () =",
-            "3e2da58fe170": "jest.unstable_mockModule('../../../public/scripts/constants.js', () =>",
             "aa8e231bd430": "const { init } = await import('../../../public/scripts/extensions/vect"
         },
         "tests/unit/server/backend-route-headers.test.js": {

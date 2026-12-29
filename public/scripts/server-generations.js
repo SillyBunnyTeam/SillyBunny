@@ -35,12 +35,13 @@ import {
     updateMessageTokenAccounting,
 } from '../script.js';
 import { SWIPE_DIRECTION } from './constants.js';
-import { getGroupRoundRemaining, group_generation_id, openGroupById, openGroupChat, resumeGroupRound, selected_group } from './group-chats.js';
-import { GENERATION_COMMIT_PLAN_VERSION, getMessageIdentity, hashCommitText, MODEL_FAILURE_REASON } from './generation-commit-plan.js';
+import { getGroupRoundRemaining, group_generation_id, groups, openGroupById, openGroupChat, resumeGroupRound, selected_group } from './group-chats.js';
+import { getKnownChatName } from './chat-label.js';
+import { GENERATION_COMMIT_PLAN_VERSION, getMessageIdentity, hashCommitText } from './generation-commit-plan.js';
 import { t } from './i18n.js';
 import { getCurrentReasoningEffort } from './openai.js';
 import { parseAutoReasoningFromString, parseReasoningInSwipes } from './reasoning.js';
-import { raiseNotice, withdrawNotice } from './sillybunny-request-errors.js';
+import { describeFailedReply, raiseNotice, withdrawNotice } from './sillybunny-request-errors.js';
 import { isTemporaryChat } from './sillybunny-temporary-chat-state.js';
 import { getActiveGenerationIds, onActiveGenerationsChange, onServerOwnedReplyMissing, pageId } from './resumable-generation.js';
 import { copyText, trimSpaces } from './utils.js';
@@ -334,13 +335,33 @@ export async function openRoleplayChat({ chat: { avatar, group }, file }) {
     return isOpen();
 }
 
+/**
+ * What the user knows a Roleplay chat by, also while another one is open.
+ * @param {ChatTarget} target
+ * @returns {string}
+ */
+export function getChatName({ chat: { avatar, group }, file }) {
+    const owner = group ? groups.find(({ id }) => String(id) === group) : characters.find(character => character.avatar === avatar);
+    return getKnownChatName(file, owner?.name);
+}
+
+/**
+ * The open chat for a message about it, which the user can read after another chat was opened. A temporary chat has one too.
+ * @returns {{ key: string, name: string }} `key` is its own for each chat. Two chats of one character can have the same name.
+ */
+export function describeOpenChat() {
+    const chatOwner = selected_group ? { group: String(selected_group) } : { avatar: characters[this_chid]?.avatar };
+    const target = { chat: chatOwner, file: String(getCurrentChatId() ?? '') };
+    return { key: getTargetKey(target), name: getChatName(target) };
+}
+
 /** @param {any} item Generation that ended without a reply in the chat @param {string} chatName */
 function showFailedNotice({ reason }, chatName) {
     const title = t`Reply in “${chatName}” was not added`;
     if (CHAT_CHANGED_REASONS.has(reason)) {
         toastr.warning(t`The chat changed in the meantime`, title);
     } else {
-        toastr.error(MODEL_FAILURE_REASON.test(String(reason ?? '')) ? t`The model did not return a reply` : '', title);
+        toastr.error(describeFailedReply(reason), title);
     }
 }
 
@@ -354,7 +375,7 @@ const lostNoticeOf = id => `lost-reply:${id}`;
 function showLostNotice(item, target, canRetry) {
     raiseNotice(lostNoticeOf(item.id), {
         type: 'warning',
-        title: t`Reply in “${target.file}” was lost`,
+        title: t`Reply in “${getChatName(target)}” was lost`,
         text: t`The server restarted before the reply was finished`,
         button: canRetry ? { label: t`Regenerate`, run: () => regenerateLostReply(item, target) } : undefined,
     });
@@ -406,13 +427,13 @@ let lastClosedEdit = '';
 
 /** Tells the user that the text of a message edit was not saved and is no longer on screen. The page keeps it until the message goes. */
 export function reportClosedEdit(text) {
-    const chatName = String(getCurrentChatId());
-    const hash = hashCommitText(JSON.stringify([chatName, text]));
+    const { key: chatKey, name: chatName } = describeOpenChat();
+    const hash = hashCommitText(JSON.stringify([chatKey, text]));
     if (hash === lastClosedEdit) {
         return;
     }
     lastClosedEdit = hash;
-    const key = `closed-edit:${chatName}`;
+    const key = `closed-edit:${chatKey}`;
     raiseNotice(key, {
         type: 'warning',
         title: t`Your message edit in “${chatName}” was closed`,
@@ -551,7 +572,7 @@ function onPendingGenerations(chatKey, pending) {
         if (item.state === 'lost') {
             showLostNotice(item, watchedTarget, getLostReplyRetry(item) !== null);
         } else {
-            showFailedNotice(item, watchedTarget.file);
+            showFailedNotice(item, getChatName(watchedTarget));
         }
     }
     acknowledge(outcomes.map(item => item.id));

@@ -32,6 +32,7 @@ describe('Vectorize All', () => {
             ...shared(),
             $: inert,
             cachedSummaries: new Map(), skippedHashes,
+            describeOpenChat: () => ({ key: chatId, name: chatId }),
             getBatchSize: () => 5,
             getCurrentChatId: () => chatId,
             is_send_press: false,
@@ -42,7 +43,7 @@ describe('Vectorize All', () => {
                 return steps.shift();
             },
         });
-        loadDeclarations(context, 'scripts/extensions/vectors/index.js', ['vectorizeNoticeOf', 'onVectorizeAllClick']);
+        loadDeclarations(context, 'scripts/extensions/vectors/index.js', ['onVectorizeAllClick']);
         await context.onVectorizeAllClick();
     }
 
@@ -74,8 +75,9 @@ describe('Summarize', () => {
     function load(summarizeChatMain) {
         const context = vm.createContext({
             ...shared(),
+            describeOpenChat: () => ({ key: 'a', name: 'Chat A' }),
             extension_settings: { memory: { source: 'main' } },
-            getContext: () => ({ chatId: 'Chat A' }),
+            getContext: () => ({}),
             isExtensionActive: true,
             jQuery: () => 'none',
             summarizeChatMain,

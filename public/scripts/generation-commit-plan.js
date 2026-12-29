@@ -192,5 +192,5 @@ export function decodeCommitPlan(value) {
  * @property {string} [reminder] The id of the reminder that the reply delivers; only for the origin `reminder`
  */
 
-/** The reasons of a failed commit that say that the model or the provider failed. Any other one is a refusal, or a text that the server worded. */
-export const MODEL_FAILURE_REASON = /^(?:error-reply|empty-reply|no-reply|error|status-\d{3})$/;
+/** The reasons of a failed commit that say that the model or the provider failed. Any other one is a refusal, a fault of the server, or a text that the server worded. */
+export const MODEL_FAILURE_REASON = /^(?:error-reply|empty-reply|no-reply|status-\d{3})$/;
