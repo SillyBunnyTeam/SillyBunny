@@ -24,10 +24,16 @@ const boxOf = async locator => /** @type {{ x: number, y: number, width: number,
 /** The key of the centre: Command on Apple platforms, which Playwright's WebKit reports on every host. */
 const shortcut = async page => `${await page.evaluate(async () => (await import('/scripts/sillybunny-platform.js')).isApplePlatform()) ? 'Meta' : 'Control'}+Shift+M`;
 
+function applySettings(settings) {
+    // Getting Started raises a message of its own when a chat opens.
+    applyGettingStartedSettings(settings, { value: gettingStartedValue({ hidden: true }) });
+    // The app's own setting, which would win over the motion preference of the test.
+    settings.power_user.reduced_motion = false;
+}
+
 /** The app with an empty list and no message on screen. */
 async function start(page) {
-    // Getting Started raises a message of its own when a chat opens.
-    await bootApp(page, { writes: 'stubbed', settings: settings => applyGettingStartedSettings(settings, { value: gettingStartedValue({ hidden: true }) }) });
+    await bootApp(page, { writes: 'stubbed', settings: applySettings });
     await showToasts(page);
     await page.evaluate(async () => {
         const { notificationStore } = await import('/scripts/sillybunny-toast-motion.js');
@@ -195,35 +201,7 @@ inEngines(() => {
         await expect(mark(page)).toHaveAttribute('data-sb-notifications', 'none');
     });
 
-    test('with motion, two quick deletes keep the focus in the list, and Clear leaves a message that comes while the entries slide out', async ({ page }) => {
-        await start(page);
-        await page.emulateMedia({ reducedMotion: 'no-preference' });
-        await list(page, ['First', 'Second', 'Third', 'Fourth', 'Fifth'].map(name => ({ name })));
-        await page.keyboard.press(await shortcut(page));
-        await expect(entry(page, 'Fifth')).toBeFocused();
-        await page.keyboard.press('End');
-        // Both keys in one task, so that the entry before the last one is on its way out when the focus passes over it.
-        await page.evaluate(() => {
-            for (let press = 0; press < 2; press++) {
-                document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
-            }
-        });
-        await expect(entries(page)).toHaveText([/Fifth/, /Fourth/, /Third/]);
-        await expect(entry(page, 'Third')).toBeFocused();
-
-        await page.evaluate(() => {
-            document.querySelector('.sb-notification-centre__clear').click();
-            window.toastr.error('It came late.', 'Late');
-        });
-        await expect(entries(page)).toHaveText([/Late/]);
-        await expect(clear(page)).toBeEnabled();
-        await page.keyboard.press('Escape');
-        await expect(centre(page)).toBeHidden();
-        await title(page).click();
-        await expect(entries(page)).toHaveText([/Late/]);
-    });
-
-    test('a press outside, the title, another menu and a page control close it, and it opens over a page', async ({ page }) => {
+    test('a press outside, the title, a window and a menu close it, and it opens over a page', async ({ page }) => {
         await start(page);
         await list(page, [{ name: 'Import failed' }]);
         await title(page).click();
@@ -231,9 +209,21 @@ inEngines(() => {
         await title(page).click();
         await expect(centre(page)).toBeHidden();
 
+        // The bar between two controls takes no focus, so only the press can close the list.
         await title(page).click();
-        await page.mouse.click(200, 700);
+        await expect(centre(page)).toBeVisible();
+        const [search, control] = [await boxOf(page.locator('#sb-topbar-search-toggle')), await boxOf(title(page))];
+        await page.mouse.click((search.x + search.width + control.x) / 2 + 30, control.y + control.height / 2);
         await expect(centre(page)).toBeHidden();
+
+        // A surface that a key opens takes the focus out of the list.
+        await title(page).click();
+        await expect(centre(page)).toBeVisible();
+        await page.keyboard.press('F1');
+        await expect(page.getByRole('dialog', { name: 'Help' })).toBeVisible();
+        await expect(centre(page)).toBeHidden();
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog', { name: 'Help' })).toHaveCount(0);
 
         await openPage(page, 'right:extensions');
         await title(page).click();
@@ -249,6 +239,38 @@ inEngines(() => {
         await page.locator('#sb-mode-toggle').click();
         await expect(page.locator('#sb-mode-menu')).toBeVisible();
         await expect(centre(page)).toBeHidden();
+    });
+
+    test.describe('with motion', () => {
+        test.use({ contextOptions: { reducedMotion: 'no-preference' } });
+
+        test('two quick deletes keep the focus in the list, and Clear leaves a message that comes while the entries slide out', async ({ page }) => {
+            await start(page);
+            expect(await page.evaluate(async () => (await import('/scripts/sillybunny-motion.js')).prefersReducedMotion())).toBe(false);
+            await list(page, ['First', 'Second', 'Third', 'Fourth', 'Fifth'].map(name => ({ name })));
+            await page.keyboard.press(await shortcut(page));
+            await expect(entry(page, 'Fifth')).toBeFocused();
+            await page.keyboard.press('End');
+            // Both keys in one task, so that the entry before the last one is on its way out when the focus passes over it.
+            await page.evaluate(() => {
+                for (let press = 0; press < 2; press++) {
+                    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
+                }
+            });
+            await expect(entries(page)).toHaveText([/Fifth/, /Fourth/, /Third/]);
+            await expect(entry(page, 'Third')).toBeFocused();
+
+            await page.evaluate(() => {
+                document.querySelector('.sb-notification-centre__clear').click();
+                window.toastr.error('It came late.', 'Late');
+            });
+            await expect(entries(page)).toHaveText([/Late/]);
+            await expect(clear(page)).toBeEnabled();
+            await page.keyboard.press('Escape');
+            await expect(centre(page)).toBeHidden();
+            await title(page).click();
+            await expect(entries(page)).toHaveText([/Late/]);
+        });
     });
 
     test('Do Not Disturb strikes the bell, holds back every banner but a critical one, and is still on after a reload', async ({ page }) => {
