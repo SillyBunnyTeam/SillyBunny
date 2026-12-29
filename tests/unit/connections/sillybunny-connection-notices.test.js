@@ -77,6 +77,17 @@ describe('notifyNotConnected', () => {
         expect(toast.warning).toHaveBeenCalledTimes(2);
     });
 
+    test('takes away the notice before it, which the notification centre keeps once its banner is over', () => {
+        const toast = createToast();
+        notifyNotConnected({ toast, openTarget: jest.fn() });
+        toast.clear.mockClear();
+
+        toast.warning.mock.calls[0][2].onHidden();
+        notifyNotConnected({ toast, openTarget: jest.fn() });
+
+        expect(toast.clear.mock.calls).toEqual([[toast.warning.mock.results[0].value, { force: true }]]);
+    });
+
     test('does not stack a second notice while the first is on screen', () => {
         const toast = createToast();
         notifyNotConnected({ toast, openTarget: jest.fn() });

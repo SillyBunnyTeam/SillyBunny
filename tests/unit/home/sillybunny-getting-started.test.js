@@ -919,7 +919,7 @@ describe('the completion toast', () => {
         expect(order).toEqual(['shown', 'moved']);
     });
 
-    test('keeps the container in a dialog that is still open when the toast hides, and forgets the toast', () => {
+    test('keeps the container in a dialog that is still open when the toast hides, and the next one takes its place in the notification centre', () => {
         const plan = planCompletionToast({ steps, state: stateWith({ done: ['connect'] }), finishedId: 'connect' });
         const toast = { success: jest.fn(() => 'toast'), clear: jest.fn() };
         const moveIntoDialog = jest.fn();
@@ -931,8 +931,7 @@ describe('the completion toast', () => {
         showCompletionToast(plan, { toast, openTarget: jest.fn(), moveIntoDialog });
 
         expect(moveIntoDialog).toHaveBeenCalledTimes(2);
-        // A toast that is gone is not cleared again when the next one shows.
-        expect(toast.clear).not.toHaveBeenCalled();
+        expect(toast.clear).toHaveBeenCalledWith('toast', { force: true });
     });
 
     test('Show Me closes the Getting Started window first, and opens the target once it has gone', async () => {

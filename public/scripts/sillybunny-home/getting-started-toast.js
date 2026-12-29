@@ -2,7 +2,7 @@ import { t } from '../i18n.js';
 import { getHomeDestination } from './tiles-view.js';
 import { openShellTarget } from './shell-targets.js';
 
-/** @type {unknown} */
+/** The last toast, on screen or in the notification centre. @type {unknown} */
 let current = null;
 
 /**
@@ -33,7 +33,7 @@ export function planCompletionToast({ steps, state, finishedId }) {
 }
 
 /**
- * Shows one toast with a title, a body and one Show Me button. The toast replaces the one still on screen. toastr has
+ * Shows one toast with a title, a body and one Show Me button. The toast replaces the one before it. toastr has
  * no action button of its own, so the button is part of the message, as in the draft-recovery toast of the editors.
  * @param {object} options
  * @param {string} options.title
@@ -63,12 +63,7 @@ function showToast({ title: titleText, lines, onShowMe, toast, moveIntoDialog })
         closeButton: true,
         escapeHtml: false,
         // These options replace the global onHidden, which keeps the container inside a dialog that is still open.
-        onHidden: () => {
-            if (current === shown) {
-                current = null;
-            }
-            moveIntoDialog();
-        },
+        onHidden: moveIntoDialog,
     });
     current = shown;
     moveIntoDialog();
