@@ -91,7 +91,7 @@ async function waitForPageBuilt(page, tab) {
  * @param {import('@playwright/test').Page} page
  * @param {string} id
  */
-async function waitForPageOpened(page, id) {
+export async function waitForPageOpened(page, id) {
     try {
         await page.waitForFunction(() => {
             const host = document.getElementById('sb-settings-page');

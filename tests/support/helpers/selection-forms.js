@@ -36,6 +36,17 @@ export const SELECTION_TONES = Object.freeze([
     { tone: 'light', theme: 'Libadwaita Light' },
 ]);
 
+async function waitForSettledAnimations(locator) {
+    await locator.evaluate(async (node) => {
+        const animations = [...node.getAnimations({ subtree: true })];
+        for (let ancestor = node.parentElement; ancestor; ancestor = ancestor.parentElement) {
+            animations.push(...ancestor.getAnimations());
+        }
+        const finite = animations.filter(animation => animation.playState !== 'paused' && Number.isFinite(animation.effect?.getComputedTiming?.().endTime));
+        await Promise.all(finite.map(animation => animation.finished.catch(() => {})));
+    });
+}
+
 /**
  * The rendered outline of an unchecked selection check against the row fill around it. The fill is read from the pixels just
  * above and below the check as painted, the outline colour from the computed border laid over them.
@@ -45,8 +56,8 @@ export const SELECTION_TONES = Object.freeze([
  */
 export async function readSelectionCheckOutline(page, check) {
     await check.scrollIntoViewIfNeeded();
-    const look = await check.evaluate(async (node) => {
-        await Promise.all(node.getAnimations().map(animation => animation.finished.catch(() => {})));
+    await waitForSettledAnimations(check);
+    const look = await check.evaluate((node) => {
         const box = node.getBoundingClientRect();
         const style = getComputedStyle(node);
         return { box: { left: box.left, top: box.top, width: box.width, height: box.height }, border: style.borderTopColor };
@@ -87,8 +98,8 @@ export async function expectToggleGroupForm(page, group, { tone, floor, more = f
     expect(probe.shadow).toContain('rgba(0, 0, 6, 0.03) 0px 2px 6px 2px');
     if (more) expect(probe.shadow, 'the ring is part of the raised shadow').toContain('inset');
 
-    // A theme or contrast change transitions the fills, so the reading waits for the group to settle.
-    await group.evaluate(node => Promise.all(node.getAnimations({ subtree: true }).map(animation => animation.finished.catch(() => {}))));
+    // A theme or contrast change transitions the fills and a page-open animation scales an ancestor, so the reading waits for finite animations to settle.
+    await waitForSettledAnimations(group);
     const form = await group.evaluate((node) => {
         const read = (element, properties) => Object.fromEntries(properties.map(property => [property, getComputedStyle(element)[property]]));
         return {

@@ -5,6 +5,7 @@ import { declareSearchDismissTests } from '../../support/helpers/list-search-dis
 import { reviewScreenshot } from '../../support/helpers/button-state-review.js';
 import { selectionCheckAppearance } from '../../support/helpers/selection-check-appearance.js';
 import { selectTheme } from '../../support/helpers/page-contrast.js';
+import { waitForQuietFrames } from '../../support/helpers/quiet-frames.js';
 import { expectRowMenuStartsSelection } from '../../support/helpers/row-menu-select.js';
 import { parseComputedColor, readBodyColor, readSelectionCheckOutline, SELECTION_TONES } from '../../support/helpers/selection-forms.js';
 import { settledRead } from '../../support/helpers/settled-read.js';
@@ -1001,6 +1002,7 @@ inEngines(() => {
                 await page.emulateMedia({ reducedMotion: 'no-preference' });
                 await addFolder(page, { settings: settings => { settings.power_user.reduced_motion = false; } });
                 if (grid) await list(page).getByRole('button', { name: 'Grid View', exact: true }).click();
+                await expect(listRows(page, 'characters').first().locator('.ds-entity-row__avatar')).toHaveCSS('transition-property', 'none');
                 // A short list is the one that has a motion of its own, which must not play after the folder's.
                 await page.evaluate(async () => {
                     const app = await import('/script.js');
@@ -1011,6 +1013,9 @@ inEngines(() => {
                     await app.printCharacters(true);
                 });
                 await expect(listRows(page, 'characters')).toHaveCount(5);
+                await finishMotion(page);
+                // WebKit draws rows with content-visibility: auto some frames late, and until then they have their estimated height.
+                await waitForQuietFrames(page);
                 const toggle = () => page.evaluate(async () => {
                     const [header, next] = document.querySelectorAll('.sb-character-list[data-mounted="true"] .sb-folder-row');
                     const position = () => next.getBoundingClientRect().top - header.getBoundingClientRect().top;

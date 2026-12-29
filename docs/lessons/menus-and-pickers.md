@@ -58,9 +58,9 @@
 
 ## A first focus that a frame delays
 
-- **Rule:** A surface that takes the focus in an animation frame after it opens does nothing when the focus is already inside it (`moveFocusIn()` in `sheet-gestures.js`, `openPopover()` in `sillybunny-action-menu.js`, `sillybunny-sheet.js`).
+- **Rule:** A surface that takes the focus in an animation frame after it opens does nothing when the focus is already inside it (`moveFocusIn()` in `sheet-gestures.js`, `openActionMenu()` and `openPopover()` in `sillybunny-action-menu.js`, `sillybunny-sheet.js`).
 - **Why:** WebKit can run that frame after the first arrow keys, or after the opener focused a field. A late move then takes the focus away from where the user or the opener put it.
-- **Guard:** partial: `tests/unit/dialogs/sillybunny-menu-sheet.test.js` (the presented menus), `tests/unit/dialogs/sillybunny-sheet.test.js` (the sheet); no test covers `openPopover()`.
+- **Guard:** `tests/unit/dialogs/sillybunny-menu-sheet.test.js` (the presented menus), `tests/unit/dialogs/sillybunny-sheet.test.js` (the sheet), `tests/unit/dialogs/sillybunny-action-menu.test.js` (`openActionMenu()` and `openPopover()`).
 
 ## A field for a stored ID
 
