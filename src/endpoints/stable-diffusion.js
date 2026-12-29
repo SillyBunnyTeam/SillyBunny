@@ -2056,12 +2056,13 @@ async function downloadCustomImage(imageUrl, endpointUrl) {
 
         // SillyBunny: Bun ignores the agent of upstream's fetch, so the first hop to another host goes to the checked helper.
         if (new URL(currentUrl).host !== endpointHost) {
-            return await downloadCustomImageFromOtherHost(currentUrl);
+            return await downloadCustomImageFromOtherHost(currentUrl, MAX_CUSTOM_IMAGE_REDIRECTS - redirects);
         }
         const imageResponse = await fetch(currentUrl, { redirect: 'manual' });
 
         if (REDIRECT_STATUSES.has(imageResponse.status)) {
             const location = imageResponse.headers.get('location');
+            discardUntrustedResponseBody(imageResponse); // SillyBunny: an unread body keeps its connection open.
             if (!location) {
                 throw new Error('The image link redirected without a location.');
             }
@@ -2087,11 +2088,12 @@ const CUSTOM_IMAGE_TIMEOUT_MS = 30_000;
  * Downloads a Custom image link to another host than the endpoint. fetchUntrustedUrl() refuses private addresses on
  * Node.js and Bun and checks every redirect hop; the read stops at the size limit and when the time is up.
  * @param {string} imageUrl Address of the image
+ * @param {number} maxRedirects Redirects that are left
  * @returns {Promise<Buffer>} Image data
  */
-async function downloadCustomImageFromOtherHost(imageUrl) {
+async function downloadCustomImageFromOtherHost(imageUrl, maxRedirects) {
     const deadline = Date.now() + CUSTOM_IMAGE_TIMEOUT_MS;
-    const imageResponse = await fetchUntrustedUrl(imageUrl, { timeoutMs: CUSTOM_IMAGE_TIMEOUT_MS });
+    const imageResponse = await fetchUntrustedUrl(imageUrl, { maxRedirects, timeoutMs: CUSTOM_IMAGE_TIMEOUT_MS });
     if (!imageResponse.ok) {
         discardUntrustedResponseBody(imageResponse);
         throw new Error('Failed to fetch generated image.');

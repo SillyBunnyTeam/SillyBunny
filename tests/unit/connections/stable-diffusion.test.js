@@ -199,4 +199,16 @@ describe('Custom OpenAI-compatible image links', () => {
         expect((await generate()).status).toBe(500);
         expect(fetchMock).toHaveBeenCalledTimes(7);
     });
+
+    // SillyBunny: another host is fetched by a helper that counts redirects itself.
+    test('counts the redirects of the endpoint and of another host together', async () => {
+        fetchMock.mockResolvedValueOnce(linkAnswer('http://images.example:9000/a'));
+        for (let hop = 0; hop < 3; hop++) {
+            fetchMock.mockResolvedValueOnce(redirect(302, 'http://images.example:9000/a'));
+        }
+        fetchMock.mockResolvedValue(redirect(302, 'http://cdn.example/a'));
+
+        expect((await generate()).status).toBe(500);
+        expect(fetchMock).toHaveBeenCalledTimes(7);
+    });
 });
