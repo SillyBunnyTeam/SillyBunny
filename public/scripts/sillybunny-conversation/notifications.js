@@ -1,4 +1,6 @@
+import { t } from '../i18n.js';
 import { playMessageSound } from '../power-user.js';
+import { raiseNotice, withdrawNotice } from '../sillybunny-request-errors.js';
 import { CHROME_IDS, CONVERSATION_UNREAD_CHANGED_EVENT, CONVERSATION_UNREAD_DATASET, SAFE_TOAST_OPTIONS } from './constants.js';
 import {
     clearLegacyConversationUnreadStorage,
@@ -7,6 +9,7 @@ import {
     getConversationPersonaId,
     getConversationRecord,
     getConversationKey,
+    getConversationName,
     getCurrentCharAvatar,
     shouldSurfaceConversationNotification,
 } from './context.js';
@@ -269,4 +272,61 @@ export function notifyNewConversationMessage(avatar, message, shouldNotify, { ch
     }
 
     showConversationToast(avatar, message, { chatId, groupId, personaId });
+}
+
+/** The list is read again every few seconds while it fails, and the user is told once until it is back. */
+let isListMissing = false;
+const LIST_NOTICE = 'conversation-list';
+const saveNoticeOf = ({ conversationId, chatId }) => `conversation-save:${conversationId}:${chatId}`;
+
+function showListStatus(state) {
+    if (state === 'failed' && !isListMissing) {
+        isListMissing = true;
+        raiseNotice(LIST_NOTICE, { type: 'error', title: 'Conversations are not available', text: 'Loading is tried again automatically.' });
+    } else if (state === 'ready') {
+        isListMissing = false;
+        withdrawNotice(LIST_NOTICE);
+    }
+}
+
+function showDataError({ code, address, unsaved }) {
+    if (address && unsaved) {
+        // The newest messages exist only in this page.
+        raiseNotice(saveNoticeOf(address), {
+            type: 'error',
+            title: t`Your conversation with ${getConversationName(address.conversationId)} could not be saved`,
+            text: t`Check the server connection and keep this page open until the chat saves`,
+            critical: true,
+        });
+    } else if (address && code === 'destructive') {
+        withdrawNotice(saveNoticeOf(address));
+        globalThis.toastr?.error?.(t`Saving them would have removed most of its messages`, t`Your changes to the conversation with ${getConversationName(address.conversationId)} were undone`, SAFE_TOAST_OPTIONS);
+    } else {
+        globalThis.toastr?.error?.('Try the change again.', 'A conversation change was not saved', { ...SAFE_TOAST_OPTIONS, preventDuplicates: true });
+    }
+}
+
+function showDataEvent(event) {
+    if (event.type === 'status') {
+        showListStatus(event.status.state);
+    } else if (event.type === 'error') {
+        showDataError(event);
+    } else if (event.type === 'saved') {
+        withdrawNotice(saveNoticeOf(event.address));
+    } else if (event.type === 'conflict') {
+        // The page has merged the server's chat with its own, and what is left to save is saved again.
+        withdrawNotice(saveNoticeOf(event.address));
+        if (event.lostEdits > 0 || event.lostDeletes > 0) {
+            globalThis.toastr?.warning?.('Some edits or deletions made on this page were replaced by the version saved elsewhere.', 'The chat changed elsewhere', { ...SAFE_TOAST_OPTIONS, preventDuplicates: true });
+        }
+    }
+}
+
+/** Tells the user when the conversations of the page cannot be read or saved, and takes that back when they can. */
+export function installConversationDataNotices() {
+    conversationData.subscribe(showDataEvent);
+    conversationData.onRemoval(({ conversationId, chatId }) => {
+        const chats = chatId ? [{ id: chatId }] : conversationData.get(conversationId)?.chats ?? [];
+        chats.forEach(chat => withdrawNotice(saveNoticeOf({ conversationId, chatId: chat.id })));
+    });
 }

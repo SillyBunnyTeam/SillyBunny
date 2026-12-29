@@ -796,6 +796,7 @@ describe('conversation mode scoped connection profile', () => {
             startConversationWorker: jest.fn(),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/notifications.js'), () => ({
+            installConversationDataNotices: jest.fn(),
             getActiveConversationKey: jest.fn(() => 'conv-active'),
             updateConversationNotificationIndicators: jest.fn(),
             updateModeToggleUnread: jest.fn(),

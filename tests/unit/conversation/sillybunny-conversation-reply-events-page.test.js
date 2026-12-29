@@ -349,6 +349,7 @@ describe('the wiring of the mode', () => {
             startConversationWorker: jest.fn(),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/notifications.js'), () => ({
+            installConversationDataNotices: jest.fn(),
             getActiveConversationKey: jest.fn(() => ''),
             updateConversationNotificationIndicators: jest.fn(),
             updateModeToggleUnread: jest.fn(),

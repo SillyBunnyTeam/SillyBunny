@@ -32,7 +32,7 @@ async function openGroupChat() {
         chat_metadata: {},
         fetchWithCsrfRetry: async url => (url === '/api/chats/group/save' ? onSave() : load(url)),
     });
-    globalThis.toastr = toastr;
+    window.toastr = toastr;
     groupChats.groups.push({ id: 'group', chat_id: 'story', chats: ['story'], members: [] });
     await groupChats.openGroupById('group');
     return { save: () => groupChats.saveGroupChat('group', false).catch(() => false) };

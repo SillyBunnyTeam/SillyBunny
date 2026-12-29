@@ -98,6 +98,15 @@ function toGroupRecord(view) {
     };
 }
 
+/** The name that a message about a conversation shows: the group's, or the character's. */
+export function getConversationName(conversationId) {
+    const view = conversationId ? conversationData.get(String(conversationId)) : null;
+    if (view?.kind === 'group') {
+        return toGroupRecord(view).name;
+    }
+    return (view && getCharacterForAvatar(view.characters[0] ?? 'none')?.name) || 'Character';
+}
+
 export function getConversationGroupById(groupId, { personaId = getConversationPersonaId() } = {}) {
     const view = groupId ? conversationData.get(String(groupId)) : null;
     if (!view || view.kind !== 'group' || (personaId !== null && view.personaId !== getConversationPersonaId(personaId))) {
