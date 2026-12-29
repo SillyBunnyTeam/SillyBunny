@@ -1,20 +1,22 @@
+/** @jest-environment jsdom */
 /* global globalThis */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 
+const selectConversation = jest.fn();
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/script.js', () => ({ getRequestHeaders: () => ({}) }));
 await jest.unstable_mockModule('../../../public/scripts/request-compression.js', () => ({ compressRequest: async init => init }));
 
 await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ playMessageSound: jest.fn() }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/lazy-parts.js', () => ({ selectConversation: jest.fn() }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/lazy-parts.js', () => ({ selectConversation }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/settings-store.js', () => ({ getSettings: () => ({}) }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
     clearLegacyConversationUnreadStorage: () => 0,
     getCharacterForAvatar: () => null,
     getConversationGroupIdForAvatar: () => '',
-    getConversationKey: () => '',
+    getConversationKey: () => ADDRESS.conversationId,
     getConversationName: () => 'Nova',
     getConversationPersonaId: () => 'user.png',
     getConversationRecord: () => null,
@@ -24,7 +26,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 
 const { conversationData } = await import('../../../public/scripts/sillybunny-conversation/conversation-data-browser.js');
 
-const { installConversationDataNotices } = await import('../../../public/scripts/sillybunny-conversation/notifications.js');
+const { installConversationDataNotices, notifyNewConversationMessage } = await import('../../../public/scripts/sillybunny-conversation/notifications.js');
 
 const ADDRESS = { conversationId: 'conv_1_direct01', chatId: 'main' };
 const UNSAVED = 'error | Your conversation with Nova could not be saved | Check the server connection and keep this page open until the chat saves';
@@ -62,8 +64,7 @@ beforeEach(async () => {
     toastr = createToastrRecorder();
     Object.assign(globalThis, {
         toastr,
-        window: { addEventListener: jest.fn() },
-        document: { addEventListener: jest.fn(), visibilityState: 'visible' },
+        structuredClone: value => JSON.parse(JSON.stringify(value)),
         fetch: jest.fn(async (url) => {
             const answer = answers.get(String(url).replace('/api/sillybunny-conversation', ''));
             if (!answer) {
@@ -77,9 +78,8 @@ beforeEach(async () => {
 
 afterEach(() => {
     jest.useRealTimers();
-    for (const name of ['toastr', 'window', 'document', 'fetch']) {
-        delete globalThis[name];
-    }
+    delete globalThis.toastr;
+    delete globalThis.fetch;
 });
 
 installConversationDataNotices();
@@ -115,6 +115,28 @@ describe('what the user hears of the conversations of the page', () => {
 
         serve();
         await write('saved again');
+        expect(toastr.live).toEqual([]);
+    });
+
+    test('messages that come in raise one notification with the newest text, and it goes when the conversation is read', async () => {
+        const receive = async (text) => {
+            conversationData.commitChat(ADDRESS, (draft) => {
+                draft.messages.push({ name: 'Nova', mes: text, is_user: false, extra: { id: text } });
+            });
+            notifyNewConversationMessage('Nova.png', { name: 'Nova', mes: text, role: 'character' }, true);
+            await jest.advanceTimersByTimeAsync(0);
+        };
+        await conversationData.markRead(ADDRESS);
+        await receive('First');
+        await receive('Second <b>bold</b>');
+        expect(toastr.lines()).toEqual(['info | New message from Nova | Second bold']);
+        expect(toastr.live[0].options.escapeHtml).toBe(true);
+
+        toastr.live[0].options.onclick();
+        expect(selectConversation).toHaveBeenCalledWith('Nova.png', expect.objectContaining({ showToast: false }));
+
+        await conversationData.markRead(ADDRESS);
+        await jest.advanceTimersByTimeAsync(0);
         expect(toastr.live).toEqual([]);
     });
 

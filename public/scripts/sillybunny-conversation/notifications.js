@@ -238,20 +238,38 @@ export async function openConversationFromNotification(avatar, { chatId = '', gr
     return selectConversation(avatar, { chatId, groupId, personaId, showToast: false });
 }
 
-function showConversationToast(avatar, message, { chatId = '', groupId = null, personaId = getConversationPersonaId() } = {}) {
-    const toastr = globalThis.toastr;
-    if (!toastr?.info) {
-        return;
-    }
+const messageNoticeOf = conversationId => `conversation-message:${conversationId}`;
+/**
+ * The conversations that have a notification of a new message, and whether the list has shown them as unread since. A chat
+ * whose read marker names no message counts nothing as unread, so a count of 0 alone does not mean that the user has read it.
+ * @type {Map<string, boolean>}
+ */
+const announcedConversations = new Map();
 
-    const character = getCharacterForAvatar(avatar);
-    const title = `New message from ${message.name || character?.name || 'Character'}`;
-    const preview = stripPreviewText(message.mes) || 'New Conversation message';
-    toastr.info(preview, title, {
-        ...SAFE_TOAST_OPTIONS,
+/** One notification for each conversation, with its newest message, however many come. */
+function showMessageNotice(avatar, message, { chatId = '', groupId = null, personaId = getConversationPersonaId() } = {}) {
+    const conversationId = getConversationKey(avatar, groupId || '', { personaId });
+    const name = message.name || getCharacterForAvatar(avatar)?.name || 'Character';
+    raiseNotice(messageNoticeOf(conversationId), {
+        type: 'info',
+        title: t`New message from ${name}`,
+        text: stripPreviewText(message.mes) || 'New Conversation message',
         timeOut: 6000,
-        onclick: () => void openConversationFromNotification(avatar, { chatId, groupId, personaId }),
+        onclick: () => openConversationFromNotification(avatar, { chatId, groupId, personaId }),
     });
+    announcedConversations.set(conversationId, false);
+}
+
+function withdrawReadMessageNotices() {
+    for (const [conversationId, wasUnread] of announcedConversations) {
+        const view = conversationData.get(conversationId);
+        if (view?.unread > 0) {
+            announcedConversations.set(conversationId, true);
+        } else if (wasUnread || !view) {
+            announcedConversations.delete(conversationId);
+            withdrawNotice(messageNoticeOf(conversationId));
+        }
+    }
 }
 
 export function notifyNewConversationMessage(avatar, message, shouldNotify, { chatId = '', groupId = null, personaId = getConversationPersonaId() } = {}) {
@@ -271,7 +289,7 @@ export function notifyNewConversationMessage(avatar, message, shouldNotify, { ch
         console.warn('Conversation Mode: notification sound failed', error);
     }
 
-    showConversationToast(avatar, message, { chatId, groupId, personaId });
+    showMessageNotice(avatar, message, { chatId, groupId, personaId });
 }
 
 /** The list is read again every few seconds while it fails, and the user is told once until it is back. */
@@ -313,6 +331,8 @@ function showDataEvent(event) {
         showDataError(event);
     } else if (event.type === 'saved') {
         withdrawNotice(saveNoticeOf(event.address));
+    } else if (event.type === 'list') {
+        withdrawReadMessageNotices();
     } else if (event.type === 'conflict') {
         // The page has merged the server's chat with its own, and what is left to save is saved again.
         withdrawNotice(saveNoticeOf(event.address));
@@ -322,7 +342,7 @@ function showDataEvent(event) {
     }
 }
 
-/** Tells the user when the conversations of the page cannot be read or saved, and takes that back when they can. */
+/** Tells the user when the conversations of the page cannot be read or saved, and withdraws each message once it no longer holds. */
 export function installConversationDataNotices() {
     conversationData.subscribe(showDataEvent);
     conversationData.onRemoval(({ conversationId, chatId }) => {
