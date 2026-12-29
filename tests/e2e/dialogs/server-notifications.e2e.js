@@ -104,7 +104,9 @@ test('an account that was signed out signs in from a new tab, and the page then 
     // One banner shows at a time, and the message about the settings that were not saved came first.
     await expect(message).toBeVisible({ timeout: 20_000 });
     await expect(message).toContainText('Your changes will not be saved until the next sign-in');
-    expect(answers).toEqual([403]);
+    // The app can save by itself meanwhile. Each save is refused, and the message stays the only one.
+    expect(new Set(answers)).toEqual(new Set([403]));
+    await expect(message).toHaveCount(1);
 
     const [login] = await Promise.all([context.waitForEvent('page'), message.getByRole('button', { name: 'Sign In' }).click()]);
     await login.locator('#userList .userSelect').filter({ has: login.locator('.userHandle').getByText(handle, { exact: true }) }).click();
@@ -113,7 +115,7 @@ test('an account that was signed out signs in from a new tab, and the page then 
 
     hasSession = true;
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await expect.poll(() => answers, 'the page saves what it could not save').toEqual([403, 200]);
+    await expect.poll(() => answers.at(-1), 'the page saves what it could not save').toBe(200);
     await expect(message).toHaveCount(0);
     const pinged = await page.evaluate(async () => {
         const { getRequestHeaders } = window.SillyTavern.getContext();
