@@ -1,5 +1,6 @@
 import { morphdom } from '../../lib.js';
-import { extractOocBlocksForDisplay } from '../ooc-blocks.js';
+import { autoFixMarkdown, findFencedCodeRanges } from '../auto-fix-markdown.js';
+import { extractOocBlocksForDisplay, getOocLineDepths, hasUnclosedOocBlock } from '../ooc-blocks.js';
 
 // SillyBunny: bound live stream fade-in spans to the active tail and provide incremental block splitting/caching.
 /** Maximum `.text_segment` spans kept live in the active streaming tail (< 60 budget). */
@@ -588,12 +589,13 @@ export function splitStreamingBlocks(text, { isFinal = false } = {}) {
     let fenceChar = '';
     let fenceLength = 0;
     let sawIndentedFence = false;
-    let oocDepth = 0;
+    const oocLineDepths = source.includes('((') ? getOocLineDepths(source) : null;
     let inHtmlComment = false;
     /** @type {string[]} */
     const htmlTagStack = [];
 
     let lineStart = 0;
+    let lineIndex = 0;
     while (lineStart < source.length) {
         let newlineIdx = source.indexOf('\n', lineStart);
         let lineEnd = newlineIdx === -1 ? source.length : newlineIdx + 1;
@@ -602,21 +604,9 @@ export function splitStreamingBlocks(text, { isFinal = false } = {}) {
             : (newlineIdx > lineStart && source.charCodeAt(newlineIdx - 1) === 0x0D ? newlineIdx - 1 : newlineIdx);
         const line = source.slice(lineStart, lineBodyEnd);
         const isBlankLine = MARKDOWN_BLANK_LINE_RE.test(line);
-        const oocDepthAtLineStart = oocDepth;
-
-        // OOC extraction reads the raw text, so a `((` inside a fence or a comment counts as well.
-        if (oocDepth > 0 || line.includes('((')) {
-            for (let i = 0; i < line.length - 1; i++) {
-                const c = line.charCodeAt(i);
-                if (c === 0x28 && line.charCodeAt(i + 1) === 0x28) {
-                    oocDepth++;
-                    i++;
-                } else if (oocDepth > 0 && c === 0x29 && line.charCodeAt(i + 1) === 0x29) {
-                    oocDepth--;
-                    i++;
-                }
-            }
-        }
+        const oocDepthAtLineStart = oocLineDepths && lineIndex > 0 ? oocLineDepths[lineIndex - 1] : 0;
+        const oocDepth = oocLineDepths ? oocLineDepths[lineIndex] : 0;
+        lineIndex++;
 
         if (!inHtmlComment && oocDepthAtLineStart === 0 && htmlTagStack.length === 0) {
             const fenceMatch = FENCE_OPEN_OR_CLOSE_RE.exec(line);
@@ -700,6 +690,7 @@ export function splitStreamingBlocks(text, { isFinal = false } = {}) {
                     break;
                 }
                 lineEnd = nextEnd;
+                lineIndex++;
             }
             rawBlocks.push(source.slice(blockStart, lineEnd));
             blockStart = lineEnd;
@@ -951,46 +942,82 @@ const AUTO_FIX_FENCE_OPENING_RE = /^[ \t]*(`{3,}|~{3,})([\s\S]*)$/;
  * - a run of backticks that the pattern pairs as a shorter run, because it finds no closer in the block, where a
  *   closer after the block would pair it as a longer run;
  * - a `<` with no `>` after it in the block;
- * - a fence that `fixMarkdown` opens in the block and does not close in it.
- * The pattern and the `<...>` run read the text after OOC extraction, so the scans do as well.
+ * - an out-of-character `((` block, `<style>` block, HTML comment or fence left open by the OOC scanner at the end of the block (either as written or after `autoFixMarkdown`);
+ * - a CommonMark or `fixMarkdown` fence that opens in the block and does not close in it (including inside closed HTML comments or `<style>` blocks).
+ * The pattern and the `<...>` run read the text after OOC extraction (both as written and after `autoFixMarkdown`), so the scans do as well.
  * @param {string} block Markdown source of one settled block
  * @returns {boolean}
  */
 export function hasCrossBlockTextHazard(block) {
-    if (!block.includes('<') && !block.includes('`') && !block.includes('~~~')) {
+    if (!block.includes('<') && !block.includes('`') && !block.includes('~~~') && !block.includes('((')) {
         return false;
     }
 
-    const text = extractOocBlocksForDisplay(block, []);
+    const fixedBlock = block.includes('*') || block.includes('_') || block.includes('"')
+        ? autoFixMarkdown(block, true)
+        : block;
 
-    if (text.includes('<')) {
-        let rest = '';
-        let last = 0;
-        ANGLE_RUN_SCAN_RE.lastIndex = 0;
-        for (let match = ANGLE_RUN_SCAN_RE.exec(text); match; match = ANGLE_RUN_SCAN_RE.exec(text)) {
-            rest += text.slice(last, match.index);
-            last = match.index + match[0].length;
-        }
-        rest += text.slice(last);
-        if (rest.includes('<')) return true;
+    if (hasUnclosedOocBlock(block, { includeSkippedRegions: true })
+        || (fixedBlock !== block && hasUnclosedOocBlock(fixedBlock, { includeSkippedRegions: true }))) {
+        return true;
     }
 
-    if (text.includes('`') || text.includes('~~~') || /<style>/i.test(text)) {
-        let rest = '';
-        let last = 0;
-        QUOTE_WRAP_SCAN_RE.lastIndex = 0;
-        for (let match = QUOTE_WRAP_SCAN_RE.exec(text); match; match = QUOTE_WRAP_SCAN_RE.exec(text)) {
-            if (match[2] || match[4] || match[5]) {
-                let run = 0;
-                while (text.charCodeAt(match.index + run) === 0x60) run++;
-                const openerLength = match[2] ? 3 : match[4] ? 2 : 1;
-                if (openerLength < Math.min(run, 3)) return true;
+    const hasPostOocHazard = (text) => {
+        if (text.includes('<')) {
+            let rest = '';
+            let last = 0;
+            ANGLE_RUN_SCAN_RE.lastIndex = 0;
+            for (let match = ANGLE_RUN_SCAN_RE.exec(text); match; match = ANGLE_RUN_SCAN_RE.exec(text)) {
+                rest += text.slice(last, match.index);
+                last = match.index + match[0].length;
             }
-            rest += text.slice(last, match.index);
-            last = match.index + match[0].length;
+            rest += text.slice(last);
+            if (rest.includes('<')) return true;
         }
-        rest += text.slice(last);
-        if (rest.includes('`') || rest.includes('~~~') || /<style>/i.test(rest)) return true;
+
+        if (text.includes('`') || text.includes('~~~') || /<style>/i.test(text)) {
+            const hasQuoteWrapLeak = (sample) => {
+                let rest = '';
+                let last = 0;
+                QUOTE_WRAP_SCAN_RE.lastIndex = 0;
+                for (let match = QUOTE_WRAP_SCAN_RE.exec(sample); match; match = QUOTE_WRAP_SCAN_RE.exec(sample)) {
+                    if (match[2] || match[4] || match[5]) {
+                        let run = 0;
+                        while (sample.charCodeAt(match.index + run) === 0x60) run++;
+                        const openerLength = match[2] ? 3 : match[4] ? 2 : 1;
+                        if (openerLength < Math.min(run, 3)) return true;
+                    }
+                    rest += sample.slice(last, match.index);
+                    last = match.index + match[0].length;
+                }
+                rest += sample.slice(last);
+                return rest.includes('`') || rest.includes('~~~') || /<style>/i.test(rest);
+            };
+            if (hasQuoteWrapLeak(text)) return true;
+            // messageFormatting masks `"` inside `<...>` before quote wrapping, which can expose a backtick, `~~~` or `<style>` inside an attribute.
+            if (text.includes('<') && text.includes('"')) {
+                const masked = text.replace(/<[^>]+>/g, tag => tag.replace(/"/g, '\ufffe'));
+                if (masked !== text && hasQuoteWrapLeak(masked)) return true;
+            }
+            // encode_tags encodes `<` to `&lt;` before quote wrapping, so `<style>...</style>` does not hide backticks or `~~~`.
+            if ((text.includes('`') || text.includes('~~~')) && /<style>/i.test(text)) {
+                if (hasQuoteWrapLeak(text.replaceAll('<', '&lt;'))) return true;
+            }
+        }
+
+        return false;
+    };
+
+    if (hasPostOocHazard(extractOocBlocksForDisplay(block, []))) return true;
+    if (fixedBlock !== block && hasPostOocHazard(extractOocBlocksForDisplay(fixedBlock, []))) return true;
+
+    if (block.includes('```') || block.includes('~~~')) {
+        const ranges = findFencedCodeRanges(block);
+        if (ranges.length > 0 && ranges[ranges.length - 1].end === Infinity) return true;
+        if (fixedBlock !== block) {
+            const fixedRanges = findFencedCodeRanges(fixedBlock);
+            if (fixedRanges.length > 0 && fixedRanges[fixedRanges.length - 1].end === Infinity) return true;
+        }
     }
 
     if (block.includes('`') || block.includes('~~~')) {

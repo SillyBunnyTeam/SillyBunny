@@ -9,8 +9,11 @@ import { parse as parseCss, stringify as stringifyCss } from '@adobe/css-tools';
 import { parseDocument } from 'htmlparser2';
 import morphdom from 'morphdom';
 import { loadDeclarations, readClientModule } from '../../support/util/load-declarations.js';
+import { autoFixMarkdown, findFencedCodeRanges } from '../../../public/scripts/auto-fix-markdown.js';
 import {
     extractOocBlocksForDisplay,
+    getOocLineDepths,
+    hasUnclosedOocBlock,
     restoreOocBlocksForDisplay,
 } from '../../../public/scripts/ooc-blocks.js';
 import { removeUnscopableCss } from '../../../public/scripts/sillybunny-style-tag-scope.js';
@@ -782,7 +785,11 @@ function loadStreamFadeInModule() {
         setTimeout,
         clearTimeout,
         morphdom,
+        autoFixMarkdown,
+        findFencedCodeRanges,
         extractOocBlocksForDisplay,
+        getOocLineDepths,
+        hasUnclosedOocBlock,
     });
     const names = [
         'MAX_TAIL_SEGMENTS',

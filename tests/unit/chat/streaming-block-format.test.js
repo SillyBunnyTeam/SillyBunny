@@ -73,6 +73,24 @@ const STREAMS = {
     'unclosed fence': 'intro\n\n```\ncode\n\nmore code\n\nand more\n\nlast',
     'tilde fence with blank lines': 'intro\n\n~~~\ncode\n\nmore\n~~~\n\nlast\n\nlast two',
     'out-of-character block over paragraphs': 'intro\n\n((ooc one\n\nooc two))\n\nafter\n\nlast',
+    'out-of-character block after multiple consecutive blank lines': 'Intro.\n\n\n\n((ooc one\n\nooc two))\n\nAfter.\n\nTail',
+    'escaped comment after multiple blank lines and an OOC block': 'Intro.\n\n\n\n((open\nclose))\n\\<!-- a >\n\n((real note))\n\nPara 3.\n\nTail.',
+    'multiline attribute holding double parentheses altered by auto-fix': 'Hi <img alt="a ((b\nc">\n\nParagraph with )) here.\n\nPara 3.\n\nTail.',
+    'unclosed single-quoted attribute across blank lines with double parentheses': '<img alt=\'a > b\n\nc ((d\'>\n\ne))\n\nPara 3.\n\nTail.',
+    'unclosed span attribute across blank lines with double parentheses': '<span title=\'a > b\n\nc ((d\'>\n\ne))</span>\n\nPara 3.\n\nTail.',
+    'HTML tag interrupted by a fenced code block with an unclosed comment in its info string': '<a title=\'\n```\'> <!-- a >\n```\n\nParagraph two ((note))\n',
+    'indented code holding a quoted unclosed style tag before an OOC note': '    a "<style>"\n\nParagraph two ((note))\n',
+    'OOC block closed early by auto-fix exposing a bare less-than sign': '((note <img alt="a ))\nb"> < ))\n\n"quoted" middle\n\nx > y\n\nPara 3.\n\nTail.',
+    'OOC block whose auto-fix exposes an unclosed HTML comment closed in a later block': '((note <img alt="a <!--\nx"> ))\n\nMiddle.\n\n-->\n\nTail.',
+    'OOC block whose auto-fix exposes an unclosed style tag closed in a later block': '((note <img alt="a <style>\nx"> ))\n\nMiddle.\n\n</style>\n\nTail.',
+    'HTML tag with an unpaired backtick inside a quoted attribute and double parentheses': '<div title="it`s" style="width:calc((1px))">hi</div>\n\n"quoted"\n\nend ` here\n\nTail.',
+    'HTML comment holding a CommonMark fence closed only by a 4-space delimiter': '<!--\n~~~\n    ~~~\n-->\n\nParagraph one.\n\n~~~js\nitems.map((x) => f(g(x)));\n\nmore();\n~~~\n\nTail.',
+    'style block holding a fence opener before a real fenced code block': '<style>\n/*\n```a b\n    ```\n*/\n.a { color: red; }\n</style>\n\nParagraph one.\n\n```js\nitems.map((x) => f(g(x)));\n\nmore();\n```\n\nTail.',
+    'style element with double parentheses in its CSS': 'intro\n\n<style>.a{width:calc((1px + 2px) * 3);margin:var(--b,var(--c));}</style>\n\nmiddle ((note)) text\n\nafter\n\nlast',
+    'out-of-character block whose markup holds double parentheses': 'intro\n\n((ooc <span style="color:var(--a,var(--b))">one</span>\n\nooc two))\n\nafter\n\nlast',
+    'code with double parentheses': 'intro `a((b))`\n\n```js\nitems.map((x) => f(g(x)));\n\nfoo((a) => b);\n```\n\nmiddle ((note)) text\n\nafter\n\nlast',
+    'out-of-character block whose code holds double parentheses': 'intro\n\n((ooc `f(g(x))` one\n\n```\nf(g(x))\n\nmore\n```\n\nooc two))\n\nafter\n\nlast',
+    'code with double parentheses that the reply does not close': 'intro ((note))\n\n```js\nitems.map((x) => f(g(x)));\n\nitems.map((y) => f(g(y)));',
     'reference link': 'See [a][1].\n\nmiddle\n\n[1]: https://example.com\n\nlast',
     'backtick that pairs with the fence closer added for the stream': 'Start "quoted" ``` text\n\nMiddle "quoted"\n\nEnd "quoted"\n\nLast "quoted"',
     'tilde run that pairs with the closer added for the stream': 'Start "quoted" ~~~ text\n\nMiddle "quoted"\n\nEnd "quoted"\n\nLast "quoted"',
@@ -112,6 +130,25 @@ describe('the incremental block formatter shows what the whole-message format sh
         const { ticks, reusedTicks, differing } = compareEveryTick(pipeline, STREAMS['ordinary roleplay with lists, quotes, a fence and a table']);
         expect(differing).toEqual([]);
         expect(reusedTicks / ticks).toBeGreaterThan(0.5);
+    });
+
+    test.each([
+        ['a closed style block with double parentheses', '<style>.a{width:calc((1px + 2px) * 3);}</style>\n\nParagraph one.\n\nParagraph two.\n\nParagraph three.\n\nTail'],
+        ['code spans and fences with double parentheses', 'Use `items.map((x) => f(g(x)))` here.\n\n```js\nitems.map((x) => f(g(x)));\n```\n\nParagraph one.\n\nParagraph two.\n\nTail'],
+    ])('keeps reusing settled blocks after %s', (_name, document) => {
+        const { ticks, reusedTicks, differing } = compareEveryTick(pipeline, document, { step: 4 });
+        expect(differing).toEqual([]);
+        expect(reusedTicks / ticks).toBeGreaterThan(0.3);
+    });
+
+    test('keeps parity when auto_fix_generated_markdown is off and a double-quoted attribute crosses blank lines', async () => {
+        const noAutoFixPipeline = await createMessageFormatPipeline({ powerUser: { auto_fix_generated_markdown: false } });
+        try {
+            const document = '<img title="x" alt="a > b\n\nc ((d">\n\ne))\n\nPara 3.\n\nTail.';
+            expect(compareEveryTick(noAutoFixPipeline, document).differing).toEqual([]);
+        } finally {
+            noAutoFixPipeline.cleanup();
+        }
     });
 
     test('formats the whole message when an ampersand starts a character reference and a settled block holds code', () => {
@@ -403,6 +440,16 @@ describe('the incremental block formatter with the "encode tags" setting on', ()
         expect(differing).toEqual([]);
         expect(reusedTicks / ticks).toBeGreaterThan(0.5);
     });
+
+    test('keeps parity when a quoted unclosed style tag appears before an OOC note', () => {
+        const document = 'She said "<style>"\n\nParagraph two ((note))\n\nTail.';
+        expect(compareEveryTick(pipeline, document).differing).toEqual([]);
+        expect(compareEveryTick(pipeline, '((note <img alt="a <!--\nx"> ))\n\nMiddle.\n\n-->\n\nTail.').differing).toEqual([]);
+        expect(compareEveryTick(pipeline, '((note <img alt="a <style>\nx"> ))\n\nMiddle.\n\n</style>\n\nTail.').differing).toEqual([]);
+        expect(compareEveryTick(pipeline, '<style>.a{width:calc((1px));content:\'`\';}</style>\n\n"quoted"\n\nend ` here\n\nTail.').differing).toEqual([]);
+        expect(compareEveryTick(pipeline, '<!--\n~~~\n    ~~~\n-->\n\nParagraph one.\n\n~~~js\nitems.map((x) => f(g(x)));\n\nmore();\n~~~\n\nTail.').differing).toEqual([]);
+        expect(compareEveryTick(pipeline, '<style>\n/*\n```a b\n    ```\n*/\n.a { color: red; }\n</style>\n\nParagraph one.\n\n```js\nitems.map((x) => f(g(x)));\n\nmore();\n```\n\nTail.').differing).toEqual([]);
+    });
 });
 
 describe('the final render of a streamed message equals a render of the stored message', () => {
@@ -584,6 +631,14 @@ describe('splitStreamingBlocks', () => {
     test('treats a line of no-break spaces as text, not as a blank line', () => {
         expect(splitStreamingBlocks('one\n \ntwo\n\nthree\n\nfour').prefixBlocks[0]).toBe('one\n \ntwo\n\n');
     });
+
+    test('keeps OOC line depths aligned after multiple consecutive blank lines', () => {
+        expect(splitStreamingBlocks('Intro.\n\n\n\n((ooc one\n\nooc two))\n\nAfter.\n\nTail').prefixBlocks).toEqual([
+            'Intro.\n\n\n\n',
+            '((ooc one\n\nooc two))\n\n',
+            'After.\n\n',
+        ]);
+    });
 });
 
 describe('what makes a block unsafe to format on its own', () => {
@@ -617,6 +672,21 @@ describe('what makes a block unsafe to format on its own', () => {
         ['a less-than sign without a greater-than sign', 'a < b', true],
         ['a tag', 'a <b>b</b>', false],
         ['a style element that is not closed', '<style>.a{}', true],
+        ['a quoted unclosed style tag', 'She said "<style>"', true],
+        ['a closed style element with double parentheses', '<style>.a{width:calc((1px + 2px) * 3);}</style>', false],
+        ['a closed style element with double parentheses and an unpaired backtick', '<style>.a{width:calc((1px));content:\'`\';}</style>', true],
+        ['an inline code span with double parentheses', 'Use `items.map((x) => f(g(x)))` here', false],
+        ['a fenced code block with double parentheses', '```js\nitems.map((x) => f(g(x)));\n```', false],
+        ['an unclosed out-of-character block', '((unclosed note', true],
+        ['a multiline attribute whose auto-fix leaves an out-of-character block open', 'Hi <img alt="a ((b\nc">', true],
+        ['an out-of-character block whose auto-fix exposes a bare less-than sign', '((note <img alt="a ))\nb"> < ))', true],
+        ['a closed out-of-character block holding an unclosed HTML comment', '((note <!-- x ))', true],
+        ['a closed out-of-character block holding an unclosed style tag', '((note <style> x ))', true],
+        ['a closed out-of-character block holding an unclosed CommonMark fence', '((note\n```\n    ```\nx ))', true],
+        ['an HTML tag holding an unpaired backtick inside a quoted attribute', '<div title="it`s" style="width:calc((1px))">hi</div>', true],
+        ['a closed HTML comment holding an unclosed CommonMark fence', '<!--\n~~~\n    ~~~\n-->', true],
+        ['a closed style block holding an unclosed CommonMark fence', '<style>\n/*\n```a b\n    ```\n*/\n</style>', true],
+        ['an out-of-character block that markup with double parentheses keeps open', '((see <i title="f(g(x))">this</i>', true],
         ['a fence inside an out-of-character block, which is hidden from the scan', '((see ```))', false],
     ])('hasCrossBlockTextHazard: %s', (_name, block, expected) => {
         expect(hasCrossBlockTextHazard(block)).toBe(expected);
