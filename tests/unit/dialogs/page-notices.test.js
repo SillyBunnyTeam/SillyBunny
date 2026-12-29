@@ -3,10 +3,6 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 
-await jest.unstable_mockModule('../../../public/script.js', () => ({ getRequestHeaders: () => ({}) }));
-await jest.unstable_mockModule('../../../public/scripts/user.js', () => ({ isAdmin: () => true }));
-await jest.unstable_mockModule('../../../public/scripts/util/AccountStorage.js', () => ({ accountStorage: {} }));
-
 let toastr;
 let notices;
 
@@ -85,12 +81,19 @@ describe('a Continue that the user pressed', () => {
 
 describe('an update of the server', () => {
     test('is confirmed once by the page that the reload brings', async () => {
-        const { announceServerUpdate, markServerUpdate } = await import('../../../public/scripts/sillybunny-install-notice.js');
-        announceServerUpdate();
+        const base = '../../../public/scripts/';
+        await jest.unstable_mockModule('../../../public/script.js', () => ({ getRequestHeaders: () => ({}) }));
+        await jest.unstable_mockModule(`${base}events.js`, () => ({ eventSource: { once: (_event, run) => run() }, event_types: {} }));
+        await jest.unstable_mockModule(`${base}user.js`, () => ({ isAdmin: () => false }));
+        await jest.unstable_mockModule(`${base}util/AccountStorage.js`, () => ({ accountStorage: {} }));
+        const { initInstallNotice } = await import(`${base}sillybunny-install-notice.js`);
+        const { markServerUpdate } = await import(`${base}sillybunny-request-errors.js`);
+
+        initInstallNotice();
         expect(toastr.live).toEqual([]);
         markServerUpdate('2.1.0');
-        announceServerUpdate();
-        announceServerUpdate();
+        initInstallNotice();
+        initInstallNotice();
         expect(toastr.lines()).toEqual(['success |  | SillyBunny was updated to 2.1.0']);
     });
 });

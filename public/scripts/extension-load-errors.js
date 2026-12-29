@@ -1,6 +1,5 @@
 import { t } from './i18n.js';
 import { raiseNotice } from './sillybunny-request-errors.js';
-import { accountStorage } from './util/AccountStorage.js';
 
 const UNKNOWN_EXTENSION_LOAD_ERROR = 'Unknown extension load error';
 
@@ -109,10 +108,11 @@ const REPORTED_KEY = 'sillybunny_failed_extensions_reported';
  * Tells the user which extensions that are switched on did not load. The same extensions are reported once, and not at each start.
  * @param {string[]} names Their display names.
  * @param {() => unknown} showDetails Opens the list of extensions, which has the reasons.
+ * @param {Pick<Storage, 'getItem'|'setItem'>} storage Remembers what was reported, for the account.
  */
-export function reportFailedExtensions(names, showDetails) {
-    const reported = new Set(JSON.parse(accountStorage.getItem(REPORTED_KEY) || '[]'));
-    accountStorage.setItem(REPORTED_KEY, JSON.stringify(names));
+export function reportFailedExtensions(names, showDetails, storage) {
+    const reported = new Set(JSON.parse(storage.getItem(REPORTED_KEY) || '[]'));
+    storage.setItem(REPORTED_KEY, JSON.stringify(names));
     if (names.every(name => reported.has(name))) {
         return;
     }

@@ -504,6 +504,7 @@ export async function importOpenAiModule({
     }));
     const requestErrorsMock = {
         createFailedResponseError: jest.fn(async () => new Error('Request failed')),
+        noteDraftWrite: jest.fn(),
         raiseNotice: jest.fn(),
         showRequestError: jest.fn(),
         withdrawNotice: jest.fn(),

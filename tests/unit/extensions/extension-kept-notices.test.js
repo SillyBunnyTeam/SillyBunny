@@ -8,7 +8,6 @@ import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 
 const stored = new Map();
 const accountStorage = { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) };
-await jest.unstable_mockModule('../../../public/scripts/util/AccountStorage.js', () => ({ accountStorage }));
 const { raiseNotice, withdrawNotice } = await import('../../../public/scripts/sillybunny-request-errors.js');
 const { reportFailedExtensions } = await import('../../../public/scripts/extension-load-errors.js');
 
@@ -23,20 +22,20 @@ beforeEach(() => {
 describe('extensions that are switched on and did not load', () => {
     test('are named once, with a button that opens their list, and not again at the next start', () => {
         const showDetails = jest.fn();
-        reportFailedExtensions([], showDetails);
+        reportFailedExtensions([], showDetails, accountStorage);
         expect(toastr.live).toEqual([]);
 
-        reportFailedExtensions(['Objective', 'Dice'], showDetails);
-        reportFailedExtensions(['Objective', 'Dice'], showDetails);
-        reportFailedExtensions(['Dice'], showDetails);
+        reportFailedExtensions(['Objective', 'Dice'], showDetails, accountStorage);
+        reportFailedExtensions(['Objective', 'Dice'], showDetails, accountStorage);
+        reportFailedExtensions(['Dice'], showDetails, accountStorage);
         expect(toastr.lines()).toEqual(['warning | 2 extensions could not be loaded | Objective, Dice']);
         toastr.press(toastr.live[0]);
         expect(showDetails).toHaveBeenCalledTimes(1);
     });
 
     test('are named again when another one fails', () => {
-        reportFailedExtensions(['Dice', 'Objective'], () => {});
-        reportFailedExtensions(['Dice', 'Objective', 'Live2D'], () => {});
+        reportFailedExtensions(['Dice', 'Objective'], () => {}, accountStorage);
+        reportFailedExtensions(['Dice', 'Objective', 'Live2D'], () => {}, accountStorage);
         expect(toastr.lines()).toEqual(['warning | 3 extensions could not be loaded | Dice, Objective, Live2D']);
     });
 });

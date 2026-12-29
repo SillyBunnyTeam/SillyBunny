@@ -1,0 +1,123 @@
+import { expect, test } from '@playwright/test';
+import { quietChatForSmoke, selectSampleCharacter } from '../../support/helpers/chat-scroll-regression-helpers.js';
+import { openDetailsApp, seedAndOpen } from '../../support/helpers/conversation-details.js';
+import { showToasts } from '../../support/helpers/maintainer-server.js';
+import { DESKTOP, PHONE } from '../../support/helpers/matrix.js';
+import { NOTIFICATION_FORM_SELECTOR } from '../../support/helpers/toasts.js';
+import { bootApp } from '../../support/app/boot.js';
+import { openPage } from '../../support/app/open.js';
+
+/*
+ * The messages of the notification centre about things that fail or end, raised the way a user reaches them. The words, the
+ * repeats and the cases that show nothing have unit tests; a spec is for what needs the page: the control that starts the
+ * job, the request that fails, and where a click on the message leads.
+ */
+
+test.use({ contextOptions: { reducedMotion: 'reduce' } });
+// Each case boots the whole app, which can use most of the default 30 s when several workers share one server.
+test.describe.configure({ timeout: 90_000 });
+
+const banner = (page, text) => page.locator(NOTIFICATION_FORM_SELECTOR).filter({ hasText: text });
+const entries = page => page.getByRole('dialog', { name: 'Notifications' }).getByRole('listitem');
+
+/** Answers each request of a route with a failure, until the returned function is called. */
+async function failRoute(page, url, answer) {
+    let isBroken = true;
+    await page.route(url, route => (isBroken ? route.fulfill(answer) : route.fulfill({ json: {} })));
+    return () => { isBroken = false; };
+}
+
+/** Shows the app as connected, because Send is off without a connection. No case here reaches a model. */
+const connect = page => page.evaluate(async () => (await import('/script.js')).setOnlineStatus('Connected'));
+
+for (const viewport of [DESKTOP, PHONE]) {
+    test.describe(`at ${viewport.width}px`, () => {
+        test.use({ viewport });
+
+        test('a Roleplay chat that is not saved says so until it is saved, and leaves nothing in the list', async ({ page }) => {
+            await bootApp(page, { writes: 'stubbed' });
+            const repair = await failRoute(page, '**/api/chats/save', { status: 500, body: 'Internal Server Error' });
+            await showToasts(page);
+            await quietChatForSmoke(page);
+            await selectSampleCharacter(page);
+            await connect(page);
+            const send = async (text) => {
+                await page.locator('#send_textarea').fill(`/send ${text}`);
+                await page.locator('#send_but').click();
+            };
+
+            await send('First');
+            const message = banner(page, 'Your chat could not be saved');
+            await expect(message).toContainText('Check the server connection and keep this page open until the chat saves');
+            await send('Second');
+            await expect(page.locator('#chat .mes_text').last()).toHaveText('Second');
+            await expect(message).toHaveCount(1);
+
+            repair();
+            await send('Third');
+            await expect(message).toHaveCount(0);
+            await page.locator('#sb-topbar-title').click();
+            await expect(entries(page).filter({ hasText: 'could not be saved' })).toHaveCount(0);
+        });
+
+        test('Vectorize All that ended opens the settings of Vector Storage on a click, from another page too', async ({ page }) => {
+            await page.route('**/api/vector/**', route => route.fulfill({ json: [] }));
+            await bootApp(page, {
+                writes: 'stubbed',
+                settings: (settings) => { settings.extension_settings.vectors = { ...settings.extension_settings.vectors, enabled_chats: true, source: 'transformers' }; },
+            });
+            await showToasts(page);
+            await quietChatForSmoke(page);
+            await selectSampleCharacter(page);
+            // The page of the extension is not open, so the button takes the click of a script.
+            await page.locator('#vectors_vectorize_all').dispatchEvent('click');
+            const message = banner(page, 'Vectorization successful');
+            await expect(message).toContainText(/All messages of “.+” vectorized/);
+            await expect(page.locator('.vectors_settings')).not.toBeInViewport();
+
+            await message.click();
+            await expect(page.locator('.vectors_settings')).toBeInViewport();
+            await expect(message).toHaveCount(0);
+        });
+
+        test('a message that was not sent in Conversation mode names its receiver', async ({ page }) => {
+            const { avatars, names } = await openDetailsApp(page);
+            await showToasts(page);
+            await seedAndOpen(page, { avatar: avatars[0] });
+            await page.evaluate(async avatar => (await import('/scripts/sillybunny-conversation/conversation-store.js')).ensureConversationChatLoaded(avatar), avatars[0]);
+            await connect(page);
+            await page.route('**/api/sillybunny-conversation/**', route => (route.request().method() === 'POST' ? route.abort() : route.fallback()));
+            await page.locator('#sb_conversation_input').fill('Are you there?');
+            await page.locator('#sb_conversation_input').press('Enter');
+            await expect(banner(page, `Message to ${names[avatars[0]]} could not be sent`)).toHaveCount(1);
+        });
+    });
+}
+
+test.describe('a refused request shows the reason that the server gives', () => {
+    test.use({ viewport: DESKTOP });
+
+    test('for a character file', async ({ page }) => {
+        await bootApp(page, { writes: 'stubbed' });
+        await showToasts(page);
+        await page.route('**/api/characters/import', route => route.fulfill({ status: 507, json: { error: 'Not enough free storage.' } }));
+        await page.setInputFiles('#character_import_file', { name: 'nova.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
+        await expect(banner(page, 'Could not import character')).toContainText('Not enough free storage.');
+    });
+
+    test('for a settings snapshot, and a snapshot that works ends the message', async ({ page }) => {
+        await bootApp(page, { writes: 'stubbed' });
+        await showToasts(page);
+        const repair = await failRoute(page, '**/api/settings/make-snapshot', { status: 500, contentType: 'text/plain', body: 'Internal Server Error' });
+        await page.route('**/api/settings/get-snapshots', route => route.fulfill({ json: [] }));
+        await openPage(page, 'right:data-security');
+        await page.locator('[data-sb-panel="data-security"]').getByRole('button', { name: /Snapshots/ }).click();
+        const make = page.getByRole('button', { name: 'Make a Snapshot' });
+        const message = banner(page, 'Your settings snapshot could not be created');
+        await make.click();
+        await expect(message).toContainText('Check the server connection, then try again');
+        repair();
+        await make.click();
+        await expect(message).toHaveCount(0);
+    });
+});

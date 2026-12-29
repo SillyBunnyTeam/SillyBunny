@@ -5,7 +5,7 @@ import { createButtonRow, createPropertyRow, createRow, createSpinRow, createSwi
 import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { createDataSecurityGroup } from './sillybunny-data-security.js';
 import { t } from './i18n.js';
-import { markServerUpdate } from './sillybunny-install-notice.js';
+import { markServerUpdate } from './sillybunny-request-errors.js';
 
 const SB_CONSOLE_LOG_LIMIT = 260;
 const SB_CONSOLE_LOG_REFRESH_MS = 2500;

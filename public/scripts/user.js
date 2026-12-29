@@ -561,7 +561,7 @@ async function restoreSnapshot(name, callback) {
         });
 
         if (!response.ok) {
-            reason = (await response.json().catch(() => ({}))).error;
+            reason = (await response.json().catch(() => ({}))).error; // SillyBunny: as above.
             throw new Error('Failed to restore snapshot');
         }
 

@@ -693,7 +693,6 @@
             "ff35c53768bb": "* @param {'install' | 'update' | 'delete' | 'enable' | 'disable' | 'ac",
             "404e945aa694": "const extensionName = resolveExtensionName(name);",
             "4321f7a1175f": "const extensionName = resolveExtensionName(name);",
-            "bca20c947cc9": "const clientVersion = CLIENT_VERSION.split(':')[1].replace(/^v/, '');",
             "87fa8d7b4034": "const url = getExtensionAssetUrl(name, manifest.css);",
             "23c5a12f35c0": "return fetch(getExtensionAssetUrl(name, localeFile))",
             "0ebaaf798273": "* Generates HTML string for displaying an extension in the UI.",
@@ -1107,7 +1106,6 @@
             "28abe18a5256": "console.log(JSON.stringify(collection));",
             "a9354f6e92ab": "console.log(JSON.stringify(message));",
             "497db5d346e9": "if (oai_settings.chat_completion_source === chat_completion_sources.LI",
-            "4e8ae96a70fd": "openai_settings[value] = presetBody;",
             "72baab7319be": "console.log('Logit bias reordered:', JSON.stringify(preset));",
             "afa3538176e8": "normalizeLogitBiasState().push(entry);",
             "d90513a0d9b4": "const preset = normalizeLogitBiasState();",
@@ -1456,8 +1454,7 @@
             "32c828cb6e45": "if (!obj || typeof obj !== 'object') {",
             "56932af88933": "if (!currentObject || typeof currentObject !== 'object') {",
             "08aa5d76336a": "// Finish an earlier hide before its callback can clear the new conten",
-            "3db1909562e8": "* @param {{ mapSillyBunnyToSillyTavern?: boolean }} [options] Comparis",
-            "c999db2d7c91": "const responseText = await request.text().catch(() => '');"
+            "3db1909562e8": "* @param {{ mapSillyBunnyToSillyTavern?: boolean }} [options] Comparis"
         },
         "public/scripts/variables.js": {
             "23b284e004a2": "import { booleanOperandToString, isNumericOperand, isNumericZero, read",

@@ -597,7 +597,7 @@ async function summarizeChat(context) {
     const skipWIAN = extension_settings.memory.SkipWIAN;
     switch (extension_settings.memory.source) {
         case summary_sources.extras:
-            return await summarizeChatExtras(context);
+            return await summarizeChatExtras(context); // SillyBunny: each source answers with its summary, so the caller knows whether there is one.
         case summary_sources.main:
             return await summarizeChatMain(context, false, skipWIAN);
         case summary_sources.webllm:

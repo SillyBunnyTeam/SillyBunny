@@ -231,6 +231,7 @@ function buildStoryModeMocks({
         },
         'scripts/sillybunny-request-errors.js': base => ({
             ...base,
+            noteDraftWrite: jest.fn(),
             raiseNotice: jest.fn(),
             withdrawNotice: jest.fn(),
             createFailedResponseError: jest.fn(async () => new Error('Request failed')),

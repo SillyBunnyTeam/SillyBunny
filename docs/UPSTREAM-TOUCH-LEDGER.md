@@ -514,6 +514,141 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | The toast and notification forms work. |
 
+### `public/script.js` and `public/scripts/group-chats.js` - a chat that is not saved
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`saveChat()`: the integrity answer and the general failure]; `public/scripts/group-chats.js` [`saveGroupChat()`: no answer, and a refused save] |
+| Area | Failed saves of a Roleplay chat. |
+| Divergence reason | Upstream's message asks for a reload, which loses the messages that are not saved yet, and a group says nothing when the server does not answer. SillyBunny's message stays on screen until a save works or the user dismisses it. |
+| Target seam | `reportUnsavedChat()` in `public/scripts/chat-save-guard.js`, on `raiseNotice()` in `public/scripts/sillybunny-request-errors.js`. |
+| Adapter shape | Each `toastr.error()` about a failed save is one marked `reportUnsavedChat()` call, with `{ wouldShrink: true }` where the server refused a save that would shorten the chat. The group save also catches a request without an answer, reports it and throws it on. |
+| Protecting tests | `tests/unit/chat/unsaved-chat-notice.test.js`; `tests/unit/chat/unsaved-group-chat-notice.test.js`; `tests/e2e/dialogs/notification-events.e2e.js` (the message leaves after a save). |
+| Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Restore upstream's `toastr.error()` calls, with their texts in the locale files, and remove the `.catch()` of the group request, `reportUnsavedChat()` and its tests. |
+| Last reviewed | 2026-12-29, notification centre, phase 3. |
+| Owner | The toast and notification forms work. |
+
+### `public/script.js` and `public/scripts/personas.js` - what `saveSettings()` answers after a failure
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`saveSettings()` and `saveSettingsInner()` with `returnResult`]; `public/scripts/personas.js` [`savePersonaSettingsNow()`; the message of a restore that skipped a part] |
+| Area | Failed saves of the settings and of personas. |
+| Divergence reason | A persona is saved with the settings, whose failure already has a message. The persona editor must know that the user has been told, so that one failure does not raise two. A restore that skipped a part is a warning, which the notification centre keeps. |
+| Target seam | The save of the persona editor in `public/scripts/sillybunny-persona-detail.js`. |
+| Adapter shape | With `returnResult`, a failure that has been reported answers `null`, a save that did not run answers `false`, and a save answers `true`. `savePersonaSettingsNow()` passes that answer on without `Boolean()`. The restore uses `toastr.warning()`. |
+| Protecting tests | `tests/unit/settings/settings-save-queue.test.js`; `tests/unit/editors/sillybunny-persona-detail.test.js`; `tests/unit/data/account-action-notices.test.js` (the restore). |
+| Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Answer `false` for each failure, wrap the answer in `Boolean()` again and restore `toastr.success()`. The persona editor then shows its message beside that of the settings. |
+| Last reviewed | 2026-12-29, notification centre, phase 3. |
+| Owner | The toast and notification forms work. |
+
+### `public/script.js` and `public/scripts/utils.js` - the reason of a refused import
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`importCharacter()`]; `public/scripts/utils.js` [`importFromExternalUrl()`] |
+| Area | Imports of a character file and from a link. |
+| Divergence reason | Upstream blames the file for each refusal, also when the disk is full, and shows a failed import from a link as information, which the notification centre does not keep. |
+| Target seam | none: permanent hook (each is the message of an upstream request). |
+| Adapter shape | The character import shows the reason in the server's answer. An answer that starts with `<` is a page of a proxy, and its status text shows instead. The import from a link uses `toastr.error()`. |
+| Protecting tests | `tests/unit/data/account-action-notices.test.js` (`an import that the server refuses`); `tests/e2e/dialogs/notification-events.e2e.js`. |
+| Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Restore upstream's text in `importCharacter()` and `toastr.info()` in `importFromExternalUrl()`. |
+| Last reviewed | 2026-12-29, notification centre, phase 3. |
+| Owner | The toast and notification forms work. |
+
+### `public/script.js` - a Continue that added nothing
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [handler of `#option_continue`] |
+| Area | Continue from the composer menu. |
+| Divergence reason | A model can end a Continue without a word. The reply then looks as if nothing had run, and upstream says nothing. |
+| Target seam | `runContinue()` in `public/scripts/sillybunny-request-errors.js`. |
+| Adapter shape | The handler runs `Generate('continue')` through `runContinue()`, which compares the last message before and after. A slash command, and the automatic Continue with its `generationOptions`, call `Generate()` directly. |
+| Protecting tests | `tests/unit/dialogs/page-notices.test.js` (`a Continue that the user pressed`); `tests/unit/chat/auto-continue-gates.test.js`. |
+| Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Call `Generate('continue', buildOrFillAdditionalArgs())` directly, and remove `runContinue()` with its tests. |
+| Last reviewed | 2026-12-29, notification centre, phase 3. |
+| Owner | The toast and notification forms work. |
+
+### `public/scripts/openai.js` - messages about prompts, presets and a replaced model
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/openai.js` [`prepareOpenAIMessages()`: prompts and agents that are too long; `getStatusOpen()`: the model list; `saveOpenAIPreset()`; `onPresetImportFileChange()`] |
+| Area | Chat Completion messages that stay in the notification centre. |
+| Divergence reason | Upstream's toasts do not say that no reply is coming or which preset failed, also show when tokens are only counted, and miss a server that does not answer. Nothing says that a list without the chosen model selected another one. |
+| Target seam | `raiseNotice()` and `withdrawNotice()` in `public/scripts/sillybunny-request-errors.js`; `reportReplacedModel()` in `public/scripts/sillybunny-model-options.js`. |
+| Adapter shape | Marked `raiseNotice()` calls take the place of three `toastr.error()` calls, two of them behind `!dryRun`. `withdrawNotice()` runs where a prompt fits or a preset is saved. `reportUnsavedPreset()` names the preset, and both preset requests turn a missing answer into a failure. The status check compares the model before and after its list is filled. |
+| Protecting tests | `tests/unit/connections/openai-kept-notices.test.js`. |
+| Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Restore upstream's three `toastr.error()` calls, and remove `reportUnsavedPreset()`, both `.catch(() => null)`, the `reportReplacedModel()` call and the two imports. |
+| Last reviewed | 2026-12-29, notification centre, phase 3. |
+| Owner | The toast and notification forms work. |
+
+### `public/scripts/extensions.js` - messages about failed, updated and outdated extensions
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions.js` [`activateExtensions()` collects the names that did not load; `updateExtension()`; `switchExtensionBranch()`; `checkForExtensionUpdates()`] |
+| Area | Extension messages that stay in the notification centre. |
+| Divergence reason | Upstream marks a failed extension only on the Manage Extensions button, and its messages about a reload or an available update leave after a few seconds, during the start, with nothing to press. A failed update without an answer says nothing. |
+| Target seam | `reportFailedExtensions()` in `public/scripts/extension-load-errors.js`; `raiseNotice()` in `public/scripts/sillybunny-request-errors.js`. |
+| Adapter shape | `failedExtensionNames` is filled beside each load error and reported once at the end of the activation. `raiseReloadNotice()` gives an update and a branch switch a Reload button. The list of available updates opens the extension list on a click. An update that the user started reports a failed request, and a quiet one does not. |
+| Protecting tests | `tests/unit/extensions/extension-kept-notices.test.js`; `tests/unit/extensions/extension-load-errors.test.js`. |
+| Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Restore upstream's `toastr` calls, and remove `failedExtensionNames`, `raiseReloadNotice()`, `reportFailedExtensions()` and the marked imports. |
+| Last reviewed | 2026-12-29, notification centre, phase 3. |
+| Owner | The toast and notification forms work. |
+
+### `public/scripts/user.js` - messages about a backup and settings snapshots
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/user.js` [`backupUserData()`; `restoreSnapshot()`; `makeSnapshot()`] |
+| Area | Backup export and settings snapshots. |
+| Divergence reason | Upstream reads each error answer as JSON, but the server sends plain text for most failures, so the page shows nothing. A failed export of several minutes was a short toast. Cancel in the restore dialog counted as an error. |
+| Target seam | `raiseNotice()` and `withdrawNotice()` in `public/scripts/sillybunny-request-errors.js`. |
+| Adapter shape | Each function keeps the server's reason when the answer has one and raises its message in the `catch`. The backup and the new snapshot have one key each, which a success withdraws. The restore returns on Cancel. |
+| Protecting tests | `tests/unit/data/account-action-notices.test.js`; `tests/e2e/data/backup-export-failure.e2e.js`; `tests/e2e/dialogs/notification-events.e2e.js`. |
+| Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Restore upstream's `toastr.error()` calls beside the `response.json()` reads, and remove the two keys and the import. |
+| Last reviewed | 2026-12-29, notification centre, phase 3. |
+| Owner | The toast and notification forms work. |
+
+### The Summarize, Vector Storage and Character Expressions extensions - the end of a long job
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/memory/index.js` [`forceSummarizeChat()`, `summarizeChat()` and its three sources, `onChatEvent()`]; `public/scripts/extensions/vectors/index.js` [`onVectorizeAllClick()`, `synchronizeChat()`, the files job]; `public/scripts/extensions/expressions/index.js` [`onClickGenerateMissingSprites()`, `onClickExpressionUploadPackButton()`] |
+| Area | Results of long extension jobs in the notification centre. |
+| Divergence reason | A failed summary left its progress message on screen for good, a vectorization that stopped looked like one that ended, and a sprite pack without images said nothing. The result of a job of several minutes left after a few seconds. |
+| Target seam | `raiseNotice()` and `noteAutomaticSummary()` in `public/scripts/sillybunny-request-errors.js`; `openExtensionSettings()` in `public/scripts/sillybunny-home/shell-targets.js`. |
+| Adapter shape | The sources of a summary return it, throw on an empty one and return nothing when there is nothing to do. `forceSummarizeChat()` clears its progress in `finally`. `synchronizeChat()` answers `undefined` when another process blocks it, not `-1`. Results of the vectors and sprites jobs open the extension's settings on a click. A pack of 0 images is a warning. |
+| Protecting tests | `tests/unit/extensions/job-kept-notices.test.js`; `tests/unit/conversation/conversation-mode-scoped-profile.test.js` (Conversation mode's summaries). |
+| Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Restore upstream's `toastr` calls, the `-1` of a blocked `synchronizeChat()`, and the warnings with an empty `return` in the three sources of a summary, and remove the marked imports. |
+| Last reviewed | 2026-12-29, notification centre, phase 3. |
+| Owner | The toast and notification forms work. |
+
+### `public/scripts/chats.js` and `public/scripts/extensions/shared.js` - warnings without a `timeOut` of 0
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/chats.js` [the external media warning]; `public/scripts/extensions/shared.js` [the WebGPU and WebLLM warnings] |
+| Area | Warnings that upstream keeps on screen. |
+| Divergence reason | In SillyBunny, an error or a warning with a `timeOut` of 0 is critical and holds back the banners behind it. These three lose no work, so they leave the screen and stay in the notification centre. |
+| Target seam | The timing rule in `public/scripts/sillybunny-toast-motion.js`. |
+| Adapter shape | The three `toastr.warning()` calls have no `timeOut` and no `extendedTimeOut`. Their other options and texts are upstream's. |
+| Protecting tests | `tests/unit/dialogs/kept-warnings.test.js` (no call outside `public/script.js` has a `timeOut` of 0 of its own). |
+| Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Put `timeOut: 0` and, in `shared.js`, `extendedTimeOut: 0` back into the three calls. |
+| Last reviewed | 2026-12-29, notification centre, phase 3. |
+| Owner | The toast and notification forms work. |
+
 ### Confirm response labels
 
 | Field | Value |

@@ -1,6 +1,6 @@
 # Toasts and in-app notifications
 
-**Read this when you change:** `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, `public/scripts/sillybunny-toast-notification.js`, `public/scripts/sillybunny-toast-placement.js`, `public/scripts/sillybunny-notification-centre.js`, `public/css/sillybunny-notification-centre.css`, `public/css/sillybunny-theme.css` (toast rules), `public/scripts/sillybunny-connection-notices.js`, `public/scripts/chats.js`, `public/scripts/sillybunny-conversation/reply-events.js`, `tests/unit/dialogs/toast-sheet-css.test.js`, `tests/unit/dialogs/toast-theme-contrast.test.js`.
+**Read this when you change:** `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, `public/scripts/sillybunny-toast-notification.js`, `public/scripts/sillybunny-toast-placement.js`, `public/scripts/sillybunny-notification-centre.js`, `public/css/sillybunny-notification-centre.css`, `public/css/sillybunny-theme.css` (toast rules), `public/scripts/sillybunny-connection-notices.js`, `public/scripts/sillybunny-request-errors.js`, `public/scripts/chats.js`, `public/scripts/sillybunny-conversation/reply-events.js`, `tests/unit/dialogs/toast-sheet-css.test.js`, `tests/unit/dialogs/toast-theme-contrast.test.js`.
 
 ## Toast rules keyed on the form marker
 
@@ -73,3 +73,9 @@
 - **Rule:** Add the id of a composer that a new style or page draws at the foot of the window to `COMPOSER_IDS` in `public/scripts/sillybunny-toast-placement.js`. Do not import the mode's own constants there.
 - **Why:** A bottom toast sits above the composers on that list only, and covers any other one.
 - **Guard:** partial: `tests/e2e/conversation/toast-conversation-composer.e2e.js` (the Conversation composer at the six positions, both widths). A new composer has no test.
+
+## An action that is pressed late
+
+- **Rule:** A button or a click action names what it acts on when the message is raised: the chat, the message and its text, the record. At the press it opens that chat first or compares again, and does nothing when the target has changed. Withdraw the message when the target goes.
+- **Why:** The notification centre keeps the message for hours, and an action on whatever is open then changes another chat.
+- **Guard:** partial: `tests/unit/chat/lost-reply-notice.test.js`, `tests/unit/conversation/sillybunny-conversation-lost-reply-notice.test.js`, `tests/unit/extensions/quick-image-gen-insert-undo.test.js`. A new action has no test.

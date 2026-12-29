@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 let doInstallNoticeCheck;
 let INSTALL_NOTICE_STORAGE_KEY;
 
 beforeAll(async () => {
+    jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
     jest.unstable_mockModule('../../../public/script.js', () => ({ getRequestHeaders: jest.fn(() => ({})) }));
     jest.unstable_mockModule('../../../public/scripts/events.js', () => ({ eventSource: { once: jest.fn() }, event_types: { APP_READY: 'app_ready' } }));
     jest.unstable_mockModule('../../../public/scripts/user.js', () => ({ isAdmin: jest.fn(() => true) }));

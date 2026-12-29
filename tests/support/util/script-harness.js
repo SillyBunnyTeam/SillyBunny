@@ -794,6 +794,8 @@ export async function importScriptModule(options = {}) {
         'scripts/sillybunny-request-errors.js': {
             extractProviderMessage: jest.fn(() => ''),
             getThrownResponseFailure: jest.fn(() => null),
+            markServerUpdate: jest.fn(),
+            noteDraftWrite: jest.fn(),
             raiseNotice: jest.fn(),
             runContinue: jest.fn((_chat, generate) => generate()),
             showRequestError: jest.fn(),

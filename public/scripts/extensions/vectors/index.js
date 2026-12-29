@@ -214,6 +214,7 @@ function getFileCollectionId(fileUrl) {
     return `file_${getStringHash(fileUrl)}`;
 }
 
+// SillyBunny: one entry in the notification centre for each chat.
 const vectorizeNoticeOf = chatId => `vectorize:${chatId}`;
 
 async function onVectorizeAllClick() {
@@ -230,7 +231,7 @@ async function onVectorizeAllClick() {
         }
 
         const notice = vectorizeNoticeOf(chatId);
-        withdrawNotice(notice);
+        withdrawNotice(notice); // SillyBunny: a new run replaces the result of the last one.
 
         // Clear all cached summaries to ensure that new ones are created
         // upon request of a full vectorise

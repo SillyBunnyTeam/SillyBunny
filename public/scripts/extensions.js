@@ -1402,7 +1402,7 @@ async function activateExtensions() {
 
     await Promise.allSettled(promises);
     $('#extensions_details').toggleClass('warning', extensionLoadErrors.size > 0);
-    reportFailedExtensions([...failedExtensionNames], showExtensionsDetails); // SillyBunny: the button of the panel is out of sight.
+    reportFailedExtensions([...failedExtensionNames], showExtensionsDetails, accountStorage); // SillyBunny: the button of the panel is out of sight.
 }
 
 async function connectClickHandler() {
