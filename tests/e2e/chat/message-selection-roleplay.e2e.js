@@ -583,6 +583,17 @@ test.describe('roleplay Delete messages on a touch screen', () => {
         }
     });
 
+    test('on mobile Bubbles without avatars, the last message keeps its room for the swipe controls outside selection mode', async ({ page, baseURL }) => {
+        await openRoleplay(page, baseURL);
+        await page.evaluate(async () => {
+            const powerUser = await import('/scripts/power-user.js');
+            powerUser.power_user.chat_display = 1;
+            await powerUser.loadPowerUserSettings({ power_user: powerUser.power_user }, { themes: [], context: [], instruct: [], sysprompt: [], reasoning: [] });
+            document.body.classList.add('hideChatAvatars');
+        });
+        await expect(page.locator('#chat > .last_mes')).toHaveCSS('padding-bottom', '20px');
+    });
+
     test('by default, tapping a message selects through the end and hides Select to End', async ({ page, baseURL }) => {
         await openRoleplay(page, baseURL);
         await mes(page, 2).locator('.mes_text').dispatchEvent('contextmenu');

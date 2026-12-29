@@ -119,8 +119,8 @@ describe('message delete-selection highlight contrast and CSS contracts', () => 
 
     test('scopes mobile Bubbles padding and background overrides outside selection mode so the 44px gutter and delete tint survive', () => {
         expect(lastDeclaredValue(paperSheet, 'body.bubblechat .mes', 'padding')).toBeUndefined();
-        expect(lastDeclaredValue(paperSheet, 'body.bubblechat #sheld:not([data-selection-mode=\'true\']) .mes', 'padding')).toBe('6px 8px !important');
-        expect(lastDeclaredValue(paperSheet, 'body.bubblechat #sheld:not([data-selection-mode=\'true\']) .mes[is_user=\'true\']', 'background-color')).toBe('var(--SmartThemeUserMesBlurTintColor) !important');
-        expect(lastDeclaredValue(paperSheet, 'body.bubblechat #sheld:not([data-selection-mode=\'true\']) .mes[is_user=\'false\']', 'background-color')).toBe('var(--SmartThemeBotMesBlurTintColor) !important');
+        expect(lastDeclaredValue(paperSheet, 'body.bubblechat .mes:not(:where(#sheld[data-selection-mode=\'true\'] .mes))', 'padding')).toBe('6px 8px !important');
+        expect(lastDeclaredValue(paperSheet, 'body.bubblechat .mes[is_user=\'true\']:not(:where(#sheld[data-selection-mode=\'true\'] .mes))', 'background-color')).toBe('var(--SmartThemeUserMesBlurTintColor) !important');
+        expect(lastDeclaredValue(paperSheet, 'body.bubblechat .mes[is_user=\'false\']:not(:where(#sheld[data-selection-mode=\'true\'] .mes))', 'background-color')).toBe('var(--SmartThemeBotMesBlurTintColor) !important');
     });
 });
