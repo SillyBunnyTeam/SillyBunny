@@ -342,12 +342,23 @@ describe('a banner that leaves', () => {
     });
 });
 
+test('a message that is over gives its place back, however many there were', async () => {
+    for (let index = 0; index < 5; index += 1) {
+        const $toast = notice('error', `Failure ${index}`);
+        expect(banner()).toBe($toast[0]);
+        dismiss($toast);
+        await finishAnimations();
+    }
+});
+
 describe('a message on its way out for good', () => {
     test('is not kept by its timer, which runs out while it leaves, and a pointer does not save it then', async () => {
         const $toast = notice('error', 'Failed');
         await advance(3900);
         dismiss($toast);
         await advance(150);
+        // The timer does not cut its way out short either.
+        expect($toast[0].isConnected).toBe(true);
         hover($toast);
         expect(leavingOrGone($toast)).toBe(true);
         await finishAnimations();
