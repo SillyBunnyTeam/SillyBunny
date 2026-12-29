@@ -3,6 +3,8 @@
  */
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { readShare } from '../../../public/scripts/sillybunny-toast-notification.js';
+import { readCaller } from '../../../public/scripts/sillybunny-toast-form.js';
+import { asExtension } from '../../support/util/notification-model.js';
 import { useToastrHarness } from '../../support/util/toastr-harness.js';
 
 // An info message with a timeOut of 0 stands for work that its caller ends. Its banner leaves as any other, and its card stays in the
@@ -70,6 +72,12 @@ describe('the banner of running work', () => {
         expect(onHidden).not.toHaveBeenCalled();
     });
 
+    test('takes its turn though it has a button, which would bring another toast to the front', () => {
+        const $first = toastr.info('First');
+        const $work = toastr.info('Working <button type="button">Stop</button>', '', { ...runs, escapeHtml: false });
+        expect([$first, $work].map(shown)).toEqual([true, false]);
+    });
+
     test('takes its turn, and does not hold back the message behind it', async () => {
         const [$first, $second] = [work('First'), work('Second')];
         const $failure = toastr.error('Not saved', 'Failure');
@@ -105,6 +113,8 @@ describe('the banner of running work', () => {
         const dialog = openDialog();
         store.setDoNotDisturb(true);
         const [$first, $second] = [work(), work('Second')];
+        store.setDoNotDisturb(false);
+        store.setDoNotDisturb(true);
         await letGo(30_000);
         expect([$first, $second].map(shown)).toEqual([true, true]);
         dialog.setAttribute('closing', '');
@@ -151,7 +161,7 @@ describe('the end of running work', () => {
 
     test.each(CASES)('%s wins %s', async (end, moment) => {
         const onHidden = jest.fn();
-        const options = { escapeHtml: false, hasStop: true, onHidden };
+        const options = { escapeHtml: false, onHidden };
         const waits = moment === 'while it waits for its turn';
         const $first = waits ? toastr.error('First', 'First') : null;
         const $card = toastr.info('Working <button type="button" class="stop">Stop</button>', 'Work', { ...runs, ...options });
@@ -167,9 +177,9 @@ describe('the end of running work', () => {
         expect(isGone($card)).toBe(true);
     });
 
-    test('is Dismiss of its card in the centre, which its caller hears of, and what the caller does then has no effect', async () => {
+    test('is Dismiss for a third-party extension, which hears of it, and what it does then has no effect', async () => {
         const onHidden = jest.fn();
-        const $card = work('Vectorizing', { onHidden });
+        const $card = asExtension(toastr, 'info', 'Working', 'Work', { ...runs, onHidden });
         await letGo();
         expect(dismiss($card).hidden).toBe(false);
         dismiss($card).click();
@@ -180,18 +190,27 @@ describe('the end of running work', () => {
         expect(() => toastr.clear($card)).not.toThrow();
     });
 
-    test('is its own Stop when it has one, which takes the place of Dismiss in the centre', async () => {
+    test.each(['Work', ''])('is only its Stop or its caller for work of the app, whose card in the centre has no Dismiss: titled %p', async (title) => {
         const stop = jest.fn();
-        const $card = toastr.info('Working <button type="button" class="stop">Stop</button>', 'Work', { ...runs, escapeHtml: false, hasStop: true });
+        const $card = toastr.info('Working <button type="button" class="stop">Stop</button>', title, { ...runs, escapeHtml: false });
         $card.find('.stop').on('click', stop);
         expect(dismiss($card).hidden).toBe(false);
-        await letGo();
+        await letGo(5000);
         expect(dismiss($card).hidden).toBe(true);
         $card.find('.stop').trigger('click');
         await advance(0);
         expect(stop).toHaveBeenCalledTimes(1);
         // The work goes on until its caller says that it is over.
         expect(isRunning($card)).toBe(true);
+    });
+
+    test('comes with the button of an extension\'s toast, as with any toast', async () => {
+        const $toast = asExtension(toastr, 'info', 'Removed <button type="button">Undo</button>', '', { ...runs, escapeHtml: false });
+        await letGo(5000);
+        $toast.find('.toast-message button').trigger('click');
+        await advance(0);
+        await finishAnimations();
+        expect(isGone($toast)).toBe(true);
     });
 
     test('is not Clear, a full list or a message that says the same', async () => {
@@ -215,6 +234,23 @@ describe('the end of running work', () => {
         await finishAnimations();
         expect(isRunning(work('Vectorizing', once))).toBe(false);
         expect(store.running.count).toBe(1);
+    });
+});
+
+describe('who calls', () => {
+    const at = (...paths) => ['Error', ...paths.map(path => `    at call (https://my.home:8000/${path}:10:5)`)].join('\n');
+
+    test.each([
+        ['the app', at('scripts/sillybunny-toast-motion.js', 'scripts/backgrounds.js'), null],
+        ['the bundle', at('chunks/app-1a2b.js', 'chunks/app-1a2b.js'), null],
+        ['a bundled extension', at('chunks/app-1a2b.js', 'scripts/extensions/vectors/index.js'), null],
+        ['an extension', at('chunks/app-1a2b.js', 'scripts/extensions/third-party/Some%20Extension/src/index.js'), 'Some Extension'],
+        ['an extension through the app\'s loader', at('chunks/a.js', 'scripts/action-loader.js', 'scripts/extensions/third-party/ST-Tool/index.js'), 'ST-Tool'],
+        ['an extension in WebKit\'s words', 'info@https://my.home/chunks/a.js:1:2\nrun@https://my.home/scripts/extensions/third-party/ST-Tool/index.js:3:4', 'ST-Tool'],
+        ['nobody that the browser names', at('scripts/sillybunny-toast-motion.js'), undefined],
+        ['a browser without a stack', undefined, undefined],
+    ])('%s', (name, stack, caller) => {
+        expect(readCaller(stack)).toBe(caller);
     });
 });
 

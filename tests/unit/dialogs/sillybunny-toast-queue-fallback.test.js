@@ -19,6 +19,13 @@ beforeAll(async () => {
     window.eval(readFileSync(path.join(libRoot, 'jquery-3.5.1.min.js'), 'utf8'));
     window.eval(readFileSync(path.join(libRoot, 'toastr.min.js'), 'utf8'));
     toastr = window.toastr;
+    const original = toastr.error;
+    const wrapped = window.wrappedBeforeTheQueue = {};
+    toastr.error = (...call) => {
+        wrapped.raises?.();
+        original(...call);
+        return null;
+    };
     subscribeBeforeTheQueue = toastr.subscribe;
     toastQueue = await import('../../../public/scripts/sillybunny-toast-motion.js');
     toastForm = await import('../../../public/scripts/sillybunny-toast-form.js');
@@ -30,6 +37,21 @@ afterEach(() => {
     toastr.clear(undefined, { force: true });
     toastr.remove();
     document.body.innerHTML = '';
+});
+
+describe('an extension that has wrapped toastr before the queue', () => {
+    test('can answer with nothing and raise a message of its own, and both messages are whole', async () => {
+        const queue = () => toastQueue.getToastQueue();
+        const inner = window.wrappedBeforeTheQueue;
+        inner.raises = () => toastr.info('Its own message');
+        const $toast = toastr.error('The message');
+        delete inner.raises;
+        expect($toast.jquery).toBeTruthy();
+        expect($toast.find('.toast-message').text()).toBe('The message');
+        const texts = [queue().current, ...queue().waiting].map(node => node.querySelector('.toast-message').textContent);
+        expect(texts).toEqual(['Its own message', 'The message']);
+        expect(toastr.info('Later').closest('#sb-toast-overlay')).toHaveLength(1);
+    });
 });
 
 describe('when toastr does not hand its options over', () => {

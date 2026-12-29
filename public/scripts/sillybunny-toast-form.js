@@ -441,6 +441,24 @@ export function isWork(type, optionsOverride) {
     return type === 'info' && hasOwnValue(optionsOverride, 'timeOut') && !(Number(optionsOverride.timeOut) > 0) && !optionsOverride.stays;
 }
 
+const EXTENSION_ADDRESS = /\/scripts\/extensions\/third-party\/([^/]+)\//;
+
+/**
+ * Which third-party extension calls, by the addresses in a stack that starts with the function that asks. The app's own code can be in a
+ * bundle, and an extension of the user always loads from its own address.
+ * @param {string|undefined} stack
+ * @returns {string|null|undefined} The folder of the extension, null for the app's own code, and undefined when the browser does not say
+ *     who calls: WebKit leaves out a caller whose call is the last thing that it does.
+ */
+export function readCaller(stack) {
+    const callers = String(stack).split('\n').filter(line => /:\d+:\d+\)?$/.test(line)).slice(1);
+    const [, folder] = EXTENSION_ADDRESS.exec(callers.join('\n')) ?? [];
+    if (folder !== undefined) {
+        return decodeURIComponent(folder);
+    }
+    return callers.length > 0 ? null : undefined;
+}
+
 /** An error or a warning that its call makes stay, with a `timeOut` of 0. A global `toastr.options.timeOut` is not the call's own. */
 export function isCritical(type, optionsOverride) {
     return (type === 'error' || type === 'warning') && hasOwnValue(optionsOverride, 'timeOut') && !(Number(optionsOverride.timeOut) > 0);
@@ -455,9 +473,7 @@ export function isCritical(type, optionsOverride) {
 export function timingOf(form, optionsOverride, effective) {
     if (form === TOAST_FORM) {
         const timeOut = Number(effective.timeOut ?? DEFAULT_TIME_OUT);
-        const persistent = !(timeOut > 0);
-        // toastr would start this time after a hover, also for a toast that has no time of its own.
-        return { timeOut, extendedTimeOut: persistent ? 0 : Number(effective.extendedTimeOut ?? DEFAULT_EXTENDED_TIME_OUT), persistent };
+        return { timeOut, extendedTimeOut: Number(effective.extendedTimeOut ?? DEFAULT_EXTENDED_TIME_OUT), persistent: !(timeOut > 0) };
     }
     const timeOut = hasOwnValue(optionsOverride, 'timeOut') ? Number(optionsOverride.timeOut) : NOTIFICATION_TIMEOUT;
     const extendedTimeOut = hasOwnValue(optionsOverride, 'extendedTimeOut') ? Number(optionsOverride.extendedTimeOut) : undefined;

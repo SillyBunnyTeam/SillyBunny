@@ -642,6 +642,30 @@ describe('a repeat of a banner that the user holds', () => {
         expect(banner()).toBe($second[0]);
     });
 
+    test('stays while one of two holds is left: the pointer goes, and the focus is still inside', async () => {
+        const $first = notice('error', 'Not saved', stays);
+        hover($first);
+        $first.children('.toast-close-button')[0].focus();
+        const $second = notice('error', 'Not saved', stays);
+        unhover($first);
+        await letGo(5000);
+        expect(banner()).toBe($first[0]);
+        document.activeElement.blur();
+        await letGo(0);
+        expect(banner()).toBe($second[0]);
+    });
+
+    test('goes at a clear() with force that names it, also with the focus inside', async () => {
+        const $first = notice('error', 'Not saved', stays);
+        $first.children('.toast-close-button')[0].focus();
+        toastr.clear($first);
+        await finishAnimations();
+        expect(banner()).toBe($first[0]);
+        toastr.clear($first, { force: true });
+        await finishAnimations();
+        expect($first[0].isConnected).toBe(false);
+    });
+
     test('is replaced too when its first message comes again', () => {
         const [first, second] = [{ about: 'chat:1' }, { about: 'chat:1', ...stays }];
         const $first = notice('error', 'Not saved', first);

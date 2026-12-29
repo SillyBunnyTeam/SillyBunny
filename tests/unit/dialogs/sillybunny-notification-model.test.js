@@ -76,6 +76,9 @@ const FOUND = {
         { do: 'raise', type: 'success', text: 'same' }, { do: 'click', card: 1 }, { do: 'raise', type: 'error', text: 'same' }, { do: 'raise', type: 'error', text: 'other' },
         { do: 'close' }, { do: 'open' }, { do: 'wait', ms: 3000 }, { do: 'detach', card: 4 }, { do: 'wait', ms: 9000 },
     ],
+    'a banner under a finger left once the focus had gone from it': [
+        { do: 'raise', type: 'error', text: 'same', onclick: true }, { do: 'touch', card: 0 }, { do: 'focus', card: 0 }, { do: 'blur' }, { do: 'wait', ms: 9000 },
+    ],
     'the caller got a card back that had its button already': [
         { do: 'raise', type: 'error', text: 'same', about: 'x', late: 'message' }, { do: 'raise', type: 'error', text: 'same', about: 'x' },
     ],

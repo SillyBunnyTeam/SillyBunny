@@ -316,8 +316,11 @@ describe('the open list', () => {
         listed('Never shown', { type: 'info', routine: true });
         store.open(view());
         expect(names()).toEqual(['Never shown', 'Shown']);
+        const listener = jest.fn(() => store.indicator);
+        store.subscribe(listener);
         store.close();
         expect(names()).toEqual(['Never shown']);
+        expect(listener).toHaveLastReturnedWith('unseen');
     });
 });
 

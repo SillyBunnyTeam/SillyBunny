@@ -44,6 +44,7 @@ import {
     makeInertToTaps,
     markButtons,
     measureOnOneLine,
+    readCaller,
     runForCaller,
     timingOf,
     unwatchToastButtons,
@@ -135,7 +136,7 @@ let initialized = false;
  * @property {boolean} critical An error or a warning that the caller made stay with a timeOut of 0.
  * @property {boolean} persistent The caller made it stay with a timeOut of 0.
  * @property {boolean} work It stands for work that runs, which only its caller ends.
- * @property {boolean} hasStop Its card has a Stop of its own, which takes the place of Dismiss in the centre.
+ * @property {boolean} isForeign It may be a third-party extension's, so nobody knows whether its caller ends it.
  * @property {() => void} [unwatchShare]
  * @property {boolean} [isAside] It shows at once and holds no place, so it does not keep the messages behind it waiting.
  * @property {boolean} [resumed] The toast was shown and pushed back by a high-priority toast.
@@ -151,7 +152,7 @@ let initialized = false;
  * @property {boolean} [isEndTold]
  */
 
-/** @typedef {import('./sillybunny-toast-notification.js').Said & { hasCallbacks: boolean }} Said */
+/** @typedef {import('./sillybunny-toast-notification.js').Said & { hasCallbacks: boolean, isForeign: boolean }} Said */
 
 /**
  * @typedef {object} FormQueue
@@ -466,7 +467,7 @@ function leave(entry, { goesTo, canReturn }) {
     }
     // The next toast shows in the place of this one while this one fades, so this one is taken out of the flow first. The
     // notifications behind a leaving one close the gap while it goes; a toast is only taken out when another waits.
-    if (entry.form === NOTIFICATION_FORM || (!entry.isAside && inState(queue, WAITING).length > 0)) {
+    if (entry.form === NOTIFICATION_FORM || inState(queue, WAITING).length > 0) {
         shiftOthersAround(element, () => pin(element));
     }
     playLeave(element, () => hasLeft(entry));
@@ -511,7 +512,8 @@ function moveToCentre(entry) {
     settleOnScreen(element);
     element.style.removeProperty('display');
     markClickable(element, entry.options, { listed: true });
-    if (entry.hasStop) {
+    if (entry.work && !entry.isForeign) {
+        // An X beside the work would read as its Stop. The app ends its own work on every path.
         /** @type {HTMLElement} */ (element.querySelector('.toast-close-button')).hidden = true;
     }
     tellShown(entry);
@@ -528,7 +530,6 @@ function end(entry) {
     const { element } = entry;
     setState(entry, GONE);
     entry.timer?.stop();
-    settleOnScreen(element);
     unwatchToastButtons(element);
     unwatchButtons(element);
     entry.unwatchShare?.();
@@ -982,7 +983,6 @@ function toastEntry(type, message, said, effective, optionsOverride, high, { $to
             return isRoutine(type, element, effective);
         },
         persistent,
-        hasStop: work && Boolean(optionsOverride.hasStop),
         // A dialog lies over the title, and so over the way to the card of running work, which keeps its banner there.
         isAside: isHiddenByClass(element) || (work ? getTopmostDialog() !== null : persistent && !critical),
         timeOut,
@@ -1003,7 +1003,7 @@ function toastEntry(type, message, said, effective, optionsOverride, high, { $to
         });
     }
     if (form === TOAST_FORM) {
-        makeInertToTaps($toast, { staysAfterAction: effective.tapToDismiss === false || entry.hasStop, dismiss: () => takeAway(entry, { isDone: true }) });
+        makeInertToTaps($toast, { staysAfterAction: effective.tapToDismiss === false || (work && !entry.isForeign), dismiss: () => takeAway(entry, { isDone: true }) });
         watchToastButtons(element);
     } else {
         bindPresses($toast, {
@@ -1155,7 +1155,8 @@ function wrapNotifier(toastr, type) {
         const work = isWork(type, optionsOverride) && !isHiddenByClass(element);
         const high = !work && isHighPriority(message, effective);
         const hasCallbacks = CALLBACKS.some(name => typeof optionsOverride?.[name] === 'function');
-        const said = { about, critical, work, hasCallbacks, words: wordsOf({ element, type, options: response.options, hasCallbacks }) };
+        const isForeign = work && readCaller(new Error().stack) !== null;
+        const said = { about, critical, work, isForeign, hasCallbacks, words: wordsOf({ element, type, options: response.options, hasCallbacks }) };
         const repeated = [...allQueues.flatMap(placesIn), ...listedMessages()].filter(older => repeats(said, older));
         // A repeat that brings nothing new keeps the older message. A node can be the caller's own, which it goes on to change.
         const same = said.words !== null && typeof message === 'string' && !high && Number(effective.timeOut) > 0

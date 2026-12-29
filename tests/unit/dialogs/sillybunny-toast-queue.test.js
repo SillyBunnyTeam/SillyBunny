@@ -322,6 +322,31 @@ describe('the toast queue', () => {
         expect(leavingOrGone(first)).toBe(true);
     });
 
+    test('a call whose text is a node of its caller is a toast of its own, because the caller goes on to change it', () => {
+        const node = document.createElement('span');
+        node.textContent = 'Could not save the chat';
+        const first = toastr.error('<span>Could not save the chat</span>', '', { escapeHtml: false });
+        const second = toastr.error(node, '', { escapeHtml: false });
+        expect(second[0]).not.toBe(first[0]);
+        expect(second[0].contains(node)).toBe(true);
+    });
+
+    test('a call that asks to show at once does, though the same toast waits', () => {
+        toastr.info('first');
+        const waits = toastr.error('Could not save the chat');
+        const now = toastr.error('Could not save the chat', '', { priority: 'high' });
+        expect(now[0]).not.toBe(waits[0]);
+        expect(shown(now)).toBe(true);
+    });
+
+    test('a toast that its caller keeps on screen is no repeat of one that leaves by itself', async () => {
+        const passes = toastr.success('Ready');
+        const keeps = toastr.success('Ready', '', { timeOut: 0 });
+        expect(keeps[0]).not.toBe(passes[0]);
+        await advance(60_000);
+        expect(leavingOrGone(keeps)).toBe(false);
+    });
+
     test('a toast that is repeated does not hold back the one that waits', async () => {
         const first = toastr.error('Could not save the chat');
         const second = toastr.info('another');
@@ -349,12 +374,13 @@ describe('the toast queue', () => {
 
     test('the same toast again while the shown one is hovered changes nothing, and the hover still lets it go', async () => {
         const first = toastr.error('Could not save the chat');
-        const second = toastr.info('another');
         first[0].matches = selector => selector === ':hover' || Element.prototype.matches.call(first[0], selector);
         first.trigger('mouseenter');
         await advance(6000);
         expect(toastr.error('Could not save the chat')[0]).toBe(first[0]);
         await advance(20000);
+        expect(leavingOrGone(first)).toBe(false);
+        const second = toastr.info('another');
         expect(shown(second)).toBe(false);
         delete first[0].matches;
         first.trigger('mouseleave');
@@ -1063,6 +1089,11 @@ describe('preventDuplicates across the two containers', () => {
         expect(notice('info', 'Notice three', stays)).toBeUndefined();
     });
 
+    test('the same message is made again while its toast is on its way out', () => {
+        toastr.clear(toastr.info('Toast five', '', stays), { force: true });
+        expect(toastr.info('Toast five', '', stays)).toBeDefined();
+    });
+
     test('the same message is made again once no toast is left on screen', async () => {
         const first = toastr.info('Toast four', '', stays);
         toastr.clear(first, { force: true });
@@ -1203,7 +1234,7 @@ describe('the button of a toast hides it the way toastr hides a toast', () => {
             const onCloseClick = jest.fn();
             const events = [];
             toastr.subscribe(({ state }) => events.push(state));
-            const $toast = toastr.info('<div>Removed <button type="button" id="undo">Undo</button></div>', '', { escapeHtml: false, timeOut, extendedTimeOut: timeOut, onHidden, onCloseClick });
+            const $toast = toastr.info('<div>Removed <button type="button" id="undo">Undo</button></div>', '', { escapeHtml: false, timeOut, extendedTimeOut: timeOut, stays: true, onHidden, onCloseClick });
             $toast.find('#undo')[0].click();
             await advance(0);
             await finishAnimations();
@@ -1222,7 +1253,7 @@ describe('the button of a toast hides it the way toastr hides a toast', () => {
 
     test('hides a toast that has focus inside it, which toastr does not hide by itself', async () => {
         const onHidden = jest.fn();
-        const $toast = toastr.info('<div>Removed <button type="button" id="undo">Undo</button></div>', '', { escapeHtml: false, timeOut: 0, extendedTimeOut: 0, onHidden });
+        const $toast = toastr.info('<div>Removed <button type="button" id="undo">Undo</button></div>', '', { escapeHtml: false, timeOut: 0, extendedTimeOut: 0, stays: true, onHidden });
         const button = $toast.find('#undo')[0];
         button.focus();
         expect(document.activeElement).toBe(button);

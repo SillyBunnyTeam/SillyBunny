@@ -55,7 +55,7 @@ function randomCall(random) {
     if (chance(0.04)) call.silenced = true;
     if (call.type === 'info' && call.timeOut === 0) {
         if (chance(0.2)) call.stays = true;
-        else if (chance(0.4)) Object.assign(call, { hasStop: true, control: 'button' });
+        else if (chance(0.4)) call.isForeign = true;
     }
     return call;
 }
@@ -108,6 +108,13 @@ const CONTROLS = {
     link: '<a href="#" class="do">Do it</a>',
     field: '<label><input type="checkbox" class="do"> Again</label>',
 };
+
+/** Calls toastr from a script that has the address of a third-party extension. */
+export const asExtension = window.eval(`(toastr, type, ...call) => {
+    const $toast = toastr[type](...call);
+    return $toast;
+}
+//# sourceURL=http://localhost/scripts/extensions/third-party/Some-Extension/index.js`);
 
 /** Observers that watch an element now, so that a rule can ask whether a card that is gone still has one. */
 export function trackObservers() {
@@ -209,7 +216,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         if (!element.isConnected) return 'gone';
         if (toasts.waiting.includes(element) || notifications.waiting.includes(element)) return 'waiting';
         if (store().isListed(element)) return 'list';
-        if (store().isRunning(element)) return 'running';
+        if (store().isRunning(element)) return store().workshop.contains(element) && !list().contains(element) ? 'running' : 'in the wrong place';
         if (store().panel.contains(element) || element.classList.contains('sb-toast-leaving')) return 'leaving';
         return element.style.display === 'none' ? 'hidden' : 'screen';
     }
@@ -250,7 +257,6 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
             escapeHtml: false,
             ...Object.fromEntries(['timeOut', 'extendedTimeOut', 'preventDuplicates', 'closeOnHover', 'priority', 'closeMethod'].filter(key => key in spec).map(key => [key, spec[key]])),
             ...(spec.stays && { stays: true }),
-            ...(spec.hasStop && { hasStop: true }),
             ...(about !== undefined && { about: about.startsWith('odd:') ? ODD_VALUES[about.slice(4)] : about }),
             ...(callbacks && { ...(callbacks !== 'hidden' && { onShown: hear('shown') }), onHidden: hear('hidden') }),
             ...(spec.onclick && { onclick: () => { call.acted = true; } }),
@@ -264,7 +270,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         world.raising.push(call);
         let $toast;
         try {
-            $toast = toastr[spec.type](message, spec.title, options);
+            $toast = spec.isForeign ? asExtension(toastr, spec.type, message, spec.title, options) : toastr[spec.type](message, spec.title, options);
         } catch (error) {
             world.broken ??= `call ${call.number} threw ${error.message}`;
             return;
@@ -372,7 +378,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         dismiss({ card }) {
             const call = cardOf(card);
             if (!call || !isReachable(call)) return;
-            if (isWork(call) && call.place === 'running' && call.spec.hasStop) return;
+            if (isWork(call) && call.place === 'running' && !call.spec.isForeign) return;
             // Dismiss takes the banner of running work away, and the work goes on in the centre.
             if (!isWork(call) || call.place === 'running') endedBy(call, 'user');
             call.isDismissed = true;
@@ -392,8 +398,8 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
             const call = cardOf(card);
             const control = call?.element.querySelector('button.do');
             if (!control || !isReachable(call) || call.place === 'leaving') return;
-            // The button of a toast ends it, unless it is the Stop of work that goes on.
-            if (isNotification(call) ? !isWork(call) && !isProgress(call) : !call.spec.hasStop) endedBy(call, 'user');
+            // The button of a toast ends it, unless it is the app's own work, which goes on until its caller ends it.
+            if (isNotification(call) ? !isWork(call) && !isProgress(call) : !isWork(call) || call.spec.isForeign) endedBy(call, 'user');
             control.click();
             await pass(1);
         },
@@ -563,8 +569,8 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
             const { running } = store();
             return (running.count !== works.length || running.share !== share) && `it says ${JSON.stringify(running)}, not ${works.length} and ${share}`;
         },
-        'a row has Dismiss unless its call has a Stop of its own': () => {
-            const wrong = world.calls.find(({ place, element, spec }) => place === 'running' && element.querySelector('.toast-close-button').hidden !== Boolean(spec.hasStop));
+        'only the row of a third-party extension has Dismiss': () => {
+            const wrong = world.calls.find(({ place, element, spec }) => place === 'running' && element.querySelector('.toast-close-button').hidden === Boolean(spec.isForeign));
             return wrong && `call ${wrong.number}`;
         },
         'a queue moves on': () => {
