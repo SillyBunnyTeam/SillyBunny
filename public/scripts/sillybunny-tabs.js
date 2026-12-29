@@ -8227,7 +8227,7 @@ function openSettingsPage(shellKey, tabId = null) {
 
     // Already showing this section: switch tabs in place instead of replaying the open.
     if (isSettingsPageHosting(shellKey)) {
-        if (resolvedTab && resolvedTab !== sbSettingsState.activeTabId) {
+        if (resolvedTab && (resolvedTab !== sbSettingsState.activeTabId || tabId)) {
             activateSettingsTab(shellKey, resolvedTab);
         }
         if (isMobileViewport() && tabId) setSettingsMobileContentView(true);
