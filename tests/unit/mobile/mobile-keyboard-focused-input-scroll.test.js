@@ -381,6 +381,20 @@ describe('the keyboard viewport of the layout above 768px', () => {
             expect(outerHost.scrollTop).toBe(0);
         });
 
+        test('is shown when a docked panel follows the shell later than the timer', async () => {
+            const { scroller, resize } = await loadFieldInScroller();
+            let bottom = 648;
+            scroller.getBoundingClientRect = () => ({ top: 48, bottom, left: 0, right: 400, width: 400, height: bottom - 48 });
+            resize({ height: 420 });
+            const flushFrames = installQueuedRaf();
+            window.requestAnimationFrame(() => { bottom = 348; });
+
+            jest.advanceTimersByTime(1000);
+            flushFrames();
+
+            expect(scroller.scrollTop).toBe(500 - 348);
+        });
+
         test('shows its end when it is taller than its scroller', async () => {
             const { scroller, resize } = await loadFieldInScroller({ fieldTop: 20, fieldHeight: 500 });
             resize({ height: 400 });
