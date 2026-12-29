@@ -34,7 +34,7 @@ class Device {
         });
         for (const header of response.headers.getSetCookie()) {
             const [pair] = header.split(';');
-            const [, name, value] = /^([^=]*)=(.*)$/.exec(pair); // The value can end in `=`.
+            const [, name, value] = /^([^=]*)=(.*)$/.exec(pair); // SillyBunny: the value can end in `=`.
             if (value) {
                 this.cookies.set(name, value);
             } else {
