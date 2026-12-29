@@ -2,7 +2,7 @@
     "upstream": {
         "repository": "SillyTavern/SillyTavern",
         "branch": "release",
-        "commit": "591f1ebe607ef8939317be695b4c6235b98ae4fc"
+        "commit": "ee4bd4fd7bcafc58e35bbad0df2af8b8498859e4"
     },
     "files": [
         "Actions.e2e.js",
@@ -21,6 +21,7 @@
         "EmptyChat.e2e.js",
         "ExtensionPromptFilter.e2e.js",
         "ExternalMedia.e2e.js",
+        "GroupGenerateOptions.e2e.js",
         "HordeReplies.e2e.js",
         "ImageTool.e2e.js",
         "MacroEngine.e2e.js",
@@ -36,6 +37,7 @@
         "MessageStyleBlocks.e2e.js",
         "OriginalPromptMacro.e2e.js",
         "PopupEvents.e2e.js",
+        "PopupText.e2e.js",
         "PromptPostProcessingCommand.e2e.js",
         "QuickReplyEditorCleanup.e2e.js",
         "QuickReplyOverwriteCancel.e2e.js",
@@ -47,10 +49,11 @@
         "ThumbnailSize.e2e.js",
         "ToolCallSwipe.e2e.js",
         "TrimToStartSentence.e2e.js",
+        "TtsParagraphs.e2e.js",
         "WorldInfoActivationOrder.e2e.js",
         "WorldInfoRenameChatLore.e2e.js",
         "WorldInfoRenamePersonaLore.e2e.js",
         "frontent-test-utils.js"
     ],
-    "upstreamCommit": "591f1ebe607ef8939317be695b4c6235b98ae4fc"
+    "upstreamCommit": "ee4bd4fd7bcafc58e35bbad0df2af8b8498859e4"
 }

@@ -1,12 +1,18 @@
 # File caches, derived indexes and locks
 
-**Read this when you change:** `src/file-stamp.js`, `src/chat-io-fastpath.js`, `src/chat-backup-store.js`, `src/chat-file-lock.js`, `src/file-lock.js`, `src/sidecar-json-store.js`, `src/sqlite-cache.js`, `src/character-index.js`, `src/conversation-index.js`, `src/endpoints/thumbnails.js`, `src/endpoints/groups.js`, `src/endpoints/sprites.js`, `src/endpoints/assets.js`, `src/entity-date-added.js`, `src/entity-last-chat.js`, `src/endpoints/settings.js`, `src/endpoints/secrets.js`, `src/conversation-store.js`, `src/endpoints/chats.js`.
+**Read this when you change:** `src/file-stamp.js`, `src/chat-io-fastpath.js`, `src/chat-recovery.js`, `src/chat-backup-store.js`, `src/chat-file-lock.js`, `src/file-lock.js`, `src/sidecar-json-store.js`, `src/sqlite-cache.js`, `src/character-index.js`, `src/conversation-index.js`, `src/endpoints/thumbnails.js`, `src/endpoints/groups.js`, `src/endpoints/sprites.js`, `src/endpoints/assets.js`, `src/entity-date-added.js`, `src/entity-last-chat.js`, `src/endpoints/settings.js`, `src/endpoints/secrets.js`, `src/conversation-store.js`, `src/endpoints/chats.js`.
 
 ## Caches keyed on a file's stat use a settled stamp
 
 - **Rule:** A cache that validates a file by its stat uses `src/file-stamp.js` (inode, size, `mtimeNs`, `ctimeNs`, `settled`) and `isFileStampCurrent()`. Take the stamp before the read. A stamp is not current while the newer of mtime and ctime is within `RACY_WINDOW_MS`. The chat caches do the same with `isStatTupleRacy()`.
 - **Why:** A same-size rewrite in one clock tick keeps `(mtimeMs, size)`, and the cache serves the old content.
 - **Guard:** partial: `tests/unit/data/file-stamp-caches.test.js`, `tests/unit/connections/secrets-cache.test.js`, `tests/unit/chat/chat-save-fastpath-differential.test.js`. `src/character-index.js` and `src/frontend-assets.js` still key on `(mtimeMs, size)`, and nothing finds a new cache that keys on stat fields directly.
+
+## A new change time does not prove new content
+
+- **Rule:** When a check before a write, or around a read, finds that only `ctimeNs` moved, compare the content, as `writeChatFileInPlaceFast()` does with `statTuplesEqualExceptCtime()`. Refuse when the content, the size, the inode or `mtimeNs` differs. A cache may drop its entry on any difference.
+- **Why:** Antivirus software, backup tools and file sync change only the metadata of a file, and every save is then refused.
+- **Guard:** partial: `tests/unit/chat/chat-save-metadata-changes.test.js` (chat saves and loads). A new check of another file is not covered.
 
 ## A lock is keyed by the file you pass
 

@@ -8341,7 +8341,22 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         if (selected_group && !is_group_generating) {
             if (!dryRun) {
             // Returns the promise that generateGroupWrapper returns; resolves when generation is done
-                return await generateGroupWrapper(false, type, { quiet_prompt, force_chid, signal, quietImage, jsonSchema, cacheScope: resolvedCacheScope, preserveLastMessage, companionHistoryTarget: companionFeedbackTarget, ...requestControls });
+                return await generateGroupWrapper(false, type, {
+                    quiet_prompt,
+                    quietToLoud,
+                    skipWIAN,
+                    force_name2,
+                    force_chid,
+                    signal,
+                    quietImage,
+                    quietName,
+                    jsonSchema,
+                    // SillyBunny: the wrapper passes these on to the Generate() of each member.
+                    cacheScope: resolvedCacheScope,
+                    preserveLastMessage,
+                    companionHistoryTarget: companionFeedbackTarget,
+                    ...requestControls,
+                });
             }
 
             const characterIndexMap = new Map(characters.map((char, index) => [char.avatar, index]));
@@ -8358,8 +8373,16 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 .map((member) => characterIndexMap.get(member))
                 .filter((index) => index !== undefined && index !== null);
 
-            if (memberIds.length > 0) {
-                if (menu_type != 'character_edit') setCharacterId(memberIds[0]);
+            const dryRunChId = (typeof force_chid === 'number' && characters[force_chid])
+                ? force_chid
+                : memberIds[0];
+
+            if (dryRunChId !== undefined) {
+                if (menu_type != 'character_edit') {
+                    await unshallowCharacter(dryRunChId);
+                    if (!isCurrent() || is_group_generating) return; // SillyBunny: while the card loads, the chat can change, or a reply can start and own the speaker.
+                    setCharacterId(dryRunChId);
+                }
                 setCharacterName('');
             } else {
                 console.log('No enabled members found');
