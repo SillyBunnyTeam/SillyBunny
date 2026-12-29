@@ -651,7 +651,7 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
         const notes = [
             networkOpen && [t`Network protection is off`, t`Anyone on the network can currently open SillyBunny!`],
             csrfDisabled && [t`CSRF protection is off`, t`Other websites can send requests to this server!`],
-            count > 0 && [t`${count} accounts have no password`, t`Anyone can sign into unprotected accounts without password authentication!`],
+            count > 0 && [count === 1 ? t`1 account has no password` : t`${count} accounts have no password`, t`Anyone can sign into unprotected accounts without password authentication!`],
         ].filter(Boolean);
         refs.securityNotes.splice(0).forEach(note => note.destroy());
         for (const [label, subtitle] of notes) {

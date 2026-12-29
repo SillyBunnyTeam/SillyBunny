@@ -31,7 +31,7 @@ const WORDS = {
     'backup-incomplete': ({ count }) => ({
         type: 'warning',
         title: t`Your backup is incomplete`,
-        text: t`${count} files were left out of the archive`,
+        text: count === 1 ? t`1 file was left out of the archive` : t`${count} files were left out of the archive`,
     }),
     'reply-ready': ({ chat, preview }) => ({
         type: 'info',
@@ -47,7 +47,7 @@ const WORDS = {
     }),
     'migration-incomplete': ({ count }) => ({
         type: 'error',
-        title: t`${count} user files could not be moved`,
+        title: count === 1 ? t`1 user file could not be moved` : t`${count} user files could not be moved`,
         text: t`Please check SillyBunny’s server console for details`,
     }),
 };

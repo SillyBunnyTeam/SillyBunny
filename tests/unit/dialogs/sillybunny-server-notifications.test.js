@@ -114,6 +114,15 @@ describe('the entries of the server', () => {
         expect(store.entries.filter(({ time }) => time === held[1].time)).toHaveLength(1);
     });
 
+    test('have words of their own for one file', async () => {
+        held = [entry('backup-incomplete', { count: 1 }, 1), entry('migration-incomplete', { count: 1 }, 2)];
+        await server.syncServerNotifications();
+        expect(listed().map(([, title, text]) => [title, text])).toEqual([
+            ['Your backup is incomplete', '1 file was left out of the archive'],
+            ['1 user file could not be moved', 'Please check SillyBunny’s server console for details'],
+        ]);
+    });
+
     test('show values as text, and a kind that this page does not know not at all', async () => {
         held = [entry('plugin-failed', { plugin: '<img src=x>' }), entry('later-version', { html: '<b>new</b>' })];
         await server.syncServerNotifications();

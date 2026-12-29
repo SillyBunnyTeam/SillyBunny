@@ -222,10 +222,10 @@ describe('the notes on what the administrator left open', () => {
         activate('server');
         await flushAsync(40);
         expect(notes()).toHaveLength(3);
-        state = { networkOpen: false, csrfDisabled: true, accountsWithoutPassword: 0 };
+        state = { networkOpen: false, csrfDisabled: true, accountsWithoutPassword: 1 };
         activate('server');
         await flushAsync(40);
-        expect(notes().map(([label]) => label)).toEqual(['CSRF protection is off']);
+        expect(notes().map(([label]) => label)).toEqual(['CSRF protection is off', '1 account has no password']);
     });
 
     test('are not there for a server that is protected', async () => {

@@ -88,6 +88,8 @@ describe('the daily update check', () => {
     test.each([
         ['with the version', UPDATE, 'Version 2.1.0 is ready to install with 12 changes'],
         ['without a version that is the installed one', { ...UPDATE, version: '' }, '12 changes are ready to install'],
+        ['with the version and one change', { ...UPDATE, changes: 1 }, 'Version 2.1.0 is ready to install with 1 change'],
+        ['of one change', { ...UPDATE, changes: 1, version: '' }, '1 change is ready to install'],
     ])('tells of an update %s, and a click opens the Server page', async (_name, update, text) => {
         globalThis.toastr = { info };
         await expect(check(createStorage(), answer(update))).resolves.toBe(true);

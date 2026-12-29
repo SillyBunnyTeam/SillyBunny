@@ -85,7 +85,9 @@ function readLastCheck(storage) {
 
 /** @param {{ changes: number, version: string }} update */
 function notifyUpdate({ changes, version }) {
-    const text = version ? t`Version ${version} is ready to install with ${changes} changes` : t`${changes} changes are ready to install`;
+    const text = changes === 1
+        ? version ? t`Version ${version} is ready to install with 1 change` : t`1 change is ready to install`
+        : version ? t`Version ${version} is ready to install with ${changes} changes` : t`${changes} changes are ready to install`;
     globalThis.toastr?.info(text, t`A new SillyBunny update is available!`, { escapeHtml: true, onclick: () => openShellTarget('server') });
 }
 
