@@ -30,7 +30,9 @@ export async function isInvalidCsrfTokenResponse(response) {
 export async function fetchWithCsrfRetry(resource, buildInit, { refreshCsrfToken, fetchFn = fetch } = {}) {
     const response = await fetchFn(resource, await buildInit());
 
-    if (!await isInvalidCsrfTokenResponse(response) || typeof refreshCsrfToken !== 'function') {
+    // Without an account a new token helps nobody, and the next account that signs in would accept it from this page.
+    const isSignedOut = Boolean(response.headers?.get?.('X-Signed-Out'));
+    if (isSignedOut || !await isInvalidCsrfTokenResponse(response) || typeof refreshCsrfToken !== 'function') {
         return response;
     }
 

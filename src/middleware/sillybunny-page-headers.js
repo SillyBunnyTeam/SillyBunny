@@ -5,7 +5,7 @@
 
 import { countUnseenNotifications } from '../sillybunny-notifications.js';
 
-export const UNSEEN_NOTIFICATIONS_HEADER = 'X-Unseen-Notifications';
+const UNSEEN_NOTIFICATIONS_HEADER = 'X-Unseen-Notifications';
 export const SIGNED_OUT_HEADER = 'X-Signed-Out';
 export const CHAT_RECOVERED_HEADER = 'X-Chat-Recovered';
 export const CONVERSATIONS_NOT_RENAMED_HEADER = 'X-Conversations-Not-Renamed';

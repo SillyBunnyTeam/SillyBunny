@@ -1646,6 +1646,8 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
             checked: isUpdateCheckOn(),
             onChange: setUpdateCheckOn,
         });
+        // The status decides whether this copy updates through Git, and it answers administrators only.
+        updateCheckRow.row.hidden = true;
         const refreshButton = createServerButtonRow('Check for Updates', 'check-for-updates', () => refreshServerAdminPanel());
         const updateButton = createServerButtonRow('Update & Restart', 'update-restart', handleServerAdminUpdate);
         const restartButton = createServerButtonRow('Restart Server', 'restart-server', handleServerAdminRestart);

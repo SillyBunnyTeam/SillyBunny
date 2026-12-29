@@ -54,7 +54,7 @@ describe('the list of server notifications', () => {
         expect(entries.some(({ values }) => values.plugin.startsWith('9 '))).toBe(false);
         for (const { values } of entries) {
             expect(Object.keys(values)).toEqual(['plugin']);
-            expect(values.plugin.length).toBeLessThanOrEqual(200);
+            expect(values.plugin.length).toBeLessThanOrEqual(255);
         }
     });
 });

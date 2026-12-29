@@ -8,7 +8,8 @@
 import crypto from 'node:crypto';
 
 export const MAX_NOTIFICATIONS_PER_LIST = 20;
-const MAX_TEXT_LENGTH = 200;
+/** The longest file name, because the name of a chat and of an avatar must stay whole to be found again. */
+const MAX_TEXT_LENGTH = 255;
 
 /** The owner of the list that every administrator sees. A symbol cannot be the handle of an account. */
 export const ADMINISTRATORS = Symbol('administrators');

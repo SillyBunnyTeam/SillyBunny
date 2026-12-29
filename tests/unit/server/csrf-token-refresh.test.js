@@ -38,6 +38,16 @@ describe('CSRF token refresh retry helper', () => {
         expect(fetchFn.mock.calls[1][1].headers['X-CSRF-Token']).toBe('new-token');
     });
 
+    test('takes no new token for an account that was signed out', async () => {
+        const refusal = new Response('Invalid CSRF token. Please refresh the page and try again.', { status: 403, headers: { 'X-Signed-Out': 'true' } });
+        const fetchFn = jest.fn().mockResolvedValue(refusal);
+        const refreshCsrfToken = jest.fn();
+
+        await expect(fetchWithCsrfRetry('/api/test', () => ({ method: 'POST' }), { refreshCsrfToken, fetchFn })).resolves.toBe(refusal);
+        expect(refreshCsrfToken).not.toHaveBeenCalled();
+        expect(fetchFn).toHaveBeenCalledTimes(1);
+    });
+
     test('does not retry ordinary forbidden responses', async () => {
         const fetchFn = jest.fn().mockResolvedValue(responseWith(403, 'Forbidden'));
         const refreshCsrfToken = jest.fn();
