@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { MESSAGE, NOTIFICATION_LIMIT, createNotificationStore } from '../../../public/scripts/sillybunny-toast-notification.js';
+import { MESSAGE, NOTIFICATION_LIMIT, createNotificationStore, repeats, wordsOf } from '../../../public/scripts/sillybunny-toast-notification.js';
 
 const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
 
@@ -13,7 +13,8 @@ function message(name, { type = 'error', text = `${name} text`, button = '', ...
     const element = document.createElement('div');
     element.className = `toast toast-${type}`;
     element.innerHTML = `<div class="toast-title">${name}</div><div class="toast-message">${text}${button}</div>`;
-    const entry = { element, type, options: {}, state: MESSAGE.WAITING, critical: false, routine: false, ...rest };
+    const entry = { element, type, options: {}, state: MESSAGE.WAITING, critical: false, routine: false, hasCallbacks: false, ...rest };
+    entry.words = wordsOf(entry);
     entry.dismiss = jest.fn(() => {
         entry.state = MESSAGE.LEAVING;
         entry.goesTo = MESSAGE.GONE;
@@ -41,7 +42,13 @@ function listed(name, options) {
 
 const names = () => store.entries.map(({ entry }) => entry.element.querySelector('.toast-title').textContent);
 const cards = () => [...store.list.children].map(card => card.querySelector('.toast-title').textContent);
-const view = () => ({ arrive: jest.fn(record => store.placeInOrder(record)), leave: jest.fn((element, remove) => remove()), close: jest.fn() });
+/** An open list that draws an entry as soon as it arrives. */
+const view = () => ({ arrive: jest.fn(drawIn), leave: jest.fn((element, remove) => remove()), close: jest.fn() });
+
+function drawIn(record) {
+    store.placeInOrder(record);
+    record.seen = true;
+}
 
 beforeEach(() => {
     jest.useFakeTimers();
@@ -163,37 +170,35 @@ describe('a repeated message', () => {
         ['a critical error with a button, which can be about another thing', { critical: true, button }, {}, false],
         ['an info message with a button', { type: 'info', button }, {}, false],
         ['a warning with a link', { type: 'warning', button: '<a href="#">Retry</a>' }, {}, false],
-        ['a success message with a click action', { type: 'success', options: { onclick: () => {} } }, {}, false],
-    ])('%s', (name, options, changes, repeats) => {
-        const older = listed('Chat not saved', options);
-        const newer = message('Chat not saved', { ...options, ...changes });
-        store.raise(newer);
-        expect(store.repeatsOf(newer)).toEqual(repeats ? [older] : []);
+        ['a success message whose caller hears of it', { type: 'success', hasCallbacks: true }, {}, false],
+        ['another text about the same', { about: 'x' }, { text: 'Saved' }, true],
+        ['an ordinary error about the same as a critical one', { about: 'x', critical: true }, { critical: false }, true],
+        ['the same words about another thing', { about: 'x' }, { about: 'y' }, false],
+        ['the same words about a thing that the older one does not name', {}, { about: 'x' }, false],
+    ])('%s', (name, options, changes, isRepeat) => {
+        expect(repeats(message('Chat not saved', { ...options, ...changes }), message('Chat not saved', options))).toBe(isRepeat);
     });
 
     test('has the same kind, title and text', () => {
-        listed('Chat not saved');
+        const older = message('Chat not saved');
         for (const other of [
             message('Chat not saved', { type: 'warning' }),
             message('Settings not saved', { text: 'Chat not saved text' }),
             message('Chat not saved', { text: 'Another reason' }),
         ]) {
-            store.raise(other);
-            expect(store.repeatsOf(other)).toEqual([]);
+            expect(repeats(other, older)).toBe(false);
         }
     });
 
-    test('is read as the two cards are now, and not one that is on its way out', () => {
-        const older = listed('Chat not saved');
-        const newer = message('Chat not saved');
-        store.raise(newer);
+    test('is of the older card as it is now, and not of one that is on its way out or that another message has replaced', () => {
+        const [older, newer] = [message('Chat not saved'), message('Chat not saved')];
         older.element.querySelector('.toast-message').innerHTML += button;
-        expect(store.repeatsOf(newer)).toEqual([]);
+        expect(repeats(newer, older)).toBe(false);
         older.element.querySelector('button').remove();
-        expect(store.repeatsOf(newer)).toEqual([older]);
-        older.state = MESSAGE.LEAVING;
-        older.goesTo = MESSAGE.GONE;
-        expect(store.repeatsOf(newer)).toEqual([]);
+        expect(repeats(newer, older)).toBe(true);
+        expect(repeats(newer, { ...older, isReplaced: true })).toBe(false);
+        expect(repeats(newer, { ...older, state: MESSAGE.LEAVING, goesTo: MESSAGE.LISTED })).toBe(true);
+        expect(repeats(newer, { ...older, state: MESSAGE.LEAVING, goesTo: MESSAGE.GONE })).toBe(false);
     });
 });
 
@@ -207,12 +212,27 @@ describe('the indicator', () => {
         expect(store.indicator).toBe('unseen');
     });
 
-    test('goes when the list opens, and comes back for the next entry', () => {
+    test('goes when the list opens, and comes back for an entry that the list has not drawn', () => {
         listed('A');
-        store.open(view());
+        const open = view();
+        store.open(open);
         expect(store.indicator).toBe('none');
+        store.close();
+        expect(store.indicator).toBe('unseen');
+
+        store.open(open);
+        store.entries[0].seen = true;
         listed('While it is open');
         store.close();
+        expect(store.indicator).toBe('none');
+
+        store.open(open);
+        open.arrive.mockImplementation(record => store.placeInOrder(record));
+        listed('It comes as the list closes');
+        store.close();
+        expect(store.indicator).toBe('unseen');
+
+        store.entries.forEach((record) => { record.seen = true; });
         expect(store.indicator).toBe('none');
         listed('B');
         expect(store.indicator).toBe('unseen');

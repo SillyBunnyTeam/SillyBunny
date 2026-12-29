@@ -445,12 +445,12 @@ function toggleNotificationCentre({ keyboard = false, returnFocusTo = null } = {
         () => loadControllerOrReport(() => Promise.all([notificationCentreLoader.load(), loadPanelStylesheets('notification-centre')]).then(([centre]) => centre), 'Notifications'),
         (centre, latest) => {
             // A window that a key has opened meanwhile would cover it.
-            if (latest !== notificationCentreRequest || getTopmostDialog()) return;
-            centre.open({ keyboard, returnFocusTo });
+            if (latest.request !== notificationCentreRequest || getTopmostDialog()) return;
+            centre.open(latest.how);
             void server.then(module => module?.syncServerNotifications())
                 .catch(error => console.warn('[SillyBunny] The notifications of the server did not load:', error));
         },
-        { arg: request, hold: () => holdUntilGivenUp(forgetNotificationCentreRequest) },
+        { arg: { request, how: { keyboard, returnFocusTo } }, hold: () => holdUntilGivenUp(forgetNotificationCentreRequest) },
     );
 }
 

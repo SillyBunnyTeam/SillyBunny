@@ -263,42 +263,43 @@ inEngines(() => {
         }
     });
 
-    test('a first open that the user gives up on while it loads does not come', async ({ page }) => {
-        await start(page);
-        await list(page, [{ name: 'Import failed' }]);
-        /** @type {(value?: unknown) => void} */
-        let release;
-        const held = new Promise((resolve) => { release = resolve; });
-        await page.route(/sillybunny-notification-centre\.js/, async (route) => {
-            await held;
-            await route.fallback();
-        });
-        const [search, control] = [await boxOf(page.locator('#sb-topbar-search-toggle')), await boxOf(title(page))];
-        const givingUp = {
-            'Escape': () => page.keyboard.press('Escape'),
-            'a press elsewhere': () => page.mouse.click((search.x + search.width + control.x) / 2 + 30, control.y + control.height / 2),
-        };
-        const requested = page.waitForRequest(/sillybunny-notification-centre\.js/);
-        for (const giveUp of Object.values(givingUp)) {
+    for (const how of ['Escape', 'a press elsewhere', 'a window that a key opens']) {
+        test(`a first open that the user gives up on while it loads does not come: ${how}`, async ({ page }) => {
+            await start(page);
+            await list(page, [{ name: 'Import failed' }]);
+            /** @type {(value?: unknown) => void} */
+            let release;
+            const held = new Promise((resolve) => { release = resolve; });
+            await page.route(/sillybunny-notification-centre\.js/, async (route) => {
+                await held;
+                await route.fallback();
+            });
+            const [search, control] = [await boxOf(page.locator('#sb-topbar-search-toggle')), await boxOf(title(page))];
+            const givingUp = {
+                'Escape': () => page.keyboard.press('Escape'),
+                'a press elsewhere': () => page.mouse.click((search.x + search.width + control.x) / 2 + 30, control.y + control.height / 2),
+                'a window that a key opens': async () => {
+                    await page.keyboard.press('F1');
+                    await expect(page.getByRole('dialog', { name: 'Help' })).toBeVisible();
+                },
+            };
+            const requested = page.waitForRequest(/sillybunny-notification-centre\.js/);
             await title(page).click();
-            await giveUp();
-        }
-        await requested;
-        // A window that a key opens meanwhile is what the user wants now.
-        await page.keyboard.press(await shortcut(page));
-        await page.keyboard.press('F1');
-        await expect(page.getByRole('dialog', { name: 'Help' })).toBeVisible();
-        const loaded = page.waitForResponse(/sillybunny-notification-centre\.js/);
-        release();
-        await loaded;
-        // The module has run, and the open that waited for it would have come with it.
-        await page.evaluate(() => import('/scripts/sillybunny-notification-centre.js').then(() => new Promise(resolve => setTimeout(resolve, 300))));
-        await expect(page.locator('#sb-notification-centre')).toBeHidden();
-        await page.keyboard.press('Escape');
-        await expect(page.getByRole('dialog', { name: 'Help' })).toHaveCount(0);
-        await title(page).click();
-        await expect(entry(page, 'Import failed')).toBeVisible();
-    });
+            await givingUp[how]();
+            await requested;
+            const loaded = page.waitForResponse(/sillybunny-notification-centre\.js/);
+            release();
+            await loaded;
+            // The module has run, and the open that waited for it would have come with it.
+            await page.evaluate(() => import('/scripts/sillybunny-notification-centre.js').then(() => new Promise(resolve => setTimeout(resolve, 300))));
+            await expect(page.locator('#sb-notification-centre')).toBeHidden();
+            // It closes the window, and nothing happens where there is none.
+            await page.keyboard.press('Escape');
+            await expect(page.getByRole('dialog', { name: 'Help' })).toHaveCount(0);
+            await title(page).click();
+            await expect(entry(page, 'Import failed')).toBeVisible();
+        });
+    }
 
     test('a card that its caller removes from the page leaves the focus in the list, and the last one leaves the empty page', async ({ page }) => {
         await start(page);
@@ -482,7 +483,31 @@ inEngines(() => {
         }
         await title(page).click();
         await expect(entry(page, 'Import failed')).toBeVisible();
+        await page.keyboard.press('Escape');
+
+        // An extension adds its button, and the title has the room that is left.
+        await page.evaluate(() => document.querySelector('#rightNavHolder').insertAdjacentHTML('afterend',
+            '<div id="an-extension" class="drawer"><div class="drawer-toggle drawer-header"><div class="drawer-icon fa-solid fa-layer-group fa-fw closedIcon"></div></div></div>'));
+        await expect(page.locator('#sb-topbar-inner #an-extension')).toBeVisible();
+        await expect.poll(() => page.locator('#sb-topbar-inner button:visible, #sb-topbar-title, #an-extension').evaluateAll((nodes) => {
+            const boxes = nodes.map(node => node.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+            return boxes.every((box, index) => box.width > 0 && box.right <= 320 && (index === 0 || box.left >= boxes[index - 1].right - 0.5));
+        })).toBe(true);
     });
+});
+
+test('a message that the app raises as it starts has its card, its button and its place in the list', async ({ page }) => {
+    await page.addInitScript(() => {
+        // The app starts at this event, so nothing of it speaks before.
+        document.addEventListener('DOMContentLoaded', () => window.toastr?.error('Refresh the page.', 'Startup error', { timeOut: 0, extendedTimeOut: 0 }), { capture: true });
+    });
+    await bootApp(page, { writes: 'stubbed', settings: applySettings });
+    await showToasts(page);
+    const card = page.locator('#toast-container > .sb-form-notification', { hasText: 'Startup error' });
+    await expect(card).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Dismiss' })).toBeVisible();
+    await title(page).click();
+    await expect(entry(page, 'Startup error')).toBeVisible();
 });
 
 test('a failure of the app that offers its details is one entry while the details are the same', async ({ page }) => {

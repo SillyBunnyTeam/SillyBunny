@@ -1,0 +1,134 @@
+/**
+ * @jest-environment jsdom
+ */
+/* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
+import { beforeAll, beforeEach, expect, jest, test } from '@jest/globals';
+import { createNotificationModel, randomSequence, trackObservers } from '../../support/util/notification-model.js';
+import { useToastrHarness } from '../../support/util/toastr-harness.js';
+
+// Random sequences against the real queue, the real store and the real list. The suite runs a small, fixed set. For a long run:
+//   SB_NOTIFICATION_SEEDS=1000:3000 npm run test:unit -- unit/dialogs/sillybunny-notification-model.test.js
+// A failure prints its seed and the shortest sequence that breaks the rule. Put that sequence into FOUND with the fix. The variables
+// SB_NOTIFICATION_STEPS, SB_NOTIFICATION_STOP and SB_NOTIFICATION_IGNORE set the length, how many failures it shows, and the rules it leaves out.
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
+
+const [FIRST, LAST] = (process.env.SB_NOTIFICATION_SEEDS ?? '1:120').split(':').map(Number);
+const LENGTH = Number(process.env.SB_NOTIFICATION_STEPS ?? 25);
+const IGNORE = (process.env.SB_NOTIFICATION_IGNORE ?? '').split(';').filter(Boolean);
+const STOP_AT = Number(process.env.SB_NOTIFICATION_STOP ?? 3);
+
+/** Sequences that broke a rule once, by what was wrong. */
+const FOUND = {
+    'a held banner that a newer message replaced stayed for good': [
+        { do: 'raise', type: 'error', text: 'same', timeOut: 0, about: 'x' }, { do: 'wait', ms: 1000 }, { do: 'hover', card: 0 }, { do: 'wait', ms: 1000 },
+        { do: 'raise', type: 'error', text: 'other', timeOut: 0, about: 'x' }, { do: 'unhover' }, { do: 'wait', ms: 5000 },
+    ],
+    'the message that came again was answered with a card that a newer one had replaced': [
+        { do: 'raise', type: 'error', text: 'same', title: 'Title', about: 'x' }, { do: 'wait', ms: 1000 }, { do: 'hover', card: 0 }, { do: 'wait', ms: 1000 },
+        { do: 'raise', type: 'error', text: 'other', title: 'Title', about: 'x' }, { do: 'raise', type: 'error', text: 'same', title: 'Title', about: 'x' },
+        { do: 'unhover' }, { do: 'wait', ms: 5000 },
+    ],
+    'a banner that was repeated held back a critical message for good': [
+        { do: 'raise', type: 'error', text: 'same', title: 'Title' }, { do: 'raise', type: 'error', text: 'other', timeOut: 0 },
+        ...Array.from({ length: 5 }, () => [{ do: 'wait', ms: 3000 }, { do: 'raise', type: 'error', text: 'same', title: 'Title' }]).flat(),
+    ],
+    'preventDuplicates refused a critical message that was over': [
+        { do: 'raise', type: 'error', text: 'same', timeOut: 0, preventDuplicates: true }, { do: 'raise', type: 'success', text: 'other' }, { do: 'wait', ms: 300 },
+        { do: 'dismiss', card: 1 }, { do: 'wait', ms: 9000 }, { do: 'raise', type: 'error', text: 'same', timeOut: 0, preventDuplicates: true },
+    ],
+    'two messages with a link were one': [
+        { do: 'raise', type: 'warning', text: 'same', title: 'Title', control: 'link' }, { do: 'raise', type: 'warning', text: 'same', title: 'Title', control: 'link' },
+    ],
+    'a caller that waits for its message never heard of its end': [
+        { do: 'raise', type: 'warning', text: 'same', title: 'Title', callbacks: 'hidden' }, { do: 'raise', type: 'warning', text: 'same', title: 'Title', callbacks: 'hidden' },
+    ],
+    'a listener that raises a message turned the queue off': [{ do: 'listener', does: 'raises' }, { do: 'raise', type: 'error', text: 'same' }],
+    'clear() of a card with the focus took every message away': [
+        { do: 'raise', type: 'error', text: 'same', timeOut: 0 }, { do: 'raise', type: 'success', text: 'other', timeOut: 60_000 }, { do: 'wait', ms: 300 },
+        { do: 'focus', card: 1 }, { do: 'clear', card: 1 },
+    ],
+    'a toast for work that goes on left after a hover': [
+        { do: 'raise', type: 'info', text: 'same', timeOut: 0 }, { do: 'wait', ms: 1000 }, { do: 'hover', card: 0 }, { do: 'wait', ms: 1000 }, { do: 'unhover' }, { do: 'wait', ms: 9000 },
+    ],
+    'onShown ran after onHidden': [
+        { do: 'raise', type: 'error', text: 'same', title: 'Title', callbacks: 'count' }, { do: 'detach', card: 0 }, { do: 'wait', ms: 1000 },
+    ],
+    'a banner that was gone kept its timer': [{ do: 'raise', type: 'error', text: 'same', title: 'Title', timeOut: 60_000 }, { do: 'detach', card: 0 }],
+    'a toast that its caller had removed kept its timer': [{ do: 'raise', type: 'success', text: 'same', timeOut: 60_000 }, { do: 'detach', card: 0 }],
+    'an entry of the list was invisible': [
+        { do: 'raise', type: 'error', text: 'same', title: 'Title' }, { do: 'wait', ms: 4000 }, { do: 'cancelMotion', card: 0 }, { do: 'wait', ms: 300 },
+    ],
+    'a button that came after the call went with its banner': [{ do: 'raise', type: 'info', text: 'same', blocks: true, late: 'card' }],
+    'two messages about nothing were one': [
+        { do: 'raise', type: 'error', text: 'same', timeOut: 0, about: 'odd:object' }, { do: 'raise', type: 'error', text: 'other', timeOut: 0, about: 'odd:object' },
+    ],
+    'an entry that came as the list closed had no dot': [{ do: 'open' }, { do: 'raise', type: 'error', text: 'same', timeOut: 0 }, { do: 'close' }],
+    'Home went to an entry on its way out, and the focus with it': [
+        { do: 'raise', type: 'error', text: 'same', title: 'Title' }, { do: 'raise', type: 'error', text: 'other', title: 'Title' }, { do: 'open' }, { do: 'wait', ms: 300 },
+        { do: 'key', key: 'Delete' }, { do: 'key', key: 'Home' }, { do: 'wait', ms: 300 },
+    ],
+    'the list opened with the focus on an entry that was not drawn yet': [
+        { do: 'open' }, { do: 'raise', type: 'error', text: 'same', timeOut: 0 }, { do: 'wait', ms: 5000 },
+    ],
+    'a list that opened again as it closed had the focus on one entry and its place on another': [
+        { do: 'raise', type: 'error', text: 'same', title: 'Title' }, { do: 'open' }, { do: 'raise', type: 'success', text: 'same', blocks: true },
+        { do: 'raise', type: 'success', text: 'same' }, { do: 'click', card: 1 }, { do: 'raise', type: 'error', text: 'same' }, { do: 'raise', type: 'error', text: 'other' },
+        { do: 'close' }, { do: 'open' }, { do: 'wait', ms: 3000 }, { do: 'detach', card: 4 }, { do: 'wait', ms: 9000 },
+    ],
+    'the caller got a card back that had its button already': [
+        { do: 'raise', type: 'error', text: 'same', about: 'x', late: 'message' }, { do: 'raise', type: 'error', text: 'same', about: 'x' },
+    ],
+};
+
+const observers = trackObservers();
+const harness = useToastrHarness();
+let model;
+
+beforeAll(async () => {
+    globalThis.ResizeObserver = class {
+        observe() {}
+
+        unobserve() {}
+
+        disconnect() {}
+    };
+    const { matches } = Element.prototype;
+    Element.prototype.matches = function (selector) {
+        return selector === ':hover' ? model.isHovered(this) : matches.call(this, selector);
+    };
+    // The list asks where an entry is: every entry is in view.
+    Element.prototype.getBoundingClientRect = function () {
+        const height = this.closest('#sb-notification-centre') ? 40 : 0;
+        return { x: 0, y: 0, left: 0, top: 0, right: height, bottom: height, width: height, height };
+    };
+    document.head.insertAdjacentHTML('beforeend', '<style>.silenced { display: none !important; }</style>');
+    document.body.innerHTML = '<div id="bar"><div id="anchor"><button id="title" type="button">Title</button></div></div>';
+    const { createNotificationCentre } = await import('../../../public/scripts/sillybunny-notification-centre.js');
+    const [trigger, anchor, bar] = ['title', 'anchor', 'bar'].map(id => document.getElementById(id));
+    model = createNotificationModel({ harness, centre: createNotificationCentre({ trigger, anchor, bar }), observers, ignore: IGNORE });
+});
+
+beforeEach(() => {
+    window.reportError = globalThis.reportError = error => model.noteError(error.message);
+    window.addEventListener('error', ({ message }) => model.noteError(message));
+    harness.toastr.subscribe(response => model.listen(response));
+});
+
+const print = sequence => sequence.map(step => `  ${JSON.stringify(step)},`).join('\n');
+
+test(`every rule of a message holds in ${LAST - FIRST + 1} random sequences`, async () => {
+    const failures = [];
+    for (let seed = FIRST; seed <= LAST && failures.length < STOP_AT; seed += 1) {
+        const sequence = randomSequence(seed, LENGTH);
+        if (await model.run(sequence)) {
+            const shortest = await model.shrink(sequence);
+            failures.push(`seed ${seed}: ${await model.run(shortest)}\n${print(shortest)}`);
+        }
+    }
+    expect(failures.join('\n\n')).toBe('');
+}, 3_600_000);
+
+test.each(Object.entries(FOUND))('it does not happen again that %s', async (name, sequence) => {
+    expect(await model.run(sequence)).toBeNull();
+});

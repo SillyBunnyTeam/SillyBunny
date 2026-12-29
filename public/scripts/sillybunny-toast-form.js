@@ -80,14 +80,16 @@ export function messageOf(element, options) {
     return childWithClass(element, options?.messageClass ?? 'toast-message');
 }
 
+/** Whether a button is the caller's, in the message or added to the card after the call, and not the Dismiss of the card. */
+const isCallersButton = button => !button.closest('.toast-close-button');
+
 /**
  * Whether the message offers something to do: a click action or a button. A link is part of the text.
  * @param {Element} element
  * @param {Record<string, any>} [options]
  */
-export function hasAction(element, options) {
-    const message = messageOf(element, options);
-    return typeof options?.onclick === 'function' || (message !== null && countButtons(message) > 0);
+function hasAction(element, options) {
+    return typeof options?.onclick === 'function' || [...element.querySelectorAll(BUTTON_SELECTOR)].some(isCallersButton);
 }
 
 /**
@@ -445,7 +447,9 @@ export function isCritical(type, optionsOverride) {
 export function timingOf(form, optionsOverride, effective) {
     if (form === TOAST_FORM) {
         const timeOut = Number(effective.timeOut ?? DEFAULT_TIME_OUT);
-        return { timeOut, extendedTimeOut: Number(effective.extendedTimeOut ?? DEFAULT_EXTENDED_TIME_OUT), persistent: !(timeOut > 0) };
+        const persistent = !(timeOut > 0);
+        // toastr would start this time after a hover, also for a toast that has no time of its own.
+        return { timeOut, extendedTimeOut: persistent ? 0 : Number(effective.extendedTimeOut ?? DEFAULT_EXTENDED_TIME_OUT), persistent };
     }
     const timeOut = hasOwnValue(optionsOverride, 'timeOut') ? Number(optionsOverride.timeOut) : NOTIFICATION_TIMEOUT;
     const extendedTimeOut = hasOwnValue(optionsOverride, 'extendedTimeOut') ? Number(optionsOverride.extendedTimeOut) : undefined;
@@ -470,15 +474,6 @@ export function isHighPriority(message, options) {
     return root instanceof Element && (root.matches(buttons) || root.querySelector(buttons) !== null);
 }
 
-export function duplicateKey(type, title, message, options, high) {
-    // With preventDuplicates, toastr answers a repeat itself, and a caller may read that answer. A toast that never
-    // times out is a state that a caller updates, and two of them are not one.
-    if (high || typeof message !== 'string' || options.onclick || options.onShown || options.preventDuplicates || !(Number(options.timeOut) > 0)) {
-        return null;
-    }
-    return [options.about, type, title, message].map(part => part ?? '').join('\u0000');
-}
-
 // What its caller runs
 
 /**
@@ -500,13 +495,12 @@ export function runForCaller(run) {
  * Runs `after` once a press on a button of the message is over, so that the handler of the caller runs first, on a button
  * that is still enabled. The capture phase sees the click whether or not that handler stops it.
  * @param {HTMLElement} element
- * @param {(button: Element|null) => void} after Gets null for a press that is not on a button of the message.
+ * @param {(button: Element|null) => void} after Gets null for a press that is not on a button of the caller.
  */
 export function afterPress(element, after) {
     element.addEventListener('click', (event) => {
         const button = event.target instanceof Element ? event.target.closest(BUTTON_SELECTOR) : null;
-        const isMessageButton = button !== null && element.querySelector('.toast-message')?.contains(button);
-        setTimeout(() => after(isMessageButton ? button : null), 0);
+        setTimeout(() => after(button !== null && isCallersButton(button) ? button : null), 0);
     }, true);
 }
 

@@ -165,14 +165,26 @@ describe('its caller hears once', () => {
         expect(onHidden.mock.contexts.map(options => options.mark)).toEqual(['mine', 'mine']);
     });
 
-    test('though the same message comes again before the first call has heard of its end', async () => {
-        store.setDoNotDisturb(true);
-        const onHidden = jest.fn();
-        notice('error', 'Failed', { onHidden });
-        notice('error', 'Failed', { onHidden });
-        await flush();
-        expect(onHidden).toHaveBeenCalledTimes(2);
-        expect(titles()).toEqual(['Failed']);
+    test.each(['onShown', 'onHidden', 'onCloseClick'])('of its own message: two calls with the same words are two messages when each has its own %s', (name) => {
+        const [$first, $second] = [1, 2].map(() => notice('error', 'Failed', { [name]: () => {} }));
+        expect($second[0]).not.toBe($first[0]);
+        store.open(view());
+        expect(store.entries.map(({ entry }) => entry.element)).toEqual([$second[0], $first[0]]);
+    });
+
+    test('that it was shown before it hears of its end, when it is taken out of the page as it comes in', async () => {
+        const heard = [];
+        const $toast = notice('error', 'Failed', { onShown: () => heard.push('shown'), onHidden: () => heard.push('hidden') });
+        $toast.remove();
+        await finishAnimations();
+        await advance(1000);
+        expect(heard).toEqual(['shown', 'hidden']);
+    });
+
+    test('of a press on Dismiss, with the options as the receiver, as toastr calls it', () => {
+        const onCloseClick = jest.fn();
+        notice('error', 'Failed', { onCloseClick, mark: 'mine' }).children('.toast-close-button')[0].click();
+        expect(onCloseClick.mock.contexts[0].mark).toBe('mine');
     });
 
     test('the published `hidden` as its banner goes into the list, with the response that was `visible`', async () => {
@@ -586,23 +598,59 @@ describe('a message whose call says what it is about', () => {
     test('is the banner on screen again when it says the same words about the same', () => {
         const $first = notice('error', 'Not saved', { about: 'chat:1' });
         expect(notice('error', 'Not saved', { about: 'chat:1' })[0]).toBe($first[0]);
+        // A caller that adds a button to its card would add a second one to the first card.
+        $first.find('.toast-message').append('<button type="button">Retry</button>');
+        expect(notice('error', 'Not saved', { about: 'chat:1' })[0]).not.toBe($first[0]);
+    });
+
+    test('takes the place of an older one about the same thing in either form', async () => {
+        const $lost = notice('error', 'Reply lost', { about: 'reply:1' });
+        await letGo();
+        expect(isListed($lost)).toBe(true);
+        const $back = toastr.success('Reply restored', '', { about: 'reply:1' });
+        expect($lost[0].isConnected).toBe(false);
+        const $again = notice('error', 'Reply lost', { about: 'reply:1' });
+        await finishAnimations();
+        expect($back[0].isConnected).toBe(false);
+        expect(banner()).toBe($again[0]);
+    });
+
+    test.each([['', false], ['  ', false], [{}, false], [Symbol('about'), false], [undefined, false], ['chat:1', true]])('about %p is one entry: %s', (about, isOne) => {
+        store.open(view());
+        ['One', 'Two'].forEach(title => notice('error', title, { about }));
+        expect(titles()).toEqual(isOne ? ['Two'] : ['Two', 'One']);
     });
 });
 
 describe('a repeat of a banner that the user holds', () => {
-    test.each([['by its words', {}], ['by what it is about', { about: 'chat:1' }]])('waits behind it, and one entry is left, %s', async (name, options) => {
-        const onHidden = jest.fn();
-        const $first = notice('error', 'Not saved', { ...options, onShown: () => {}, onHidden });
+    /** Two calls that say the same, and the second is not the first again. */
+    const CASES = [
+        ['by its words', [stays, stays]],
+        ['by what it is about', [{ about: 'chat:1', ...stays }, { about: 'chat:1', timeOut: 9000 }]],
+    ];
+
+    test.each(CASES)('waits behind it, and shows as soon as the user lets go of it, %s', async (name, [first, second]) => {
+        const $first = notice('error', 'Not saved', first);
         $first.children('.toast-close-button')[0].focus();
-        const $second = notice('error', 'Not saved', { ...options, onShown: () => {} });
+        const $second = notice('error', 'Not saved', second);
+        await letGo(5000);
         expect(banner()).toBe($first[0]);
         expect(waiting()).toEqual([$second[0]]);
         document.activeElement.blur();
-        await letGo(5000);
+        await letGo(0);
         expect($first[0].isConnected).toBe(false);
-        expect(onHidden).toHaveBeenCalledTimes(1);
-        await letGo(5000);
-        expect(titles()).toEqual(['Not saved']);
+        expect(banner()).toBe($second[0]);
+    });
+
+    test('is replaced too when its first message comes again', () => {
+        const [first, second] = [{ about: 'chat:1' }, { about: 'chat:1', ...stays }];
+        const $first = notice('error', 'Not saved', first);
+        $first.children('.toast-close-button')[0].focus();
+        const $second = notice('error', 'Lost', second);
+        const $third = notice('error', 'Not saved', first);
+        expect($third[0]).not.toBe($first[0]);
+        expect($second[0].isConnected).toBe(false);
+        expect(waiting()).toEqual([$third[0]]);
     });
 
     test('is the one entry of a list that opens then', () => {
@@ -627,7 +675,9 @@ describe('a routine message', () => {
 describe('an entry of the list', () => {
     test('has no timer, also under the pointer', async () => {
         const $toast = notice('error', 'Failed');
+        expect(jest.getTimerCount()).toBeGreaterThan(0);
         store.open(view());
+        expect(isListed($toast)).toBe(true);
         await finishAnimations();
         hover($toast);
         unhover($toast);

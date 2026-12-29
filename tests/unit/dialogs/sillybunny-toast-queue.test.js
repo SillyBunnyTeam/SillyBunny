@@ -312,16 +312,39 @@ describe('the toast queue', () => {
 
     test('the same toast again while it is on screen is not queued, and keeps it for another timeout', async () => {
         const first = toastr.error('Could not save the chat');
-        const second = toastr.info('another');
         await advance(4000);
-        const again = toastr.error('Could not save the chat');
-        expect(again[0]).toBe(first[0]);
-        expect(queueState()).toEqual({ current: first[0], waiting: [second[0]] });
+        expect(toastr.error('Could not save the chat')[0]).toBe(first[0]);
+        expect(queueState()).toEqual({ current: first[0], waiting: [] });
 
         await advance(4999);
-        expect(shown(second)).toBe(false);
+        expect(leavingOrGone(first)).toBe(false);
         await advance(1);
+        expect(leavingOrGone(first)).toBe(true);
+    });
+
+    test('a toast that is repeated does not hold back the one that waits', async () => {
+        const first = toastr.error('Could not save the chat');
+        const second = toastr.info('another');
+        await advance(4000);
+        expect(toastr.error('Could not save the chat')[0]).toBe(first[0]);
+        await advance(1000);
         expect(shown(second)).toBe(true);
+    });
+
+    test('has no timer left when its caller has removed it', async () => {
+        const toast = toastr.success('Saved', '', { timeOut: 60_000 });
+        await finishAnimations();
+        toast.remove();
+        await flush();
+        expect(jest.getTimerCount()).toBe(0);
+    });
+
+    test('a toast whose work is not finished stays after a hover', async () => {
+        const toast = toastr.info('Working…', '', { timeOut: 0 });
+        toast.trigger('mouseenter');
+        toast.trigger('mouseleave');
+        await advance(60_000);
+        expect(leavingOrGone(toast)).toBe(false);
     });
 
     test('the same toast again while the shown one is hovered changes nothing, and the hover still lets it go', async () => {
@@ -1251,6 +1274,7 @@ describe('a toast that shows while another one leaves', () => {
         await advance(300);
         toastr.info('second');
         expect(first[0].style.position).toBe('absolute');
+        document.dispatchEvent(new MouseEvent('pointermove', { clientX: 5, clientY: 5 }));
         first.trigger('mouseenter');
         expect(first.hasClass('sb-toast-leaving')).toBe(false);
         expect(first[0].style.position).toBe('');

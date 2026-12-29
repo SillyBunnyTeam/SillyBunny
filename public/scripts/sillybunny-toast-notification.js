@@ -277,8 +277,8 @@ export function trackPointer(document) {
 }
 
 /**
- * Times a banner as GNOME Shell does (messageTray.js), in place of toastr's own timers, which know one delay after a hover
- * and stop for good when a field inside the card had the focus as the time ran out. The timer stands still while the
+ * Times a banner as GNOME Shell does (messageTray.js), and a toast, in place of toastr's own timers, which know one delay after a
+ * hover, stop for good when a field inside the card had the focus as the time ran out, and run on when a caller removes its card. The timer stands still while the
  * pointer is over the card, a finger is on it, or the focus or a text selection is inside. A pointer that only passes over
  * the card leaves it the time that it had left; once the pointer has stayed, every later exit follows Shell.
  *
@@ -289,17 +289,18 @@ export function trackPointer(document) {
  * @param {number} options.timeOut
  * @param {number} [options.releaseTimeOut] The call's own time after a hover, in place of Shell's.
  * @param {boolean} [options.holdOnHover]
+ * @param {() => boolean} [options.isPressed] A finger is on it.
  * @param {() => void} options.expire
  * @param {(duration: number|null, resumes?: boolean) => void} [options.onRun] The timer runs for this long, or stands still for
  *     null. `resumes` says that it goes on from where it stood.
- * @returns {{ start: () => void, stop: () => void, canReturn: () => boolean }} `canReturn` is false for a banner whose time is
+ * @returns {{ releaseTimeOut: number|undefined, start: (duration?: number) => void, stop: () => void, canReturn: () => boolean }} `canReturn` is false for a banner whose time is
  *     over while the pointer has not moved since: the browser reports the pointer as entering again when the banner slides, and
  *     a banner that comes back for that would have no timer.
  */
-export function createBannerTimer($toast, { timeOut, releaseTimeOut, holdOnHover = true, expire, onRun = () => {} }) {
+export function createBannerTimer($toast, { timeOut, releaseTimeOut, holdOnHover = true, isPressed = () => false, expire, onRun = () => {} }) {
     /** @type {HTMLElement} */
     const element = $toast[0];
-    let timer = 0;
+    let timeout = 0;
     let endsAt = 0;
     /** The app and the browser report a hover for a card in the list too, which has no time. */
     let active = false;
@@ -318,12 +319,12 @@ export function createBannerTimer($toast, { timeOut, releaseTimeOut, holdOnHover
     const canReturn = () => atEnd === null || !isAt(atEnd) || hasFocus();
 
     const hold = () => {
-        clearTimeout(timer);
+        clearTimeout(timeout);
         onRun(null);
     };
     const run = (duration, resumes = false) => {
-        clearTimeout(timer);
-        timer = window.setTimeout(end, duration);
+        clearTimeout(timeout);
+        timeout = window.setTimeout(end, duration);
         endsAt = performance.now() + duration;
         onRun(duration, resumes);
     };
@@ -337,7 +338,7 @@ export function createBannerTimer($toast, { timeOut, releaseTimeOut, holdOnHover
         } else if (resting && !isAt(resting)) {
             resting = { ...pointer };
             run(RECHECK_TIMEOUT);
-        } else if (hasFocus() || hasSelectedText(element)) {
+        } else if (hasFocus() || isPressed() || hasSelectedText(element)) {
             run(RECHECK_TIMEOUT);
         } else {
             atEnd = { x: pointer.x, y: pointer.y };
@@ -373,8 +374,8 @@ export function createBannerTimer($toast, { timeOut, releaseTimeOut, holdOnHover
         if (originalEvent && !hasStayed) {
             // The time of a banner that appeared under the pointer has not stood still.
             if (!resting) run(Math.max(0, endsAt - enteredAt), true);
-        } else if (releaseTimeOut !== undefined) {
-            run(releaseTimeOut);
+        } else if (timer.releaseTimeOut !== undefined) {
+            run(timer.releaseTimeOut);
         } else if (originalEvent) {
             left = { x: pointer.x, y: pointer.y };
             run(resting ? LONGER_LEFT_TIMEOUT : LEFT_TIMEOUT);
@@ -384,15 +385,16 @@ export function createBannerTimer($toast, { timeOut, releaseTimeOut, holdOnHover
         resting = null;
     });
 
-    return {
-        start() {
+    const timer = {
+        releaseTimeOut,
+        start(duration = timeOut) {
             atShow = Number.isFinite(pointer.x) && pointer.type !== 'touch' ? { x: pointer.x, y: pointer.y } : null;
             left = null;
             resting = null;
             hasStayed = false;
             atEnd = null;
             active = true;
-            run(timeOut);
+            run(duration);
         },
         stop() {
             active = false;
@@ -400,6 +402,7 @@ export function createBannerTimer($toast, { timeOut, releaseTimeOut, holdOnHover
         },
         canReturn,
     };
+    return timer;
 }
 
 // The store
@@ -426,8 +429,6 @@ const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
 /**
  * @typedef {object} RaisedNotification What the store needs to know of a message.
  * @property {HTMLElement} element The live card.
- * @property {string} type
- * @property {Record<string, any>} options
  * @property {string} state Where it is, one of `MESSAGE`.
  * @property {string} [goesTo] Where it is when it has left: in the list, or gone.
  * @property {boolean} critical It stays until it is dismissed, and shows its banner under Do Not Disturb.
@@ -440,9 +441,8 @@ const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
 /**
  * @typedef {object} NotificationRecord
  * @property {RaisedNotification} entry
- * @property {string|null} words `wordsOf()` the message as it was raised.
  * @property {number} time When it was raised or last repeated.
- * @property {boolean} seen The list has been open since then.
+ * @property {boolean} [seen] The open list has drawn it.
  */
 
 /**
@@ -468,22 +468,47 @@ const isOver = ({ state, goesTo }) => state === MESSAGE.GONE || (state === MESSA
 const isListed = ({ entry }) => entry.state === MESSAGE.LISTED;
 
 /**
- * What a repeat of the message has in common with it. A call says what its message is about with the option `about`, a string
- * such as `chat:Maren.png/2026-12-29`: two states with the same words are then two messages, and one state with new words is one.
- * Without it the words decide, because the same failure again is the same message. They are null for a message that offers
- * something to do, which they do not say what it is about.
- * @param {RaisedNotification} entry
+ * What a message says, for `repeats()`.
+ * @typedef {object} Said
+ * @property {string} [about] What the message is about, as its call says it with the option of that name: a string such as
+ *     `chat:Maren.png/2026-12-29`.
+ * @property {string|null} words `wordsOf()` the message as it was raised.
+ * @property {boolean} critical
+ */
+
+/** @param {any} about The option of a call. A caller can pass anything. @returns {string|undefined} */
+export const aboutOf = about => (typeof about === 'string' && about.trim() !== '' ? about : undefined);
+
+/**
+ * The type, title and text of a message. Null when it has something of its own that they do not name: something to do, or a
+ * function of its caller, who waits for this message and not for one like it.
+ * @param {{ element: HTMLElement, type: string, options: Record<string, any>, hasCallbacks: boolean }} message
  * @returns {string|null}
  */
-function wordsOf({ element, type, options }) {
-    if (options.about) {
-        return ['about', options.about].join('\u0000');
-    }
+export function wordsOf({ element, type, options, hasCallbacks }) {
     const offers = [...element.querySelectorAll(`${CONTROL_SELECTOR}, a`)].some(control => !control.closest('.toast-close-button'));
-    if (offers || typeof options.onclick === 'function') {
+    if (hasCallbacks || offers) {
         return null;
     }
-    return [type, childWithClass(element, options.titleClass ?? 'toast-title')?.textContent.trim(), messageOf(element, options)?.textContent.trim()].join('\u0000');
+    return [type, ...[childWithClass(element, options.titleClass ?? 'toast-title'), messageOf(element, options)].map(part => part?.innerHTML.trim())].join('\u0000');
+}
+
+/**
+ * Whether a message says again what an older one says. What the calls say that they are about decides: two states with the same
+ * words are then two messages, and one state with new words is one. Without it the words decide, because the same failure again is
+ * the same message, and an ordinary message is no repeat of a critical one.
+ * @param {Said} newer
+ * @param {Said & { state: string, goesTo?: string, isReplaced?: boolean, element: HTMLElement, type: string, options: Record<string, any>, hasCallbacks: boolean }} older
+ */
+export function repeats(newer, older) {
+    if (isOver(older) || older.isReplaced) {
+        return false;
+    }
+    if (newer.about || older.about) {
+        return newer.about === older.about;
+    }
+    // A caller can change its card after the call, so one with the same words is read once more.
+    return newer.words !== null && newer.words === older.words && (newer.critical || !older.critical) && wordsOf(older) === newer.words;
 }
 
 /**
@@ -584,7 +609,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         raise(entry) {
             const time = entry.raisedAt ?? Date.now();
             const place = records.findIndex(record => record.time <= time);
-            records.splice(place === -1 ? records.length : place, 0, { entry, words: wordsOf(entry), time, seen: false });
+            records.splice(place === -1 ? records.length : place, 0, { entry, time });
             announce();
         },
         /** The message was raised again while its banner shows or waits. */
@@ -595,20 +620,6 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
                 records = [record, ...records.filter(other => other !== record)];
             }
         },
-        /**
-         * @param {RaisedNotification} entry
-         * @returns {RaisedNotification[]} The older messages that this one repeats. An ordinary message is no repeat of a critical one
-         *     with the same words, but its call can say that it is about the same.
-         */
-        repeatsOf(entry) {
-            const words = find(entry.element)?.words ?? null;
-            if (words === null) {
-                return [];
-            }
-            // A caller can add its button after the call, so a card with the same words is read once more.
-            return records.filter(record => record.words === words).map(record => record.entry).filter(older => older !== entry
-                && !isOver(older) && (entry.critical || !older.critical || entry.options.about) && wordsOf(older) === words);
-        },
         /** @param {RaisedNotification} entry */
         allowsBanner: entry => view === null && (!doNotDisturb || entry.critical),
         /** Puts a card whose message is `LISTED` now into the list, at its place in time. */
@@ -617,7 +628,6 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
             if (!record) {
                 return;
             }
-            record.seen = view !== null;
             if (view) {
                 view.arrive(record);
             } else {
@@ -666,12 +676,12 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         watchHolder(holder) {
             cardObserver?.observe(holder, { childList: true });
         },
-        /** What stands beside the title: Do Not Disturb, or whether the list has an entry that it has not shown. */
+        /** What stands beside the title: Do Not Disturb, or whether the closed list has an entry that it has not drawn. */
         get indicator() {
             if (doNotDisturb) {
                 return 'dnd';
             }
-            return hasUnloaded || records.some(record => isListed(record) && !record.seen) ? 'unseen' : 'none';
+            return hasUnloaded || (view === null && records.some(record => isListed(record) && !record.seen)) ? 'unseen' : 'none';
         },
         /**
          * Hears whether the server has entries that the user has not seen, which load when the list opens. Call it before the request
@@ -704,13 +714,13 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         open(openView) {
             records.filter(record => !isListed(record) && !isOver(record.entry)).reverse().forEach(({ entry }) => takeBanner(entry));
             view = openView;
-            records.forEach((record) => { record.seen = true; });
             announce();
         },
         /** A routine message whose banner had shown goes now, as it would have gone with its banner. */
         close() {
             view = null;
             listed().filter(({ entry }) => entry.routine && entry.bannered).forEach(({ entry }) => entry.dismiss());
+            announce();
         },
         /** An action of an entry shows something in the window, so the list gives way to it (GNOME Shell's `closeCalendar()`). */
         closeView: () => view?.close(),
@@ -776,11 +786,8 @@ function playTogether(element, effects, { onFinish = null, onEnd = null } = {}) 
     };
     playing.set(element, record);
     for (const animation of animations) {
-        animation.oncancel = () => {
-            if (playing.get(element) === record) {
-                end();
-            }
-        };
+        // One that something else cancels takes the others with it: a fade that is over would leave the element invisible.
+        animation.oncancel = () => playing.get(element) === record && record.cancel();
     }
     Promise.all(animations.map(animation => animation.finished)).then(() => {
         if (playing.get(element) !== record) {

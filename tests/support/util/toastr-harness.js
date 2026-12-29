@@ -52,15 +52,21 @@ export function useToastrHarness() {
         window.matchMedia = () => ({ matches: harness.reducedMotion });
         HTMLElement.prototype.animate = function (keyframes, options) {
             let resolve;
-            const finished = new Promise((done) => {
+            let reject;
+            const finished = new Promise((done, failed) => {
                 resolve = done;
+                reject = failed;
             });
+            finished.catch(() => {});
             const animation = {
                 element: this,
                 keyframes,
                 duration: options.duration,
                 easing: options.easing,
                 composite: options.composite,
+                fill: options.fill,
+                startedAt: performance.now(),
+                cancelled: false,
                 done: false,
                 finished,
                 finish() {
@@ -68,7 +74,11 @@ export function useToastrHarness() {
                     resolve();
                 },
                 cancel() {
+                    if (!animation.done) {
+                        reject(new Error('AbortError'));
+                    }
                     animation.done = true;
+                    animation.cancelled = true;
                 },
                 pause() {
                     animation.paused = true;

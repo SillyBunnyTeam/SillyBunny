@@ -362,7 +362,7 @@ describe('Prompt editor item menu', () => {
         expect(fixToastrForDialogs).toHaveBeenCalledTimes(1);
     });
 
-    test('Undo restores its prompt and takes away its own message, also from the notification centre, and the next removal takes the message before it', async () => {
+    test('Undo restores its prompt and leaves the message to the press on its button, and the next removal takes the message before it', async () => {
         const column = await mountEditor();
         const removed = { identifier: 'first' };
         fakeModel.undoRemove = jest.fn();
@@ -384,9 +384,8 @@ describe('Prompt editor item menu', () => {
         onHidden();
         body.querySelector('button').click();
         expect(fakeModel.undoRemove.mock.calls).toEqual([[removed]]);
-        expect(global.toastr.clear.mock.calls).toEqual([[first, { force: true }]]);
+        expect(global.toastr.clear).not.toHaveBeenCalled();
 
-        global.toastr.clear.mockClear();
         await removeFirst();
         expect(global.toastr.clear.mock.calls).toEqual([[first, { force: true }]]);
     });

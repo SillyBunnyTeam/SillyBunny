@@ -540,9 +540,13 @@ describe('what takes a message out of the list', () => {
         const markup = '<div>Working <button type="button">Stop</button></div>';
         const $progress = toastr.info(markup, 'Progress', { escapeHtml: false, ...stays });
         const $resident = toastr.error(markup, 'Resident', { escapeHtml: false, tapToDismiss: false });
-        $progress.find('.toast-message button')[0].click();
-        $resident.find('.toast-message button')[0].click();
+        const pressed = [];
+        for (const $toast of [$progress, $resident]) {
+            expect(shown($toast)).toBe(true);
+            $toast.find('.toast-message button').on('click', () => pressed.push($toast)).trigger('click');
+        }
         await advance(0);
+        expect(pressed).toEqual([$progress, $resident]);
         expect(leavingOrGone($progress) || leavingOrGone($resident)).toBe(false);
     });
 });

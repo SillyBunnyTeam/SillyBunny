@@ -236,6 +236,19 @@ describe('topbar label title', () => {
         window.removeEventListener('sb:open-conversation-workspace', mode);
     });
 
+    test('the last way that the user opens the notification centre decides where the focus goes, while it still loads', async () => {
+        loaded = await importTabsModule();
+        const { createNotificationCentre } = loaded.mocks['scripts/sillybunny-notification-centre.js'];
+        const field = document.createElement('textarea');
+        document.body.append(field);
+        document.getElementById('sb-topbar-title').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        field.focus();
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'M', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+        await loaded.flush();
+        const centre = createNotificationCentre.mock.results[0].value;
+        expect(centre.open.mock.calls).toEqual([[{ keyboard: true, returnFocusTo: field }]]);
+    });
+
     test('marks the title as a visible tappable affordance in CSS without negative margin', () => {
         const titleRuleMatch = cssSource.match(/\.sb-brand-title\s*\{[^}]*\}/);
         expect(titleRuleMatch).not.toBeNull();
