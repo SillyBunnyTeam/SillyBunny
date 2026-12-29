@@ -604,7 +604,7 @@ export function splitStreamingBlocks(text, { isFinal = false } = {}) {
         const isBlankLine = MARKDOWN_BLANK_LINE_RE.test(line);
         const oocDepthAtLineStart = oocDepth;
 
-        // OOC extraction reads the raw text, so a `((` inside a fence or a comment counts as well.
+        // This counts each `((`, also in markup and code, which OOC extraction skips. hasCrossBlockTextHazard() finds a note that is open where this count is zero.
         if (oocDepth > 0 || line.includes('((')) {
             for (let i = 0; i < line.length - 1; i++) {
                 const c = line.charCodeAt(i);
@@ -951,7 +951,7 @@ const AUTO_FIX_FENCE_OPENING_RE = /^[ \t]*(`{3,}|~{3,})([\s\S]*)$/;
  * - a run of backticks that the pattern pairs as a shorter run, because it finds no closer in the block, where a
  *   closer after the block would pair it as a longer run;
  * - a `<` with no `>` after it in the block;
- * - a `((` that OOC extraction leaves, because the block split also counts double parentheses in markup;
+ * - a `((` that OOC extraction leaves, because the block split also counts double parentheses in markup and code;
  * - a fence that `fixMarkdown` opens in the block and does not close in it.
  * The pattern and the `<...>` run read the text after OOC extraction, so the scans do as well.
  * @param {string} block Markdown source of one settled block

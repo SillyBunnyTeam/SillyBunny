@@ -165,3 +165,52 @@ describe('double parentheses in markup', () => {
         }
     });
 });
+
+describe('double parentheses in code', () => {
+    test.each([
+        ['an inline code span', 'call `items.map((x) => f(g(x)))` here'],
+        ['a code span with two backticks', 'call ``a ` ((b)) c`` here'],
+        ['a backtick fence', 'code:\n```js\nitems.map((x) => f(g(x)));\n```\ndone'],
+        ['a tilde fence', 'code:\n~~~\nif ((a) && (f(b))) {}\n~~~\ndone'],
+        ['a fence in a quote', '> ```js\n> items.map((x) => f(g(x)));\n> ```\ndone'],
+        ['a fence that the reply does not close', 'code:\n```js\nitems.map((x) => f(g(x)));\nmore'],
+    ])('are not a note: %s', (_name, code) => {
+        const blocks = [];
+        expect(extractOocBlocksForDisplay(`((note))\n${code}`, blocks).endsWith(code)).toBe(true);
+        expect(blocks).toEqual(['note']);
+        expect(stripOocBlocksFromContext(`((note))\n${code}`)).toBe(code);
+    });
+
+    test.each([
+        ['an inline code span', 'use `f(g(x))` here'],
+        ['a fence', 'use\n```\nf(g(x))\n```\nhere'],
+    ])('do not end a note that holds %s', (_name, note) => {
+        const blocks = [];
+        extractOocBlocksForDisplay(`A ((${note})) B`, blocks);
+        expect(blocks).toEqual([note]);
+    });
+
+    test.each([
+        ['a lone backtick', 'it`s ((note)) text', 'note'],
+        ['a fence inside the note that nothing closes', '((note\n```\ncode)) text', 'note\n```\ncode'],
+        ['a quote whose fence ends with the quote', '> ```\n> code\n((note)) text', 'note'],
+    ])('do not hide a note after %s', (_name, text, note) => {
+        const blocks = [];
+        extractOocBlocksForDisplay(text, blocks);
+        expect(blocks).toEqual([note]);
+    });
+
+    test.each(['markdown-it', 'showdown'])('leave the code of a message whole with %s', async (engine) => {
+        const pipeline = await createMessageFormatPipeline({ engine });
+        try {
+            const html = pipeline.format('Use `map((x) => f(g(x)))` or:\n\n```js\nitems.map((x) => f(g(x)));\n```\n\nStory ((a note)) text');
+            const page = pipeline.window.document.createElement('div');
+            page.innerHTML = html;
+
+            expect([...page.querySelectorAll('code')].map(code => code.textContent.trim())).toEqual(['map((x) => f(g(x)))', 'items.map((x) => f(g(x)));']);
+            expect(page.querySelectorAll('details')).toHaveLength(1);
+        } finally {
+            pipeline.cleanup();
+        }
+    });
+});

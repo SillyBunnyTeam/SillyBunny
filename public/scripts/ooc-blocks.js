@@ -1,3 +1,5 @@
+import { findCodeRanges } from './auto-fix-markdown.js';
+
 // SillyBunny: keep user-visible OOC notes readable while excluding them from prompt context.
 const OOC_BLOCK_PLACEHOLDER_PREFIX = '\uE000SBOOCBLOCK';
 const OOC_BLOCK_PLACEHOLDER_SUFFIX = '\uE001';
@@ -45,7 +47,7 @@ const LESS_THAN_CODE = 0x3C; // '<'
 const MARKUP_RE = /<style\b[^>]*>[\s\S]*?<\/style\s*>|<[a-z][a-z0-9-]*(?:\s+[a-z_:][\w:.-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>/iy;
 
 /**
- * Replaces balanced OOC blocks with the supplied replacement. Style blocks and tags neither start nor end one.
+ * Replaces balanced OOC blocks with the supplied replacement. Style blocks, tags and Markdown code neither start nor end one.
  * @param {string} value Source text.
  * @param {(content: string, index: number) => string} replacer Replacement callback.
  * @returns {string} Text with balanced OOC blocks replaced.
@@ -63,9 +65,21 @@ function replaceBalancedOocBlocks(value, replacer) {
     let depth = 0;
     let blockIndex = 0;
     const lastPairStart = source.length - 1;
+    const codeRanges = source.includes('`') || source.includes('~~~') ? findCodeRanges(source) : [];
+    let codeIndex = 0;
 
     for (let index = 0; index < source.length;) {
         if (index < lastPairStart) {
+            while (codeRanges[codeIndex]?.start < index) {
+                codeIndex++;
+            }
+            const code = codeRanges[codeIndex];
+            // An open note goes on past a fence that nothing closes, so that the fence does not hide the end of the note.
+            if (code?.start === index && (depth === 0 || code.end !== Infinity)) {
+                index = code.end;
+                continue;
+            }
+
             const first = source.charCodeAt(index);
             if (first === LESS_THAN_CODE) {
                 MARKUP_RE.lastIndex = index;
