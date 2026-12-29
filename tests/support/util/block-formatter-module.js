@@ -1,5 +1,6 @@
 import vm from 'node:vm';
-import { extractOocBlocksForDisplay } from '../../../public/scripts/ooc-blocks.js';
+import { autoFixMarkdown, findFencedCodeRanges } from '../../../public/scripts/auto-fix-markdown.js';
+import { extractOocBlocksForDisplay, getOocLineDepths, hasUnclosedOocBlock } from '../../../public/scripts/ooc-blocks.js';
 import { loadDeclarations } from './load-declarations.js';
 
 const NAMES = [
@@ -67,7 +68,11 @@ const DOM_NAMES = [
  */
 export function loadStreamFadeInModule(window, morphdom) {
     const context = vm.createContext({
+        autoFixMarkdown,
+        findFencedCodeRanges,
         extractOocBlocksForDisplay,
+        getOocLineDepths,
+        hasUnclosedOocBlock,
         document: window.document,
         window,
         Node: window.Node,
@@ -96,7 +101,7 @@ export function loadStreamFadeInModule(window, morphdom) {
  * }}
  */
 export function loadBlockFormatterModule() {
-    const context = vm.createContext({ extractOocBlocksForDisplay, String, RegExp, Set });
+    const context = vm.createContext({ autoFixMarkdown, findFencedCodeRanges, extractOocBlocksForDisplay, getOocLineDepths, hasUnclosedOocBlock, String, RegExp, Set });
     loadDeclarations(context, 'scripts/util/stream-fadein.js', NAMES);
     return Object.fromEntries(NAMES.map(name => [name, vm.runInContext(name, context)]));
 }
