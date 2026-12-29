@@ -127,7 +127,6 @@ test.describe('Android APK WebView host bridge', () => {
             const states = window.__androidHostMessages.filter(m => m.t === 'backState');
             return states.length > 0 ? states[states.length - 1].canDismiss : null;
         });
-        const backStateCount = () => page.evaluate(() => window.__androidHostMessages.filter(m => m.t === 'backState').length);
         const sendNativeBack = () => page.evaluate(() => {
             const before = window.__androidHostMessages.filter(m => m.t === 'backResult').length;
             window.__androidHostDeliver({ t: 'back' });
@@ -142,7 +141,6 @@ test.describe('Android APK WebView host bridge', () => {
         await expect(settingsPage).not.toHaveClass(/sb-settings-page--content/);
         await expect.poll(latestBackState).toBe(true);
 
-        const reportsBeforeSearchOpen = await backStateCount();
         await page.locator('#sb-settings-search-toggle').click();
         await expect(page.locator('#sb-settings-search-row')).toHaveClass(/is-expanded/);
         await expect.poll(latestBackState).toBe(true);
