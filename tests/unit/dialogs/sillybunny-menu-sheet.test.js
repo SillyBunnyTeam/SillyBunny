@@ -11,7 +11,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-motion.js', (
     stopMotion,
 }));
 
-const { presentMenuAsSheet, adoptComposerMenus, getMenuKeyTarget, ownsMenuKey } = await import('../../../public/scripts/sillybunny-editor/sheet-gestures.js');
+const { presentMenuAsSheet, adoptComposerMenus, closeShownMenus, getMenuKeyTarget, ownsMenuKey } = await import('../../../public/scripts/sillybunny-editor/sheet-gestures.js');
 const { MENU_SHEET_QUERY } = await import('../../../public/scripts/sillybunny-editor/breakpoints.js');
 const { readFileSync } = await import('node:fs');
 
@@ -574,6 +574,22 @@ describe('adoptComposerMenus', () => {
         stop();
         expect(options.hasAttribute(ATTRIBUTE)).toBe(false);
         expect(wand.hasAttribute(ATTRIBUTE)).toBe(false);
+    });
+});
+
+describe('closeShownMenus', () => {
+    test.each([['a sheet', true], ['a popover', false]])('closes a menu that is open as %s, and leaves one that is closed', async (name, isNarrow) => {
+        narrow = isNarrow;
+        const [open, closed] = [makeMenu(), makeMenu()];
+        present(open);
+        present(closed);
+        await show(open.node);
+        closeShownMenus();
+        await flush();
+        expect(open.node.style.display).toBe('none');
+        expect(closed.click).not.toHaveBeenCalled();
+        closeShownMenus();
+        expect(open.click).toHaveBeenCalledTimes(1);
     });
 });
 

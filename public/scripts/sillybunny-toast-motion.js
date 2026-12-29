@@ -818,15 +818,17 @@ function adoptOrphans() {
     }
 }
 
-/** Both containers are children of `host`. The messages show above a modal dialog only when they are inside it. */
+/**
+ * Both containers are children of `host`. The messages show above a modal dialog only when they are inside it.
+ * @param {HTMLElement} host
+ * @returns {boolean} Whether one of them was somewhere else.
+ */
 function moveContainersInto(host) {
     const notifications = document.getElementById(NOTIFICATION_CONTAINER_ID);
-    for (const container of [getOverlay(), notifications]) {
-        if (container && container.parentElement !== host) {
-            host.append(container);
-        }
-    }
+    const elsewhere = [getOverlay(), notifications].filter(container => container !== null && container.parentElement !== host);
+    host.append(...elsewhere);
     seen.notifications = notifications ?? seen.notifications;
+    return elsewhere.length > 0;
 }
 
 /** The hidden clone that the form measure lays out is not a toast. */
@@ -1350,7 +1352,7 @@ export function placeToastContainers() {
     if (!overlay && !notifications) {
         return;
     }
-    moveContainersInto(dialog ?? document.body);
+    const hasMoved = moveContainersInto(dialog ?? document.body);
     if (!dialog) {
         removeOverlayIfEmpty();
         removeEmptyNotificationContainer();
@@ -1363,6 +1365,11 @@ export function placeToastContainers() {
     );
     // Avoid synchronous style resolution and hit-test placement passes when no toast is on screen.
     if (!hasVisibleMessages) {
+        return;
+    }
+    // The app asks at the end of each message, and a container that has stayed where it was can wait for the next frame.
+    if (!hasMoved) {
+        scheduleToastPlacement();
         return;
     }
     // A container that moved to another parent has no computed style until it is resolved, so it would have nothing to ease

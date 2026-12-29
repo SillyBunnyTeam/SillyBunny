@@ -758,7 +758,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/chats.js` [Creator Notes CSS scope, external media]; `public/scripts/power-user.js` [AI Custom CSS]; `public/script.js` [`promptForMessageScreenshotRange`]; `public/scripts/extensions.js` [extension install, branch switch]; `public/scripts/user.js` [account forms, reset and delete confirmations]. Templates are unchanged. |
+| File | `public/scripts/chats.js` [Creator Notes CSS scope, external media]; `public/scripts/power-user.js` [AI Custom CSS; its progress message is cleared by its own element]; `public/script.js` [`promptForMessageScreenshotRange`]; `public/scripts/extensions.js` [extension install, branch switch]; `public/scripts/user.js` [account forms, reset and delete confirmations]. Templates are unchanged. |
 | Area | Creator Notes CSS, external media, AI Custom CSS, screenshot range, extension install, account forms. |
 | Divergence reason | Upstream builds these forms as popups with raw radios and inputs. SillyBunny adopts the same controls into shared rows, so they fit phones and scroll in one body while keeping their IDs, values and native events. |
 | Target seam | `public/scripts/sillybunny-editor/adapters/misc-dialogs.js` (`creatorStylesPreferenceOptions`, `externalMediaOptions`, `customCssAiOptions`, `messageScreenshotOptions`, `installExtensionOptions`, `switchBranchOptions`, `accountFormOptions`). |

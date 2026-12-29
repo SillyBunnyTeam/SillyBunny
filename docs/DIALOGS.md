@@ -316,7 +316,10 @@ The list under the top bar's title is a surface of its own. What it looks like i
 - **Not a menu:** it does not use `openPopover()`, because that turns into a bottom sheet in the mobile layout and this
   list stays a panel under the top bar at every width. It is not modal: it has `role="dialog"` without `aria-modal`, and
   the page behind it stays usable.
-- **One at a time:** opening it closes an open menu, picker or popover, and opening one of those closes it.
+- **One at a time:** opening it closes an open menu, picker or popover, the composer's menus too
+  (`closeShownMenus()`), and opening one of those closes it.
+- **The first open loads it:** Escape, a press elsewhere and a modal dialog give up on an open that is still loading
+  (`holdUntilGivenUp()`, which the quick switcher uses too).
 - **Not in the dialog layer:** it is not a `<dialog>`, so `getTopmostDialog()` and the page chain do not list it. A modal
   dialog makes the title inert, so the list cannot open under one.
 - **Escape and Back:** both close it before anything behind it.

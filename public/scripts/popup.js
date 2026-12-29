@@ -1078,7 +1078,8 @@ export function fixToastrForDialogs() {
         if (!toastContainer.childNodes.length) {
             toastContainer.remove();
         } else {
-            document.body.appendChild(toastContainer);
+            // SillyBunny: this runs at the end of each message, and a container that is put back where it is loses the focus in it and is laid out again.
+            if (toastContainer.parentElement !== document.body) document.body.appendChild(toastContainer);
             toastContainer.classList.remove(...toastPositionClasses);
             toastContainer.classList.add(getNotificationPosition()); // SillyBunny: see above
         }

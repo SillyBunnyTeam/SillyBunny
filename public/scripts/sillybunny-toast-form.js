@@ -359,11 +359,31 @@ export function classifyToast(element, options, { type, critical = false, measur
     }
 }
 
+/** How long an answer of `isHiddenByClass()` holds, in ms: a burst asks once, and a stylesheet that comes later is read. */
+const CLASS_READ_TIME = 50;
+/** @type {Map<string, { hides: boolean, readAt: number }>} */
+const classReads = new Map();
+
 /**
  * A class can hide a toast, as WI-Bulk-Mover's `toastClass = 'displayNone'` does to silence every toast during a bulk
- * move. A toast made held has an inline `display: none`, so the inline value is taken off while the class is read.
+ * move. Each read makes the browser resolve the style of what has changed in the page.
  */
 export function isHiddenByClass(element) {
+    const now = performance.now();
+    const last = classReads.get(element.className);
+    if (last && now - last.readAt < CLASS_READ_TIME) {
+        return last.hides;
+    }
+    const hides = readHiddenByClass(element);
+    if (classReads.size > 20) {
+        classReads.clear();
+    }
+    classReads.set(element.className, { hides, readAt: now });
+    return hides;
+}
+
+/** A toast made held has an inline `display: none`, so the inline value is taken off while the class is read. */
+function readHiddenByClass(element) {
     const inline = element.style.getPropertyValue('display');
     const priority = element.style.getPropertyPriority('display');
     element.style.removeProperty('display');
