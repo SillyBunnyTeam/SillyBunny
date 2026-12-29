@@ -3,7 +3,25 @@
 /* eslint-disable playwright/no-standalone-expect -- Playwright does not recognize Jest test.each callbacks. */
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
-const { reconcileRows, rowEntry, bindListKeyboard, bindSortable, swallowDragEndClick } = await import('../../../public/scripts/sillybunny-editor/list-rows.js');
+const { reconcileRows, rowEntry, bindListKeyboard, bindSortable, swallowDragEndClick, createRowCountItems, readListRowCount } = await import('../../../public/scripts/sillybunny-editor/list-rows.js');
+
+describe('list row counts', () => {
+    test.each([
+        [null, 50], ['', 50], ['5', 25], ['10', 25], ['25', 25], ['200', 200], ['1000', 1000],
+        ['0', 50], ['-1', 50], ['text', 50], ['25.5', 50],
+    ])('reads saved row count %s as %s', (saved, expected) => {
+        expect(readListRowCount(saved)).toBe(expected);
+    });
+
+    test('offers the standard row counts plus a saved nonstandard count in numeric order', () => {
+        const choose = jest.fn();
+        const items = createRowCountItems(200, choose);
+        expect(items.map(({ label, checked }) => [label, checked])).toEqual([['25', false], ['50', false], ['100', false], ['200', true], ['250', false]]);
+        items[4].onSelect();
+        expect(choose).toHaveBeenCalledWith(250);
+        expect(createRowCountItems(50, choose).map(({ label }) => label)).toEqual(['25', '50', '100', '250']);
+    });
+});
 
 const originalDollar = Object.getOwnPropertyDescriptor(globalThis, '$');
 let cleanups;

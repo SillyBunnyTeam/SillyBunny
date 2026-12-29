@@ -104,14 +104,14 @@ inEngines(() => {
 
             test('a row that a search filters out is not displayed', async ({ page }) => {
                 await bootApp(page, { writes: 'stubbed' });
-                await openPage(page, 'right:messages');
+                await openPage(page, 'right:replies');
                 await showSettingsSidebar(page);
                 const toggle = page.locator('#sb-settings-search-toggle');
                 await toggle.click();
                 await expect(toggle).toHaveAttribute('aria-expanded', 'true');
                 await page.locator('#sb-settings-search-input').fill('smooth streaming');
 
-                const panel = page.locator('[data-sb-panel="messages"]');
+                const panel = page.locator('[data-sb-panel="replies"]');
                 await expect(panel.locator('.sb-settings-row--filtered').first()).toBeAttached();
                 const displays = await panel.locator('.sb-settings-row--filtered').evaluateAll(rows => rows.map(row => getComputedStyle(row).display));
                 expect(displays.length).toBeGreaterThan(0);

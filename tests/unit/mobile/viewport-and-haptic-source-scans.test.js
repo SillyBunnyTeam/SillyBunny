@@ -35,7 +35,7 @@ const VISUAL_VIEWPORT_SITES = [
     { file: 'public/scripts/browser-fixes.js', inside: 'resetDocumentScroll', reason: 'Pan offsets: a visual-viewport pan leaves document scroll at 0.' },
     { file: 'public/scripts/browser-fixes.js', inside: 'applyBrowserFixes', reason: 'Binds the iOS reset and fix handlers to the viewport events; imports nothing from the coordinator because script.js imports this file.' },
     { file: 'public/scripts/sillybunny-action-menu.js', inside: 'watchVisualViewport', reason: 'Places an open popover again on a pan or keyboard, which fire no window resize; the lesson "Popovers in the visible viewport" names it.' },
-    { file: 'public/scripts/sillybunny-editor/dialog.js', inside: 'bindKeyboardInset', reason: 'The dialog frame reads the visual offset and height and takes the larger of that and the host inset.' },
+    { file: 'public/scripts/sillybunny-editor/dialog.js', inside: 'bindKeyboardInset', reason: 'Listens for a pan or a resize of the visual viewport; the inset itself comes from the coordinator.' },
     { file: 'public/scripts/sillybunny-toast-placement.js', inside: 'readDialogSheet', reason: 'Passes the viewport to the keyboard-inset helper that places the toast above the keyboard.' },
     { file: 'public/scripts/sillybunny-toast-placement.js', inside: 'placementOf', reason: 'Passes the viewport to the keyboard-inset helper that places the toast above the keyboard.' },
     { file: 'public/scripts/extensions/in-chat-agents/companion/companion-panel.js', inside: 'getViewportWidth', reason: 'Visual width for docking the floating handle to the nearest edge; a pinch-zoom shrinks it.' },

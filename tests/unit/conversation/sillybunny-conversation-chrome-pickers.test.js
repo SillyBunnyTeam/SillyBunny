@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const closeActionMenu = jest.fn();
@@ -35,7 +36,7 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
     name1: 'User',
 }));
 await jest.unstable_mockModule('../../../public/scripts/constants.js', () => ({ debounce_timeout: { short: 50 } }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (values[index] ?? ''), '') }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/dynamic-styles.js', () => ({ loadStylesheetAsync: jest.fn(async () => undefined) }));
 await jest.unstable_mockModule('../../../public/scripts/mobile-send-button.js', () => ({ isIOSWebKitPlatform: () => false, keepTextareaFocusOnPress: () => false }));
 await jest.unstable_mockModule('../../../public/scripts/RossAscends-mods.js', () => ({ shouldSendOnEnter: () => true }));
@@ -92,6 +93,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/interface.js', () => ({
     getConversationListEntries: () => [],
     handleCharacterMessagePolish: jest.fn(),
+    refreshConversationInterface: jest.fn(),
     updateConversationHeader: jest.fn(),
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/conversation-list-controls.js', () => ({
@@ -125,7 +127,6 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/personas.js', () => ({
     getActiveConversationPersonaAppendixIds: () => [],
     getConversationPersonaAppendices: () => [],
-    getPersonaOptions: () => [{ avatarId: 'pilot.png', personaName: 'Ikari', subtitle: 'Pilot' }],
     getUserPersonaStatus: () => '',
     getUserStatus: () => 'online',
     setActiveConversationPersonaAppendixIds: jest.fn(),
@@ -134,6 +135,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/render-scheduler.js', () => ({
     afterConversationRender: jest.fn(),
+    registerConversationRenderer: jest.fn(),
     scheduleConversationListRender: jest.fn(),
     scheduleInterfaceRefresh,
     scheduleTimelineRender: jest.fn(),
@@ -212,18 +214,9 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 const { CHROME_IDS } = await import('../../../public/scripts/sillybunny-conversation/constants.js');
 const { conversationState } = await import('../../../public/scripts/sillybunny-conversation/state.js');
 const { runConversationAction, setConversationInterfaceActive } = await import('../../../public/scripts/sillybunny-conversation/chrome.js');
-const { editUserPersonaStatus, renderConversationPersonaPicker, showConversationPicker, toggleConversationGroupPicker, toggleStartDirectConversationPicker } = await import('../../../public/scripts/sillybunny-conversation/pickers.js');
+const { editUserPersonaStatus, showConversationPicker, toggleConversationGroupPicker, toggleStartDirectConversationPicker } = await import('../../../public/scripts/sillybunny-conversation/pickers.js');
 
 describe('chrome.js and pickers.js regressions', () => {
-    test('the Conversation persona picker shows the shared persona subtitle', () => {
-        const picker = document.createElement('div');
-        picker.id = CHROME_IDS.personaPicker;
-        document.body.append(picker);
-        renderConversationPersonaPicker(picker);
-        expect(picker.querySelector('.sb-conversation-persona-option-name').textContent).toBe('Ikari');
-        expect(picker.querySelector('.sb-persona-option-description').textContent).toBe('Pilot');
-    });
-
     beforeEach(() => {
         jest.clearAllMocks();
         hideConversationPickersSpy.mockClear();
@@ -339,6 +332,17 @@ describe('chrome.js and pickers.js regressions', () => {
             expect(openPicker).toHaveBeenCalledTimes(3);
             expect(titleOfLastOpen()).toBe('New Conversation');
             expect(closePicker).toHaveBeenCalledTimes(2);
+        });
+
+        test('reports the selected character to the caller', () => {
+            const trigger = document.createElement('button');
+            const onStart = jest.fn();
+            toggleConversationGroupPicker({ anchor: trigger });
+            toggleStartDirectConversationPicker(trigger, { onStart });
+
+            openPicker.mock.lastCall[0].onSelect('pilot.png');
+
+            expect(onStart).toHaveBeenCalledWith('pilot.png');
         });
 
         test('close the open picker, and open nothing, when its own item is chosen again', () => {

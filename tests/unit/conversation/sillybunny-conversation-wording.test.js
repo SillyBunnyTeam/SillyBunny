@@ -12,7 +12,7 @@ const ACTION_NAMES = new Set(['Branch From Here']);
 // What the model reads and the user never sees as interface text: the instructions that build a prompt. They name the
 // conversation in the words that the model was tuned on, and changing them changes what the model writes.
 const MODEL_FACING = /System directive|\[System|^\(No prior DM messages\.\)$/;
-const MODEL_FACING_FILES = new Set([`${MODE_DIRECTORY}/prompt.js`, `${MODE_DIRECTORY}/shared-helpers.js`]);
+const MODEL_FACING_FILES = new Set([`${MODE_DIRECTORY}/prompt.js`, `${MODE_DIRECTORY}/memory-summary.js`, `${MODE_DIRECTORY}/shared-helpers.js`]);
 // The directives of the automatic messages are built from parts, so the part that holds the word does not start with "[System".
 const MODEL_FACING_PHRASES = new Map([[`${MODE_DIRECTORY}/auto-engine.js`, /private group DM|private aside DM|aside DM while|Send your DM|DM body|as a DM ping/]]);
 // The credit that the default system prompt carries is a project's name.

@@ -18,7 +18,7 @@ A model can start to repeat itself in a long chat. To understand this, it's help
 4. Under **Penalties & Repetition**, raise **Frequency Penalty** or **Repetition Penalty** by a small amount. Be mindful that a large jump can make replies strange, and that not all backends support this.
 5. Under **Sampling**, raise **Temperature** by a small amount.
 
-If you'd like SillyBunny to retry a bad reply automatically, open **Customize ▸ Messages**, then turn on **Auto-swipe**.
+If you'd like SillyBunny to retry a bad reply automatically, open **Customize ▸ Replies**, then turn on **Auto-swipe**.
 
 As a tip: vary your own messages, too. A model mirrors you, so short and similar messages tend to invite short and similar replies.
 

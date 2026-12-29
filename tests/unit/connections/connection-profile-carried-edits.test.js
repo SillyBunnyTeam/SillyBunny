@@ -1,4 +1,5 @@
 /** @jest-environment jsdom */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 
@@ -80,9 +81,7 @@ beforeEach(async () => {
     }));
     await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({ extension_settings: settings }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/leave-dialog.js'), () => ({ askLeaveEditor: ask }));
-    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-        t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (index < values.length ? values[index] : ''), ''),
-    }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
     controller = await import('../../../public/scripts/extensions/connection-manager/profile-dirty-state.js');
     controller.registerProfileDirtySource(source);
 });

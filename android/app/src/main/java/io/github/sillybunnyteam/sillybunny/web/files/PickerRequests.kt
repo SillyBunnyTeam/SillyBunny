@@ -23,6 +23,8 @@ internal object PickerRequests {
     const val PERMISSION_MODE_READ_WRITE = 1
     const val FOLDER_MODES_API = 37
 
+    fun folder(requireWrite: Boolean) = PickerRequest(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PickerKind.FOLDER, requireWrite)
+
     /** Null for a mode this device cannot serve; the caller then cancels the request. */
     fun create(
         mode: Int,
@@ -46,7 +48,7 @@ internal object PickerRequests {
                 PickerRequest(intent, if (multiple) PickerKind.OPEN_MULTIPLE else PickerKind.OPEN, readWrite)
             }
             MODE_OPEN_FOLDER -> if (sdk >= FOLDER_MODES_API) {
-                PickerRequest(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PickerKind.FOLDER, readWrite)
+                folder(readWrite)
             } else {
                 null
             }

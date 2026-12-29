@@ -41,8 +41,8 @@
 ## A document listener behind a control that stops its click
 
 - **Rule:** A listener on `document` that must see every click (an outside-click close, a history clear) takes it in the capture phase: `addEventListener('click', handler, true)`. Settings tabs, select rows, dialog buttons, sheets and the chat chip call `stopPropagation()`, so a bubble-phase listener never gets their clicks.
-- **Why:** The open search, the persona menu and the navigation history stayed after a click on such a control.
-- **Guard:** partial: `tests/e2e/settings/topbar-layout.e2e.js` (the search), `tests/e2e/dialogs/persona-picker-dismiss.e2e.js`, `tests/unit/editors/sillybunny-object-navigation.test.js`. No test covers the menus in `openai.js`, `script.js` and the extensions.
+- **Why:** The open search, the quick switcher and the navigation history stayed after a click on such a control.
+- **Guard:** partial: `tests/e2e/settings/topbar-layout.e2e.js` (the search), `tests/e2e/dialogs/quick-switcher.e2e.js`, `tests/unit/editors/sillybunny-object-navigation.test.js`. No test covers the menus in `openai.js`, `script.js` and the extensions.
 
 ## A press on the trigger of an open popover
 

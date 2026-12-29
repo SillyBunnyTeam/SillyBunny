@@ -2,13 +2,12 @@
  * @jest-environment jsdom
  */
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for DOM helpers. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const HOME = '../../../public/scripts/sillybunny-home/';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/list-shell.js', () => ({ loadListEditorStyles: jest.fn(() => Promise.resolve()) }));
 jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/status-page.js', () => ({ createStatusPage: jest.fn(() => ({ element: document.createElement('div') })) }));
 const heroStops = [];

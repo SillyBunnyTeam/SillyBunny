@@ -1,6 +1,6 @@
 /**
- * The settings family: the twelve pages of the Backend and Customize shells, and the three panes that behave like
- * settings pages (World Info Global Settings, Persona Global Settings, the Conversation settings panel).
+ * The settings family: the pages of the Backend and Customize shells, and the three panes that behave like
+ * settings pages (World Info Global Settings, Persona Settings, the Conversation settings panel).
  *
  * Backend (Connections, Sampling, Presets) changes these pages, so each of them lists `backends` and its `open` reads
  * `ctx.backend`. The backend is a parameter of the surface, not a state: states are things that open on top of a page.
@@ -10,8 +10,6 @@
  * differ by backend, the block that belongs to the backend.
  */
 
-import { viewportById } from '../surface-matrix.js';
-import { FIXTURES } from './fixture-data.js';
 import { BACKENDS, DEFAULT_BACKEND } from './schema.js';
 import { chooseMenuItem, expandAll, openExtensionsList, selectBackend, selectLogitBiasPreset } from './steps.js';
 import { settle } from './settle.js';
@@ -135,14 +133,13 @@ function withExtensionsList(entry) {
 /**
  * Pane of the Characters shell that opens from a header menu: World Info Global Settings and Persona Global Settings.
  */
-function characterShellPane({ id, title, tab, host, trigger, root, back, ready, needs, sources }) {
+function characterShellPane({ id, title, tab, host, trigger, root, back, needs, sources }) {
     return {
         id: `settings.${id}`,
         family: 'settings',
         owner: 'A',
         title,
         root: `${host} ${root}`,
-        ...(ready && { ready }),
         async open(page) {
             await openPage(page, `characters:${tab}`);
             await page.locator(`${host} ${trigger}`).waitFor({ state: 'visible' });
@@ -236,6 +233,62 @@ export const surfaces = [
         upstreamMarkup: true,
         sources: [`${SCRIPTS}/sillybunny-tabs.js`, `${SCRIPTS}/sillybunny-tabs/interface-settings-ui.js`, `${SCRIPTS}/sillybunny-settings-presentation.js`],
     }),
+    shellPage({
+        id: 'customize.backgrounds',
+        title: 'Customize: Backgrounds & Effects',
+        shell: 'right',
+        tab: 'backgrounds',
+        upstreamMarkup: true,
+        sources: [`${SCRIPTS}/sillybunny-tabs/backend-panels.js`],
+    }),
+    shellPage({
+        id: 'customize.interface',
+        title: 'Customize: Interface',
+        shell: 'right',
+        tab: 'interface',
+        upstreamMarkup: true,
+        sources: [`${SCRIPTS}/sillybunny-tabs.js`, `${SCRIPTS}/sillybunny-tabs/interface-settings-ui.js`, `${SCRIPTS}/sillybunny-settings-content.js`],
+    }),
+    shellPage({
+        id: 'customize.bars',
+        title: 'Customize: Bars & Panels',
+        shell: 'right',
+        tab: 'bars',
+        upstreamMarkup: true,
+        sources: [`${SCRIPTS}/sillybunny-tabs/interface-settings-ui.js`],
+    }),
+    shellPage({
+        id: 'customize.chat-style',
+        title: 'Customize: Chat Style',
+        shell: 'right',
+        tab: 'chat-style',
+        upstreamMarkup: true,
+        sources: [`${SCRIPTS}/sillybunny-settings-content.js`],
+    }),
+    shellPage({
+        id: 'customize.messages',
+        title: 'Customize: Messages',
+        shell: 'right',
+        tab: 'messages',
+        upstreamMarkup: true,
+        sources: [`${SCRIPTS}/sillybunny-settings-content.js`],
+    }),
+    shellPage({
+        id: 'customize.replies',
+        title: 'Customize: Replies',
+        shell: 'right',
+        tab: 'replies',
+        upstreamMarkup: true,
+        sources: [`${SCRIPTS}/sillybunny-settings-content.js`],
+    }),
+    shellPage({
+        id: 'customize.characters-prompts',
+        title: 'Customize: Characters & Prompts',
+        shell: 'right',
+        tab: 'characters-prompts',
+        upstreamMarkup: true,
+        sources: [`${SCRIPTS}/sillybunny-settings-content.js`],
+    }),
     withExtensionsList(shellPage({
         id: 'customize.extensions',
         title: 'Customize: Extensions (list and detail pages)',
@@ -254,33 +307,35 @@ export const surfaces = [
             },
         }],
     })),
-    shellPage({
-        id: 'customize.interface',
-        title: 'Customize: Interface',
-        shell: 'right',
-        tab: 'interface',
-        upstreamMarkup: true,
-        sources: [`${SCRIPTS}/sillybunny-tabs.js`, `${SCRIPTS}/sillybunny-tabs/interface-settings-ui.js`, `${SCRIPTS}/sillybunny-settings-content.js`],
-    }),
-    shellPage({
-        id: 'customize.messages',
-        title: 'Customize: Messages',
-        shell: 'right',
-        tab: 'messages',
-        upstreamMarkup: true,
-        sources: [`${SCRIPTS}/sillybunny-settings-content.js`],
-    }),
     afterOpen(shellPage({
         id: 'customize.data-security',
-        title: 'Customize: Data & Security',
+        title: 'Customize: Data',
         shell: 'right',
         tab: 'data-security',
         ready: '[data-sb-panel="data-security"] button:has-text("Usage Stats")',
-        masks: ['[data-sb-panel="data-security"] .sb-server-stat-value', '[data-sb-panel="data-security"] .sb-server-pill', '[data-sb-panel="data-security"] .sb-server-note', '[data-sb-panel="data-security"] .ds-row:has(select)', '[data-sb-panel="data-security"] #version_display'],
-        sources: [`${SCRIPTS}/sillybunny-data-security.js`, `${SCRIPTS}/sillybunny-server-tools.js`, `${SCRIPTS}/sillybunny-tabs/importer-ui.js`],
+        masks: ['[data-sb-panel="data-security"] .ds-row:has(select)', '[data-sb-panel="data-security"] #version_display'],
+        sources: [`${SCRIPTS}/sillybunny-data-security.js`, `${SCRIPTS}/sillybunny-tabs/importer-ui.js`],
     }), async (page) => {
         // The version line is written when the server has answered, and its width moves the rows around it.
         await page.waitForFunction(() => Boolean(document.querySelector('[data-sb-panel="data-security"] #version_display')?.textContent.trim()), null, { timeout: 10_000 });
+    }),
+    shellPage({
+        id: 'customize.thumbnails',
+        title: 'Customize: Thumbnails',
+        shell: 'right',
+        tab: 'thumbnails',
+        ready: '[data-sb-panel="thumbnails"] button:has-text("Save Thumbnails")',
+        masks: ['[data-sb-panel="thumbnails"] .sb-server-note', '[data-sb-panel="thumbnails"] .ds-row:has(select)'],
+        sources: [`${SCRIPTS}/sillybunny-server-tools.js`],
+    }),
+    shellPage({
+        id: 'customize.server',
+        title: 'Customize: Server',
+        shell: 'right',
+        tab: 'server',
+        ready: '[data-sb-panel="server"] textarea.sb-server-config-editor',
+        masks: ['[data-sb-panel="server"] .sb-server-stat-value', '[data-sb-panel="server"] .sb-server-pill', '[data-sb-panel="server"] .sb-server-note', '[data-sb-panel="server"] .ds-row:has(select)'],
+        sources: [`${SCRIPTS}/sillybunny-server-tools.js`],
     }),
     withFixedConsoleLog(shellPage({
         id: 'customize.logs',
@@ -303,23 +358,27 @@ export const surfaces = [
         needs: [],
         sources: [`${SCRIPTS}/sillybunny-world-info-settings.js`],
     }),
-    characterShellPane({
-        id: 'persona.global',
-        title: 'Persona Global Settings',
-        tab: 'persona',
-        host: '#PersonaManagement',
-        trigger: '.sb-persona-list-menu',
-        root: '.sb-persona-settings',
-        back: '.sb-persona-settings .sb-persona-detail-back',
-        // A phone or tablet shows the list or the settings pane, not both, so there the pane's own rows stand in for the fixture row.
-        ready: ctx => (ctx.viewport && viewportById(ctx.viewport).pointer === 'coarse'
-            ? '#PersonaManagement .sb-persona-settings .sb-persona-settings-switch'
-            : `#PersonaManagement :text-is("${FIXTURES.persona.name}"):visible`),
-        // The persona avatars on the server include those of `personas-many`, and the list names a persona that has no name `[Unnamed Persona]`
-        // and sorts it first, which would push the fixture row to the second page. So the surface boots with both.
-        needs: ['persona', 'personas-many'],
-        sources: [`${SCRIPTS}/sillybunny-persona-settings.js`],
-    }),
+    {
+        id: 'settings.persona.global',
+        family: 'settings',
+        owner: 'A',
+        title: 'Persona Settings (a dialog of the Personas list)',
+        root: '.sb-dialog.sb-persona-settings',
+        ready: '.sb-dialog.sb-persona-settings [role="switch"]',
+        async open(page) {
+            await openPage(page, 'characters:persona');
+            await chooseMenuItem(page, '#PersonaManagement [data-action-id="more"]', 'Persona Settings');
+            await page.locator('.sb-dialog.sb-persona-settings').waitFor({ state: 'visible' });
+            await settle(page);
+        },
+        async close(page) {
+            await page.locator('.sb-dialog.sb-persona-settings .sb-dialog__close').click();
+            await page.locator('.sb-dialog.sb-persona-settings').waitFor({ state: 'hidden' });
+        },
+        needs: [],
+        sources: [`${SCRIPTS}/sillybunny-persona-settings.js`, `${SCRIPTS}/sillybunny-editor/dialog.js`],
+        primaryFlow: true,
+    },
     {
         id: 'settings.characters.import',
         family: 'settings',

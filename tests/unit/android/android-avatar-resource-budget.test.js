@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import express from 'express';
 import { JSDOM } from 'jsdom';
@@ -378,9 +379,7 @@ describe('Android avatar resource budget', () => {
             await jest.unstable_mockModule(pub('scripts/sillybunny-editor/select-row.js'), () => ({
                 createSelectRow: ({ select }) => ({ row: select, setDisabled: jest.fn(), sync: jest.fn() }),
             }));
-            await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-                t: (strings, ...values) => strings.reduce((out, part, idx) => out + part + (values[idx] ?? ''), ''),
-            }));
+            await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
 
             const { createServerTools } = await import('../../../public/scripts/sillybunny-server-tools.js');
             const tools = createServerTools({
@@ -407,7 +406,7 @@ describe('Android avatar resource budget', () => {
                 waitForAuthorizedRequestHeaders: async () => ({}),
             });
 
-            const { panel } = tools.buildServerAdminPanel();
+            const { panel } = tools.buildServerAdminPanel('thumbnails');
             expect(panel.textContent).toContain('Mobile Preset');
             expect(panel.textContent).toContain('Enable the mobile preset to serve smaller JPG thumbnails to phone-sized screens');
         } finally {

@@ -201,7 +201,7 @@ If the server fails to start with Bun, the error screen shows **Use Node.js**. S
 ### Data and Recovery
 
 - **Files location** — The app keeps the install folder and `data` in its private storage. A file manager that supports Android document providers shows a **SillyBunny** root with `data` and `config.yaml`.
-- **Backup** — Open **Customize > Data & Security**. In **Export**, select **Download Backup**. Android does not back up this storage, and does not copy it to a new device.
+- **Backup** — Open **Customize > Data**. In **Export**, select **Download Backup**. Android does not back up this storage, and does not copy it to a new device.
 - **Uninstall** — Uninstalling the app deletes its private storage. Download a backup first.
 - **Repair** — If an install or update breaks SillyBunny, open **Settings > Maintenance > Repair installation…**. Repair moves the current install aside, downloads a fresh copy, and copies your data, settings, extensions and plugins into it. Repair deletes nothing. The old folder stays under **Leftover folders** until you delete it.
 
@@ -308,9 +308,9 @@ An install made with the installer or with `git clone` updates itself. A launche
 
 ### Update in the App
 
-1. Open **Customize > Data & Security**.
+1. Open **Customize > Data**.
 2. In **Export**, select **Download Backup**. Make a backup before each update.
-3. In **Updates & Restart**, select **Check for Updates**.
+3. Open **Customize > Server**. In **Updates & Restart**, select **Check for Updates**.
 4. Select **Update & Restart**. SillyBunny updates and then restarts.
 
 Only admin accounts can update. If you changed any of SillyBunny's local files, the update stops unless **Auto-Stash Local Changes Before Pulling** is on.
@@ -348,7 +348,7 @@ The `staging` branch gets rapid changes before the `release` branch, and we inte
 
 To switch to `staging` in the app:
 
-1. Open **Customize > Data & Security**.
+1. Open **Customize > Server**.
 2. In **App Status**, choose `staging` in the **Branch** list. SillyBunny switches the branch and then restarts.
 
 To go back, choose `release` in the same list. Updates then follow the branch that you chose.
@@ -364,7 +364,7 @@ You can also choose `staging` in these places:
 SillyBunny directly reads SillyTavern's data structure. You can import it from inside SillyBunny.
 
 1. Install SillyBunny and start it.
-2. Open **Customize > Data & Security**, and find **Import & Restore**.
+2. Open **Customize > Data**, and find **Import & Restore**.
 3. Do one of these:
    - Enter your SillyTavern folder's path in **Import From Folder Path**, and select **Import Folder**. The path can name the SillyTavern folder, its `data` folder, or one user folder. The path must exist on the machine that runs the server. Only admin accounts can use this.
    - Select **Import Backup ZIP**, and choose the backup ZIP that SillyTavern exports. In Docker, use this method.

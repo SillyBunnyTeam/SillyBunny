@@ -230,18 +230,18 @@ If you use Docker, SillyBunny has an official image available: `ghcr.io/sillybun
 
 ### Moving from SillyTavern
 
-SillyBunny fully supports SillyTavern backups and data transfers. In SillyBunny, open **Customize > Data & Security** and find **Import & Restore**. You can import your SillyTavern folder directly through a path, or import a SillyTavern backup ZIP.
+SillyBunny fully supports SillyTavern backups and data transfers. In SillyBunny, open **Customize > Data** and find **Import & Restore**. You can import your SillyTavern folder directly through a path, or import a SillyTavern backup ZIP.
 
 ### Updating
 
 SillyBunny automatically checks for updates each time you start it, so you usually do not need to do anything.
 
-To update while SillyBunny is open, go to **Customize > Data & Security**. In **Updates & Restart**, select **Check for Updates**, and then **Update & Restart**.
+To update while SillyBunny is open, go to **Customize > Server**. In **Updates & Restart**, select **Check for Updates**, and then **Update & Restart**.
 
 In the Android app, open **Settings > Updates**.
 
 > [!TIP]
-> Make a backup before an update. Open **Customize > Data & Security**, and select **Download Backup** in **Export**.
+> Make a backup before an update. Open **Customize > Data**, and select **Download Backup** in **Export**.
 
 <h2 id="contributing">
 <picture>

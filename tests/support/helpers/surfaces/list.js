@@ -59,9 +59,9 @@ const dialogSearch = root => ({ input: `${root} .sb-dialog__search-input`, toggl
 // Characters and Groups
 // ---------------------------------------------------------------------------------------------------------------------
 
-const CHARACTER_ROWS = '.sb-character-list .character_select';
-const GROUP_ROWS = '.sb-character-list .group_select';
-const CHARACTER_BOX = '.sb-character-list .sb-character-list__box';
+const CHARACTER_ROWS = '#rm_characters_block .sb-character-list .character_select';
+const GROUP_ROWS = '#rm_characters_block .sb-character-list .group_select';
+const CHARACTER_BOX = '#rm_characters_block .sb-character-list .sb-character-list__box';
 
 const characterList = [
     {
@@ -76,7 +76,7 @@ const characterList = [
             searchResults({ search: characterSearch, query: 'Quill', rows: CHARACTER_ROWS, atMost: 3 }),
             {
                 id: 'tag-filter',
-                ready: [CHARACTER_ROWS, '.sb-character-list .sb-tag-filter-menu-count'],
+                ready: [CHARACTER_ROWS, '#rm_characters_block .sb-character-list .sb-tag-filter-menu-count'],
                 async open(page) {
                     await page.evaluate(async name => {
                         const app = await import('/script.js');
@@ -89,33 +89,33 @@ const characterList = [
                         await app.printCharacters(false);
                         tags.printTagFilters(tags.tag_filter_type.character);
                     }, FIXTURES.tags.names[0]);
-                    await shown(page, '.sb-character-list .sb-tag-filter-menu-count:not([hidden])');
+                    await shown(page, '#rm_characters_block .sb-character-list .sb-tag-filter-menu-count:not([hidden])');
                     await settle(page);
                 },
             },
-            rowMenu('.sb-character-list .character_select [aria-label^="Actions for"]', CHARACTER_ROWS),
+            rowMenu('#rm_characters_block .sb-character-list .character_select [aria-label^="Actions for"]', CHARACTER_ROWS),
             {
                 id: 'selection-mode',
-                ready: [CHARACTER_ROWS, '.sb-character-list__selection-header .sb-selection-header', '.sb-character-list__selection-bar [data-action-id="folder"]'],
+                ready: [CHARACTER_ROWS, '#rm_characters_block .sb-character-list__selection-header .sb-selection-header', '#rm_characters_block .sb-character-list__selection-bar [data-action-id="folder"]'],
                 open: page => selectCharacterRows(page, '.character_select'),
             },
             {
                 id: 'folder-collapsed',
-                ready: '.sb-character-list .sb-folder-row[aria-expanded="false"]',
+                ready: '#rm_characters_block .sb-character-list .sb-folder-row[aria-expanded="false"]',
                 async open(page) {
-                    await page.locator('.sb-character-list .sb-folder-row').first().click();
-                    await shown(page, '.sb-character-list .sb-folder-row[aria-expanded="false"]');
+                    await page.locator('#rm_characters_block .sb-character-list .sb-folder-row').first().click();
+                    await shown(page, '#rm_characters_block .sb-character-list .sb-folder-row[aria-expanded="false"]');
                     await settle(page);
                 },
             },
             {
                 id: 'grid-view',
-                ready: ['body.charListGrid .sb-character-list .character_select'],
+                ready: ['body.charListGrid #rm_characters_block .sb-character-list .character_select'],
                 async open(page) {
-                    const view = page.locator('.sb-character-list__header [data-action-id="view"]');
+                    const view = page.locator('#rm_characters_block .sb-character-list__header [data-action-id="view"]');
                     if (await view.isVisible()) await view.click();
                     else {
-                        await page.locator('.sb-character-list__header [data-action-id="more"]').click();
+                        await page.locator('#rm_characters_block .sb-character-list__header [data-action-id="more"]').click();
                         await page.getByRole('menuitem', { name: 'View Options', exact: true }).click();
                         await page.locator('.sb-action-menu').last().getByRole('menuitemradio', { name: 'Grid', exact: true }).click();
                     }
@@ -139,15 +139,15 @@ const characterList = [
         open: page => openCharacterListView(page, 'groups'),
         states: [
             searchResults({ search: characterSearch, query: 'Audit', rows: GROUP_ROWS, atMost: 5 }),
-            rowMenu('.sb-character-list .group_select [aria-label^="Actions for"]', GROUP_ROWS),
+            rowMenu('#rm_characters_block .sb-character-list .group_select [aria-label^="Actions for"]', GROUP_ROWS),
             {
                 id: 'selection-mode',
-                ready: [GROUP_ROWS, '.sb-character-list__selection-header .sb-selection-header', '.sb-character-list__selection-bar [data-action-id="folder"]'],
+                ready: [GROUP_ROWS, '#rm_characters_block .sb-character-list__selection-header .sb-selection-header', '#rm_characters_block .sb-character-list__selection-bar [data-action-id="folder"]'],
                 async open(page) {
-                    await chooseMenuItem(page, '.sb-character-list [data-action-id="more"]', 'Select');
-                    await shown(page, '.sb-character-list__selection-header .sb-selection-header');
-                    await page.locator('.sb-character-list .group_select .ch_name').first().click();
-                    await shown(page, '.sb-character-list__selection-bar [data-action-id="folder"]');
+                    await chooseMenuItem(page, '#rm_characters_block .sb-character-list [data-action-id="more"]', 'Select');
+                    await shown(page, '#rm_characters_block .sb-character-list__selection-header .sb-selection-header');
+                    await page.locator('#rm_characters_block .sb-character-list .group_select .ch_name').first().click();
+                    await shown(page, '#rm_characters_block .sb-character-list__selection-bar [data-action-id="folder"]');
                     await settle(page);
                 },
             },
@@ -224,28 +224,28 @@ const personaList = {
     id: 'list.persona',
     family: 'list',
     owner: 'A',
-    title: 'Persona list',
-    root: `${PERSONAS} .sb-persona-list-body`,
+    title: 'Personas list',
+    root: `${PERSONAS} .sb-character-list__box`,
     ready: PERSONA_ROWS,
     open: openPersonaList,
     states: [
         searchResults({ search: personaSearch, query: 'fixture', rows: PERSONA_ROWS, atMost: 4 }),
-        rowMenu(`${PERSONA_ROWS} .sb-persona-row-menu`, PERSONA_ROWS),
+        rowMenu(`${PERSONA_ROWS} [aria-label^="Actions for"]`, PERSONA_ROWS),
         {
             id: 'selection-mode',
-            ready: [PERSONA_ROWS, `${PERSONAS} .sb-persona-selection-header .sb-selection-header`, `${PERSONAS} .sb-persona-selection-bar [data-action-id="folder"]`],
+            ready: [PERSONA_ROWS, `${PERSONAS} .sb-character-list__selection-header .sb-selection-header`, `${PERSONAS} .sb-character-list__selection-bar [data-action-id="folder"]`],
             async open(page) {
-                await chooseMenuItem(page, `${PERSONAS} .sb-persona-list-menu`, 'Select');
-                await shown(page, `${PERSONAS} .sb-persona-selection-header .sb-selection-header`);
+                await chooseMenuItem(page, `${PERSONAS} [data-action-id="more"]`, 'Select');
+                await shown(page, `${PERSONAS} .sb-character-list__selection-header .sb-selection-header`);
                 await page.locator(`${PERSONA_ROWS} .sb-selection-check`).nth(0).click();
                 await page.locator(`${PERSONA_ROWS} .sb-selection-check`).nth(1).click();
-                await shown(page, `${PERSONAS} .sb-persona-selection-bar [data-action-id="folder"]`);
+                await shown(page, `${PERSONAS} .sb-character-list__selection-bar [data-action-id="folder"]`);
                 await settle(page);
             },
         },
     ],
     needs: ['persona', 'personas-many'],
-    sources: [`${SCRIPTS}/sillybunny-persona-editor.js`, `${CSS}/sillybunny-persona-editor.css`, ...LIST_SHELL],
+    sources: [`${SCRIPTS}/sillybunny-persona-list.js`, `${CSS}/sillybunny-character-list.css`, ...LIST_SHELL],
     primaryFlow: true,
 };
 

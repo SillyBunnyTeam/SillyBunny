@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { describe, test, expect, jest, beforeEach } from '@jest/globals';
 import fs from 'node:fs';
 
@@ -79,9 +80,7 @@ describe('companion card ui', () => {
             event_types: eventTypes,
         }));
 
-        await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-            t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
-        }));
+        await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
         await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({
             Popup: class {},

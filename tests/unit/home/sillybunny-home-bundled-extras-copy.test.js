@@ -2,12 +2,11 @@
  * @jest-environment jsdom
  */
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for pure data. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { describe, expect, jest, test } from '@jest/globals';
 import { EXTRA_DESCRIPTIONS } from '../../support/helpers/copy-home.js';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const { BUNDLED_EXTRAS } = await import('../../../public/scripts/sillybunny-bundled-extras.js');
 const { getBundledExtraDescription } = await import('../../../public/scripts/sillybunny-home/bundled-extras-copy.js');
 

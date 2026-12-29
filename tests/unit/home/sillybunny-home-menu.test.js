@@ -1,9 +1,8 @@
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for pure functions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { describe, expect, jest, test } from '@jest/globals';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const openActionMenu = jest.fn();
 jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({ openActionMenu }));
 const { buildAssistantMenuSections, buildChatMenuSections, buildHomeMenuSections, getOtherChatMode, openAssistantMenu, openChatMenu, openHomeMenu } = await import('../../../public/scripts/sillybunny-home/menu.js');

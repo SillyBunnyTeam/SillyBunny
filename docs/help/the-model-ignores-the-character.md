@@ -19,6 +19,6 @@ If you notice that replies don't match your character, your model most likely ne
 3. Open **Backend ▸ Presets** and raise **Context Size (tokens)**, or start a new chat.
 4. Open **Backend ▸ Agents** and turn off your agents, then try again.
 
-> **Note:** **Prefer Char. Prompt** and **Prefer Char. Instructions** let a card's prompts replace your preset's prompts. You can find them in **Customize ▸ Messages ▸ Character Handling**.
+> **Note:** **Prefer Char. Prompt** and **Prefer Char. Instructions** let a card's prompts replace your preset's prompts. You can find them in **Customize ▸ Characters & Prompts ▸ Character Handling**.
 
 Keep in mind that a model tends to follow examples more closely than descriptions. If your character sounds wrong, try editing its first message and its examples of dialogue to show the voice that you want. These typically have the greatest impact.

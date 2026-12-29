@@ -136,7 +136,8 @@ describe('native dialog replacements execute through real modules and shared Ale
         });
 
         const serverPanel = tools.buildServerAdminPanel();
-        document.body.appendChild(serverPanel.panel);
+        const thumbnails = tools.buildServerAdminPanel('thumbnails');
+        document.body.append(serverPanel.panel, thumbnails.panel);
         serverPanel.onActivate();
         await flushAsync(40);
 
@@ -144,7 +145,7 @@ describe('native dialog replacements execute through real modules and shared Ale
             .find(button => button.textContent.trim() === label) ?? null;
         const editor = serverPanel.panel.querySelector('textarea.sb-server-config-editor');
         const reloadBtn = findButtonByLabel(serverPanel.panel, 'Reload File');
-        const thumbClearBtn = findButtonByLabel(serverPanel.panel, 'Clear Cache Only');
+        const thumbClearBtn = findButtonByLabel(thumbnails.panel, 'Clear Cache Only');
         const branchSelect = serverPanel.panel.querySelector('#sb-branch-select');
 
         expect(editor).not.toBeNull();

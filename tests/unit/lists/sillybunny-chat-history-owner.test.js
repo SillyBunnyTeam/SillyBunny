@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect -- Jest/jsdom assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { TextEncoder } from 'node:util';
 
@@ -31,9 +32,7 @@ async function openChatHistory({ groupId = null } = {}) {
     };
     confirmDestructiveAction = jest.fn(async () => true);
     openPopover = jest.fn();
-    jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-        t: (strings, ...values) => strings.reduce((out, string, index) => out + string + (values[index] ?? ''), ''),
-    }));
+    jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
     jest.unstable_mockModule(pub('scripts/sillybunny-action-menu.js'), () => ({ openPopover, closeActionMenu: jest.fn(), openActionMenu: jest.fn() }));
     jest.unstable_mockModule(pub('scripts/sillybunny-delete-confirm.js'), () => ({ confirmDestructiveAction }));
     jest.unstable_mockModule(pub('scripts/sillybunny-haptics.js'), () => ({ haptic: jest.fn() }));

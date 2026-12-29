@@ -14,7 +14,7 @@ export { compareCodeUnits, isEntryPoint };
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = path.resolve(scriptDirectory, '..');
 
-export const BASELINE_VERSION = 2;
+const BASELINE_VERSION = 2;
 const LEGACY_BASELINE_VERSION = 1;
 export const DEFAULT_TOLERANCE = 0.25;
 // A folder below this size is too noisy to gate alone, so its lines count towards the nearest gated ancestor.
@@ -335,7 +335,7 @@ export function validateBaseline(baseline) {
     return baseline;
 }
 
-export function normalizeFolderName(value) {
+function normalizeFolderName(value) {
     const normalized = toPosix(String(value).trim()).replace(/^\.\//, '');
     if (!normalized || normalized.startsWith('/') || normalized.split('/').includes('..')) {
         throw new Error(`Invalid folder: ${value}`);

@@ -20,7 +20,7 @@ Pattern: [Chat Transcript](DESIGN.md#chat-transcript).
 Patterns: [Chat Transcript](DESIGN.md#chat-transcript), [Pages and Sidebars](DESIGN.md#pages-and-sidebars) and [Chips](DESIGN.md#chips).
 
 - **Layout:** A Fractal-style split view of two columns: the conversation list, an opaque sidebar (`220–280px`, `--sb-conv-sidebar-bg`: `#2e2e32` in Libadwaita dark, `#ebebed` in light), and a content column of header bar, search bar, full-width timeline (`20px` gutters) on `--sb-layer-view`, and composer on `--sb-layer-bottombar`. The list and the chat share `#sheld` from `670px` of its width. Below that, or in the mobile layout, they are full pages (`data-sb-conversation-layout="pages"`), and the list is the first page.
-- **Conversation list:** Its header bar has the persona button at the start, then New and the primary menu at the end, with no title; a search bar sits below it. Its rows sit in sections: Favorites (hidden while empty, collapsible), the folders of the persona (collapsible, each remembering whether it is open), and Conversations.
+- **Conversation list:** Its header bar has the persona button at the start, whose menu has Switch Persona… for the [quick switcher](#quick-switcher), then New and the primary menu at the end, with no title; a search bar sits below it. Its rows sit in sections: Favorites (hidden while empty, collapsible), the folders of the persona (collapsible, each remembering whether it is open), and Conversations.
 - **Conversation header and Details:** The header bar holds the avatar stack and a title button, which opens Details, then search and one menu. Details is a modal window at the Dialog tier (`640px` wide, content height) that pushes its pages (Details, Members, Chats, Media, Files, Pinned, Behaviour, Advanced, and the character profile); in the mobile layout it is a bottom sheet with the same pages. Preferences is the same window with one page. The timeline has no filter tabs: Media, Files and Pinned are pages of Details, and search is in the header bar.
 - **Messages:** A group breaks on a 20-minute gap. A member of a group shows its own avatar and name. Own bubbles have no avatar (`--sb-conv-bubble-own-bg`); others have a reserved `36px` avatar slot (`--sb-conv-bubble-other-bg`). Outer corners are `18px`, attached corners `6px`. Receipts sit under the last own message of a group.
 - **Pins:** A pinned message carries the Pinned mark, and the event line "You pinned a message." has Show Message and See All Pinned, which opens Details on the Pinned page. A pin made before the time was kept has the mark and no line; unpinning takes both away.
@@ -37,8 +37,46 @@ Patterns: [Chat Transcript](DESIGN.md#chat-transcript), [Pages and Sidebars](DES
 The layers and the order of the top bar are in [The Layered Shell](PRODUCT.md#the-layered-shell); the patterns are in [Shell](DESIGN.md#shell).
 
 - **Settings pages:** The backend chosen in Connections decides which controls Sampling, Presets, and Formatting show. This is the case behind the deviation that the Settings pattern states: upstream SillyTavern behaviour depends on it.
-- **Optional bars:** The bottom chat bar and the Guided Generations bar are the optional bars. The user hides each with its switch (Show Bottom Chat Bar, Show Guided Generations Bar).
+- **Optional bars:** The bottom chat bar starts on and the Guided Generations bar starts off. Each has a switch in Customize ▸ Bars & Panels ▸ Bottom Bar (Show Bottom Chat Bar, Show Guided Generations Bar) and a Show or Hide item in the composer's Chat Actions menu. The Input History buttons follow the Guided Generations bar, but Quick Replies do not. On a phone the Extension Actions tray appears only when it has controls to show.
 - **The Single Shell Rule:** There is no Shell Style picker, and stored legacy `sb-theme` values are ignored.
+
+### Settings Pages
+
+Customize has at most 13 pages, at most 5 in each category. A separator divides the categories on desktop and phone. The categories have no headings and the separators hide during a search.
+
+- **App:** Appearance, Backgrounds & Effects, Interface, Bars & Panels.
+- **Chat:** Chat Style, Messages, Replies, Characters & Prompts.
+- **System:** Extensions, Data, Thumbnails, Server, Logs.
+
+A preference page has at most 25 visible rows, a group at most 10. A wrapper that holds several settings counts each. Editors, lists of data and logs do not count, so the row limits do not apply to Extensions, Logs, the Prompt Editor or the Agents dashboard.
+
+Backend keeps these page limits. The Sampling group has a limit of 13 rows for Chat Completion and 14 for Text Completion. The other groups keep the limit of 10.
+
+| Page | Chat Completion (OpenAI) | Text Completion (ooba) |
+|---|---:|---:|
+| Connections | 15 | 10 |
+| Sampling | 31 | 48 |
+| Presets | 32 | 30 |
+| Formatting | 14 | 19 |
+
+At a limit, in order:
+
+1. Put a new setting on the page of its subject while that page has room.
+2. If the page is full, move a group used only occasionally to a subpage, as GNOME Settings does with Night Light in Displays. The subpage opens in the content pane, one level deep, with a Back button. It has no subpage of its own. The sidebar stays as it is.
+3. A new page needs a new subject. If Customize is full, merge two short pages of one category first.
+4. If none of these fits, the maintainers decide whether System becomes a section of its own beside Backend and Customize.
+
+Only the maintainers raise a limit. A change to a limit changes this document and its test together.
+
+## Quick Switcher
+
+Patterns: [Menus and Popovers](DESIGN.md#menus-and-popovers), [Tabs and View Switchers](DESIGN.md#tabs-and-view-switchers) and [Search](DESIGN.md#search).
+
+- **Purpose:** It changes who the chat is with, or who the user is in it, without a page: personas, characters and groups in Roleplay, and personas only in Conversation mode, which has a list of its own for the rest. Editing, sorting and filing stay in the lists.
+- **Surface:** A popover of `360px`, at most `640px` or 66% of the window high, on the persona button of the bottom chat bar; a bottom sheet where menus are sheets. Where that button cannot be reached (Home, a settings page, a hidden chat bar), it is centred under the title of the top bar. While a search runs it keeps its height, so that no row moves under the pointer. **Deviation:** the HIG keeps a popover to about a third of the window; this one may be twice as high, because it lists a whole library and a short list would scroll for almost every choice. Review when libadwaita has a pattern for a switcher.
+- **Order:** The view switcher, the search field, the list, then Manage Folders. The list has Favorites, the folders and the rest, each in the order of its own page, and a section shares the open state of its folder with that page. It opens with the current item in the middle, and the folder of that item is open for the visit only.
+- **Rows:** A `32px` round picture, the name and the subtitle of the full list; the current item ends in a check mark. The row of the persona in use opens its Scenario Notes, when it has any, as check rows below it. Its subtitle line then says how many are on.
+- **Keys:** `Ctrl+J`, or `Command+J`, opens and closes it, also from the message box, which gets the focus back. The focus stays in the search field; Up, Down, Page Up and Page Down move the active row, Enter runs it, and Left and Right close and open a folder or the notes while the field is empty. On a touch device the field takes no focus on opening, so no keyboard covers the list.
 
 ## Side Panels
 

@@ -33,10 +33,6 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
         return onlineStatus;
     },
 }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/chrome.js', () => ({
-    isConversationStylesheetLoading: () => false,
-    setConversationInterfaceActive: jest.fn(),
-}));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/conversation-data-browser.js', () => ({
     conversationData: { setOpen: jest.fn(), chat: () => null, loadChat: jest.fn(async () => null) },
 }));
@@ -123,6 +119,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 }));
 
 const { CHROME_IDS } = await import('../../../public/scripts/sillybunny-conversation/constants.js');
+const refreshOptions = { stylesheetLoading: false, setActive: jest.fn() };
 
 describe('Conversation composer connection state', () => {
     beforeEach(() => {
@@ -148,7 +145,7 @@ describe('Conversation composer connection state', () => {
 
     test('disables sending with the exact offline placeholder', async () => {
         const { refreshConversationInterface } = await import('../../../public/scripts/sillybunny-conversation/interface.js');
-        refreshConversationInterface();
+        refreshConversationInterface(refreshOptions);
 
         expect(input.disabled).toBe(false);
         expect(input.placeholder).toBe('Not connected to API!');
@@ -158,7 +155,7 @@ describe('Conversation composer connection state', () => {
     test('enables sending with the normal placeholder when connected', async () => {
         onlineStatus = 'Connected';
         const { refreshConversationInterface } = await import('../../../public/scripts/sillybunny-conversation/interface.js');
-        refreshConversationInterface();
+        refreshConversationInterface(refreshOptions);
 
         expect(input.disabled).toBe(false);
         expect(input.placeholder).toBe('Type your message…');
@@ -171,7 +168,7 @@ describe('Conversation composer connection state', () => {
         conversationState.conversationUnavailableGroupId = 'group-1';
 
         const { refreshConversationInterface } = await import('../../../public/scripts/sillybunny-conversation/interface.js');
-        refreshConversationInterface();
+        refreshConversationInterface(refreshOptions);
 
         expect(input.disabled).toBe(true);
         expect(input.placeholder).toBe('This group has no eligible Conversation members yet…');
@@ -182,13 +179,13 @@ describe('Conversation composer connection state', () => {
         onlineStatus = 'Connected';
         openChat = { id: 'main', loaded: false };
         const { refreshConversationInterface } = await import('../../../public/scripts/sillybunny-conversation/interface.js');
-        refreshConversationInterface();
+        refreshConversationInterface(refreshOptions);
 
         expect(input.disabled).toBe(true);
         expect(send.disabled).toBe(true);
 
         openChat = { id: 'main', loaded: true };
-        refreshConversationInterface();
+        refreshConversationInterface(refreshOptions);
 
         expect(input.disabled).toBe(false);
         expect(send.disabled).toBe(false);
@@ -198,7 +195,7 @@ describe('Conversation composer connection state', () => {
         onlineStatus = 'Connected';
         conversationState.conversationUploadActive = true;
         const { refreshConversationInterface } = await import('../../../public/scripts/sillybunny-conversation/interface.js');
-        refreshConversationInterface();
+        refreshConversationInterface(refreshOptions);
 
         expect(input.disabled).toBe(false);
         expect(input.placeholder).toBe('Type your message…');
@@ -211,14 +208,14 @@ describe('Conversation composer connection state', () => {
         toolButtons = [tool];
         const { refreshConversationInterface } = await import('../../../public/scripts/sillybunny-conversation/interface.js');
         switching = true;
-        refreshConversationInterface();
+        refreshConversationInterface(refreshOptions);
 
         expect(input.disabled).toBe(true);
         expect(send.disabled).toBe(true);
         expect(tool.disabled).toBe(true);
 
         switching = false;
-        refreshConversationInterface();
+        refreshConversationInterface(refreshOptions);
 
         expect(input.disabled).toBe(false);
         expect(send.disabled).toBe(false);
@@ -232,7 +229,7 @@ describe('Conversation composer connection state', () => {
             conversationState.lastRenderedConversationKey = 'drawn-now';
         });
         const { refreshConversationInterface } = await import('../../../public/scripts/sillybunny-conversation/interface.js');
-        refreshConversationInterface();
+        refreshConversationInterface(refreshOptions);
 
         expect(swapComposerDraft).toHaveBeenCalledTimes(1);
         expect(swapComposerDraft).toHaveBeenCalledWith('drawn-before', 'drawn-now', '');
@@ -245,7 +242,7 @@ describe('Conversation composer connection state', () => {
             conversationState.lastRenderedConversationKey = 'drawn-now';
         });
         const { refreshConversationInterface } = await import('../../../public/scripts/sillybunny-conversation/interface.js');
-        refreshConversationInterface();
+        refreshConversationInterface(refreshOptions);
 
         expect(swapComposerDraft).toHaveBeenCalledWith('', 'drawn-now', 'conv_2');
     });
@@ -253,7 +250,7 @@ describe('Conversation composer connection state', () => {
     test('moves no draft while the workspace is closed, since nothing is drawn', async () => {
         conversationState.conversationWorkspaceOpen = false;
         const { refreshConversationInterface } = await import('../../../public/scripts/sillybunny-conversation/interface.js');
-        refreshConversationInterface();
+        refreshConversationInterface(refreshOptions);
 
         expect(swapComposerDraft).not.toHaveBeenCalled();
     });

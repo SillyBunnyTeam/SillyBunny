@@ -111,18 +111,18 @@ export function isAvatarInConversationGroup(avatar, groupId, { personaId = getCo
     return Boolean(avatar && group?.members.includes(avatar));
 }
 
-export function getConversationGroupIdForAvatar(avatar) {
+export function getConversationGroupIdForAvatar(avatar, { personaId = getConversationPersonaId() } = {}) {
     if (!avatar) {
         return null;
     }
 
     if (conversationState.conversationWorkspaceOpen) {
-        return conversationState.conversationSelectedGroupId && isAvatarInConversationGroup(avatar, conversationState.conversationSelectedGroupId)
+        return conversationState.conversationSelectedGroupId && isAvatarInConversationGroup(avatar, conversationState.conversationSelectedGroupId, { personaId })
             ? conversationState.conversationSelectedGroupId
             : null;
     }
 
-    return selected_group && isAvatarInConversationGroup(avatar, selected_group) ? String(selected_group) : null;
+    return selected_group && isAvatarInConversationGroup(avatar, selected_group, { personaId }) ? String(selected_group) : null;
 }
 
 /**

@@ -65,10 +65,11 @@ async function guardWrites(page, baseURL) {
 }
 
 /**
- * The intercepted settings for a boot. `motion` turns animations on; `fontScale` is the app's own text scale. `guard` is off
- * for a boot that reads the account the way Home does, which the guard of the misc fixture would cut off.
+ * The intercepted settings for a boot. `motion` turns animations on; `fontScale` is the app's own text scale; `guidedBar` shows
+ * the Guided Generations bar. `guard` is off for a boot that reads the account the way Home does, which the guard of the misc
+ * fixture would cut off.
  */
-async function prepareBoot(page, baseURL, { motion = false, fontScale = 1, guard = true } = {}) {
+async function prepareBoot(page, baseURL, { motion = false, fontScale = 1, guidedBar = false, guard = true } = {}) {
     if (guard) await guardWrites(page, baseURL);
     const context = { destructiveRequests: [] };
     await page.route('**/api/cookies/clear', route => {
@@ -80,6 +81,7 @@ async function prepareBoot(page, baseURL, { motion = false, fontScale = 1, guard
         configureSettings(settings) {
             settings.power_user.reduced_motion = !motion;
             settings.power_user.font_scale = fontScale;
+            if (guidedBar) settings.extension_settings['guided-generations'] = { showActionButtonContainer: true };
         },
         reducedMotion: motion ? 'no-preference' : 'reduce',
     };
@@ -251,7 +253,7 @@ async function openCharacterList(page) {
     await page.locator('#sb-character-toggle').focus();
     await pressKey(page, 'Enter');
     await openPage(page, 'characters:characters');
-    await expect(page.locator('.sb-character-list [data-action-id="more"]')).toBeVisible();
+    await expect(page.locator('#rm_characters_block .sb-character-list [data-action-id="more"]')).toBeVisible();
 }
 
 /** Chooses a row of the action menu that the opener just pressed, with Enter on the row. */
@@ -264,7 +266,7 @@ async function chooseMenuItem(page, name) {
 }
 
 async function openCharacterListMenu(page) {
-    const trigger = page.locator('.sb-character-list [data-action-id="more"]');
+    const trigger = page.locator('#rm_characters_block .sb-character-list [data-action-id="more"]');
     await trigger.focus();
     await pressKey(page, 'Enter');
     return trigger;

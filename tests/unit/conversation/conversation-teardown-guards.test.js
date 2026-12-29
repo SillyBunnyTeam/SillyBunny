@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 
@@ -246,10 +247,7 @@ await jest.unstable_mockModule(pub('scripts/utils.js'), () => ({
 await jest.unstable_mockModule(pub('scripts/world-info.js'), () => ({
     world_names: [],
 }));
-await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-    t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (values[index] ?? ''), ''),
-    translate: value => value,
-}));
+await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
 await jest.unstable_mockModule(pub('scripts/sillybunny-action-menu.js'), () => ({
     openPopover,
     openActionMenu,
@@ -334,10 +332,8 @@ await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/details/acti
 await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/pickers.js'), () => ({
     editUserPersonaStatus: jest.fn(),
     hideConversationPickers: jest.fn(),
-    renderConversationPersonaPicker: jest.fn(),
     toggleStartDirectConversationPicker: jest.fn(),
     toggleConversationGroupPicker: jest.fn(),
-    togglePersonaPicker: jest.fn(),
     toggleUserStatusPicker: jest.fn(),
     updateUserFooter: jest.fn(() => {
         if (mockEnv.failUserFooter) {
@@ -368,8 +364,8 @@ const { sendAutomaticMessage } = await import(pub('scripts/sillybunny-conversati
 const { processSendQueue } = await import(pub('scripts/sillybunny-conversation/send-queue.js'));
 const {
     buildConversationSystemPrompt,
-    scheduleConversationMemorySummary,
 } = await import(pub('scripts/sillybunny-conversation/prompt.js'));
+const { scheduleConversationMemorySummary } = await import(pub('scripts/sillybunny-conversation/memory-summary.js'));
 const { showLostReplyNotice } = await import(pub('scripts/sillybunny-conversation/reply-events-browser.js'));
 const { bindReactionChips } = await import(pub('scripts/sillybunny-conversation/reactions-ui.js'));
 const detailsWindow = await import(pub('scripts/sillybunny-conversation/details/window.js'));

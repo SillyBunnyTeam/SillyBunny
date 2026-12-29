@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 const originalMatchMedia = window.matchMedia;
 const originalRequestAnimationFrame = window.requestAnimationFrame;
@@ -26,7 +27,7 @@ afterEach(() => {
 describe('side-panel.js custom-style invalidation and lazy probe fallback', () => {
     test('invalidates cached root metrics on #custom-style edits and falls back to a contain:strict probe on document.body for unsupported units', async () => {
         jest.resetModules();
-        await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: parts => parts.join(''), translate: value => value }));
+        await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
         await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({
             closeActionMenu: jest.fn(),
             isActionMenuOpen: () => false,

@@ -6,7 +6,8 @@ import { createCharacterAvatar } from '../avatars.js';
 import { routineToText, textToRoutine } from '../details-logic.js';
 import { createGroup, createPage, createPillButton, el } from '../page-kit.js';
 import { AVAILABILITY_COPY } from '../../constants.js';
-import { getRoutine, getStatusOverride, regenerateRoutine, setRoutineEnabled, setRoutineText, setStatusOverride } from '../../schedule.js';
+import { getRoutine, getStatusOverride, setRoutineText, setStatusOverride } from '../../schedule.js';
+import { regenerateRoutine, setRoutineEnabled } from '../../routine-generation.js';
 import { getTalkativeness } from '../../talkativeness.js';
 
 const AUTOMATIC = 'auto';

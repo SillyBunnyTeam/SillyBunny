@@ -18,7 +18,13 @@ async function submitChatInput(page) {
 inEngines(() => {
     test.describe('chat send scroll', () => {
         test('scrolls to the latest user message immediately after send', async ({ page }) => {
-            await openReadyChat(page, { chatSaveDelayMs: 1200, writes: 'real' });
+            await openReadyChat(page, {
+                chatSaveDelayMs: 1200,
+                writes: 'stubbed',
+                settings(settings) {
+                    settings.extension_settings['guided-generations'] = { showActionButtonContainer: true };
+                },
+            });
 
             await installSyntheticLongChat(page, { messageCount: 12 });
 

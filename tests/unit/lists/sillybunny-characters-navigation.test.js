@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions are synchronous. */
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 const characters = [{ avatar: 'Bob.png' }, { avatar: 'Alice.png' }];
 const groups = [{ id: 'qa-group' }];
@@ -55,7 +56,7 @@ await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => (
     restoreGroupEditorListState,
     selected_group: 'qa-group',
 }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: strings => strings.join('') }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/navigation.js', () => ({ confirmActiveEditorLeave, isLeaveGuarded: () => false }));
 
 const { objectNavigation, createObjectNavigation } = await import('../../../public/scripts/sillybunny-editor/object-navigation.js');
@@ -108,7 +109,7 @@ beforeEach(() => {
                 <form id="form_create"><div class="sb-editor-sheet__content"></div></form>
             </div>
         </div>
-        <div id="PersonaManagement"><div class="sb-persona-editor" data-persona-avatar-id="persona.png"><div class="sb-persona-entry-body"></div></div></div>
+        <div class="sb-persona-editor" data-persona-avatar-id="persona.png"><div class="sb-persona-entry-body"></div></div>
         <div id="sb-settings-tab-list"><button data-sb-settings-tab="editor" aria-selected="false"></button></div>`;
     jest.spyOn(document.getElementById('rm_ch_create_block'), 'getClientRects').mockReturnValue([{}]);
 });
@@ -137,7 +138,7 @@ function deferred() {
 
 describe('character and group editor destinations', () => {
     test('registers both editor and list destinations and binds top-level clearing once', () => {
-        expect(registrations.map(([kind]) => kind)).toEqual(['character-editor', 'group-editor', 'character-list', 'group-list', 'world-info', 'persona-editor']);
+        expect(registrations.map(([kind]) => kind)).toEqual(['character-editor', 'group-editor', 'character-list', 'group-list', 'world-info', 'persona-editor', 'persona-create']);
         expect(bindings).toEqual([['[data-sb-character-tab]:not([aria-selected="true"]), [data-sb-settings-tab]:not([aria-selected="true"])']]);
         expect(characterEditor.exists('Alice.png')).toBe(true);
         expect(characterEditor.exists('deleted.png')).toBe(false);
@@ -550,7 +551,10 @@ describe('World Info and Persona destinations', () => {
         row.tabIndex = 0;
         row.scrollIntoView = jest.fn();
         list.append(row);
-        document.body.append(list);
+        const listPage = document.createElement('div');
+        listPage.id = 'rm_characters_block';
+        listPage.append(list);
+        document.body.append(listPage);
         expect(await characterEditor.open({ kind: 'character-editor', id: 'Bob.png' }, { restore: { scrollTop: 12 }, ...currentRoute })).toBe(true);
         expect(selectCharacterById).not.toHaveBeenCalled();
         expect(openGroupMemberDefinition).not.toHaveBeenCalled();
@@ -562,7 +566,7 @@ describe('World Info and Persona destinations', () => {
 
     test('inactive-character Back clears hiding filters and finds the stable avatar beyond duplicate names on page one', async () => {
         characters[0].name = characters[1].name = 'Duplicate';
-        document.body.insertAdjacentHTML('beforeend', '<div id="rm_characters_block"><button class="clearAllFilters"></button></div><div class="sb-character-list"><div class="sb-list-show-more"><button class="sb-list-show-more__button"></button></div></div>');
+        document.body.insertAdjacentHTML('beforeend', '<div id="rm_characters_block"><button class="clearAllFilters"></button><div class="sb-character-list"><div class="sb-list-show-more"><button class="sb-list-show-more__button"></button></div></div></div>');
         const clear = jest.fn();
         document.querySelector('.clearAllFilters').addEventListener('click', clear);
         restoreCharacterListState.mockImplementation(async snapshot => {

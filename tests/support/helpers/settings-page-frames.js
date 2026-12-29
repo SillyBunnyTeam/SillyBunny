@@ -126,6 +126,13 @@ export const PREFERENCE_PAGES = [
     { id: 'sampling', shell: 'left' },
     { id: 'context', shell: 'left' },
     { id: 'appearance', shell: 'right' },
+    { id: 'backgrounds', shell: 'right' },
+    { id: 'bars', shell: 'right' },
+    { id: 'chat-style', shell: 'right' },
+    { id: 'replies', shell: 'right' },
+    { id: 'characters-prompts', shell: 'right' },
+    { id: 'thumbnails', shell: 'right' },
+    { id: 'server', shell: 'right' },
     { id: 'messages', shell: 'right' },
     { id: 'data-security', shell: 'right' },
     { id: 'logs', shell: 'right' },
@@ -139,6 +146,14 @@ export async function readPreferencePage(page, { id, shell }) {
     return read;
 }
 
+/** Turns Grid view of the characters on or off, without saving the choice. */
+function showCharacterGrid(page, isGrid) {
+    return page.evaluate(async isGrid => {
+        (await import('/scripts/power-user.js')).power_user.charListGrid = isGrid;
+        document.body.classList.toggle('charListGrid', isGrid);
+    }, isGrid);
+}
+
 export async function readWidePages(page) {
     const reads = {};
     await openHosted(page, 'left', 'editor');
@@ -148,18 +163,18 @@ export async function readWidePages(page) {
     await expect(page.locator('[data-sb-panel="agents"] .ica-agents-editor')).toBeVisible();
     reads.agents = await readFrame(page, { frame: '[data-sb-panel="agents"] .ica-agents-editor', container: '[data-sb-panel="agents"] > .sb-shell-panel-scroller' });
     const characters = [
-        ['characters', '.sb-character-list'], ['groups', '.sb-character-list'], ['world-info', '.sb-wi-editor'], ['persona', '.sb-persona-editor'],
+        ['characters', '#rm_characters_block .sb-character-list'], ['groups', '#rm_characters_block .sb-character-list'], ['world-info', '.sb-wi-editor'], ['persona', '.sb-persona-list'],
     ];
     for (const [tab, frame] of characters) {
         await openCharactersTab(page, tab);
         await expect(page.locator(`#right-nav-panel ${frame}`).first()).toBeVisible();
         reads[tab] = await readFrame(page, { frame: `#right-nav-panel ${frame}`, container: '#right-nav-panel > .scrollableInner' });
     }
-    await page.evaluate(() => document.body.classList.add('charListGrid'));
+    await showCharacterGrid(page, true);
     await openCharactersTab(page, 'characters');
     await expect(page.locator('#rm_print_characters_block')).toHaveCSS('display', 'grid');
-    reads.charactersGrid = await readFrame(page, { frame: '#right-nav-panel .sb-character-list', container: '#right-nav-panel > .scrollableInner' });
-    await page.evaluate(() => document.body.classList.remove('charListGrid'));
+    reads.charactersGrid = await readFrame(page, { frame: '#rm_characters_block .sb-character-list', container: '#right-nav-panel > .scrollableInner' });
+    await showCharacterGrid(page, false);
     await openCharacterEditor(page);
     reads.characterEditor = await readFrame(page, { frame: '#form_create', container: '#right-nav-panel > .scrollableInner' });
     return reads;

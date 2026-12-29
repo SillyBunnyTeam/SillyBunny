@@ -168,7 +168,6 @@ export function createBackendPanelsController({
     createBackendPromptGroup,
     getShellState,
     getCurrentMainApiValue,
-    isShellTabOpen,
     openShell,
     getAppearanceModule,
     getBackendPagesModule,
@@ -180,11 +179,11 @@ export function createBackendPanelsController({
 
     function syncBackgroundSettingsSection() {
         const appearanceModule = getAppearanceModule();
-        const appearance = document.getElementById(SB_USER_SETTINGS_CONTAINER_IDS.appearance);
+        const backgrounds = document.getElementById(SB_USER_SETTINGS_CONTAINER_IDS.backgrounds);
         const gallery = document.getElementById('backgrounds-button');
-        if (!appearanceModule || !(appearance instanceof HTMLElement) || !(gallery instanceof HTMLElement)) return;
+        if (!appearanceModule || !(backgrounds instanceof HTMLElement) || !(gallery instanceof HTMLElement)) return;
 
-        let section = appearance.querySelector('#sb-background-settings-section');
+        let section = backgrounds.querySelector('#sb-background-settings-section');
         let changed = false;
         if (!(section instanceof HTMLElement)) {
             const group = appearanceModule.createAppearanceGroup({
@@ -198,7 +197,7 @@ export function createBackendPanelsController({
             heading.id = 'sb-background-settings-heading';
             group.group.setAttribute('aria-labelledby', heading.id);
             section = group.section;
-            appearance.append(section);
+            backgrounds.append(section);
             changed = true;
         }
 
@@ -470,6 +469,8 @@ export function createBackendPanelsController({
         for (const group of groups) {
             if (group.hidden) group.hidden = false;
         }
+        // An unopened page has no boxes. Search still needs its groups until activation can measure them.
+        if (!hasRenderedBox(formatting)) return;
         const empty = groups.filter(group => ![...group.querySelectorAll('input, select, textarea, button, .menu_button')]
             .some(control => control instanceof HTMLElement && hasRenderedBox(control)));
         for (const group of empty) group.hidden = true;
@@ -612,9 +613,11 @@ export function createBackendPanelsController({
             if (group.hidden !== hidden) group.hidden = hidden;
             if (hidesWhenEmpty && !hidden) measured.push(group);
         }
-        const emptyGroups = measured.filter(group => ![...group.querySelectorAll('input:not([type="hidden"]), select, textarea, button, .menu_button')]
-            .some(control => control instanceof HTMLElement && hasRenderedBox(control)));
-        for (const group of emptyGroups) group.hidden = true;
+        if (hasRenderedBox(panel)) {
+            const emptyGroups = measured.filter(group => ![...group.querySelectorAll('input:not([type="hidden"]), select, textarea, button, .menu_button')]
+                .some(control => control instanceof HTMLElement && hasRenderedBox(control)));
+            for (const group of emptyGroups) group.hidden = true;
+        }
         const tab = getShellState('left')?.tabs.get('prompting');
         if (tab) tab.searchIndex = null;
     }
@@ -642,7 +645,7 @@ export function createBackendPanelsController({
                 replyPrefixBody.append(startReplyWith);
             }
             orderGroups();
-            if (isShellTabOpen('left', 'context')) updateFormattingGroupVisibility(formatting);
+            updateFormattingGroupVisibility(formatting);
             return;
         }
 

@@ -1,7 +1,8 @@
 /** @jest-environment jsdom */
 import { afterEach, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: parts => parts.join('') }));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/picker.js', () => ({
     closePicker: jest.fn(),
     isPickerOpen: () => false,

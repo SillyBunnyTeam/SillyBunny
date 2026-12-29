@@ -1,16 +1,14 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom uses synchronous DOM assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { jest, describe, test, expect, beforeAll, afterAll, afterEach, beforeEach } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SETTINGS_COPY } from '../../support/helpers/copy-settings.js';
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((out, string, index) => out + string + (index < values.length ? values[index] : ''), ''),
-    translate: value => value,
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-motion.js', () => ({
     animateHeightFrom: jest.fn(),
     animateIn: jest.fn(),
@@ -220,6 +218,16 @@ describe('Data & Security groups', () => {
         expect(built.report.hidden).toBe(true);
         expect(built.note.matches('.ds-row.sb-server-note.sb-import-note')).toBe(true);
         expect(built.card.querySelector('.ds-row-entry__caption code').textContent).toBe('data');
+    });
+
+    test('Import & Restore has no path field where the folder actions open a picker', () => {
+        const built = buildImportGroup({ picksFolder: true });
+
+        expect(built.pathInput).toBeNull();
+        expect(built.card.querySelector('input:not([type="file"])')).toBeNull();
+        expect(built.folderPane.textContent).toContain('Import From Folder');
+        expect(built.folderPane.textContent).not.toContain('Paste');
+        expect(built.folderRows).toEqual([built.folderPane, built.folderButton, built.syncButton]);
     });
 });
 

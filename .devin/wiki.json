@@ -93,7 +93,7 @@
         {
             "title": "Layered shell, Home, Characters and search",
             "parent": "Frontend boot, build and service worker",
-            "purpose": "The layered shell that `docs/PRODUCT.md` defines: the top bar and settings pages (`public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-tabs/`, `public/scripts/sillybunny-settings-subpage.js`, `public/scripts/sillybunny-settings-search.js`), Home (`public/scripts/sillybunny-home/`), the Characters page (`public/scripts/sillybunny-characters-navigation.js`), global search (`public/scripts/sillybunny-search-entities.js`) and the mobile bottom bar (`public/scripts/sillybunny-mobile-bottom-bar.js`)."
+            "purpose": "The layered shell that `docs/PRODUCT.md` defines: the top bar and settings pages (`public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-tabs/`, `public/scripts/sillybunny-settings-subpage.js`, `public/scripts/sillybunny-settings-search.js`), Home (`public/scripts/sillybunny-home/`), the Characters page (`public/scripts/sillybunny-characters-navigation.js`), global search (`public/scripts/sillybunny-search-entities.js`), the quick switcher (`public/scripts/sillybunny-switcher/`) and the mobile bottom bar (`public/scripts/sillybunny-mobile-bottom-bar.js`)."
         },
         {
             "title": "Design system and stylesheets",
@@ -139,7 +139,7 @@
         },
         {
             "title": "World Info and personas",
-            "purpose": "Lorebooks and how their entries are scanned and inserted (`public/scripts/world-info.js`, `src/endpoints/worldinfo.js`), the World Info editor (`public/scripts/sillybunny-world-info-editor.js`), and personas (`public/scripts/personas.js`, `public/scripts/sillybunny-persona-editor.js`)."
+            "purpose": "Lorebooks and how their entries are scanned and inserted (`public/scripts/world-info.js`, `src/endpoints/worldinfo.js`), the World Info editor (`public/scripts/sillybunny-world-info-editor.js`), and personas (`public/scripts/personas.js`, `public/scripts/sillybunny-persona-list.js`, `public/scripts/sillybunny-persona-editor.js`)."
         },
         {
             "title": "Conversation mode",

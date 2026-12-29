@@ -117,6 +117,7 @@ inEngines(() => {
             expect(classes).toEqual({
                 'right:interface': 'preference', 'left:connections': 'preference', 'left:prompting': 'preference', 'left:sampling': 'preference',
                 'left:context': 'preference', 'right:appearance': 'preference', 'right:messages': 'preference', 'right:data-security': 'preference',
+                'right:backgrounds': 'preference', 'right:bars': 'preference', 'right:chat-style': 'preference', 'right:replies': 'preference', 'right:characters-prompts': 'preference', 'right:thumbnails': 'preference', 'right:server': 'preference',
                 'right:logs': 'preference', 'right:extensions': 'preference', 'left:editor': 'wide', 'left:agents': 'wide',
                 'characters:characters': 'wide', 'characters:groups': 'wide', 'characters:world-info': 'wide', 'characters:persona': 'wide',
                 'characters:import': 'preference', 'characters:editor': 'wide',
@@ -520,13 +521,13 @@ inEngines(() => {
                     ['characters', '#right-nav-panel .sb-character-list'],
                     ['groups', '#right-nav-panel .sb-character-list'],
                     ['world-info', '#right-nav-panel .sb-wi-editor'],
-                    ['persona', '#right-nav-panel .sb-persona-editor'],
+                    ['persona', '#right-nav-panel .sb-persona-list'],
                 ]) {
                     await openCharactersTab(page, tab);
                     await checkWide(`Characters:${tab}`, selector);
                 }
 
-                await page.locator('#right-nav-panel .sb-persona-row').first().click();
+                await page.locator('#right-nav-panel .sb-persona-row [aria-label="Edit"]').first().click();
                 await expect(page.locator('#right-nav-panel .sb-persona-entry')).toBeVisible();
                 await checkWide('Persona detail', '#right-nav-panel .sb-persona-editor');
 

@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
 let menuOptions;
@@ -31,9 +32,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-sheet.js', ()
         },
     }),
 }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 const settingsFolders = await import('../../../public/scripts/sillybunny-folders.js');
 const { createFolderManager } = await import('../../../public/scripts/sillybunny-folder-manager.js');

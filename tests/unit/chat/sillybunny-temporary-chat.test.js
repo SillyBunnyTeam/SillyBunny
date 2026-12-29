@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { TC_COPY } from '../../support/helpers/copy-temporary-chat.js';
 
@@ -27,7 +28,7 @@ await jest.unstable_mockModule('../../../public/script.js', () => script);
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/dialog.js', () => ({ openAlert }));
 await jest.unstable_mockModule('../../../public/scripts/RossAscends-mods.js', () => ({ humanizedDateTime: () => '2026-01-01@00h00m00s000ms' }));
 await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({ uuidv4: () => 'fixed-integrity' }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: (strings, ...values) => String.raw({ raw: strings }, ...values) }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/state.js', () => ({ conversationState: conversation }));
 
 const temporary = await import('../../../public/scripts/sillybunny-temporary-chat.js');

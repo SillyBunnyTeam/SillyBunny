@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { fileURLToPath } from 'node:url';
 
 import { importConnectionManagerModule } from '../../support/util/connection-manager-harness.js';
@@ -20,7 +21,7 @@ await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({
     extension_settings: {},
     openThirdPartyExtensionMenu: jest.fn(),
 }));
-await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({ t: s => s.join('') }));
+await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
 await jest.unstable_mockModule(pub('scripts/openai.js'), () => ({
     isCustomConnectionTransition: jest.fn(() => false),
     chat_completion_sources: { CUSTOM: 'custom' },

@@ -393,7 +393,6 @@ const MOBILE_DOCUMENT_PAN_GUARD_SELECTOR = [
     '#qr--bar',
     '#rightSendForm',
     '#sb-bottom-chat-bar',
-    '#sb-persona-picker',
     '#select2-sb-bottom-chat-select-container',
     '[aria-labelledby="select2-sb-bottom-chat-select-container"]',
     '.select2-selection',
@@ -420,7 +419,6 @@ const MOBILE_DOCUMENT_PAN_HORIZONTAL_SCROLL_SELECTOR = [
     '#qr--bar',
     '#sb-bottom-chat-secondary-row',
     '.sb-bottom-chat-secondary-row',
-    '#sb-persona-picker',
     '.group_speaker_list',
     '.sb-shell-nav',
     '.sb-settings-tabs-nav',
@@ -814,7 +812,8 @@ export function resolveMobileViewportKeyboardSyncPlan() {
 
 /**
  * Whether a coordinator frame came only from the visual viewport (the keyboard rising or falling, a pan, a pinch,
- * a host IME inset) while the layout viewport kept its size. A window resize or a rotation takes the full plan.
+ * a host IME inset) or a focus transition that flips browser keyboard state while the layout viewport kept its size.
+ * A window resize or a rotation takes the full plan.
  * @param {object} [meta] Coordinator frame metadata.
  * @returns {boolean}
  */
@@ -829,7 +828,7 @@ export function isKeyboardOnlyViewportChange(meta) {
         return false;
     }
 
-    return Array.from(sources).every(source => source === 'visualViewport');
+    return Array.from(sources).every(source => source === 'visualViewport' || source === 'focus');
 }
 
 /**

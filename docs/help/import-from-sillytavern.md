@@ -12,9 +12,11 @@ We suggest backing up your SillyBunny data first. Be mindful that a full import 
 
 If SillyTavern is on the same computer, import from its folder:
 
-1. Open **Customize ▸ Data & Security**.
+1. Open **Customize ▸ Data**.
 2. Under **Import & Restore**, type your SillyTavern folder's path in **Import From Folder Path**. You can give the install folder, its `data` folder, or one user's folder.
 3. Select **Import Folder**.
+
+In the Android app, select **Import Folder**, then choose your SillyTavern folder. If you use Termux, open the menu in Android's folder picker and select **Termux** first.
 
 If SillyTavern is on a different computer, import from a backup:
 

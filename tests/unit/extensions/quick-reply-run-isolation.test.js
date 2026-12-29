@@ -1,3 +1,4 @@
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 
 // Seed minimal localStorage so i18n module load stays quiet in Node Jest.
@@ -53,7 +54,7 @@ await jest.unstable_mockModule('../../../public/lib.js', () => ({
     initLibraryShims: jest.fn(),
 }));
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: (strings, ...values) => String.raw({ raw: strings }, ...values) }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 await jest.unstable_mockModule('../../../public/script.js', () => ({
     characters: mockCharacters,

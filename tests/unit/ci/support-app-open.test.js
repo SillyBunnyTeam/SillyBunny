@@ -10,7 +10,7 @@ import { createFakePage } from '../../support/util/fake-page.js';
 /** Every `SillyBunnyShell.openTab(shell, tab)` of the specs and the registry that names a page of the shell. */
 const PAGES_THAT_SPECS_OPEN = [
     'left:connections', 'left:sampling', 'left:prompting', 'left:editor', 'left:context', 'left:agents',
-    'right:appearance', 'right:extensions', 'right:interface', 'right:messages', 'right:data-security', 'right:logs',
+    'right:appearance', 'right:backgrounds', 'right:interface', 'right:bars', 'right:chat-style', 'right:messages', 'right:replies', 'right:characters-prompts', 'right:extensions', 'right:data-security', 'right:thumbnails', 'right:server', 'right:logs',
     'characters:characters', 'characters:groups', 'characters:editor', 'characters:world-info', 'characters:persona', 'characters:import',
 ];
 
@@ -24,7 +24,7 @@ describe('openPage() ids', () => {
 
     test.each([
         ['an alias that the shell reads as the page last shown', 'left:api'],
-        ['a tab that no shell has', 'right:backgrounds'],
+        ['a tab that no shell has', 'right:unknown'],
         ['a page of the wrong shell', 'left:appearance'],
         ['a shell with no tab', 'right'],
         ['a bare tab name', 'appearance'],

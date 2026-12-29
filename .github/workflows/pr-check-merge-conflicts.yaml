@@ -3,6 +3,7 @@ name: ⚔️ Check Merge Conflicts
 on:
   # So that PRs touching the same files as the push are updated
   push:
+  # SillyBunny: replaces pull_request_target with scheduled and manual scans, omits the SillyTavern repo guard, falls back to github.token when app credentials are unset, comments on conflicts, and pins newer action SHAs.
   # Non-push events scan every open PR, so this clears `dirtyLabel` once conflicts are resolved,
   # including on fork PRs. Replaces `pull_request_target`, which GitHub blocks by default on public repos from 2026-11-02.
   schedule:
@@ -42,7 +43,7 @@ jobs:
         id: app
         # Create a GitHub App token
         # https://github.com/marketplace/actions/create-github-app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.ST_BOT_CLIENT_ID }}
           private-key: ${{ secrets.ST_BOT_PRIVATE_KEY }}

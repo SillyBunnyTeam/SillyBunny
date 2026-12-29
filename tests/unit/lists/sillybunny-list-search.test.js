@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom tests use test.each and synchronous DOM assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
 const mockPlay = jest.fn();
@@ -14,9 +15,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-motion.js', (
     MOTION_SLOW: 300,
 }));
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((out, string, index) => out + string + (index < values.length ? values[index] : ''), ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 const { createListSearch } = await import('../../../public/scripts/sillybunny-editor/list-search.js');
 

@@ -1,6 +1,7 @@
 /**
  * @jest-environment jsdom
  */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 
@@ -20,9 +21,7 @@ function createElement(tagName, { id = '', className = '', text = '', html = '',
 
 async function createController(overrides = {}) {
     jest.resetModules();
-    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-        t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (values[index] ?? ''), ''),
-    }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/dialog.js'), () => ({
         openAlert: jest.fn(async () => 'cancel'),
     }));

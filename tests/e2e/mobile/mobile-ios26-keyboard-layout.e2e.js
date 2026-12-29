@@ -5,6 +5,7 @@ import { inEngines } from '../../support/engines.js';
 
 const readPublic = rel => readFileSync(new URL(`../../../public/${rel}`, import.meta.url), 'utf8');
 const safariUA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1';
+const ipadUA = safariUA.replace('iPhone; CPU iPhone OS 18_7 like Mac OS X', 'Macintosh; Intel Mac OS X 10_15_7');
 const controlsClass = /\bsb-ios-composer-keyboard-controls-active\b/;
 
 const NOOP_PROXY_SNIPPET = `
@@ -298,6 +299,42 @@ inEngines(() => {
         expect(errors).toEqual([]);
     });
 
+    // Safari on iOS takes the pan off `innerHeight`, so at the end of the pan `innerHeight` equals the visible height. Firefox for iOS sends no `Version/` token, so it takes the legacy path.
+    for (const { name, userAgent, width = 390, platform = 'iPhone' } of [
+        { name: 'Safari 27', userAgent: safariUA.replace('Version/26.1', 'Version/27.3.1') },
+        { name: 'Firefox for iOS', userAgent: safariUA.replace('Version/26.1', 'FxiOS/162.1') },
+        { name: 'Safari on an iPad, above the phone layout', width: 1024, platform: 'MacIntel', userAgent: ipadUA },
+    ]) {
+        test(`${name}: the composer stays in the visible area while the browser pans the page above the keyboard`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            const errors = await mountFixture(page, { platform, userAgent });
+            await page.evaluate(() => {
+                const fullHeight = window.innerHeight;
+                Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => fullHeight - window.visualViewport.offsetTop });
+            });
+            const textarea = page.locator('#send_textarea');
+            await textarea.focus();
+
+            for (const offsetTop of [150, 344]) {
+                await setVisualViewport(page, 500, offsetTop, 'scroll');
+                await expect.poll(async () => {
+                    const { y, height } = await page.locator('#form_sheld').boundingBox();
+                    return Math.abs(offsetTop + 500 - (y + height));
+                }, { message: `the composer rests on the keyboard at a pan of ${offsetTop}px` }).toBeLessThanOrEqual(2);
+                expect((await textarea.boundingBox()).y).toBeGreaterThanOrEqual(offsetTop);
+                expect((await page.locator('#sheld').boundingBox()).y, 'the top of the shell follows the pan').toBeGreaterThanOrEqual(offsetTop);
+            }
+
+            await textarea.evaluate(node => node.blur());
+            await setVisualViewport(page, 844);
+            await expect.poll(async () => {
+                const { y, height } = await page.locator('#form_sheld').boundingBox();
+                return Math.abs(844 - (y + height));
+            }).toBeLessThanOrEqual(2);
+            expect(errors).toEqual([]);
+        });
+    }
+
     test('settings follow the visual bottom and keep the final field reachable after viewport panning', async ({ page }) => {
         const errors = await mountFixture(page);
         await page.locator('#sb-settings-page').evaluate(panel => panel.removeAttribute('hidden'));
@@ -340,7 +377,7 @@ inEngines(() => {
 
     for (const scenario of [
         { name: 'legacy iOS phone', width: 390, platform: 'iPhone', userAgent: safariUA.replace('Version/26.1', 'Version/18.7'), inset: '304px' },
-        { name: 'wide modern iPad', width: 900, platform: 'MacIntel', userAgent: safariUA.replace('iPhone; CPU iPhone OS 18_7 like Mac OS X', 'Macintosh; Intel Mac OS X 10_15_7'), inset: '304px' },
+        { name: 'wide modern iPad', width: 900, platform: 'MacIntel', userAgent: ipadUA, inset: '304px' },
         { name: 'non-iOS phone', width: 390, platform: 'Linux armv8l', userAgent: 'Chrome/140.0', inset: '0px' },
     ]) {
         test(`${scenario.name} retains its keyboard inset policy without composer controls padding`, async ({ page }) => {

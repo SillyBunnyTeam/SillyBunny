@@ -5,7 +5,7 @@ import { bootApp } from '../../support/app/boot.js';
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
-async function openSearch(page, baseURL, query = 'button size') {
+async function openSearch(page, baseURL, query = 'button size', groupName = 'Customize · Interface') {
     const origin = new URL(baseURL).origin;
     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(new URL(baseURL).hostname);
     let version = Date.now();
@@ -44,7 +44,7 @@ async function openSearch(page, baseURL, query = 'button size') {
     await expect(page.locator('#sb-settings-page')).toBeHidden();
     await page.locator('#sb-topbar-search-toggle').click();
     await page.locator('#sb-universal-search input').fill(query);
-    return page.locator('#sb-universal-search-results').getByRole('group', { name: 'Customize · Interface', exact: true });
+    return page.locator('#sb-universal-search-results').getByRole('group', { name: groupName, exact: true });
 }
 
 // The Desktop and Mobile groups each hold a button size, so the search offers only the one for the layout in use.
@@ -75,12 +75,12 @@ for (const [device, width] of [['Desktop', 1440], ['Mobile', 390]]) {
     test(`cold global search offers the one Bottom Bar switch at ${device} width`, async ({ page, baseURL }) => {
         test.setTimeout(60000);
         await page.setViewportSize({ width, height: 1000 });
-        const group = await openSearch(page, baseURL, 'Show Bottom Chat Bar');
+        const group = await openSearch(page, baseURL, 'Show Bottom Chat Bar', 'Customize · Bars & Panels');
         await expect(group.getByRole('option', { name: /Show Bottom Chat Bar/ })).toHaveCount(1);
         await group.getByRole('option', { name: 'Bottom Bar Show Bottom Chat Bar Jump to setting', exact: true }).click();
         await expect(page.locator('#sb-desktop-bottom-bar-visible-input')).toBeVisible();
         await expect(page.locator('#sb-desktop-bottom-bar-visible-input')).toBeInViewport();
-        await expect(page.locator('button[data-sb-settings-tab="interface"]')).toHaveAttribute('aria-selected', 'true');
+        await expect(page.locator('button[data-sb-settings-tab="bars"]')).toHaveAttribute('aria-selected', 'true');
     });
 }
 

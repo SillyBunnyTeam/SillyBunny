@@ -46,7 +46,7 @@ import { holdEditorsUntilStyled } from './sillybunny-editor/list-shell.js';
 import { objectNavigation } from './sillybunny-editor/object-navigation.js';
 import { adoptExpanderRow, adoptEditorFields, createDefinitionsReveal, createExpanderRow, createRow } from './sillybunny-editor/rows.js';
 import { adoptTagField } from './sillybunny-editor/tag-filter-menu.js';
-import { createSelectRow } from './sillybunny-editor/select-row.js';
+import { createSelectRow, replaceSelectOptions } from './sillybunny-editor/select-row.js';
 import { reconcileRows } from './sillybunny-editor/list-rows.js';
 import { getFolderId, getFolders, setFolder, subscribe as subscribeFolders } from './sillybunny-folders.js';
 import './sillybunny-characters-navigation.js';
@@ -254,7 +254,7 @@ function _mountFolderField() {
     const select = document.createElement('select');
     select.id = 'character_folder';
     select.setAttribute('aria-label', t`Folder`);
-    fillFolderSelect(select, folderOptions());
+    replaceSelectOptions(select, folderOptions());
     select.value = '';
     folderSelectRow = createSelectRow({
         select,
@@ -271,18 +271,9 @@ function _mountFolderField() {
     });
 }
 
-function fillFolderSelect(select, options) {
-    select.replaceChildren(...options.map(option => {
-        const element = document.createElement('option');
-        element.value = option.value;
-        element.textContent = option.label;
-        return element;
-    }));
-}
-
 function _refreshFolderOptions(keep) {
     const options = folderOptions();
-    fillFolderSelect(folderSelectRow.control, options);
+    replaceSelectOptions(folderSelectRow.control, options);
     folderSelectRow.setValue(options.some(option => option.value === keep) ? keep : '', { silent: true });
 }
 

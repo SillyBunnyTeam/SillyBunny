@@ -95,11 +95,21 @@ describe('Conversation mobile controls', () => {
         expect(pagesSelectors.join(' ')).not.toMatch(/composer-(more|attach|actions)/);
         expect(getDeclarations(media, PAGES)).toMatchObject({
             border: '0',
-            height: 'calc(var(--sb-shell-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important',
+            '--sb-conv-viewport-height': 'var(--sb-keyboard-viewport-height, 100dvh)',
+            height: 'calc(var(--sb-conv-viewport-height) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important',
         });
         expect(getDeclarations(media, `body:not(.movingUI) ${PAGES}`)).toMatchObject({
             border: '0',
-            height: 'calc(var(--sb-shell-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important',
+            '--sb-conv-viewport-height': 'var(--sb-keyboard-viewport-height, 100dvh)',
+            height: 'calc(var(--sb-conv-viewport-height) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important',
+        });
+        const mobilePagesMedia = findMediaRule(query => query === '(max-width: 768px), (pointer: coarse) and (max-height: 450px)');
+        expect(mobilePagesMedia).toBeDefined();
+        expect(getDeclarations(mobilePagesMedia, PAGES)).toMatchObject({
+            '--sb-conv-viewport-height': 'var(--sb-shell-viewport-height, 100dvh)',
+        });
+        expect(getDeclarations(mobilePagesMedia, `body:not(.movingUI) ${PAGES}`)).toMatchObject({
+            '--sb-conv-viewport-height': 'var(--sb-shell-viewport-height, 100dvh)',
         });
         expect(getDeclarations(media, PAGES)).not.toHaveProperty('position');
         expect(getDeclarations(media, `${PAGES} .sb-conversation-composer`)).toMatchObject({
@@ -137,8 +147,7 @@ describe('Conversation mobile controls', () => {
             name1: 'User',
         }));
         await jest.unstable_mockModule(pub('scripts/personas.js'), () => ({ user_avatar: 'user.png' }));
-        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/chrome.js'), () => ({
-            runConversationAction: jest.fn(),
+        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/lazy-parts.js'), () => ({
             selectConversation: jest.fn(),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/screen-target.js'), () => ({
@@ -175,9 +184,6 @@ describe('Conversation mobile controls', () => {
             getCharacterForAvatar: jest.fn(() => null),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/personas.js'), () => ({
-            getActiveConversationPersonaAppendixIds: jest.fn(() => []),
-            getConversationPersonaAppendices: jest.fn(() => []),
-            getPersonaOptions: jest.fn(() => [{ id: 'user.png', name: 'User', avatar: 'user.png' }]),
             getUserPersonaStatus: jest.fn(() => 'online'),
             getUserStatus: jest.fn(() => 'online'),
             setUserPersonaStatus: jest.fn(),
@@ -195,30 +201,30 @@ describe('Conversation mobile controls', () => {
 
         try {
             const { CHROME_IDS } = await import(pub('scripts/sillybunny-conversation/constants.js'));
-            const { togglePersonaPicker, hideConversationPickers } = await import(pub('scripts/sillybunny-conversation/pickers.js'));
+            const { toggleUserStatusPicker, hideConversationPickers } = await import(pub('scripts/sillybunny-conversation/pickers.js'));
             document.body.innerHTML = `
                 <div id="sheld" data-sb-conversation-mode="on">
                     <button id="anchor" type="button">Persona</button>
                     <div id="${CHROME_IDS.pickerBackdrop}" hidden></div>
-                    <div id="${CHROME_IDS.personaPicker}" class="sb-conversation-picker" hidden></div>
+                    <div id="${CHROME_IDS.userStatusPicker}" class="sb-conversation-picker" hidden></div>
                 </div>
             `;
             const sheld = document.getElementById('sheld');
             const anchor = document.getElementById('anchor');
-            const picker = document.getElementById(CHROME_IDS.personaPicker);
+            const picker = document.getElementById(CHROME_IDS.userStatusPicker);
             Object.defineProperty(picker, 'offsetParent', { configurable: true, get: () => sheld });
             Object.defineProperty(picker, 'offsetWidth', { configurable: true, get: () => 240 });
             sheld.getBoundingClientRect = () => ({ left: 0, top: 0, right: 900, bottom: 700, width: 900, height: 700 });
             anchor.getBoundingClientRect = () => ({ left: 40, top: 20, right: 120, bottom: 56, width: 80, height: 36 });
 
             sheetMatches = true;
-            togglePersonaPicker(anchor);
+            toggleUserStatusPicker(anchor);
             expect(matchedQueries).toContain(MENU_SHEET_QUERY);
             expect(picker.style.left).toBe('');
             hideConversationPickers({ restoreFocus: false, animate: false });
 
             sheetMatches = false;
-            togglePersonaPicker(anchor);
+            toggleUserStatusPicker(anchor);
             expect(picker.style.left).not.toBe('');
             hideConversationPickers({ restoreFocus: false, animate: false });
         } finally {
@@ -234,7 +240,7 @@ describe('Conversation mobile controls', () => {
         expect(getRuleDeclarations('#sheld[data-sb-conversation-mode=\'on\'] .sb-conversation-search-bar').background).toBe('var(--sb-conv-sidebar-bg)');
         expect(getRuleDeclarations('#sheld[data-sb-conversation-mode=\'on\'] .sb-conversation-composer').padding).toBe('8px 12px');
         expect(getRuleDeclarations('#sheld[data-sb-conversation-mode=\'on\']')['border-radius']).toBe('0');
-        expect(getRuleDeclarations('#sheld[data-sb-conversation-mode=\'on\']').height).toBe('calc(100dvh - var(--sb-topbar-layout-offset, var(--topBarBlockSize)))');
+        expect(getRuleDeclarations('#sheld[data-sb-conversation-mode=\'on\']').height).toBe('calc(var(--sb-keyboard-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize)))');
         expect(css).not.toMatch(/\.sb-conversation-message\[data-role='user'\] \.sb-conversation-message-actions/);
         expect(getRuleDeclarations('.sb-conversation-message-actions').transform).toBe('translate(0, calc(6px - 100%))');
         expect(getRuleDeclarations('.sb-conversation-message-actions')).toMatchObject({

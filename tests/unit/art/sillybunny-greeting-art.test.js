@@ -1,11 +1,10 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect -- Jest/jsdom contracts. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const { createGreetingArt } = await import('../../../public/scripts/sillybunny-home/greeting-art.js');
 const { shouldHoldChatAtTop } = await import('../../../public/scripts/sillybunny-home/greeting-art-opening.js');
 const { setHostKeyboardInset } = await import('../../../public/scripts/viewport-coordinator.js');

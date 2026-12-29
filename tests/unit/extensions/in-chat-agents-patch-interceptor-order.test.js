@@ -1,5 +1,6 @@
 /* global globalThis */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 function deferred() {
     let resolve;
@@ -90,7 +91,7 @@ describe('In-Chat Agents patch interceptors run in sequence', () => {
             eventSource,
             event_types: eventTypes,
         }));
-        await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: strings => strings.join('') }));
+        await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
         await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => ({ is_group_generating: false }));
         await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({
             POPUP_RESULT: {},

@@ -171,6 +171,9 @@ describe('the wiring of the mode', () => {
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/reply-events-browser.js'), () => ({
             installReplyEvents: jest.fn(),
         }));
+        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/memory-summary.js'), () => ({
+            installMemorySummary: jest.fn(),
+        }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/reply-finalizer-browser.js'), () => ({
             finalizePendingReplies,
             installReplyFinalizer: jest.fn(),

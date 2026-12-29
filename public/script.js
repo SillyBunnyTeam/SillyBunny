@@ -650,7 +650,7 @@ let chatOpenCount = 0;
 export let settingsReady = false;
 let currentVersion = '0.0.0';
 // SillyBunny: version literals here and in CLIENT_VERSION are rewritten by scripts/bump-version.js.
-const SILLYBUNNY_UI_VERSION = 'SillyBunny v2.0.0';
+const SILLYBUNNY_UI_VERSION = 'SillyBunny v2.1.0-dev';
 
 export let displayVersion = SILLYBUNNY_UI_VERSION;
 
@@ -684,7 +684,7 @@ export const default_avatar = 'img/ai4.png';
 export const system_avatar = 'img/sillybunny/logo-64.png';
 export const comment_avatar = 'img/quill.png';
 export const default_user_avatar = 'img/user-default.png';
-export let CLIENT_VERSION = 'SillyBunny:v2.0.0'; // For Horde header
+export let CLIENT_VERSION = 'SillyBunny:v2.1.0-dev'; // For Horde header
 
 let optionsPopper;
 let exportPopper;
@@ -12983,7 +12983,7 @@ export async function getChat({ allowMissingPersisted = false, switchMenu = true
                 return;
             }
             // SillyBunny: a menu keeps the focus it was opened with; moved to the message box, it would stop answering Escape and the arrow keys. The greeting picture button keeps it too: the viewer gives the focus back to it when it closes, and a load that ends later must not take it away. So does an open dialog: the textarea behind a modal cannot take the focus, and WebKit still drops the focus from the dialog to the document.
-            if (document.activeElement?.closest('[role="menu"], [role="listbox"], .sb-action-popover, .sb-action-sheet, #sb-persona-picker, .sbGreetingArt, dialog[open]')) return;
+            if (document.activeElement?.closest('[role="menu"], [role="listbox"], .sb-action-popover, .sb-action-sheet, .sbGreetingArt, dialog[open]')) return;
             $('#send_textarea').trigger('click').trigger('focus');
         });
         return true;
@@ -13038,7 +13038,7 @@ async function getTemporaryChat({ switchMenu = true } = {}) {
                 return;
             }
             // SillyBunny: a menu keeps the focus it was opened with (see getChat()).
-            if (document.activeElement?.closest('[role="menu"], [role="listbox"], .sb-action-popover, .sb-action-sheet, #sb-persona-picker, .sbGreetingArt, dialog[open]')) return;
+            if (document.activeElement?.closest('[role="menu"], [role="listbox"], .sb-action-popover, .sb-action-sheet, .sbGreetingArt, dialog[open]')) return;
             $('#send_textarea').trigger('click').trigger('focus');
         });
         return true;

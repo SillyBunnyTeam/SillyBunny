@@ -1,4 +1,5 @@
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for an adapter and for shipped data. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,9 +20,7 @@ jest.unstable_mockModule('../../../src/util.js', () => ({
 }));
 // content-manager loads the thumbnail module, which needs more of util.js than this mock gives.
 jest.unstable_mockModule('../../../src/endpoints/thumbnails.js', () => ({ invalidateThumbnail: jest.fn() }));
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 const { createPresetsAdapter } = await import('../../../public/scripts/sillybunny-home/bundled-extras-presets.js');
 const { BUNDLED_EXTRAS } = await import('../../../public/scripts/sillybunny-bundled-extras.js');

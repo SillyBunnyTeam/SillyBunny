@@ -1,10 +1,9 @@
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for pure functions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { describe, expect, jest, test } from '@jest/globals';
 import { HOME_COPY, STEP_BODIES } from '../../support/helpers/copy-home.js';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const { createGettingStartedState, formatProgress, getGettingStartedSteps, getIntroArtName, getIntroLine, getSharedGettingStartedState } = await import('../../../public/scripts/sillybunny-home/getting-started.js');
 
 describe('Getting Started steps', () => {

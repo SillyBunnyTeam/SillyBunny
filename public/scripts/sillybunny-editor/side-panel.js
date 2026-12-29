@@ -21,7 +21,17 @@ const PANEL_FOCUSABLE_SELECTOR = 'button:not(:disabled), input:not(:disabled):no
 const ROOT_LAYOUT_PROPERTIES = ['--sb-dock-start', '--sb-dock-end', '--sb-chat-offset', '--sb-chat-shift', '--sb-chat-width', '--sb-side-panel-width', '--sb-side-panel-chat-height'];
 const sidePanels = new Map();
 
-const WATCHED_ROOT_INLINE_PROPS = ['--sheldWidth', '--sb-home-width', '--sb-topbar-layout-offset', '--mainFontSize', 'font-size'];
+const WATCHED_ROOT_INLINE_PROPS = [
+    '--sheldWidth',
+    '--sb-home-width',
+    '--sb-topbar-layout-offset',
+    '--mainFontSize',
+    'font-size',
+];
+const WATCHED_KEYBOARD_VIEWPORT_PROPS = [
+    '--sb-keyboard-viewport-height',
+    '--sb-keyboard-viewport-top',
+];
 const IGNORED_HEAD_STYLE_IDS = new Set(['dynamic-styles', 'dynamic-extension-styles']);
 const ENV_SAFE_AREA_VARS = {
     'safe-area-inset-top': '--sb-safe-area-top',
@@ -40,6 +50,10 @@ function invalidateRootMetricsCache() {
 
 function getWatchedRootInlineKey(root) {
     return WATCHED_ROOT_INLINE_PROPS.map(prop => root.style.getPropertyValue(prop).trim()).join('|');
+}
+
+function getWatchedKeyboardViewportKey(root) {
+    return WATCHED_KEYBOARD_VIEWPORT_PROPS.map(prop => root.style.getPropertyValue(prop).trim()).join('|');
 }
 
 function isTrackedStyleNode(node) {
@@ -361,6 +375,7 @@ let layoutObserver = null;
 let rootStyleObserver = null;
 let headStyleObserver = null;
 let lastWatchedRootInlineKey = '';
+let lastKeyboardViewportKey = '';
 let windowEventsBound = false;
 let resizeFrame = 0;
 let pendingLayoutRevealTimer = 0;
@@ -1099,12 +1114,20 @@ function observeLayoutChanges() {
 
     if (!rootStyleObserver && typeof MutationObserver !== 'undefined') {
         lastWatchedRootInlineKey = getWatchedRootInlineKey(document.documentElement);
+        lastKeyboardViewportKey = getWatchedKeyboardViewportKey(document.documentElement);
         rootStyleObserver = new MutationObserver(() => {
             const watchedInlineKey = getWatchedRootInlineKey(document.documentElement);
-            if (watchedInlineKey === lastWatchedRootInlineKey) return;
-            lastWatchedRootInlineKey = watchedInlineKey;
-            rootStyleRevision++;
-            handleExternalLayoutInvalidation();
+            const keyboardViewportKey = getWatchedKeyboardViewportKey(document.documentElement);
+            if (watchedInlineKey !== lastWatchedRootInlineKey) {
+                lastWatchedRootInlineKey = watchedInlineKey;
+                lastKeyboardViewportKey = keyboardViewportKey;
+                rootStyleRevision++;
+                handleExternalLayoutInvalidation();
+            } else if (keyboardViewportKey !== lastKeyboardViewportKey) {
+                lastKeyboardViewportKey = keyboardViewportKey;
+                // Reposition docked panels to the shifted shell without flushing cached root width metrics on every keyboard frame.
+                scheduleLayout();
+            }
         });
         rootStyleObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
     }

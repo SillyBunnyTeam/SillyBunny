@@ -1,11 +1,10 @@
 /**
  * @jest-environment jsdom
  */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { describe, expect, jest, test } from '@jest/globals';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const { getAssistantSubtitle, getGreetingArtAlt } = await import('../../../public/scripts/sillybunny-home/assistant-copy.js');
 
 describe('the subtitles of the assistant cards', () => {

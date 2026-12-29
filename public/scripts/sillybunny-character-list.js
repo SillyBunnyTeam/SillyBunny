@@ -4,12 +4,13 @@ import { openActionMenu } from './sillybunny-action-menu.js';
 import { createEntityRow, entityKey, entityRowMotionKey, limitTagChips, releaseTagChips } from './sillybunny-editor/entity-row.js';
 import { createListHeader, foldHeaderControl } from './sillybunny-editor/list-header.js';
 import { createListShowMore } from './sillybunny-editor/list-show-more.js';
-import { reconcileRows, bindListKeyboard, rowEntry } from './sillybunny-editor/list-rows.js';
+import { createRowCountItems, reconcileRows, bindListKeyboard, rowEntry } from './sillybunny-editor/list-rows.js';
 import { createListSearch } from './sillybunny-editor/list-search.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
-import { createFolderMotion, createFolderRow, folderCountLabel } from './sillybunny-editor/folder-row.js';
+import { createFolderMotion, createFolderRow, decorateFolderSections, folderCountLabel } from './sillybunny-editor/folder-row.js';
 import { attachTagFilterMenu } from './sillybunny-editor/tag-filter-menu.js';
+import { createRowHeights, rowWindow } from './sillybunny-editor/virtual-rows.js';
 import { closePicker, isPickerOpen } from './sillybunny-editor/picker.js';
 import { LAYOUT_MOBILE_QUERY } from './sillybunny-editor/breakpoints.js';
 import { objectNavigation } from './sillybunny-editor/object-navigation.js';
@@ -23,10 +24,10 @@ import { characterSubtitleParts, groupMemberSubtitle, SUBTITLE_NOTES_PREVIEW_LIM
 export { buildGroupMemberIndex };
 
 const CHARACTER_LIST_STYLESHEETS = Object.freeze([
-    { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
-    { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=9409f7cb5c', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
-    { href: 'css/sillybunny-character-list.css?v=a6ef0c3b77', id: 'deferred-character-list-css' },
+    { href: 'css/sillybunny-character-list.css?v=9318f0c22f', id: 'deferred-character-list-css' },
 ]);
 const DEFAULT_BATCH_SIZE = 50;
 export const CHARACTER_LIST_MAX_MOUNTED_ROWS = 60;
@@ -595,30 +596,6 @@ function buildVisibleRows(model, view, query) {
     return rows;
 }
 
-/**
- * Marks the rows of each folder section on the current page so CSS can frame a
- * folder header and its members as one group, apart from unfiled rows.
- * @param {HTMLElement} container Rows container in display order.
- */
-function decorateFolderSections(container) {
-    const rows = [...container.children];
-    const sectionOf = row => {
-        const entry = rowEntry(row);
-        if (entry?.kind === 'folder') return entry.folder?.id ?? null;
-        return entry?.folderId ?? null;
-    };
-    rows.forEach((row, index) => {
-        const section = sectionOf(row);
-        const isHeader = rowEntry(row)?.kind === 'folder';
-        const nextSection = index + 1 < rows.length ? sectionOf(rows[index + 1]) : null;
-        const nextIsHeader = rowEntry(rows[index + 1])?.kind === 'folder';
-        const previousSection = index > 0 ? sectionOf(rows[index - 1]) : null;
-        row.classList.toggle('is-folder-member', Boolean(section) && !isHeader);
-        row.classList.toggle('is-folder-section-start', Boolean(section) && (isHeader || previousSection !== section));
-        row.classList.toggle('is-folder-section-end', Boolean(section) && (nextSection !== section || nextIsHeader));
-    });
-}
-
 async function loadStylesheets(stylesheets) {
     const loader = globalThis.SillyBunnyAssets?.loadStylesheetAsync;
     if (!loader) return;
@@ -649,6 +626,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
     if (!(rowsContainer instanceof HTMLElement)) throw new Error('Character list rows container is missing.');
     const section = node('section', 'sb-character-list');
     section.dataset.view = 'characters';
+    section.dataset.grid = String(Boolean(power_user.charListGrid));
     const loading = createStatusPage({ state: 'loading', title: t`Loading Characters`, busy: section });
     const status = node('div', 'sb-character-list__status');
     status.append(loading.element);
@@ -728,72 +706,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
     let windowEnd = 0;
     let gridObserver = null;
     let lastGridMode = Boolean(power_user.charListGrid);
-    const measuredHeights = new Map();
-    let heightKeys = [];
-    let heightOffsets = new Float64Array(1);
-    let heightsDirty = true;
-
-    const rebuildHeightOffsets = () => {
-        const len = heightKeys.length;
-        if (heightOffsets.length !== len + 1) heightOffsets = new Float64Array(len + 1);
-        let sum = 0;
-        heightOffsets[0] = 0;
-        for (let i = 0; i < len; i++) {
-            const h = measuredHeights.get(heightKeys[i]);
-            sum += h > 0 ? h : CHARACTER_LIST_ROW_HEIGHT;
-            heightOffsets[i + 1] = sum;
-        }
-        heightsDirty = false;
-    };
-    const ensureHeightOffsets = () => {
-        if (heightsDirty) rebuildHeightOffsets();
-    };
-    const rowOffsetAt = index => {
-        ensureHeightOffsets();
-        return heightOffsets[Math.max(0, Math.min(heightKeys.length, index))];
-    };
-    const rowHeightAt = index => {
-        ensureHeightOffsets();
-        if (index < 0 || index >= heightKeys.length) return CHARACTER_LIST_ROW_HEIGHT;
-        return heightOffsets[index + 1] - heightOffsets[index];
-    };
-    const totalRowsHeight = () => {
-        ensureHeightOffsets();
-        return heightOffsets[heightKeys.length];
-    };
-    const averageRowHeight = () => {
-        ensureHeightOffsets();
-        return heightKeys.length > 0 ? heightOffsets[heightKeys.length] / heightKeys.length : CHARACTER_LIST_ROW_HEIGHT;
-    };
-    const rowIndexAtOffset = offset => {
-        ensureHeightOffsets();
-        const len = heightKeys.length;
-        if (len <= 0 || offset <= 0) return 0;
-        if (offset >= heightOffsets[len]) return len - 1;
-        let low = 0;
-        let high = len - 1;
-        while (low <= high) {
-            const mid = (low + high) >> 1;
-            if (heightOffsets[mid + 1] <= offset) low = mid + 1;
-            else if (heightOffsets[mid] > offset) high = mid - 1;
-            else return mid;
-        }
-        return Math.max(0, Math.min(len - 1, low));
-    };
-    const measureMountedRows = () => {
-        let changed = false;
-        for (const child of rowsContainer.children) {
-            if (!(child instanceof HTMLElement)) continue;
-            const key = child.dataset.sbListKey;
-            const height = child.offsetHeight;
-            if (key && height > 0 && measuredHeights.get(key) !== height) {
-                measuredHeights.set(key, height);
-                changed = true;
-            }
-        }
-        if (changed) heightsDirty = true;
-        return changed;
-    };
+    const rowHeights = createRowHeights({ estimate: CHARACTER_LIST_ROW_HEIGHT });
 
     const menu = (trigger, title, sections, how = {}) => openActionMenu({ trigger, title, sections, ...how });
     function refresh() {
@@ -863,37 +776,23 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         }
         const viewportHeight = box.clientHeight > 0 ? box.clientHeight : 600;
         const scrollOffset = Math.max(0, box.scrollTop);
-        const totalHeight = totalRowsHeight();
-        const firstVisible = rowIndexAtOffset(scrollOffset);
-        const lastVisible = rowIndexAtOffset(scrollOffset + viewportHeight);
-        let start = Math.max(0, firstVisible - CHARACTER_LIST_OVERSCAN);
-        let end = Math.min(pageLength, lastVisible + 1 + CHARACTER_LIST_OVERSCAN);
-        if (end >= pageLength) {
-            const bottomViewStart = rowIndexAtOffset(Math.max(0, totalHeight - viewportHeight));
-            start = Math.max(0, Math.min(start, bottomViewStart - CHARACTER_LIST_OVERSCAN));
-        }
-        if (end - start > CHARACTER_LIST_WINDOW_SIZE) {
-            // The cap trims the overscan. Rows on screen stay mounted, so a viewport taller than the cap shows no blank spacer.
-            const windowSize = Math.max(CHARACTER_LIST_WINDOW_SIZE, lastVisible - firstVisible + 1);
-            start = Math.max(0, Math.min(firstVisible, pageLength - windowSize));
-            end = Math.min(pageLength, start + windowSize);
-        }
+        const { start, end, topPad, bottomPad } = rowWindow({ heights: rowHeights, count: pageLength, scrollOffset, viewportHeight, overscan: CHARACTER_LIST_OVERSCAN, maxWindow: CHARACTER_LIST_WINDOW_SIZE });
         const includeHidden = Boolean(currentHiddenEntry) && end >= pageLength;
         const hiddenHeight = currentHiddenEntry && !includeHidden ? CHARACTER_LIST_ROW_HEIGHT : 0;
         return {
             start,
             end,
             includeHidden,
-            topPad: rowOffsetAt(start),
-            bottomPad: Math.max(0, totalHeight - rowOffsetAt(end) + hiddenHeight),
+            topPad,
+            bottomPad: bottomPad + hiddenHeight,
         };
     }
 
     function scrollCharacterIndexIntoView(indexInPage) {
         if (indexInPage < 0) return;
         const viewportHeight = box.clientHeight > 0 ? box.clientHeight : 600;
-        const top = rowOffsetAt(indexInPage);
-        const bottom = top + rowHeightAt(indexInPage);
+        const top = rowHeights.offsetAt(indexInPage);
+        const bottom = top + rowHeights.heightAt(indexInPage);
         const viewTop = box.scrollTop;
         const viewBottom = viewTop + viewportHeight;
         if (top < viewTop) box.scrollTop = top;
@@ -947,9 +846,9 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             update: (row, entry) => updateRow(row, entry, dataModules, listVisible, setSizeText),
         });
         decorateFolderSections(rowsContainer);
-        if (isVirtualized() && measureMountedRows()) {
+        if (isVirtualized() && rowHeights.measure(rowsContainer)) {
             const hiddenHeight = currentHiddenEntry && !includeHidden ? CHARACTER_LIST_ROW_HEIGHT : 0;
-            const adjustedBottom = Math.max(0, totalRowsHeight() - rowOffsetAt(end) + hiddenHeight);
+            const adjustedBottom = Math.max(0, rowHeights.total() - rowHeights.offsetAt(end) + hiddenHeight);
             const adjustedBottomText = adjustedBottom > 0 ? `${adjustedBottom}px` : '';
             if (rowsContainer.style.paddingBottom !== adjustedBottomText) {
                 if (adjustedBottomText) rowsContainer.style.paddingBottom = adjustedBottomText;
@@ -1291,6 +1190,12 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         menu(trigger, t`View Options`, sections);
     }
 
+    function openRowCountMenu(trigger) {
+        const { view } = state;
+        const items = createRowCountItems(batchSizeOf(view), count => run(() => dataModules.state.setListPageSize(view, count)));
+        menu(trigger, t`Rows Shown`, [{ title: t`Rows Shown`, items }]);
+    }
+
     function syncSortState() {
         const sort = dataModules.state.getListSort?.(state.view) ?? {};
         const altered = sort.field !== 'name' || sort.order !== 'asc' || (sort.rule ?? null) !== null;
@@ -1322,6 +1227,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             makeMenuItem(t`Manage Tags`, 'tags', () => filter('.manageTags')?.click()),
             makeMenuItem(t`Clear All Filters`, 'filter-circle-xmark', () => filter('.clearAllFilters')?.click()),
         ] });
+        sections.push({ items: [makeMenuItem(t`Rows Shown…`, 'list-ol', () => openRowCountMenu(trigger))] });
         sections.push({ items: [makeMenuItem(t`Manage Folders`, 'folder', () => globalThis.SillyBunnyFolderManager?.open?.(state.view)
             ?? import('./sillybunny-folder-manager.js').then(module => module.openFolderManager(state.view)))] });
         sections.push({ items: [makeMenuItem(t`Import`, 'file-import', () => globalThis.SillyBunnyShell?.openTab?.('characters', 'import'))] });
@@ -1492,7 +1398,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             : null;
         if (revision !== renderRevision) return;
         function pruneMeasuredHeights() {
-            if (!measuredHeights.size) return;
+            if (!rowHeights.hasMeasured()) return;
             const entityPrefix = view === 'groups' ? 'group:' : 'character:';
             const folderPrefix = `folder:${view}:`;
             const liveFolderKeys = new Set(getFolders(view).map(folder => `${folderPrefix}${folder.id}`));
@@ -1500,27 +1406,28 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             const visibleEntityKeys = canPruneEntities
                 ? new Set(visibleRows.filter(entry => entry.kind === 'entity').map(entry => String(entry.key)))
                 : null;
-            for (const key of measuredHeights.keys()) {
+            rowHeights.prune(key => {
                 if (key === 'status:hidden') {
-                    if (!hiddenEntry) measuredHeights.delete(key);
+                    return !hiddenEntry;
                 } else if (key.startsWith(folderPrefix)) {
-                    if (!liveFolderKeys.has(key)) measuredHeights.delete(key);
+                    return !liveFolderKeys.has(key);
                 } else if (canPruneEntities && key.startsWith(entityPrefix)) {
-                    if (!idsByKey.has(key) && !visibleEntityKeys.has(key)) measuredHeights.delete(key);
+                    return !idsByKey.has(key) && !visibleEntityKeys.has(key);
                 }
-            }
+                return false;
+            });
         }
         lastGridMode = Boolean(power_user.charListGrid);
+        section.dataset.grid = String(lastGridMode);
         currentPageRows = pageRows;
-        heightKeys = pageRows.map(entry => String(entry.key));
-        heightsDirty = true;
+        rowHeights.setKeys(pageRows.map(entry => String(entry.key)));
         currentHiddenEntry = hiddenEntry;
         pruneMeasuredHeights();
         currentMemberIndex = view === 'groups' ? buildGroupMemberIndex(dataModules.script.characters) : null;
         let scrollTop = model.fullRefresh ? 0 : box.scrollTop;
         if (revealIndex >= 0 && isVirtualized(pageRows.length)) {
             const viewportHeight = box.clientHeight > 0 ? box.clientHeight : 600;
-            scrollTop = Math.max(0, rowOffsetAt(revealIndex) - Math.floor(viewportHeight / 2));
+            scrollTop = Math.max(0, rowHeights.offsetAt(revealIndex) - Math.floor(viewportHeight / 2));
         }
         box.scrollTop = scrollTop;
         const updateRows = () => {
@@ -1530,7 +1437,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         for (const child of [...rowsContainer.children]) {
             if (!child.hasAttribute('data-sb-list-key')) child.remove();
         }
-        // A folder opening reveals its own rows, so the list-wide change motion would play over it.
+        // A folder moves its own rows on open and close, so the list-wide change motion would play over it.
         if (listVisible && !viewChanged && !revealActiveOnRender && !folderMotion.pending && state.rows.size > 0 && !isVirtualized(pageRows.length) && pageRows.length + (hiddenEntry ? 1 : 0) <= 50 && Date.now() >= typingUntil && state.lastQuery === search.query) animateListChange(rowsContainer, updateRows, { key: entityRowMotionKey });
         else updateRows();
         decorateSelection();
@@ -1731,7 +1638,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             if (!row || event.target !== row || !rowsContainer.contains(row)) return;
             const currentIndex = currentPageRows.findIndex(entry => entry.key === row.dataset.sbListKey);
             if (currentIndex < 0) return;
-            const rowHeight = averageRowHeight();
+            const rowHeight = rowHeights.average();
             const pageStep = Math.max(1, Math.floor((box.clientHeight > 0 ? box.clientHeight : 600) / rowHeight) - 1);
             let targetIndex = -1;
             if (event.key === 'Home') targetIndex = findNavigableIndex(0, 1);
@@ -1829,6 +1736,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
                 const nextGrid = Boolean(power_user.charListGrid);
                 if (nextGrid === lastGridMode || destroyed) return;
                 lastGridMode = nextGrid;
+                section.dataset.grid = String(nextGrid);
                 syncSortState();
                 if (currentPageRows.length > 0) {
                     renderWindow();
@@ -1868,7 +1776,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
                 box.removeEventListener('scroll', onBoxScroll);
                 box.removeEventListener('keydown', onVirtualKeydown, true);
                 for (const { row } of state.rows.values()) releaseTagChips(row);
-                measuredHeights.clear();
+                rowHeights.clear();
                 unbindKeyboard();
                 resizeObserver?.disconnect();
                 extensionObserver?.disconnect();

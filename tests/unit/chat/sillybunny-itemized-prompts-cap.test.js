@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 const store = new Map();
 const mockEventSource = { emit: jest.fn(async () => {}) };
@@ -26,7 +27,7 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
     getCurrentChatId: () => 'chat',
     reloadCurrentChat: jest.fn(),
 }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: strings => strings.join('') }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({ oai_settings: {} }));
 await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({ Popup: class {}, POPUP_TYPE: {} }));
 await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ power_user: {}, registerDebugFunction: jest.fn() }));

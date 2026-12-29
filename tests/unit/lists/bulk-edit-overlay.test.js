@@ -2,6 +2,7 @@
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 await import('../../../public/lib/jquery-3.5.1.min.js');
 const $ = window.jQuery;
@@ -39,7 +40,7 @@ await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({ call
 await jest.unstable_mockModule('../../../public/scripts/tags.js', () => Object.fromEntries([
     'createTagInput', 'getTagKeyForEntity', 'printTagList', 'compareTagsForSort', 'removeTagFromMap', 'importTags',
 ].map(name => [name, jest.fn()]).concat([['getTagsList', jest.fn(() => [])], ['tag_map', {}], ['tag_import_setting', {}]])));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: strings => strings.join('') }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ power_user: {} }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({ openActionMenu: jest.fn(), closeActionMenu: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/object-navigation.js', () => ({ objectNavigation: {} }));

@@ -961,7 +961,7 @@ for (const { name, sheet, options } of VIEWPORTS) {
                 const general = host.getByRole('group', { name: 'General' });
                 // One row per 'general' entry of getShortcuts() in sillybunny-shortcuts.js. The file name here makes e2e-related list this
                 // spec when that file changes.
-                await expect(general.locator('.ds-row')).toHaveCount(11);
+                await expect(general.locator('.ds-row')).toHaveCount(12);
                 await expect(general.locator('.ds-row', { has: page.getByText('Next Pane', { exact: true }) }).locator('kbd kbd')).toHaveText(['F6']);
                 await expect(general.locator('.ds-row', { has: page.getByText('Previous Pane', { exact: true }) }).locator('kbd kbd')).toHaveText(['Shift', 'F6']);
                 await expect(general.locator('.ds-row', { hasText: 'Home' }).locator('kbd kbd')).toHaveText(['Ctrl', 'O']);

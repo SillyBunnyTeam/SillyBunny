@@ -126,6 +126,8 @@ describe('action menu optional sections', () => {
         const button = trigger();
         const firstContent = document.createElement('div');
         openPopover({ trigger: button, content: firstContent });
+        expect(button.getAttribute('aria-expanded')).toBe('true');
+        expect(button.hasAttribute('aria-controls')).toBe(false);
 
         const secondContent = document.createElement('div');
         const second = openPopover({ trigger: button, content: secondContent });
@@ -134,6 +136,37 @@ describe('action menu optional sections', () => {
         expect(isActionMenuOpen(button)).toBe(false);
         expect(button.getAttribute('aria-expanded')).toBe('false');
         expect(document.querySelector('.sb-custom-popover')).toBeNull();
+    });
+
+    test('openPopover replaces an open action menu on the same trigger instead of only toggling it closed', () => {
+        const button = trigger();
+        openActionMenu({ trigger: button, title: 'Status', sections: [{ items: [{ label: 'Online', onSelect: () => {} }] }] });
+        expect(document.querySelector('[role="menu"]')).not.toBeNull();
+
+        const content = document.createElement('div');
+        const handle = openPopover({ trigger: button, content, title: 'Switch' });
+
+        expect(handle.isOpen).toBe(true);
+        expect(document.querySelector('[role="menu"]')).toBeNull();
+        expect(document.querySelector('.sb-custom-popover')?.contains(content)).toBe(true);
+        expect(button.getAttribute('aria-expanded')).toBe('true');
+        expect(button.hasAttribute('aria-controls')).toBe(false);
+    });
+
+    test('mobile openPopover sheet replaces an open action sheet on the same trigger and toggles closed on a second popover call', () => {
+        mobileMatches = true;
+        const button = trigger();
+        openActionMenu({ trigger: button, title: 'Status', sections: [{ items: [{ label: 'Online', onSelect: () => {} }] }] });
+        expect(document.querySelector('.sb-action-sheet [role="menu"]')).not.toBeNull();
+
+        const content = document.createElement('div');
+        const first = openPopover({ trigger: button, content, title: 'Switch' });
+        expect(first.isOpen).toBe(true);
+        expect(document.querySelector('.sb-action-sheet')?.contains(content)).toBe(true);
+
+        const second = openPopover({ trigger: button, content: document.createElement('div'), title: 'Switch' });
+        expect(second.isOpen).toBe(false);
+        expect(first.isOpen).toBe(false);
     });
 
     test('a press on the trigger leaves the focus in the popover, so that the click closes it where a press moves the focus to the host (Safari)', () => {
@@ -172,6 +205,20 @@ describe('action menu optional sections', () => {
         show();
         expect(press(outside).defaultPrevented).toBe(false);
         expect(isActionMenuOpen(button)).toBe(false);
+    });
+
+    test('Tab stops once at a radio group, at its chosen radio, and passes a control that cannot take the focus', () => {
+        const content = document.createElement('div');
+        content.innerHTML = '<input type="radio" name="view" id="one"><input type="radio" name="view" id="two" checked><input id="field"><button type="button" id="clear">Clear</button><button type="button" id="last">Last</button>';
+        // A stylesheet hides the clear button of an empty search field, which jsdom does not know.
+        content.querySelector('#clear').focus = () => {};
+        const button = document.createElement('button');
+        document.body.replaceChildren(button);
+        openPopover({ trigger: button, content, title: 'Switcher', initialFocus: () => content.querySelector('#field') });
+        content.querySelector('#field').focus();
+        const press = shiftKey => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }));
+        const visited = [false, false, false, true, true].map(shiftKey => { press(shiftKey); return document.activeElement.id; });
+        expect(visited).toEqual(['last', 'two', 'field', 'two', 'last']);
     });
 
     test('custom popovers cycle Tab and Shift+Tab through enabled controls', () => {
@@ -897,5 +944,36 @@ describe('the arrow keys of a popover that opts in with arrowKeys', () => {
 
         expect(press(one, 'ArrowDown').defaultPrevented).toBe(false);
         expect(document.activeElement).toBe(one);
+    });
+});
+
+describe('mobile sheet section headings', () => {
+    test('hides a single section heading that repeats the sheet title and clears aria-labelledby', () => {
+        mobileMatches = true;
+        openActionMenu({
+            trigger: trigger(),
+            title: 'Rows Shown',
+            sections: [{ title: 'Rows Shown', items: [{ label: '25', kind: 'radio', checked: true, onSelect() {} }] }],
+        });
+
+        const heading = document.querySelector('.sb-action-menu-section-title');
+        expect(heading.hidden).toBe(true);
+        expect(heading.parentElement.hasAttribute('aria-labelledby')).toBe(false);
+    });
+
+    test('keeps section headings and aria-labelledby in a multi-section sheet', () => {
+        mobileMatches = true;
+        openActionMenu({
+            trigger: trigger(),
+            title: 'View Options',
+            sections: [
+                { title: 'View Options', items: [{ label: 'List', kind: 'radio', checked: true, onSelect() {} }] },
+                { title: 'Sort', items: [{ label: 'A-Z', kind: 'radio', checked: true, onSelect() {} }] },
+            ],
+        });
+
+        const headings = [...document.querySelectorAll('.sb-action-menu-section-title')];
+        expect(headings.map(heading => heading.hidden)).toEqual([false, false]);
+        expect(headings.every(heading => heading.parentElement.getAttribute('aria-labelledby') === heading.id)).toBe(true);
     });
 });

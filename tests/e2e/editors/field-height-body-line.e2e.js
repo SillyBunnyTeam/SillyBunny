@@ -10,13 +10,18 @@ const VIEWPORTS = [
     { name: 'phone 390x844', options: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, counters: ['Mobile Button Size', 'Bottom Bar Size'] },
 ];
 
-// Interface and Data & Security hold the number fields that sit in a row's suffix; Presets and Connections hold the fields of entry rows.
+// Interface, Bars & Panels and Thumbnails hold the number fields that sit in a row's suffix; Presets and Connections hold the fields of entry rows.
 const PAGES = [
     { shell: 'right', tab: 'interface' },
+    { shell: 'right', tab: 'bars' },
+    { shell: 'right', tab: 'thumbnails' },
     { shell: 'right', tab: 'data-security' },
     // The page mounts its background gallery after it opens. The gallery replaces the upstream search field and moves the sort select, so fields are read after it.
-    { shell: 'right', tab: 'appearance', built: '.sb-bg-sort-button' },
-    { shell: 'right', tab: 'messages' },
+    { shell: 'right', tab: 'backgrounds', built: '.sb-bg-sort-button' },
+    { shell: 'right', tab: 'appearance' },
+    { shell: 'right', tab: 'chat-style' },
+    { shell: 'right', tab: 'replies' },
+    { shell: 'right', tab: 'characters-prompts' },
     { shell: 'left', tab: 'connections', api: 'openai', source: 'openrouter' },
     { shell: 'left', tab: 'prompting', api: 'openai', source: 'openrouter' },
     { shell: 'left', tab: 'sampling', api: 'openai', source: 'openrouter' },
@@ -101,7 +106,7 @@ test('the sort select of the upstream background header is not shown while the g
     // Without the gallery module nothing hides the select by script, so only the stylesheet can keep it out of the first frame.
     await page.route(assetRouteRegex('/scripts/sillybunny-background-gallery.js'), route => route.abort());
     await loadApp(page, baseURL);
-    await openSettingsPage(page, { shell: 'right', tab: 'appearance' });
+    await openSettingsPage(page, { shell: 'right', tab: 'backgrounds' });
 
     // The search field of the same header row is shown, so the header itself is on the page.
     await expect(page.locator('#bg-filter')).toBeVisible();

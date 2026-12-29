@@ -172,7 +172,7 @@ export async function openReadyChat(page, { chatSaveDelayMs = 0, selectCharacter
     await waitForChatRenderIdle(page);
 }
 
-async function quietChatForSmoke(page) {
+export async function quietChatForSmoke(page) {
     await page.evaluate(async () => {
         const context = window.SillyTavern.getContext();
 

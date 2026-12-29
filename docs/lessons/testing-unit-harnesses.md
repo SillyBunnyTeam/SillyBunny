@@ -46,7 +46,7 @@
 
 ## Pending work and listeners outlive a test
 
-- **Rule:** A test that triggers a deferred dynamic `import()` in `sillybunny-tabs.js` (a click on Backend, Characters or Data & Security) awaits `loaded.flush()` before `cleanup()`. A harness removes its `document` and `window` listeners, timers, `MutationObserver`s and `ResizeObserver`s between tests.
+- **Rule:** A test that triggers a deferred dynamic `import()` in `sillybunny-tabs.js` (a click on Backend, Characters or Data) awaits `loaded.flush()` before `cleanup()`. A harness removes its `document` and `window` listeners, timers, `MutationObserver`s and `ResizeObserver`s between tests.
 - **Why:** A pending import or observer from one test runs into the next and fails it.
 - **Guard:** none: `flush()` is in `tests/support/util/tabs-harness.js`; nothing checks that a test calls it.
 
@@ -91,3 +91,9 @@
 - **Rule:** Test whether a selection touches a node with `Range.intersectsNode`, not `Selection.containsNode`.
 - **Why:** jsdom's `Selection.containsNode` returns `false` for the selected container and `true` for an unrelated node, so unit tests pass or fail opposite to real browsers.
 - **Guard:** none: jsdom bug; real browsers pass `Selection.containsNode`, so only unit tests hit it.
+
+## Tests that replace the translation function
+
+- **Rule:** Replace `i18n.js` with `createI18nMock()` from `tests/support/util/i18n-mock.js` when a test needs the default translation behavior.
+- **Why:** A stand-in that drops template values hides what the code interpolated.
+- **Guard:** partial: `tests/unit/settings/i18n-mock-parity.test.js` checks parity with the real module; it does not prevent a new hand-written mock.

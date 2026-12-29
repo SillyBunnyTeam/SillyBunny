@@ -10,12 +10,14 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 
+import { isEntryPoint } from './ratchet-common.js';
+
 export const DEFAULT_CONTAINER_PORT = 4444;
 export const DEFAULT_CONTAINER_DATA_DIR = '/home/bun/app/data';
 const DEFAULT_STARTUP_TIMEOUT_MS = 120_000;
 const DEFAULT_STABILIZE_MS = 3_000;
-export const DEFAULT_POLL_INTERVAL_MS = 1_000;
-export const DEFAULT_REQUEST_TIMEOUT_MS = 5_000;
+const DEFAULT_POLL_INTERVAL_MS = 1_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 5_000;
 const DEFAULT_COMMAND_TIMEOUT_MS = 60_000;
 const START_CLEANUP_WAIT_MS = 5_000;
 
@@ -92,7 +94,7 @@ const FATAL_LOG_PATTERNS = Object.freeze([
     Object.freeze({ reason: 'listen address error', pattern: /\b(?:EADDRINUSE|EADDRNOTAVAIL)\b/ }),
 ]);
 
-export function printHelp() {
+function printHelp() {
     console.log(`Usage: node scripts/docker-smoke.js <image> [options]
 
 Verifies that the Dockerfile installs the package of every required runtime
@@ -1168,26 +1170,6 @@ export async function runDockerSmoke(image, {
         detachSignalHandlers();
         await cleanupResources();
     }
-}
-
-function resolveEntryPath(targetPath) {
-    const resolved = path.resolve(targetPath);
-    try {
-        return fs.realpathSync.native(resolved);
-    } catch {
-        return resolved;
-    }
-}
-
-export function isEntryPoint(entryArg, moduleUrl) {
-    if (!entryArg) {
-        return false;
-    }
-    const left = resolveEntryPath(entryArg);
-    const right = resolveEntryPath(fileURLToPath(moduleUrl));
-    return process.platform === 'win32'
-        ? left.toLowerCase() === right.toLowerCase()
-        : left === right;
 }
 
 export async function main(

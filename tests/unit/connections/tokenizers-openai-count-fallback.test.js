@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const mockOaiSettings = {
@@ -32,9 +33,7 @@ await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({
 }));
 
 // The real i18n module reaches secrets.js and the slash-command graph, which these tests do not load.
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({
     chat_completion_sources: { OPENAI: 'openai', KOBOLDCPP: 'koboldcpp' },

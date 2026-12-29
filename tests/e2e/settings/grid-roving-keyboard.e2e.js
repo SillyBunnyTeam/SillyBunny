@@ -69,7 +69,7 @@ inEngines(() => {
         test.beforeEach(async ({ page }) => {
             await bootApp(page, { writes: 'real' });
             await seedBackgrounds(page);
-            await openPage(page, 'right:appearance');
+            await openPage(page, 'right:backgrounds');
             await expect(page.locator('#bg_tabs')).toBeVisible();
             await expect(page.locator(`#bg_menu_content .bg_example[bgfile^="${PREFIX}"]`)).toHaveCount(TILE_COUNT);
         });

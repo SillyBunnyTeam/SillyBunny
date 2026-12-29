@@ -27,7 +27,6 @@ const POPUP_LAYER_SELECTOR = [
     '.sb-action-sheet:not([hidden])',
     '.sb-picker:not([hidden])',
     '.sb-action-popover:not([hidden])',
-    '#sb-persona-picker',
     '#sb-mode-menu.is-open',
     '[data-sb-menu-sheet]:not([hidden])',
 ].join(', ');
@@ -177,7 +176,7 @@ export function resolveTopmostBackTarget(doc = document, visibilityOptions = { r
                     const closeBtn = popupLayer.querySelector('.sb-action-sheet-close, .sb-picker-close');
                     if (closeBtn && typeof closeBtn.click === 'function') {
                         closeBtn.click();
-                    } else if (popupLayer.id === 'sb-mode-menu' || popupLayer.id === 'sb-persona-picker') {
+                    } else if (popupLayer.id === 'sb-mode-menu') {
                         dispatchEscape(doc, doc);
                     }
                 }

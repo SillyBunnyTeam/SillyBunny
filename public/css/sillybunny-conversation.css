@@ -65,8 +65,8 @@
         'list stage';
     overflow: hidden;
     /* Fill the top-bar remainder; the global -1px bounce gap would flash the page under the composer. */
-    height: calc(100dvh - var(--sb-topbar-layout-offset, var(--topBarBlockSize)));
-    max-height: calc(100dvh - var(--sb-topbar-layout-offset, var(--topBarBlockSize)));
+    height: calc(var(--sb-keyboard-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize)));
+    max-height: calc(var(--sb-keyboard-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize)));
     border: 1px solid var(--sb-shell-border);
     /* Flush with the top bar: overlay radii here clip a 1px crescent of the page behind the corners. */
     border-radius: 0;
@@ -2263,7 +2263,6 @@ html[data-sb-mobile-ui-mode='mobile'] #sheld[data-sb-conversation-mode='on'][dat
     color: color-mix(in srgb, var(--SmartThemeBodyColor) 46%, transparent);
 }
 
-.sb-conversation-persona-option,
 .sb-conversation-status-option {
     display: flex;
     align-items: center;
@@ -2282,118 +2281,18 @@ html[data-sb-mobile-ui-mode='mobile'] #sheld[data-sb-conversation-mode='on'][dat
 
 /* libadwaita popover menu rows: neutral fills, no border. */
 @media (hover: hover) {
-    .sb-conversation-persona-option:hover,
     .sb-conversation-status-option:hover {
         background: var(--sb-flat-hover-bg);
     }
-
-    .sb-conversation-persona-option[aria-selected='true']:hover {
-        background: var(--sb-flat-selected-hover-bg);
-    }
 }
 
-.sb-conversation-persona-option:active,
 .sb-conversation-status-option:active {
     background: var(--sb-flat-active-bg);
 }
 
-.sb-conversation-persona-option:focus-visible,
 .sb-conversation-status-option:focus-visible {
     outline: none;
     box-shadow: var(--sb-focus-ring-inset);
-}
-
-.sb-conversation-persona-entry {
-    display: flex;
-    min-inline-size: 0;
-    flex-direction: column;
-    gap: 4px;
-    padding-block: 2px;
-    border-block-end: 1px solid color-mix(in srgb, var(--sb-shell-border) 55%, transparent);
-}
-
-.sb-conversation-persona-entry:last-child {
-    border-block-end: 0;
-}
-
-.sb-conversation-persona-option[aria-selected='true'] {
-    background: var(--sb-flat-selected-bg);
-}
-
-.sb-conversation-persona-option-name {
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.sb-conversation-persona-notes {
-    display: flex;
-    min-inline-size: 0;
-    flex-direction: column;
-    gap: 3px;
-    margin-inline-start: 34px;
-    padding: 6px;
-    border: 1px solid color-mix(in srgb, var(--sb-shell-border) 60%, transparent);
-    border-radius: var(--sb-radius-sm);
-    background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, transparent);
-}
-
-.sb-conversation-persona-notes-title {
-    color: color-mix(in srgb, var(--SmartThemeBodyColor) 62%, transparent);
-    font-size: var(--sb-type-meta);
-    font-weight: var(--sb-weight-title);
-    line-height: var(--sb-line-compact);
-}
-
-.sb-conversation-persona-note-option {
-    display: flex;
-    min-inline-size: 0;
-    align-items: flex-start;
-    gap: 6px;
-    padding: 4px 5px;
-    border-radius: var(--sb-radius-sm);
-    color: color-mix(in srgb, var(--SmartThemeBodyColor) 86%, transparent);
-    cursor: pointer;
-    font-size: var(--sb-type-meta);
-    line-height: var(--sb-line-compact);
-    transition: background-color var(--sb-transition-fast), color var(--sb-transition-fast);
-}
-
-@media (hover: hover) {
-    .sb-conversation-persona-note-option:hover {
-        background: var(--sb-flat-hover-bg);
-        color: var(--SmartThemeBodyColor);
-    }
-}
-
-.sb-conversation-persona-note-option:focus-within {
-    background: var(--sb-flat-hover-bg);
-    color: var(--SmartThemeBodyColor);
-}
-
-.sb-conversation-persona-note-option span {
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.sb-conversation-persona-note-checkbox {
-    flex: 0 0 auto;
-    margin-block-start: 1px;
-}
-
-/* Fix persona option img scaling */
-.sb-conversation-persona-option img {
-    inline-size: 24px;
-    block-size: 24px;
-    width: 24px;
-    height: 24px;
-    max-width: 24px;
-    max-height: 24px;
-    border-radius: 50%;
-    object-fit: cover;
-    flex-shrink: 0;
 }
 
 /* Animated bouncing dots for typing indicator */
@@ -2539,7 +2438,7 @@ html[data-sb-mobile-ui-mode='mobile'] #sheld[data-sb-conversation-mode='on'][dat
         min-block-size: var(--sb-mobile-touch-target, 44px);
     }
 
-    #sheld[data-sb-conversation-mode='on'] :is(.sb-conversation-persona-option, .sb-conversation-status-option, .sb-conversation-persona-note-option) {
+    #sheld[data-sb-conversation-mode='on'] .sb-conversation-status-option {
         min-block-size: var(--sb-mobile-touch-target, 44px);
     }
 
@@ -2662,8 +2561,16 @@ body:not(.movingUI) #sheld[data-sb-conversation-layout='pages'] {
     border: 0;
     border-radius: 0;
     /* Beat the global -1px bounce gap so the header sits flush under the top bar. */
-    height: calc(var(--sb-shell-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important;
-    max-height: calc(var(--sb-shell-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important;
+    --sb-conv-viewport-height: var(--sb-keyboard-viewport-height, 100dvh);
+    height: calc(var(--sb-conv-viewport-height) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important;
+    max-height: calc(var(--sb-conv-viewport-height) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important;
+}
+
+@media (max-width: 768px), (pointer: coarse) and (max-height: 450px) {
+    #sheld[data-sb-conversation-layout='pages'],
+    body:not(.movingUI) #sheld[data-sb-conversation-layout='pages'] {
+        --sb-conv-viewport-height: var(--sb-shell-viewport-height, 100dvh);
+    }
 }
 
 #sheld[data-sb-conversation-layout='pages'] .sb-conversation-headerbar {
@@ -2770,10 +2677,6 @@ body:not(.movingUI) #sheld[data-sb-conversation-layout='pages'] {
 :where(#sheld[data-sb-conversation-layout='pages']) .sb-conversation-drop-hint {
     inset-inline: 10px;
     inset-block-end: 116px;
-}
-
-#sheld[data-sb-conversation-layout='pages'] .sb-conversation-persona-note-option {
-    align-items: center;
 }
 
 #sheld[data-sb-conversation-layout='pages'] .sb-conversation-message {

@@ -14,9 +14,8 @@ import { createEditorSession } from './sillybunny-editor/session.js';
 import { createEditorDraftStore } from './sillybunny-editor/drafts.js';
 import { createSegmentedControl, setSegmentedControlValue } from './sillybunny-segmented-control.js';
 import { animateIn, stopMotion, MOTION_FAST } from './sillybunny-motion.js';
-import { blockUpstreamDrawerClose } from './sillybunny-sheet.js';
 import { openDialog } from './sillybunny-editor/dialog.js';
-import { hostOverlayLayer } from './sillybunny-editor/overlay-host.js';
+import { attachPropertyDropdown } from './sillybunny-editor/property-dropdown.js';
 
 let nextEntryId = 0;
 
@@ -88,7 +87,7 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
     let contentField;
     let showingPreview = false;
     let session;
-    let dropdown = null;
+    const dropdowns = [];
     let propertyDialog = null;
     let propertyContent = null;
     const propertyViews = [];
@@ -201,13 +200,7 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
     }
 
     function closeDropdown(restoreFocus = false) {
-        if (!dropdown) return;
-        const { trigger, node } = dropdown;
-        dropdown = null;
-        trigger.setAttribute('aria-expanded', 'false');
-        trigger.removeAttribute('aria-controls');
-        node.remove();
-        if (restoreFocus && trigger.isConnected) trigger.focus({ preventScroll: true });
+        for (const dropdown of dropdowns) dropdown.close(restoreFocus);
     }
 
     function comboControl(field, label) {
@@ -219,78 +212,24 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
         trigger.setAttribute('aria-label', label);
         trigger.setAttribute('aria-haspopup', 'listbox');
         trigger.setAttribute('aria-expanded', 'false');
-        trigger.addEventListener('click', () => {
-            if (dropdown?.trigger === trigger) return closeDropdown(true);
-            closeDropdown();
-            const node = element('div', 'sb-wi-property-popover');
-            node.id = `${instanceId}-${field.id}-options`;
-            node.setAttribute('role', 'listbox');
-            node.setAttribute('aria-label', label);
-            node.tabIndex = 0;
-            let active = Math.max(0, field.options.findIndex(option => option.value === model.readField(draft, field.id)));
-            const choose = index => {
-                writeField(field, field.options[index].value);
-                closeDropdown(true);
-            };
-            const options = field.options.map((option, index) => {
-                const item = element('div', 'sb-wi-property-option');
-                item.id = `${node.id}-${index}`;
-                item.setAttribute('role', 'option');
-                item.setAttribute('aria-selected', String(index === active));
-                const check = element('i', 'fa-solid fa-check');
-                check.setAttribute('aria-hidden', 'true');
-                item.append(check, element('span', '', translate(option.label, option.i18n)));
-                item.addEventListener('pointermove', () => { active = index; update(); });
-                item.addEventListener('click', () => choose(index));
-                return item;
-            });
-            const update = () => {
-                options.forEach((option, index) => option.classList.toggle('is-active', index === active));
-                node.setAttribute('aria-activedescendant', options[active].id);
-                options[active].scrollIntoView?.({ block: 'nearest' });
-            };
-            node.append(...options);
-            node.addEventListener('keydown', event => {
-                if (event.key === 'Escape') {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    closeDropdown(true);
-                    return;
-                }
-                if (event.key === 'Tab') return closeDropdown(true);
-                if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter', ' '].includes(event.key)) return;
-                event.preventDefault();
-                if (event.key === 'ArrowDown') active = (active + 1) % options.length;
-                if (event.key === 'ArrowUp') active = (active + options.length - 1) % options.length;
-                if (event.key === 'Home') active = 0;
-                if (event.key === 'End') active = options.length - 1;
-                if (event.key === 'Enter' || event.key === ' ') return choose(active);
-                update();
-            });
-            dropdown = { trigger, node };
-            trigger.setAttribute('aria-expanded', 'true');
-            trigger.setAttribute('aria-controls', node.id);
-            hostOverlayLayer(node);
-            blockUpstreamDrawerClose(node);
-            const rect = trigger.getBoundingClientRect();
-            const width = Math.min(Math.max(208, rect.width), innerWidth - 16);
-            node.style.width = `${width}px`;
-            node.style.left = `${Math.max(8, Math.min(rect.left, innerWidth - width - 8))}px`;
-            node.style.top = `${innerHeight - rect.bottom > node.offsetHeight + 14 ? rect.bottom + 6 : Math.max(8, rect.top - node.offsetHeight - 6)}px`;
-            update();
-            animateIn(node, [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: MOTION_FAST });
-            node.focus({ preventScroll: true });
+        const dropdown = attachPropertyDropdown({
+            trigger,
+            id: `${instanceId}-${field.id}-options`,
+            label,
+            surfaceClass: 'sb-wi-property-popover',
+            optionClass: 'sb-wi-property-option',
+            options: field.options,
+            labelOf: option => translate(option.label, option.i18n),
+            getValue: () => model.readField(draft, field.id),
+            matches: (optionValue, value) => optionValue === value,
+            onSelect: value => writeField(field, value),
+            renderValue: (value, option) => {
+                caption.textContent = option ? translate(option.label, option.i18n) : value;
+                nameByValue(trigger, label, caption.textContent);
+            },
         });
-        trigger.addEventListener('keydown', event => {
-            if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
-            event.preventDefault();
-            trigger.click();
-        });
-        return { control: trigger, setValue: value => {
-            const option = field.options.find(option => option.value === value);
-            caption.textContent = option ? translate(option.label, option.i18n) : value;
-            nameByValue(trigger, label, caption.textContent);
-        } };
+        dropdowns.push(dropdown);
+        return { control: trigger, setValue: dropdown.setValue };
     }
 
     function createProperties() {
@@ -899,17 +838,12 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
         if (oldName === bookName) rekeyBook(newName);
     };
     const flushDraft = () => session.flushDraft();
-    const onPointerdown = event => {
-        if (dropdown && !dropdown.node.contains(event.target) && !dropdown.trigger.contains(event.target)) closeDropdown();
-    };
-
     root.tabIndex = -1;
     root.addEventListener('keydown', onKeydown, true);
     title.addEventListener('input', () => writeField(titleField, title.value));
     eventSource.on(event_types.WORLDINFO_DELETED, onBookDeleted);
     eventSource.on(event_types.WORLDINFO_RENAMED, onBookRenamed);
     window.addEventListener('pagehide', flushDraft);
-    document.addEventListener('pointerdown', onPointerdown);
     setPreview(false);
     chrome = mountEditorChrome({
         root, header, content: body,
@@ -942,6 +876,7 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
             tokenRequest++;
             chrome.dispose();
             closeDropdown();
+            for (const dropdown of dropdowns) dropdown.destroy();
             propertyDialog?.forceClose();
             propertyDialog = null;
             $(contentField.textarea).off('.sbWiEntry');
@@ -953,7 +888,6 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
             eventSource.removeListener(event_types.WORLDINFO_DELETED, onBookDeleted);
             eventSource.removeListener(event_types.WORLDINFO_RENAMED, onBookRenamed);
             window.removeEventListener('pagehide', flushDraft);
-            document.removeEventListener('pointerdown', onPointerdown);
             root.removeEventListener('keydown', onKeydown, true);
             releaseRowIds(root);
             root.remove();

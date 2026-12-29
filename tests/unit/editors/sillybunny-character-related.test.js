@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions are synchronous. */
 import { jest, test, expect, beforeEach, afterEach } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 const characters = [];
 const groups = [];
@@ -27,7 +28,7 @@ await jest.unstable_mockModule('../../../public/scripts/events.js', () => ({
 }));
 await jest.unstable_mockModule('../../../public/scripts/chats.js', () => ({ formatCreatorNotes: jest.fn(), getCurrentEntityId: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({ Popup: jest.fn(), POPUP_TYPE: {}, POPUP_RESULT: {} }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: strings => strings.join(''), translate: value => value }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/user.js', () => ({ getCurrentUserHandle: () => 'related-test' }));
 await jest.unstable_mockModule('../../../public/lib.js', () => ({ DOMPurify: {} }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({ openActionMenu: jest.fn() }));
@@ -48,6 +49,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-motion.js', (
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/tag-filter-menu.js', () => ({ adoptTagField: () => null }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/select-row.js', () => ({
     createSelectRow: ({ select }) => ({ row: document.createElement('div'), control: select, getValue: () => select.value, setValue: value => { select.value = value; } }),
+    replaceSelectOptions: jest.fn(),
 }));
 const { createObjectNavigation } = await import('../../../public/scripts/sillybunny-editor/object-navigation.js');
 const navigation = createObjectNavigation({ confirmLeave: async () => true });

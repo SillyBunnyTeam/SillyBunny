@@ -188,11 +188,16 @@ for (const viewport of VIEWPORTS) {
             // walks only the controls that are mounted, passes the last of them and leaves the page for the body.
             await expect(page.locator('#sb-appearance-content')).not.toHaveAttribute('aria-busy', 'true');
             await page.locator('#sb-settings-content').focus().catch(() => {});
+            // The walk ends at the last control of the page, because Tab goes from there to the body and the top bar.
             const stops = [];
-            for (let press = 0; press < 70; press++) {
+            let atLastControl = false;
+            for (let press = 0; press < 220 && !atLastControl; press++) {
                 await page.keyboard.press('Tab');
                 stops.push(await focusDescription(page));
+                atLastControl = await page.evaluate(() => document.activeElement === [...document.querySelectorAll('#sb-settings-content :is(a[href], button, input, select, textarea, [tabindex="0"]):not(:disabled)')]
+                    .filter(control => control.tabIndex >= 0 && control.checkVisibility()).at(-1));
             }
+            expect(atLastControl).toBe(true);
             expect(stops.filter(stop => stop.body)).toEqual([]);
             expect(stops.filter(stop => !stop.body && stop.inPage && (stop.width < 12 || stop.height < 12))).toEqual([]);
         });
@@ -217,13 +222,13 @@ for (const viewport of VIEWPORTS) {
 test.describe('Persona editor Escape', () => {
     async function openPersonaEditorPage(page) {
         await openPage(page, 'characters:persona');
-        await expect(page.locator('#PersonaManagement .sb-persona-editor')).toBeVisible();
+        await expect(page.locator('#PersonaManagement .sb-persona-list')).toBeVisible();
         await page.evaluate(async () => {
             const { user_avatar } = await import('./scripts/personas.js');
             const { openPersonaEditor } = await import('./scripts/sillybunny-persona-editor.js');
             if (!await openPersonaEditor({ avatarId: user_avatar })) throw new Error('Could not open the current persona');
         });
-        const entry = page.locator('#PersonaManagement .sb-persona-entry');
+        const entry = page.locator('.sb-persona-editor .sb-persona-entry');
         await expect(entry).toBeVisible();
         return entry;
     }

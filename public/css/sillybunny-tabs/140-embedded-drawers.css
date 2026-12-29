@@ -282,9 +282,7 @@
 
     .sb-bottom-chat-btn,
     #sb-bottom-chat-select,
-    #sb-persona-bubble,
-    #sb-persona-picker,
-    .sb-persona-option {
+    #sb-persona-bubble {
         animation: none !important;
         transition-duration: 0.01ms !important;
     }
@@ -296,9 +294,7 @@
 
 body.reduced-motion .sb-bottom-chat-btn,
 body.reduced-motion #sb-bottom-chat-select,
-body.reduced-motion #sb-persona-bubble,
-body.reduced-motion #sb-persona-picker,
-body.reduced-motion .sb-persona-option {
+body.reduced-motion #sb-persona-bubble {
     animation: none !important;
     transition: none !important;
 }

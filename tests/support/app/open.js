@@ -7,12 +7,11 @@ import { pageLabel, settle } from '../helpers/surfaces/settle.js';
  */
 
 /**
- * The pages that `SillyBunnyShell.openTab(shell, tab)` opens, by shell. A name that `openTab` does not know (`api`,
- * `settings`) opens the page that was last shown instead, so it is not listed.
+ * The pages that `SillyBunnyShell.openTab(shell, tab)` opens, by shell. Only canonical page ids belong here.
  */
 const PAGES = Object.freeze({
     left: ['connections', 'sampling', 'prompting', 'editor', 'context', 'agents'],
-    right: ['appearance', 'extensions', 'interface', 'messages', 'data-security', 'logs'],
+    right: ['appearance', 'backgrounds', 'interface', 'bars', 'chat-style', 'messages', 'replies', 'characters-prompts', 'extensions', 'data-security', 'thumbnails', 'server', 'logs'],
     characters: ['characters', 'groups', 'editor', 'world-info', 'persona', 'import'],
 });
 

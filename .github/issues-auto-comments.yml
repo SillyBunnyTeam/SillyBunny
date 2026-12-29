@@ -41,7 +41,7 @@ labels:
         body: >
           ✅ All or part of this issue is now implemented on the `staging` branch.
 
-          To test it before the next release, open **Customize > Data & Security** in SillyBunny. In **App Status**, choose `staging` in the **Branch** list.
+          To test it before the next release, open **Customize > Server** in SillyBunny. In **App Status**, choose `staging` in the **Branch** list.
           Note that `staging` is less stable than a release. For other ways to switch, see [The Staging Branch](https://github.com/SillyBunnyTeam/SillyBunny/blob/staging/docs/INSTALLATION.md#the-staging-branch).
 
   - name: ✅ Done

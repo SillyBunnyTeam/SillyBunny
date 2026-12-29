@@ -1,6 +1,6 @@
 # Start-up requests and lazy loading
 
-**Read this when you change:** `public/script.js`, `public/index.html`, `public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-tabs/**`, `public/scripts/deferred-module.js`, `public/scripts/deferred-panel.js`, `public/scripts/sillybunny-conversation/lazy-parts.js`, `public/scripts/sillybunny-splash.js`, `public/scripts/sillybunny-home/**`, `tests/e2e/settings/frontend-performance.e2e.js`.
+**Read this when you change:** `public/script.js`, `public/index.html`, `public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-tabs/**`, `public/scripts/deferred-module.js`, `public/scripts/deferred-panel.js`, `public/scripts/sillybunny-conversation/lazy-parts.js`, `public/scripts/sillybunny-splash.js`, `public/scripts/sillybunny-home/**`, `tests/e2e/settings/frontend-performance.e2e.js`, `tests/unit/ci/startup-evaluation-order.test.js`.
 
 ## Modules that load at start
 
@@ -85,3 +85,9 @@
 - **Rule:** A window whose menus or rows use a lazy module awaits `importOrReport(import(…))` before it opens, and the module loads one file. Its own helpers load when an action needs them (the ZIP helpers of `sillybunny-chat-history-selection.js`).
 - **Why:** A window that opens first shows menus without their items until the import ends, and each file of a new graph adds a request to that wait.
 - **Guard:** partial: `tests/e2e/lists/chat-history-selection.e2e.js` (opens the menus at once after the window shows); nothing counts the files of a lazy module.
+
+## A module reads a const before its cycle initialises it
+
+- **Rule:** The module script order in `public/index.html` and the import order inside the cycle around `script.js` decide which body runs first. A change to either needs the evaluation-order guard and a start in a browser.
+- **Why:** A body that reads a `const`, `let` or `class` from a later body in the same cycle throws before the application starts.
+- **Guard:** partial: `tests/unit/ci/startup-evaluation-order.test.js` (direct body reads only; it does not follow a function that the body calls at once)

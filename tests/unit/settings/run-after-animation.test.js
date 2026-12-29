@@ -1,4 +1,5 @@
 /** @jest-environment jsdom */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 await jest.unstable_mockModule('../../../public/lib.js', () => ({
@@ -47,10 +48,7 @@ await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => (
     groups: [],
     selected_group: null,
 }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    getCurrentLocale: () => 'en',
-    t: (strings, ...values) => strings.reduce((out, part, i) => out + part + (values[i] ?? ''), ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ ...createI18nMock(), getCurrentLocale: () => 'en' }));
 await jest.unstable_mockModule('../../../public/scripts/world-info.js', () => ({
     importWorldInfo: jest.fn(),
 }));

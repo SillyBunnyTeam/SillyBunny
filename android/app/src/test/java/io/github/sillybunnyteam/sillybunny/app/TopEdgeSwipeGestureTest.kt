@@ -12,6 +12,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -37,12 +39,12 @@ class TopEdgeSwipeGestureTest {
 
     private var requestDisallowIntercept = false
 
-    private fun show(enabled: Boolean = true) {
+    private fun show(enabled: Boolean = true, fromEdge: Boolean = false) {
         compose.setContent {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .topEdgeSwipe(enabled = enabled, onTouchDown = { touchDowns++ }, onSwipe = { swipes++ }),
+                    .topEdgeSwipe(enabled = enabled, fromEdge = fromEdge, onTouchDown = { touchDowns++ }, onSwipe = { swipes++ }),
             ) {
                 AndroidView(
                     factory = { RecordingView(it, requestDisallowIntercept).also(children::add) },
@@ -209,6 +211,31 @@ class TopEdgeSwipeGestureTest {
         assertEquals(listOf("ACTION_DOWN", "ACTION_MOVE", "ACTION_UP"), actions())
         assertEquals(0, swipes)
         assertEquals(0, touchDowns)
+    }
+
+    @Test
+    fun anInsetChangeMidSwipeDoesNotCancelTheRevealGesture() {
+        show(fromEdge = true)
+        compose.onRoot().performTouchInput {
+            down(Offset(100f, 5f))
+            moveBy(Offset(0f, 12f), delayMillis = 40)
+        }
+        compose.runOnUiThread {
+            val type = WindowInsetsCompat.Type.statusBars()
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(type, Insets.of(0, 72, 0, 0))
+                .setVisible(type, true)
+                .build()
+                .toWindowInsets()!!
+            compose.activity.window.decorView.dispatchApplyWindowInsets(insets)
+        }
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput {
+            moveBy(Offset(0f, 24f), delayMillis = 40)
+            moveBy(Offset(0f, 24f), delayMillis = 40)
+            up()
+        }
+        assertEquals(1, swipes)
     }
 
     /** A clickable view, so it is the touch target, and the log of the actions of the events it was sent. */

@@ -4,8 +4,9 @@ import { describe, expect, jest, test } from '@jest/globals';
 import vm from 'node:vm';
 import { FOCUSABLE_SELECTOR } from '../../../public/scripts/sillybunny-editor/sheet-gestures.js';
 import { loadDeclarations } from '../../support/util/load-declarations.js';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: strings => strings[0], translate: value => value }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const { isVisibleFocusTarget } = await import('../../../public/scripts/sillybunny-editor/selection-mode.js');
 
 /**

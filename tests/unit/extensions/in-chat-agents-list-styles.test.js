@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom DOM assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
@@ -12,10 +13,7 @@ jest.unstable_mockModule('../../../public/scripts/tokenizers.js', () => ({ getTo
 jest.unstable_mockModule('../../../public/scripts/util/AccountStorage.js', () => ({ accountStorage: { getItem: () => null, setItem: () => {} } }));
 jest.unstable_mockModule('../../../public/scripts/sillybunny-delete-confirm.js', () => ({ confirmDestructiveAction: async () => true }));
 jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/leave-dialog.js', () => ({ askLeaveEditor: async () => 'stay' }));
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (parts, ...values) => parts.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
-    translate: value => value,
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 jest.unstable_mockModule('../../../public/scripts/extensions/in-chat-agents/ui/agent-editor.js', () => ({ mountAgentDetail: () => ({}) }));
 
 const { mountAgentsPanel, registerAgentsPanelAdapter } = await import('../../../public/scripts/extensions/in-chat-agents/ui/agent-list.js');

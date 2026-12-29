@@ -23,7 +23,7 @@ const SHELL_BANNER_SOURCES = Object.freeze([
 const REQUEST_TIMEOUT_MS = 20_000;
 
 /** Exit codes: the reference is the recorded one, it has moved, or it could not be read. */
-export const EXIT = Object.freeze({ current: 0, moved: 1, unknown: 2 });
+const EXIT = Object.freeze({ current: 0, moved: 1, unknown: 2 });
 
 function printHelp() {
     console.log(`Usage: node scripts/check-design-reference.js [--json | --markdown]

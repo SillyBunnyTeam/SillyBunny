@@ -1,6 +1,7 @@
 /**
  * @jest-environment jsdom
  */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 /** A jQuery stand-in that accepts any chain of calls, because these modules only touch the page to show state. */
@@ -13,9 +14,7 @@ global.toastr = { error: jest.fn(), warning: jest.fn(), info: jest.fn(), success
 const fetchResumable = jest.fn();
 const nothing = () => undefined;
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => `${text}${part}${values[index] ?? ''}`, ''),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 jest.unstable_mockModule('../../../public/script.js', () => ({
     abortStatusCheck: { signal: undefined },
     amount_gen: 150,

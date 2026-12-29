@@ -77,6 +77,9 @@ describe('Home shell targets', () => {
         ['world-info', ['characters', 'world-info']],
         ['agents', ['left', 'agents']],
         ['extensions', ['right', 'extensions']],
+        ['chat-style', ['right', 'chat-style']],
+        ['backgrounds', ['right', 'backgrounds']],
+        ['server', ['right', 'server']],
         ['appearance', ['right', 'appearance']],
         ['interface', ['right', 'interface']],
         ['data-security', ['right', 'data-security']],
@@ -90,8 +93,8 @@ describe('Home shell targets', () => {
 
     test('names every target once', () => {
         expect([...SHELL_TARGETS].sort()).toEqual([
-            'agents', 'appearance', 'characters', 'connections', 'customize', 'data-security', 'extensions', 'formatting', 'groups', 'interface',
-            'mode-menu', 'personas', 'presets', 'prompt-editor', 'sampling', 'ui-theme', 'world-info',
+            'agents', 'appearance', 'backgrounds', 'characters', 'chat-style', 'connections', 'customize', 'data-security', 'extensions', 'formatting', 'groups', 'interface',
+            'mode-menu', 'personas', 'presets', 'prompt-editor', 'sampling', 'server', 'ui-theme', 'world-info',
         ]);
     });
 

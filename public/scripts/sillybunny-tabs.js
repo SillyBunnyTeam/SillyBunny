@@ -10,7 +10,7 @@ import {
     normalizeMobileShellText as normalizeText,
 } from './mobile-shell-lifecycle/index.js';
 import { isIOSWebKitPlatform, isLegacyIOSWebKitPlatform } from './mobile-send-button.js';
-import { KEYBOARD_OPEN_MIN_HEIGHT_PX, readViewportSnapshot } from './viewport-coordinator.js';
+import { KEYBOARD_OPEN_MIN_HEIGHT_PX, isTextEntryElement, isTextKeyboardOpen, readViewportSnapshot } from './viewport-coordinator.js';
 import {
     isVisualViewportKeyboardOpen,
     readFiniteViewportNumber,
@@ -77,6 +77,7 @@ import {
     applyPageWidth,
     syncClassicScrollbars,
     splitUserSettingsContent,
+    restoreSettingsWrappers,
 } from './sillybunny-settings-content.js';
 import {
     composeSettingsPanel,
@@ -95,6 +96,7 @@ import {
     SB_COLLAPSIBLE_DRAWER_TAB_IDS,
     SB_DRAWER_ROUTES,
     SB_PANEL_STYLESHEETS,
+    SB_PERSONA_SETTINGS,
     SB_SEARCH_ENTRY_TABS,
     SB_SEARCH_NO_ROW_TABS,
     SB_SHELLS,
@@ -167,7 +169,6 @@ const backendPanelsLoader = createLazyController(new URL('./sillybunny-tabs/back
         createBackendPromptGroup,
         getShellState,
         getCurrentMainApiValue,
-        isShellTabOpen,
         openShell,
         getAppearanceModule: () => appearanceModule,
         getBackendPagesModule: () => backendPagesModule,
@@ -258,11 +259,13 @@ const characterPanelLoader = createLazyController(new URL('./sillybunny-tabs/cha
         getCharacterPanel,
         getSillyTavernContext,
         getPanelStylesheets: key => SB_PANEL_STYLESHEETS[key] ?? [],
+        loadPanelStylesheets,
         getCloseGen: () => sbSettingsState.closeGen,
         isMobileViewport,
         setLastTab: tabId => { sbCharacterDrawerState.lastTab = tabId; },
         setCharacterPanelMenuType,
         ensureCharacterPersonaPanel,
+        ensureCharacterPersonaEditorPanel,
         ensureCharacterWorldInfoPanel,
         preloadPanelStylesheets,
         startCharacterListStyles,
@@ -354,75 +357,44 @@ function loadUniversalSearchController() {
     return universalSearchLoader.load();
 }
 
-const personaPickerLoader = createLazyController(new URL('./sillybunny-tabs/persona-picker.js', import.meta.url), module => module.createPersonaPickerController({
-    createElement,
-    getSelection: context => bottomChatBarController.getCurrentPersonaSelection(context),
-    updateBubble: bubble => bottomChatBarController.updatePersonaBubble(bubble),
-}));
-const personaPickerGate = createLoadGate();
-let personaPickerRequestGen = 0;
+const switcherLoader = createLazyController(new URL('./sillybunny-switcher/index.js', import.meta.url), module => module);
+const switcherGate = createLoadGate();
+let switcherRequest = 0;
 
-function canOpenPersonaPicker() {
-    if (sbSettingsState.open || isHomeActive() || conversationState.conversationWorkspaceOpen) {
-        return false;
-    }
-    const container = document.getElementById('sb-bottom-chat-bar');
-    const bubble = document.getElementById('sb-persona-bubble');
-    return Boolean(
-        getBottomChatBarState().visible
-        && bubble instanceof HTMLElement
-        && bubble.isConnected
-        && !(container instanceof HTMLElement && container.classList.contains('displayNone')),
-    );
+/** Closes the quick switcher, or gives up on one that is still loading. */
+function dismissSwitcher() {
+    switcherRequest++;
+    switcherLoader.current?.closeSwitcher({ restoreFocus: false });
 }
 
-function dismissPersonaPicker() {
-    personaPickerRequestGen++;
-    if (personaPickerLoader.current) {
-        personaPickerLoader.current.close();
-        return;
-    }
-    document.getElementById('sb-persona-picker')?.remove();
-}
-
-function togglePersonaPicker() {
-    if (document.getElementById('sb-persona-picker')) {
-        personaPickerRequestGen++;
-        if (personaPickerLoader.current) {
-            personaPickerLoader.current.toggle();
-        } else {
-            document.getElementById('sb-persona-picker')?.remove();
-            document.getElementById('sb-persona-bubble')?.focus({ preventScroll: true });
-        }
+/**
+ * Opens the quick switcher of the chat mode that is open, and closes one that is open already.
+ * @param {{ returnFocusTo?: HTMLElement|null }} [options] Where the focus returns, when that is not the button of the switcher.
+ */
+function toggleSwitcher({ returnFocusTo = null } = {}) {
+    if (switcherLoader.current?.isSwitcherOpen()) {
+        switcherLoader.current.closeSwitcher();
         return Promise.resolve();
     }
-
-    if (!canOpenPersonaPicker()) {
-        return Promise.resolve();
-    }
-
-    const requestGen = ++personaPickerRequestGen;
-    return personaPickerGate(
+    const request = ++switcherRequest;
+    return switcherGate(
         'toggle',
-        () => loadControllerOrReport(() => personaPickerLoader.load(), 'Persona Menu'),
-        (picker, latestGen) => {
-            if (latestGen !== personaPickerRequestGen || !canOpenPersonaPicker()) {
-                return;
-            }
-            picker.toggle();
+        () => loadControllerOrReport(() => Promise.all([switcherLoader.load(), loadPanelStylesheets('switcher')]).then(([switcher]) => switcher), 'Quick Switcher'),
+        (switcher, latest) => {
+            const isCurrent = () => latest === switcherRequest;
+            if (isCurrent()) return switcher.openModeSwitcher({ showChat: returnToChatSurface, returnFocusTo, isCurrent });
         },
         {
-            arg: requestGen,
+            arg: request,
             hold: () => {
-                // Cancel an in-flight lazy open if Escape arrives before the picker mounts its own handler.
-                const onEscape = event => {
-                    if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) {
-                        return;
-                    }
-                    dismissPersonaPicker();
-                };
-                document.addEventListener('keydown', onEscape, true);
-                return () => document.removeEventListener('keydown', onEscape, true);
+                // Escape and a press elsewhere give up on a switcher that is still loading.
+                const abort = new AbortController();
+                const options = { capture: true, signal: abort.signal };
+                document.addEventListener('keydown', event => {
+                    if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) dismissSwitcher();
+                }, options);
+                document.addEventListener('pointerdown', dismissSwitcher, options);
+                return () => abort.abort();
             },
         },
     );
@@ -468,9 +440,9 @@ function loadControllerOrReport(load, label) {
     return load().catch(error => reportLazyModuleFailure(label, error));
 }
 
-/** Appearance holds raw upstream rows until its module has regrouped them, and the settings passes must not reshape them first. */
-function isAppearancePending(tabId) {
-    return tabId === 'appearance' && appearanceModule === null;
+/** The split Customize pages hold raw upstream rows until the Appearance module has regrouped them, so settings passes wait. */
+function isSettingsSplitPending(tabId) {
+    return Object.hasOwn(SB_USER_SETTINGS_CONTAINER_IDS, tabId) && appearanceModule === null;
 }
 
 let backgroundGalleryMountPromise = null;
@@ -500,14 +472,14 @@ function ensureBackgroundGalleryMounted() {
     return backgroundGalleryMountPromise;
 }
 
-function isAppearanceContentVisible() {
+function isBackgroundsContentVisible() {
     if (!isSettingsPageHosting('right')) return false;
-    if (getShellState('right')?.activeTabId !== 'appearance') return false;
+    if (getShellState('right')?.activeTabId !== 'backgrounds') return false;
     return !isMobileViewport() || Boolean(sbSettingsState.mobileContentView);
 }
 
 function scheduleBackgroundGalleryMount() {
-    if (backgroundGalleryMountPromise || backgroundGalleryIdleHandle || !isAppearanceContentVisible()) {
+    if (backgroundGalleryMountPromise || backgroundGalleryIdleHandle || !isBackgroundsContentVisible()) {
         return;
     }
 
@@ -523,7 +495,7 @@ function scheduleBackgroundGalleryMount() {
 
     const runWhenVisible = () => {
         backgroundGalleryIdleHandle = 0;
-        if (isAppearanceContentVisible()) {
+        if (isBackgroundsContentVisible()) {
             void ensureBackgroundGalleryMounted();
         }
     };
@@ -542,7 +514,7 @@ async function presentAppearancePage() {
 
 function loadServerTools() {
     serverToolsPromise ??= loadServerToolsModule().then(module => module.createServerTools({
-        createElement, createShellPanel, hasServerReturnedAfterRestart, isShellOpen, isShellTabOpen, setButtonDisabled,
+        createElement, createShellPanel, getSillyTavernContext, hasServerReturnedAfterRestart, isShellOpen, isShellTabOpen, setButtonDisabled,
         setServerAdminMessage, setServerAdminPill, wait, waitForAuthorizedRequestHeaders,
     })).catch(error => {
         serverToolsPromise = undefined;
@@ -656,7 +628,7 @@ function activateHeldSettingsPages() {
 }
 
 function initializeSettingsPanel() {
-    settingsPanelPromise ??= markPanelsBusyUntilBuilt('right', ['appearance', 'interface', 'messages'], Promise.all([
+    settingsPanelPromise ??= markPanelsBusyUntilBuilt('right', Object.keys(SB_USER_SETTINGS_CONTAINER_IDS), Promise.all([
         presentAppearancePage(),
         loadBackendPanelsController(),
         loadInterfaceSettingsUiController(),
@@ -666,10 +638,6 @@ function initializeSettingsPanel() {
         // navigation, so the inline drawers are opened directly instead.
         openAllInlineDrawers();
         applyDefaultDrawerStates();
-        // The theme picker injection can author drawers inside another drawer: the Appearance theme card
-        // creates `#sb-interface-drawer`, `#sb-topbar-label-drawer` and
-        // `#sb-quick-access-shortcuts-drawer` inside `#AppearanceSection`, all after the split has
-        // already run its flatten pass. The flatten pass is therefore repeated once the panel is fully built.
         flattenRightShellSettingsDrawers();
         invalidateUserSettingsTabSearchIndexes();
     }), () => initializeSettingsPanel()).catch(error => {
@@ -818,7 +786,7 @@ function flattenRightShellSettingsDrawers() {
 
     syncBackgroundSettingsSection();
     for (const [tabId, tabState] of shellState.tabs.entries()) {
-        if (!SB_COLLAPSIBLE_DRAWER_TAB_IDS.has(tabId) && !isSubpagePanel(tabId) && !isAppearancePending(tabId) && tabState.panel instanceof HTMLElement) {
+        if (!SB_COLLAPSIBLE_DRAWER_TAB_IDS.has(tabId) && !isSubpagePanel(tabId) && !isSettingsSplitPending(tabId) && tabState.panel instanceof HTMLElement) {
             composeSettingsPanel(tabState.panel, tabId, { force: true });
         }
     }
@@ -842,11 +810,11 @@ function invalidateUserSettingsTabSearchIndexes() {
 /**
  * Every root that holds Customize settings content, in the order a user sees them.
  *
- * Each Customize tab has its own container, so the three containers are the live roots.
+ * Each split Customize tab has its own container, so those containers are the live roots.
  * The legacy block is kept on the list last because it stays in the document and third-party
  * drawers still append into it; it has no settings left, so it contributes nothing in practice.
  *
- * The Data & Security container is here too. Its content is authored inside the settings block, so
+ * The Data container is here too. Its content is authored inside the settings block, so
  * the drawer expansion, search reveal and drawer persistence must still reach it after the split
  * moves it, so listing it keeps the moved drawer from going inert. It is
  * absent from the document until its panel is built, and the `instanceof` guard covers that.
@@ -856,7 +824,7 @@ function invalidateUserSettingsTabSearchIndexes() {
 function getUserSettingsContentRoots() {
     const roots = [];
 
-    for (const tabId of ['appearance', 'interface', 'messages']) {
+    for (const tabId of Object.keys(SB_USER_SETTINGS_CONTAINER_IDS)) {
         const container = document.getElementById(SB_USER_SETTINGS_CONTAINER_IDS[tabId]);
         if (container instanceof HTMLElement) {
             roots.push(container);
@@ -909,7 +877,7 @@ function openAllInlineDrawers(root = null) {
  */
 function flattenSettingsPanelDrawers(shellKey, tabId) {
     if (shellKey === 'right') syncBackgroundSettingsSection();
-    if (SB_COLLAPSIBLE_DRAWER_TAB_IDS.has(tabId) || isSubpagePanel(tabId) || (shellKey === 'right' && isAppearancePending(tabId))) {
+    if (SB_COLLAPSIBLE_DRAWER_TAB_IDS.has(tabId) || isSubpagePanel(tabId) || (shellKey === 'right' && isSettingsSplitPending(tabId))) {
         return;
     }
 
@@ -1000,7 +968,7 @@ const SB_SHORTCUT_TARGETS = Object.freeze([
     { value: 'action:search', label: 'Search', icon: 'fa-magnifying-glass' },
     { value: 'right:settings', label: 'Settings', icon: 'fa-screwdriver-wrench' },
     { value: 'right:extensions', label: 'Extensions', icon: 'fa-cubes' },
-    { value: 'characters:persona', label: 'Persona', icon: 'fa-face-smile' },
+    { value: 'characters:persona', label: 'Personas', icon: 'fa-face-smile' },
     { value: 'right:background', label: 'Background', icon: 'fa-panorama' },
     { value: 'none', label: 'None', icon: 'fa-circle-minus' },
 ]);
@@ -1144,7 +1112,7 @@ function activateShortcutTarget(target) {
     }
 
     if (shell && tab) {
-        toggleShellPanel(shell, tab);
+        toggleShellPanel(shell, migrateTabId(shell, tab));
     }
 }
 
@@ -1522,10 +1490,8 @@ const bottomChatBarController = createBottomChatBarController({
     handleAutoNameChat,
     handleRenameChat,
     handleDeleteChat,
-    togglePersonaPicker,
-    dismissPersonaPicker,
-    cancelPendingPersonaPickerLoad: () => { personaPickerRequestGen += 1; },
-    refreshPersonaPicker: () => { personaPickerLoader.current?.refresh(); },
+    toggleSwitcher,
+    dismissSwitcher,
 });
 
 function getBottomChatBarState() {
@@ -2422,6 +2388,84 @@ function getShellTopbarOffset({ reuseCached = false } = {}) {
     return sbShellTopbarOffsetCache;
 }
 
+const KEYBOARD_REVEAL_SETTLE_MS = 150;
+let sbKeyboardRevealTimer = 0;
+
+function findScrollableAncestor(element) {
+    for (let node = element.parentElement; node && node !== document.body; node = node.parentElement) {
+        if (isScrollableContainer(node)) {
+            return node;
+        }
+    }
+
+    return null;
+}
+
+function revealFieldInShrunkShell() {
+    const field = document.activeElement;
+    if (isMobileViewport() || !isTextEntryElement(field)) {
+        return;
+    }
+    // Framed dialogs, composers, and coarse-touch inline message editors manage their own scroll framing.
+    if (field.closest('dialog.sb-dialog, .sb-dialog-host, #form_sheld, .sb-conversation-composer')) {
+        return;
+    }
+    if (isCoarseTouchDevice() && field.matches('.edit_textarea, .reasoning_edit_textarea, .sb-conversation-message-edit-textarea')) {
+        return;
+    }
+
+    const scroller = findScrollableAncestor(field);
+    if (!scroller || scroller.clientHeight <= 0) {
+        return;
+    }
+
+    // Scroll only the nearest scrollable container so outer shell hosts and the layout viewport stay put.
+    const scrollerRect = scroller.getBoundingClientRect();
+    const fieldRect = field.getBoundingClientRect();
+    const topOverflow = fieldRect.top - scrollerRect.top;
+    const bottomOverflow = fieldRect.bottom - scrollerRect.bottom;
+    let delta = 0;
+
+    // A field taller than its scroller aligns its bottom edge, where an edit usually continues, instead of its top edge.
+    if (fieldRect.height > scrollerRect.height || field.offsetHeight > scroller.clientHeight) {
+        delta = bottomOverflow;
+    } else if (topOverflow < 0) {
+        delta = topOverflow;
+    } else if (bottomOverflow > 0) {
+        delta = bottomOverflow;
+    }
+
+    if (Math.abs(delta) > 1) {
+        const maxScrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        scroller.scrollTop = clampNumber(scroller.scrollTop + delta, 0, maxScrollTop);
+    }
+}
+
+/**
+ * SillyBunny: above the phone layout the shell is as tall as the window. While a keyboard is open, these properties give it
+ * the visible part of the window instead. Closing the keyboard removes them, so no other viewport change resizes that layout.
+ */
+function syncKeyboardViewport(viewportSize) {
+    const { style } = document.documentElement;
+    const height = viewportSize ? `${viewportSize.height}px` : '';
+    const top = viewportSize ? `${viewportSize.top}px` : '';
+    const heightChanged = style.getPropertyValue('--sb-keyboard-viewport-height') !== height;
+
+    if (heightChanged) {
+        style.setProperty('--sb-keyboard-viewport-height', height);
+    }
+    if (style.getPropertyValue('--sb-keyboard-viewport-top') !== top) {
+        style.setProperty('--sb-keyboard-viewport-top', top);
+    }
+
+    if (heightChanged) {
+        // Once, after the last change: a keyboard animation changes the height on every frame, and a docked panel follows the
+        // shell a frame later.
+        window.clearTimeout(sbKeyboardRevealTimer);
+        sbKeyboardRevealTimer = viewportSize ? window.setTimeout(revealFieldInShrunkShell, KEYBOARD_REVEAL_SETTLE_MS) : 0;
+    }
+}
+
 function syncShellViewportBounds(snapshot = null, { reuseTopbarOffset = false } = {}) {
     const root = document.documentElement;
     const { layoutViewport, visualViewportSize } = resolveViewportBoundsFromSnapshot(snapshot);
@@ -2438,6 +2482,9 @@ function syncShellViewportBounds(snapshot = null, { reuseTopbarOffset = false } 
     setRootViewportProperty('--sb-shell-available-height', `${Math.max(0, viewportSize.height - topOffset)}px`);
     // SillyBunny: Safari can pan the visible viewport without resizing it.
     setRootViewportProperty('--sb-shell-viewport-top', `${viewportSize.top}px`);
+    // An iPad panel keeps the full height here, because Safari moves its fields above the keyboard.
+    const isShellShortened = viewportSize.height < layoutViewport.height;
+    syncKeyboardViewport(isShellShortened && isTextKeyboardOpen(snapshot ?? undefined) ? viewportSize : null);
 
     // SillyBunny: browser-fixes.js may reset document scroll mid-edit once the
     // legacy shell has moved the focused composer above the keyboard.
@@ -2445,20 +2492,35 @@ function syncShellViewportBounds(snapshot = null, { reuseTopbarOffset = false } 
     root.classList.toggle('sb-ios-composer-keyboard-inset-active', composerKeyboardInset > 0);
 }
 
-function getMobileFocusedInputScroller(target) {
-    if (!(target instanceof HTMLElement)) {
-        return null;
+function getMobileFocusedInputScrollers(target) {
+    if (
+        !(target instanceof HTMLElement)
+        || target.closest('dialog, #sheld')
+        || (target.matches('textarea') && target.closest('.ica-agent-detail'))
+    ) {
+        return [];
     }
 
-    // Shell construction retains compatibility wrappers inside the real panel
-    // scroller. Prefer the outer scroll owner, otherwise scroll legacy drawers.
-    const shellScroller = target.closest('.sb-shell-panel-scroller');
-    if (shellScroller instanceof HTMLElement) {
-        return shellScroller;
+    const scrollers = [];
+    for (let node = target.parentElement; node && node !== document.body; node = node.parentElement) {
+        if (isScrollableContainer(node)) {
+            scrollers.push(node);
+        }
     }
 
-    const legacyScroller = target.closest('.scrollableInner, .scrollableInnerFull');
-    return legacyScroller instanceof HTMLElement ? legacyScroller : null;
+    if (scrollers.length === 0) {
+        // Fallback when layout metrics are unmeasured (for example in jsdom), preferring the character editor sheet over its non-scrolling drawer.
+        const fallbackScroller = target.closest('.sb-editor-sheet__content, .sb-shell-panel-scroller')
+            ?? target.closest('.scrollableInner, .scrollableInnerFull');
+        if (fallbackScroller instanceof HTMLElement) {
+            const overflowY = window.getComputedStyle(fallbackScroller).overflowY;
+            if (overflowY !== 'hidden' && overflowY !== 'clip') {
+                scrollers.push(fallbackScroller);
+            }
+        }
+    }
+
+    return scrollers;
 }
 
 function syncMobileFocusedInputScroll(target = document.activeElement) {
@@ -2466,8 +2528,8 @@ function syncMobileFocusedInputScroll(target = document.activeElement) {
         return;
     }
 
-    const scroller = getMobileFocusedInputScroller(target);
-    if (!scroller) {
+    const scrollers = getMobileFocusedInputScrollers(target);
+    if (scrollers.length === 0) {
         return;
     }
 
@@ -2481,10 +2543,22 @@ function syncMobileFocusedInputScroll(target = document.activeElement) {
 
     const viewportBottom = viewportSize.top + viewportSize.height;
     const rect = target.getBoundingClientRect();
-    const overflow = rect.bottom - viewportBottom + 16;
+    let remaining = rect.bottom - viewportBottom + 16;
 
-    if (overflow > 0) {
-        scroller.scrollTop += overflow;
+    for (const scroller of scrollers) {
+        if (remaining <= 0) {
+            break;
+        }
+        const maxScrollTop = scroller.scrollHeight - scroller.clientHeight;
+        if (maxScrollTop > 1) {
+            const before = scroller.scrollTop;
+            const next = clampNumber(before + remaining, 0, maxScrollTop);
+            scroller.scrollTop = next;
+            remaining -= (next - before);
+        } else if (scroller.scrollHeight === 0 && scroller.clientHeight === 0) {
+            scroller.scrollTop += remaining;
+            break;
+        }
     }
 }
 
@@ -3094,6 +3168,7 @@ function recordRoleplayIfChatShown() {
 
 function returnToChatSurface() {
     // Close every overlay surface without touching the active chat itself.
+    dismissSwitcher();
     window.dispatchEvent(new CustomEvent('sb:close-conversation-workspace'));
     recordRoleplayIfChatShown();
     closeShell('left');
@@ -4711,14 +4786,18 @@ let characterPanelActionToken = 0;
 let characterListViewActionToken = 0;
 let characterPanelPendingTab = null;
 
-function runCharacterPanelReveal(pendingTab, action) {
+/** Whether the Editor tab shows a persona, which stays so until the persona is closed or a character or group is opened there. */
+let personaEditorRequested = false;
+
+/** @param {string} [menuType] The page of the panel, when it has another name than the tab. */
+function runCharacterPanelReveal(pendingTab, action, menuType = pendingTab) {
     const token = ++characterPanelActionToken;
     if (characterPanelController) {
         characterPanelPendingTab = null;
         characterPanelRevealPromise = action(characterPanelController);
         return characterPanelRevealPromise;
     }
-    setCharacterPanelMenuType(getCharacterPanel(), pendingTab);
+    setCharacterPanelMenuType(getCharacterPanel(), menuType);
     characterPanelPendingTab = pendingTab;
     let controllerLoaded = false;
     const pending = loadCharacterPanelController().then(controller => {
@@ -4796,7 +4875,12 @@ function preserveCharacterImportTab() {
         .catch(error => console.warn('[SillyBunny] Could not preserve character import tab.', error));
 }
 
+function openCharacterPersonaEditorTab() {
+    return runCharacterPanelReveal('editor', controller => controller.openCharacterPersonaEditorTab(), 'persona_edit');
+}
+
 function openCharacterEditorTab() {
+    if (personaEditorRequested) return openCharacterPersonaEditorTab();
     const token = ++characterPanelActionToken;
     if (characterPanelController) {
         characterPanelPendingTab = null;
@@ -4828,7 +4912,7 @@ function syncCharacterTitlebarVisibility() {
         return;
     }
 
-    const shouldHide = ['characters', 'groups', 'editor_empty', 'world-info', 'persona', 'import', 'conversation'].includes(panel.dataset.menuType ?? '');
+    const shouldHide = ['characters', 'groups', 'editor_empty', 'world-info', 'persona', 'persona_edit', 'import', 'conversation'].includes(panel.dataset.menuType ?? '');
     pinAndTabs.style.display = shouldHide ? 'none' : '';
 }
 
@@ -4851,6 +4935,15 @@ function ensureCharacterPersonaPanel() {
         host.appendChild(drawer);
     }
 
+    return host;
+}
+
+function ensureCharacterPersonaEditorPanel() {
+    const existing = document.getElementById('sb_character_persona_editor_panel');
+    if (existing) return existing;
+    const host = createElement('div', { id: 'sb_character_persona_editor_panel', className: 'sb-character-persona-panel' });
+    host.hidden = true;
+    document.getElementById('sb_character_persona_panel')?.after(host);
     return host;
 }
 
@@ -5038,13 +5131,15 @@ function activateCharacterPanelTabInPlace(tabId) {
     }
 }
 
+const ENTITY_EDITOR_MENU_TYPES = Object.freeze(['character_edit', 'group_edit', 'create', 'group_create']);
+
 /** The tab of the Characters window that a page of its one panel belongs to; the panel's `data-menu-type` names the page. */
 function getCharacterTabIdForMenuType(menuType) {
     if (menuType === 'persona' || menuType === 'import' || menuType === 'world-info' || menuType === 'groups') {
         return menuType;
     }
 
-    return ['character_edit', 'group_edit', 'create', 'group_create', 'editor_empty'].includes(menuType) ? 'editor' : 'characters';
+    return [...ENTITY_EDITOR_MENU_TYPES, 'persona_edit', 'editor_empty'].includes(menuType) ? 'editor' : 'characters';
 }
 
 function syncCharacterShellTabs(activeTab = null) {
@@ -5158,16 +5253,26 @@ function bindCharacterDrawerStateObserver() {
 
         if (mutations.some(mutation => mutation.attributeName === 'data-menu-type')) {
             const menuType = panel.dataset.menuType;
+            const entityEditorActive = ENTITY_EDITOR_MENU_TYPES.includes(menuType);
+            if (entityEditorActive) {
+                personaEditorRequested = false;
+            }
             if (characterPanelController) {
                 characterPanelController.syncForMenuType(menuType);
+                if (entityEditorActive) {
+                    window.dispatchEvent(new CustomEvent('sb:entity-editor-active'));
+                }
             } else {
+                if (entityEditorActive) {
+                    window.dispatchEvent(new CustomEvent('sb:entity-editor-active'));
+                }
                 const targetTab = getCharacterTabIdForMenuType(menuType);
                 if (characterPanelPendingTab && targetTab !== characterPanelPendingTab) {
                     characterPanelActionToken++;
                     characterPanelPendingTab = null;
                 }
                 const ownedByPendingAction = characterPanelPendingTab !== null && targetTab === characterPanelPendingTab;
-                if (!ownedByPendingAction && isCharacterPanelOpen() && ['editor_empty', 'persona', 'import', 'world-info'].includes(menuType ?? '')) {
+                if (!ownedByPendingAction && isCharacterPanelOpen() && ['editor_empty', 'persona', 'persona_edit', 'import', 'world-info'].includes(menuType ?? '')) {
                     const token = characterPanelActionToken;
                     void loadControllerOrReport(loadCharacterPanelController, 'Characters panel')
                         .then(controller => {
@@ -5296,7 +5401,7 @@ function closeAllDropdowns({ except = '', closeSurfaces = true } = {}) {
     if (except !== 'search') setUniversalSearchOpenState(false);
 
     // Close persona picker
-    dismissPersonaPicker();
+    dismissSwitcher();
 }
 
 function toggleShellPanel(shellKey, tabId = null) {
@@ -5328,6 +5433,23 @@ function startCharacterListStyles(stylesheets = SB_PANEL_STYLESHEETS['characters
     }
 }
 
+/** Loads the stylesheets of a page. A failed one keeps its link, so the link goes, and the next open of the page tries again. */
+function loadPanelStylesheets(key) {
+    const load = window.SillyBunnyAssets?.loadStylesheetAsync;
+    if (!load) return Promise.resolve([]);
+    return Promise.all((SB_PANEL_STYLESHEETS[key] ?? []).map(async ({ href, id }) => {
+        let link = document.getElementById(id);
+        try {
+            const loading = load(href, { id });
+            link = document.getElementById(id);
+            await loading;
+        } catch (error) {
+            if (link instanceof HTMLLinkElement && document.getElementById(id) === link) link.remove();
+            throw error;
+        }
+    }));
+}
+
 function preloadPanelStylesheets(shellKey, tabId = null) {
     // SillyBunny: old saved/configured left-shell World Info routes should only
     // preload assets for the relocated Characters tab, never recreate a left tab.
@@ -5341,11 +5463,8 @@ function preloadPanelStylesheets(shellKey, tabId = null) {
         return Promise.resolve();
     }
 
-    // SillyBunny: persona preloads share mount retry cleanup for failed links
     if (normalizedKey === 'characters:persona') {
-        return import('./sillybunny-persona-editor.js')
-            .then(module => module.loadPersonaEditorStyles(stylesheets))
-            .catch(error => console.warn('Failed to load panel stylesheet:', normalizedKey, error));
+        return loadPanelStylesheets(normalizedKey).catch(error => console.warn('Failed to load panel stylesheet:', normalizedKey, error));
     }
 
     if (normalizedKey === 'characters:characters' || normalizedKey === 'characters:groups') {
@@ -5407,7 +5526,7 @@ function handleHomeStateChanged() {
         return;
     }
 
-    dismissPersonaPicker();
+    dismissSwitcher();
 
     const composer = document.getElementById('form_sheld');
     if (composer?.contains(document.activeElement)) {
@@ -6300,6 +6419,23 @@ function getPersonaSearchEntries(tabState) {
     return entries;
 }
 
+function getPersonaSettingsSearchEntries(tabState) {
+    return SB_PERSONA_SETTINGS.map(({ label, subtitle = '' }) => ({
+        element: null,
+        searchText: normalizeText(`${translate(label)} ${translate(subtitle)}`),
+        displayText: translate(label),
+        sectionLabel: t`Persona Settings`,
+        tabId: tabState.id,
+        tabLabel: tabState.label,
+        headingMatch: false,
+        dedupeKey: getSearchEntryDedupeKey(tabState, 'Persona Settings', label),
+        action: async () => {
+            const { openPersonaSettings } = await import('./sillybunny-persona-settings.js');
+            openPersonaSettings();
+        },
+    }));
+}
+
 function getExtraTabSearchEntries(tabState) {
     return tabState.id === 'persona'
         ? getPersonaSearchEntries(tabState)
@@ -6307,7 +6443,8 @@ function getExtraTabSearchEntries(tabState) {
 }
 
 function getEntityPersonaSearchEntries() {
-    return getPersonaSearchEntries(getCharacterPanelTabConfig('persona'));
+    const tab = getCharacterPanelTabConfig('persona');
+    return [...getPersonaSearchEntries(tab), ...getPersonaSettingsSearchEntries(tab)];
 }
 
 function collectGlobalSearchMatches(query, options = {}) {
@@ -6434,10 +6571,19 @@ async function revealSearchMatch(shellKey, match) {
 
     // Entries with a custom action (e.g. persona results) bypass DOM scrolling
     if (typeof match.action === 'function') {
-        match.action();
+        try {
+            await match.action();
+        } catch (error) {
+            console.error('[SillyBunny] Could not open search result.', error);
+            globalThis.toastr?.error?.(error?.message || t`Could not open this page.`);
+        }
         return;
     }
 
+    // The rows that the sidebar search filtered out may hold the destination.
+    if (settingsSidebarSearch?.isActive() || sbSettingsSidebarSearchTimer || document.getElementById('sb-settings-search-input')?.value.trim()) {
+        setSettingsSidebarSearchOpen(false);
+    }
     if (shellKey === 'characters') {
         openCharacterPanelTab(match.tabId);
     } else {
@@ -6758,17 +6904,9 @@ function buildShell(shellKey) {
             () => document.getElementById('extensions_settings2'),
         );
 
-        // Backgrounds is its own top-level drawer outside the settings block, so it is appended
-        // separately rather than being part of the split.
-        const backgroundsPrep = prepareEmbeddedDrawer('backgrounds-button');
-        if (backgroundsPrep) {
-            basePanel.scroller.appendChild(backgroundsPrep.drawer);
-        }
-
         basePanel.ensureReady = initializeSettingsPanel;
         basePanel.holdUntilBuilt = true;
         basePanel.onActivate = activateHeldSettingsPages;
-        basePanel.onDeactivate = cancelScheduledBackgroundGalleryMount;
     }
 
     registerShellTab(shellKey, shellConfig.baseTab, basePanel);
@@ -6784,13 +6922,12 @@ function buildShell(shellKey) {
         registerShellTab(shellKey, embeddedTab, embeddedPanel, prepared.drawerContent);
     };
 
-    // Register embedded tabs
-    for (const embeddedTab of shellConfig.embeddedTabs) {
-        registerEmbeddedTab(embeddedTab);
-    }
-
-    // Handle custom tabs
     for (const customTab of shellConfig.customTabs) {
+        if (customTab.drawerId) {
+            registerEmbeddedTab(customTab);
+            continue;
+        }
+
         if (customTab.id === 'sampling') {
             const samplingPanel = createOnDemandShellPanel(shellKey, customTab, buildSamplingPanel);
             registerShellTab(shellKey, customTab, samplingPanel, samplingPanel.searchRoot);
@@ -6862,53 +6999,42 @@ function buildShell(shellKey) {
             continue;
         }
 
-        if (customTab.id === 'messages') {
-            // Messages owns a permanent container built once by splitUserSettingsContent().
+        if (Object.hasOwn(SB_USER_SETTINGS_CONTAINER_IDS, customTab.id)) {
             const panel = createShellPanel(customTab);
-            if (userSettingsSplit) {
-                panel.scroller.appendChild(userSettingsSplit.messages);
+            if (userSettingsSplit) panel.scroller.appendChild(userSettingsSplit[customTab.id]);
+            if (customTab.id === 'backgrounds') {
+                const gallery = prepareEmbeddedDrawer('backgrounds-button');
+                if (gallery) panel.scroller.appendChild(gallery.drawer);
+                panel.onDeactivate = cancelScheduledBackgroundGalleryMount;
             }
             panel.ensureReady = initializeSettingsPanel;
             panel.holdUntilBuilt = true;
-            // Messages authors the animated thumbnails switch that the Background group in Appearance takes in, so direct entry loads the Appearance module too.
-            panel.onActivate = basePanel.onActivate;
+            panel.onActivate = activateHeldSettingsPages;
             registerShellTab(shellKey, customTab, panel);
             continue;
         }
 
-        if (customTab.id === 'interface') {
-            // Interface owns a permanent container built once by splitUserSettingsContent().
-            const panel = createShellPanel(customTab);
-            if (userSettingsSplit) {
-                panel.scroller.appendChild(userSettingsSplit.interface);
-            }
-            panel.ensureReady = initializeSettingsPanel;
-            panel.holdUntilBuilt = true;
-            // Interface shares the deferred controls authored by Appearance. Initialize them on
-            // direct entry as well as through search, before the post-injection presentation pass.
-            panel.onActivate = basePanel.onActivate;
-            registerShellTab(shellKey, customTab, panel);
+        if (customTab.id === 'server' || customTab.id === 'thumbnails') {
+            const admin = createOnDemandShellPanel(shellKey, customTab, async () => {
+                const [tools] = await Promise.all([loadServerTools(), preloadPanelStylesheets(shellKey, customTab.id)]);
+                return tools.buildServerAdminPanel(customTab.id);
+            });
+            registerShellTab(shellKey, customTab, admin, admin.searchRoot);
             continue;
         }
 
         if (customTab.id === 'data-security') {
-            const serverPanel = createOnDemandShellPanel(shellKey, customTab, async () => {
-                // SillyBunny: the page builds rows that the deferred editor shell sheet styles, so the sheet applies before the first frame.
-                await Promise.all(SB_PANEL_STYLESHEETS['right:data-security'].map(stylesheet =>
-                    window.SillyBunnyAssets?.loadStylesheetAsync?.(stylesheet.href, { id: stylesheet.id })))
-                    .catch(error => console.warn('Failed to load panel stylesheet:', error));
-                const loaded = await (await loadServerTools()).buildServerAdminPanel();
+            const dataPanel = createOnDemandShellPanel(shellKey, customTab, async () => {
+                const { panel, scroller } = createShellPanel(customTab);
                 const [dataSecurityModule, importerUi] = await Promise.all([
                     loadDataSecurityModule(),
                     loadImporterUiController(),
+                    preloadPanelStylesheets(shellKey, customTab.id),
                 ]);
 
-                // The split lifts Import & Restore out of the settings block because it manages saved
-                // data rather than appearance. It leads the panel, ahead of the server cards, because
-                // bringing an existing setup over is the first thing a user comes here to do.
                 const dataSecurityContent = userSettingsSplit?.dataSecurity;
                 if (dataSecurityContent instanceof HTMLElement) {
-                    loaded.searchRoot?.prepend(dataSecurityContent);
+                    scroller.append(dataSecurityContent);
                     // SillyBunny: settings loaded while this control was detached from the document.
                     const autoClearCache = dataSecurityContent.querySelector('#auto_clear_cache_on_update');
                     const powerUserSettings = getSillyTavernContext()?.powerUserSettings;
@@ -6935,15 +7061,13 @@ function buildShell(shellKey) {
                     dataSecurityModule.presentDataSecurity(dataSecurityContent);
                     importerUi.injectSillyTavernImportCard(dataSecurityContent, dataSecurityModule);
                 } else {
-                    // Without the split there is no Data & Security container to adopt, so the card
-                    // leads the server groups rather than going missing. The clear-cookies button stays in the document.
                     dataSecurityModule.bindClearCookiesAndCacheButton(document, { openAlert, getRequestHeaders: getRequestHeadersFromContext });
-                    importerUi.injectSillyTavernImportCard(loaded.searchRoot, dataSecurityModule);
+                    importerUi.injectSillyTavernImportCard(scroller, dataSecurityModule);
                 }
 
-                return loaded;
+                return { panel, searchRoot: scroller };
             });
-            registerShellTab(shellKey, customTab, serverPanel, serverPanel.searchRoot);
+            registerShellTab(shellKey, customTab, dataPanel, dataPanel.searchRoot);
             continue;
         }
 
@@ -7446,7 +7570,7 @@ function reflattenRuntimeDrawers() {
             updateEditorPanel(panel);
             continue;
         }
-        if (SB_COLLAPSIBLE_DRAWER_TAB_IDS.has(tabId) || isSubpagePanel(tabId) || isAppearancePending(tabId) || !panel.querySelector('.inline-drawer')) {
+        if (SB_COLLAPSIBLE_DRAWER_TAB_IDS.has(tabId) || isSubpagePanel(tabId) || isSettingsSplitPending(tabId) || !panel.querySelector('.inline-drawer')) {
             continue;
         }
         composeSettingsPanel(panel, tabId, { applyOrder: false, force: true });
@@ -7486,6 +7610,9 @@ function ensureInlineDrawerPersistenceObserver() {
     }
 
     sbInlineDrawerPersistenceObserver = new MutationObserver(mutations => {
+        for (const { target, addedNodes } of mutations) {
+            if (addedNodes.length && restoreSettingsWrappers(target)) invalidateUserSettingsTabSearchIndexes();
+        }
         // Only newly authored drawers need binding/flattening, not token or autosave text updates.
         const addedDrawer = mutations.some(mutation => [...mutation.addedNodes].some(node => node instanceof Element
             && (node.matches('.inline-drawer') || node.querySelector('.inline-drawer'))));
@@ -7824,10 +7951,22 @@ function initAll() {
             }
 
             if (SB_SHELLS[shellKey]) {
-                openShell(shellKey, tabId);
+                openShell(shellKey, migrateTabId(shellKey, tabId));
                 // A named page is the page to show: the pane that is off screen on a phone is inert, so the page it names must not be in it.
                 if (tabId && isMobileViewport() && sbSettingsState.open) setSettingsMobileContentView(true);
             }
+        },
+        /** @returns {Promise<object|false>} Persona editor controller, or false when another page was opened meanwhile. */
+        showPersonaEditor() {
+            personaEditorRequested = true;
+            openCharacterPanelTab('editor');
+            if (isMobileViewport()) setSettingsMobileContentView(true);
+            return characterPanelRevealPromise;
+        },
+        toggleSwitcher,
+        /** The persona page closed, so the Editor tab belongs to the open character or group again. */
+        releasePersonaEditor() {
+            personaEditorRequested = false;
         },
         openCharacters() {
             toggleCharacterPanel();
@@ -7862,9 +8001,11 @@ function initAll() {
         revealSetting(shellKey, tabId, selector) {
             const element = document.querySelector(selector);
             if (!(element instanceof HTMLElement)) {
-                throw new Error(`Setting not found: ${selector}`);
+                return sillyBunnyShell.openTab(shellKey, tabId);
             }
-            revealSearchMatch(shellKey, { tabId, element });
+            const owner = element.closest('[data-sb-panel]')?.dataset.sbPanel;
+            const destination = getShellState(shellKey)?.tabs.has(owner) ? owner : migrateTabId(shellKey, tabId);
+            revealSearchMatch(shellKey, { tabId: destination, element });
         },
         applyTheme() {
             applyShellTheme();
@@ -8002,7 +8143,6 @@ function getSettingsPageTabs(shellKey) {
     const shellConfig = getShellConfig(shellKey);
     return [
         shellConfig?.baseTab,
-        ...(shellConfig?.embeddedTabs ?? []),
         ...(shellConfig?.customTabs ?? []),
     ].filter(Boolean);
 }
@@ -8126,7 +8266,7 @@ function openSettingsPage(shellKey, tabId = null) {
     }
 
     closeAllDropdowns({ except: shellKey, closeSurfaces: false });
-    dismissPersonaPicker();
+    dismissSwitcher();
     document.getElementById('sb-mode-menu')?.remove();
 
     buildSettingsPageFor(shellKey, resolvedTab);
@@ -8183,6 +8323,10 @@ function closeSettingsPage() {
     sbSettingsState.open = false;
     sbSettingsState.mobileContentView = false;
     ++searchJumpCount;
+    ++sbSettingsSidebarFilterRequest;
+    window.clearTimeout(sbSettingsSidebarSearchTimer);
+    sbSettingsSidebarSearchTimer = 0;
+    settingsSidebarSearch?.clear();
     syncMobileModalState();
     const closingShell = sbSettingsState.activeShell;
     const restoreFocus = page.contains(document.activeElement);
@@ -8287,7 +8431,12 @@ function buildSettingsPageFor(shellKey, tabId) {
 
     tabList.replaceChildren();
 
+    let category;
     for (const tab of allTabs) {
+        if (category && category !== tab.category) {
+            tabList.append(createElement('div', { className: 'sb-settings-separator', attrs: { 'aria-hidden': 'true' } }));
+        }
+        category = tab.category;
         const button = createElement('button', {
             className: 'sb-settings-tab',
             attrs: {
@@ -8300,7 +8449,7 @@ function buildSettingsPageFor(shellKey, tabId) {
                 'data-sb-search-aliases': (tab.searchAliases ?? []).join('|'),
             },
         });
-        button.innerHTML = `<i class="fa-solid ${tab.icon}" aria-hidden="true"></i><span>${tab.label}</span>`;
+        button.append(createElement('i', { className: `fa-solid ${tab.icon}`, attrs: { 'aria-hidden': 'true' } }), createElement('span', { text: tab.label }));
         button.addEventListener('click', event => {
             event.stopPropagation();
             activateSettingsTab(shellKey, tab.id);
@@ -8318,6 +8467,8 @@ function buildSettingsPageFor(shellKey, tabId) {
     // Re-apply an active sidebar filter to the freshly built tab list.
     const searchInput = document.getElementById('sb-settings-search-input');
     if (searchInput instanceof HTMLInputElement && searchInput.value.trim()) {
+        window.clearTimeout(sbSettingsSidebarSearchTimer);
+        sbSettingsSidebarSearchTimer = 0;
         void filterSettingsSidebarTabs(searchInput.value);
     }
 }
@@ -8600,6 +8751,8 @@ function setSettingsSidebarSearchOpen(isOpen, { focusInput = false } = {}) {
             setTimeout(() => searchInput.focus(), 50);
         }
     } else if (!isOpen && searchInput instanceof HTMLInputElement) {
+        window.clearTimeout(sbSettingsSidebarSearchTimer);
+        sbSettingsSidebarSearchTimer = 0;
         searchInput.value = '';
         void filterSettingsSidebarTabs('');
     }
@@ -8670,39 +8823,39 @@ function initSettingsPageClose() {
         searchInput.dataset.sbBound = 'true';
         // Escape clears the query before it can close the page; the clear button and Escape both send `input`.
         createSearchEntry({ input: searchInput, variant: 'bar', clearLabel: t`Clear Entry` });
-        let sidebarSearchTimer = 0;
         searchInput.addEventListener('input', () => {
-            window.clearTimeout(sidebarSearchTimer);
+            window.clearTimeout(sbSettingsSidebarSearchTimer);
             if (!normalizeText(searchInput.value)) {
-                sidebarSearchTimer = 0;
+                sbSettingsSidebarSearchTimer = 0;
                 void filterSettingsSidebarTabs('');
                 return;
             }
-            sidebarSearchTimer = window.setTimeout(() => {
-                sidebarSearchTimer = 0;
+            sbSettingsSidebarSearchTimer = window.setTimeout(() => {
+                sbSettingsSidebarSearchTimer = 0;
                 void filterSettingsSidebarTabs(searchInput.value);
             }, 100);
         });
         searchInput.addEventListener('keydown', event => {
             if (event.key === 'Enter') {
                 event.preventDefault();
-                if (sidebarSearchTimer) {
-                    window.clearTimeout(sidebarSearchTimer);
-                    sidebarSearchTimer = 0;
+                if (sbSettingsSidebarSearchTimer) {
+                    window.clearTimeout(sbSettingsSidebarSearchTimer);
+                    sbSettingsSidebarSearchTimer = 0;
                     void filterSettingsSidebarTabs(searchInput.value).then(filtered => {
                         if (filtered) {
-                            document.querySelector('.sb-settings-tab:not(.sb-settings-tab--filtered)')?.click();
+                            document.querySelector('#sb-settings-tab-list .sb-settings-tab:not(.sb-settings-tab--filtered)')?.click();
                         }
                     });
                     return;
                 }
-                const firstMatch = document.querySelector('.sb-settings-tab:not(.sb-settings-tab--filtered)');
+                const firstMatch = document.querySelector('#sb-settings-tab-list .sb-settings-tab:not(.sb-settings-tab--filtered)');
                 firstMatch?.click();
             }
         });
     }
 }
 
+let sbSettingsSidebarSearchTimer = 0;
 let sbSettingsSidebarFilterRequest = 0;
 let settingsSidebarSearch = null;
 
@@ -8710,11 +8863,12 @@ let settingsSidebarSearch = null;
 // the row filter and the text marks; the shell only says what a page is made of and how to reveal a place in it.
 const loadSettingsSearchModule = createDeferredModule(new URL('./sillybunny-settings-search.js', import.meta.url));
 
-function getSettingsSearchRoots(tabId) {
-    const shellKey = sbSettingsState.activeShell;
+function getSettingsSearchRoots(tabId, shellKey) {
     if (shellKey === 'characters') {
         if (tabId === 'editor') {
             const editors = ['rm_ch_create_block', 'rm_group_chats_block'].map(id => document.getElementById(id)).filter(Boolean);
+            const persona = document.getElementById('sb_character_persona_editor_panel');
+            if (persona && !persona.hidden) return [persona];
             const active = editors.filter(editor => editor.classList.contains('sb-active-right-menu'));
             return active.length ? active : editors;
         }
@@ -8731,8 +8885,7 @@ function getSettingsSearchRoots(tabId) {
     return root instanceof HTMLElement ? [root] : null;
 }
 
-function getSettingsSearchContentMatches(rawQuery) {
-    const shellKey = sbSettingsState.activeShell;
+function getSettingsSearchContentMatches(rawQuery, shellKey) {
     if (!shellKey) return [];
     const matches = [];
     const options = shellKey === 'characters'
@@ -8765,17 +8918,42 @@ async function whenSettingsTabReady(tabId) {
     await new Promise(resolve => window.requestAnimationFrame(resolve));
 }
 
+function showOtherSettingsResults(shellKey, tabId, count) {
+    document.getElementById('sb-settings-other-results')?.remove();
+    const title = getShellConfig(shellKey).title;
+    const label = count === 1 ? t`Show in ${title}, ${count} Matching Setting` : t`Show in ${title}, ${count} Matching Settings`;
+    const button = createElement('button', {
+        id: 'sb-settings-other-results',
+        className: 'sb-settings-tab',
+        attrs: { type: 'button', 'aria-label': label },
+    });
+    button.append(
+        createElement('i', { className: 'fa-solid fa-arrow-right', attrs: { 'aria-hidden': 'true' } }),
+        createElement('span', { text: t`Show in ${title}` }),
+        ' ',
+        createElement('span', { className: 'sb-settings-tab-badge', text: String(count), attrs: { 'aria-hidden': 'true' } }),
+    );
+    button.addEventListener('click', () => {
+        openSettingsPage(shellKey, tabId);
+        document.querySelector('#sb-settings-tab-list [aria-selected="true"]')?.focus();
+    });
+    document.getElementById('sb-settings-tab-list')?.after(button);
+}
+
 function createSettingsSearchAdapter() {
     return {
         getShellKey: () => sbSettingsState.activeShell,
         getTabList: () => document.getElementById('sb-settings-tab-list'),
-        getTabs: () => getSettingsPageTabs(sbSettingsState.activeShell).map(tab => ({ id: tab.id, label: tab.label, aliases: tab.searchAliases ?? [] })),
+        getTabs: shellKey => getSettingsPageTabs(shellKey).map(tab => ({ id: tab.id, label: tab.label, aliases: tab.searchAliases ?? [] })),
+        getOtherShell: key => isSettingsPageHosting(key) && ({ left: 'right', right: 'left' })[key],
+        showOtherResults: showOtherSettingsResults,
+        clearOtherResults: () => document.getElementById('sb-settings-other-results')?.remove(),
         getActiveTabId: () => sbSettingsState.activeTabId,
         getRoots: getSettingsSearchRoots,
-        // The Characters pages are marked, not filtered, except the two settings pages that open in them.
-        canHideRows: body => sbSettingsState.activeShell !== 'characters' || Boolean(body.closest('.sb-wi-settings, .sb-persona-settings')),
+        // The Characters pages are marked, not filtered, except the settings page that opens in World Info.
+        canHideRows: body => sbSettingsState.activeShell !== 'characters' || Boolean(body.closest('.sb-wi-settings')),
         getContentMatches: getSettingsSearchContentMatches,
-        ensureReady: () => prepareShellSearch(sbSettingsState.activeShell ? [sbSettingsState.activeShell] : []),
+        ensureReady: shellKey => prepareShellSearch(shellKey ? [shellKey] : []),
         whenTabReady: whenSettingsTabReady,
         changeSelector: '#main_api, #chat_completion_source, #textgen_type',
         pulse: pulseSearchTarget,
@@ -8796,17 +8974,17 @@ async function filterSettingsSidebarTabs(rawQuery) {
         settingsSidebarSearch?.clear();
         return false;
     }
-    if (!sbSettingsState.activeShell) {
+    if (!sbSettingsState.open || !sbSettingsState.activeShell) {
         return false;
     }
 
     const module = await loadControllerOrReport(loadSettingsSearchModule, 'Settings Search');
-    if (!module || request !== sbSettingsSidebarFilterRequest) {
+    if (!module || request !== sbSettingsSidebarFilterRequest || !sbSettingsState.open || !sbSettingsState.activeShell) {
         return false;
     }
     settingsSidebarSearch ??= module.createSidebarSearch(createSettingsSearchAdapter());
     await settingsSidebarSearch.update(rawQuery);
-    return request === sbSettingsSidebarFilterRequest;
+    return request === sbSettingsSidebarFilterRequest && sbSettingsState.open;
 }
 
 // ── Mode toggle (top-bar direct toggle) ─────────────────────────────────
@@ -9043,9 +9221,7 @@ function initModeToggle() {
     }
     document.documentElement.dataset.sbModeToggleBound = 'true';
     window.addEventListener('sb:conversation-workspace-state-changed', () => {
-        if (conversationState.conversationWorkspaceOpen) {
-            dismissPersonaPicker();
-        }
+        dismissSwitcher();
         syncModeToggleButton();
     });
     window.addEventListener(CONVERSATION_UNREAD_CHANGED_EVENT, syncModeUnread);
@@ -9164,6 +9340,15 @@ function initSettingsKeyboardShortcuts() {
         if (key === 'm') {
             event.preventDefault();
             toggleChatMode();
+            return;
+        }
+
+        // It works in the message box too, because a persona is often changed in the middle of a message.
+        if (key === 'j' && !event.shiftKey) {
+            if (!getTopmostDialog() || switcherLoader.current?.isSwitcherOpen()) {
+                event.preventDefault();
+                if (!event.repeat) void toggleSwitcher({ returnFocusTo: isEditable ? active : null });
+            }
             return;
         }
 

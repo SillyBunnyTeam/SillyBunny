@@ -165,8 +165,8 @@ inEngines(() => {
                     branchSwitchRequests++;
                     return route.fulfill({ status: 500, json: { message: 'Branch switch intercepted.' } });
                 });
-                await openPage(page, 'right:data-security');
-                const panel = page.locator('[data-sb-panel="data-security"]');
+                await openPage(page, 'right:server');
+                const panel = page.locator('[data-sb-panel="server"]');
                 const editor = panel.locator('.sb-server-config-editor');
                 await expect(editor).toHaveValue('fixture: true\n');
                 const initialConfigReads = configReads;
@@ -211,8 +211,8 @@ inEngines(() => {
                     clearRequests++;
                     return route.fulfill({ json: { message: 'Cache clear intercepted.' } });
                 });
-                await openPage(page, 'right:data-security');
-                const panel = page.locator('[data-sb-panel="data-security"]');
+                await openPage(page, 'right:thumbnails');
+                const panel = page.locator('[data-sb-panel="thumbnails"]');
                 await panel.getByRole('button', { name: 'Clear Cache Only', exact: true }).click();
 
                 const alert = await expectAlert(page);
