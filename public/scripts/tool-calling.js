@@ -969,6 +969,7 @@ export class ToolManager {
         toastr.error(t`An error occurred while invoking function tools. Click here for more details.`, 'Tool Calling', {
             onclick: () => Popup.show.text('Tool Calling Errors', DOMPurify.sanitize(errors.map(e => `${e.cause}: ${e.message}`).join('<br>'))),
             timeOut: 5000,
+            about: `tool-errors:${errors.map(e => `${e.cause}: ${e.message}`)}`, // SillyBunny: the same errors stay one entry in the notification centre
         });
     }
 

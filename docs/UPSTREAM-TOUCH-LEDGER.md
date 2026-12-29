@@ -499,6 +499,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | The toast and notification forms work. |
 
+### `public/scripts/power-user.js`, `public/scripts/tool-calling.js`, `public/scripts/tags.js`, `public/scripts/slash-commands.js` and `public/scripts/extensions/shared.js` - what a message is about
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/power-user.js` [reload request of the Experimental Macro Engine]; `public/scripts/tool-calling.js` [`showToolCallError()`]; `public/scripts/tags.js` [warnings of `onTagRestoreFileSelect()`]; `public/scripts/slash-commands.js` [execution and parser errors in `executeSlashCommandsOnChatInput()` and `executeSlashCommandsWithOptions()`]; `public/scripts/extensions/shared.js` [the WebLLM extension notice in `isWebLlmSupported()`] |
+| Area | Messages with a click action that the app raises again. |
+| Divergence reason | The notification centre keeps a message with an action, and a repeat of it is an entry of its own, because its words do not say what the action is about. A script that fails on every message would fill the list. |
+| Target seam | The option `about` of a `toastr` call, read in `public/scripts/sillybunny-toast-notification.js` (`docs/DIALOGS.md` § The Notification Centre). |
+| Adapter shape | One option for each call, marked `SillyBunny:`. The key holds the details that the click shows, so two different errors stay two. |
+| Protecting tests | `tests/e2e/dialogs/notification-centre.e2e.js` (`a failure of the app that offers its details…`). |
+| Validation | 2026-12-29: root and tests lint; the spec above; unit suite. |
+| Rollback path | Remove the `about` lines. |
+| Last reviewed | 2026-12-29, SillyTavern 1.20.0 sync |
+| Owner | The toast and notification forms work. |
+
 ### `public/scripts/power-user.js` and `public/index.html` - Toasts position setting
 
 | Field | Value |

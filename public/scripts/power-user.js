@@ -5131,6 +5131,7 @@ jQuery(async () => {
                     onclick: () => window.location.reload(),
                     timeOut: 10000,
                     preventDuplicates: true,
+                    about: 'page-reload', // SillyBunny: one entry in the notification centre
                 },
             );
         });

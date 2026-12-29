@@ -475,6 +475,7 @@ export function isWebLlmSupported() {
                 timeOut: 0,
                 extendedTimeOut: 0,
                 preventDuplicates: true,
+                about: 'webllm-extension', // SillyBunny: one entry in the notification centre
                 onclick: () => openThirdPartyExtensionMenu('https://github.com/SillyTavern/Extension-WebLLM'),
             });
             sessionStorage.setItem(warningKey, '1');
