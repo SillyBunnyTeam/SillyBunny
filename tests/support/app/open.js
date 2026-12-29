@@ -59,7 +59,10 @@ export async function openPage(page, id) {
     }
     // A phone shows the sidebar first, and the click is what shows the page. It is a DOM click, because the sidebar can be
     // inert or covered while the page opens.
-    await page.locator(`button[data-sb-settings-tab="${tab}"]`).evaluate(button => button.click());
+    const settingsPage = page.locator('#sb-settings-page');
+    if (!await settingsPage.evaluate(element => element.classList.contains('sb-settings-page--content'))) {
+        await page.locator(`button[data-sb-settings-tab="${tab}"]`).evaluate(button => button.click());
+    }
     await page.waitForFunction(panel => document.querySelector(`[data-sb-panel="${panel}"]`)?.getAttribute('aria-hidden') === 'false', tab);
     await waitForPageBuilt(page, tab);
     await waitForPageOpened(page, id);

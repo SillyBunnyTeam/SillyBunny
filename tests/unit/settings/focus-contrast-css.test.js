@@ -141,6 +141,7 @@ describe('forced colours: the edge of a surface that draws it as a shadow ring',
 
     test('the action menu sheet and popover, which edge their frames with a ring, are in the rule', () => {
         expect(edgeSelectors).toEqual(expect.arrayContaining(['.sb-action-sheet', '.sb-action-popover']));
+        expect(edgeSelectors).toContain('.sb-settings-close-button');
     });
 
     test('the rule lists no selector that no stylesheet gives the ring', () => {
@@ -148,6 +149,16 @@ describe('forced colours: the edge of a surface that draws it as a shadow ring',
         const sheetRing = sheets.map(sheet => readFileSync(sheet, 'utf8')).join('\n');
         const unknown = edgeSelectors.filter(selector => !ringSelectors.has(selector) && !sheetRing.includes(selector));
         expect(unknown).toEqual([]);
+    });
+});
+
+describe('Settings Close controls', () => {
+    test('the Close buttons are raised circles at every width', () => {
+        const css = read('public', 'css', 'sillybunny-tabs.css');
+        expect(declarationsOf(css, '.sb-settings-close-button')).toContain('border-radius: var(--sb-radius-pill);');
+        expect(declarationsOf(css, '.sb-settings-close-button')).toContain('background: var(--sb-raised-bg);');
+        expect(css).toContain('.sb-settings-close-button:hover { background: var(--sb-raised-hover-bg); }');
+        expect(css).toContain('.sb-settings-close-button:active { background: var(--sb-raised-active-bg); }');
     });
 });
 

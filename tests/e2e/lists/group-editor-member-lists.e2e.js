@@ -69,13 +69,10 @@ async function expectOnlyLiveGroupPayloads(page) {
     }
 }
 
-async function openCreateGroup(page, mobile) {
+async function openCreateGroup(page) {
     await bootApp(page, { writes: 'stubbed' });
     await page.addStyleTag({ content: `${TOAST_CONTAINERS} { display: none !important; }` });
     await page.locator('#sb-character-toggle').click();
-    if (mobile) {
-        await page.getByRole('button', { name: 'Back to Characters', exact: true }).click();
-    }
     await page.getByRole('complementary', { name: 'Settings navigation' }).getByRole('tab', { name: 'Groups' }).click();
     await expect(page.locator('.sb-character-list')).toHaveAttribute('data-view', 'groups');
     await expect(page.locator('.sb-character-list .sb-list-header__title')).toHaveText('Groups');
@@ -175,7 +172,7 @@ async function assertRowsFit(page) {
 for (const viewport of [{ width: 1440, height: 900 }, { width: 768, height: 1024 }, { width: 375, height: 812 }]) {
     test(`group chat settings align dropdowns at ${viewport.width}px`, async ({ page }) => {
         await page.setViewportSize(viewport);
-        await openCreateGroup(page, viewport.width <= 768);
+        await openCreateGroup(page);
         const strategy = page.locator('#rm_group_activation_strategy');
         const generation = page.locator('#rm_group_generation_mode');
         await strategy.scrollIntoViewIfNeeded();
@@ -205,7 +202,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 768, height: 1024
 
 test('group folder label stays on one line on mobile', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await openCreateGroup(page, true);
+    await openCreateGroup(page);
     const label = page.locator('#group_folder_row .ds-row-label');
     const lineCount = await label.evaluate(node => {
         const range = document.createRange();
@@ -219,7 +216,7 @@ test('group folder label stays on one line on mobile', async ({ page }) => {
 for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
     test(`member boxed lists support row actions at ${viewport.width}px`, async ({ page }) => {
         await page.setViewportSize(viewport);
-        await openCreateGroup(page, viewport.width <= 768);
+        await openCreateGroup(page);
         await expect(page.locator('#rm_group_quick_create')).toHaveCount(0);
         const first = await addFirstCandidate(page);
         const second = await addFirstCandidate(page);
@@ -284,7 +281,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 
 test('candidate and cloned member tag menus use their live upstream filters', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await openCreateGroup(page, false);
+    await openCreateGroup(page);
     await openFixtureGroup(page, { tagged: true, active: true });
     await page.evaluate(async () => window.__sbTestTags.printTagFilters(window.__sbTestTags.tag_filter_type.group_candidates_list));
     const candidateButton = page.locator('#rm_group_add_members_header + .rm_tag_controls .sb-tag-filter-menu-button');
@@ -329,7 +326,7 @@ test('candidate and cloned member tag menus use their live upstream filters', as
 
 test('the member popout opens with the focus inside it, on a control that is no text field, and its Close button closes it by key', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await openCreateGroup(page, false);
+    await openCreateGroup(page);
     await openFixtureGroup(page, { tagged: false, active: true });
     await page.locator('#groupCurrentMemberPopoutButton').click();
     const popout = page.locator('#groupMemberListPopout');
@@ -342,7 +339,7 @@ test('the member popout opens with the focus inside it, on a control that is no 
 
 test('cloned member popout keeps delegated switches and action menus', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await openCreateGroup(page, false);
+    await openCreateGroup(page);
     const { avatar, row } = await addFirstCandidate(page);
     const other = await addFirstCandidate(page);
     // The popout transport is hidden in create mode, but still exercises the
@@ -383,7 +380,7 @@ test('cloned member popout keeps delegated switches and action menus', async ({ 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) test.describe(`the member list popout closes with the group editor at ${viewport.width}px`, () => {
     async function openEditorWithPopout(page) {
         await page.setViewportSize(viewport);
-        await openCreateGroup(page, viewport.width <= 768);
+        await openCreateGroup(page);
         await openFixtureGroup(page, { memberCount: 2 });
         // mobile-styles.css hides #groupCurrentMemberPopoutButton at narrow viewports, so trigger it from script across both viewports.
         await page.locator('#groupCurrentMemberPopoutButton').evaluate(button => button.click());
@@ -434,7 +431,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
 
 test('candidate row, static tag and Add button each add exactly once', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await openCreateGroup(page, false);
+    await openCreateGroup(page);
     await page.evaluate(async () => {
         const app = await import('/script.js');
         window.memberListActionCount = 0;
@@ -464,7 +461,7 @@ test('candidate row, static tag and Add button each add exactly once', async ({ 
 
 test('member list motion respects reduced motion and animates normal adds', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await openCreateGroup(page, false);
+    await openCreateGroup(page);
     await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
     const reduced = await addFirstCandidate(page);
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
@@ -486,7 +483,7 @@ test('member list motion respects reduced motion and animates normal adds', asyn
 for (const viewport of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'mobile', width: 375, height: 812 }]) {
     test(`group tag filters expose Libadwaita states and screenshots at ${viewport.name}`, async ({ page }) => {
         await page.setViewportSize(viewport);
-        await openCreateGroup(page, viewport.width <= 768);
+        await openCreateGroup(page);
         await openFixtureGroup(page, { tagged: true, active: true });
         const controls = page.locator('#currentGroupMembers .ds-tag-filter');
         const tagButton = controls.locator('.sb-tag-filter-menu-button');
@@ -546,7 +543,7 @@ for (const viewport of [{ name: 'desktop', width: 1440, height: 900 }, { name: '
 for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
     test(`edit-mode member changes stay in the draft and discard at ${viewport.width}px`, async ({ page }) => {
         await page.setViewportSize(viewport);
-        await openCreateGroup(page, viewport.width <= 768);
+        await openCreateGroup(page);
         const fixture = await page.evaluate(async () => {
             const app = await import('/script.js');
             const groupChats = await import('/scripts/group-chats.js');
@@ -619,7 +616,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
 for (const target of ['own', 'other']) {
     test(`releasing a member drag over ${target === 'own' ? 'its own' : 'another'} avatar does not open a character`, async ({ page }) => {
         await page.setViewportSize({ width: 1440, height: 900 });
-        await openCreateGroup(page, false);
+        await openCreateGroup(page);
         const first = await addFirstCandidate(page);
         const second = await addFirstCandidate(page);
         await page.locator('#rm_group_members').scrollIntoViewIfNeeded();
@@ -641,7 +638,7 @@ for (const target of ['own', 'other']) {
 
 test('member grips reorder the draft and hide while filtering', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await openCreateGroup(page, false);
+    await openCreateGroup(page);
     const first = await addFirstCandidate(page);
     const second = await addFirstCandidate(page);
     await page.locator('#rm_group_members').scrollIntoViewIfNeeded();
@@ -660,7 +657,7 @@ test('member grips reorder the draft and hide while filtering', async ({ page })
 });
 
 test('member row Enter, Space and pointer activation use object navigation', async ({ page }) => {
-    await openCreateGroup(page, false);
+    await openCreateGroup(page);
     const fixture = await openFixtureGroup(page, { tagged: true });
     await page.evaluate(async () => {
         const { objectNavigation } = await import('/scripts/sillybunny-editor/object-navigation.js');
@@ -711,7 +708,7 @@ test('off-page /member-disable preserves the visible native pagination page', as
     await page.route('**/api/chats/group/info', route => route.fulfill({ json: {} }));
     await page.route('**/api/chats/group/get', route => route.fulfill({ json: [{ chat_metadata: { tainted: true } }] }));
     await page.route('**/api/chats/group/save', route => route.fulfill({ json: { result: 'ok' } }));
-    await openCreateGroup(page, false);
+    await openCreateGroup(page);
     const count = await page.evaluate(async () => (await import('/script.js')).characters.length);
     // eslint-disable-next-line playwright/no-skipped-test -- Keep fixtures in memory; never create user character files just to fill a page.
     test.skip(count < 6, 'Requires six existing test characters for a second page');
@@ -784,7 +781,7 @@ test('/member-up changes and saves the group that a list click opened, with its 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     test(`a button that an extension prepends to #GroupFavDelOkBack is a toolbar button of the group editor at ${viewport.width}px`, async ({ page }) => {
         await page.setViewportSize(viewport);
-        await openCreateGroup(page, viewport.width <= 768);
+        await openCreateGroup(page);
         await page.evaluate(() => {
             const slot = document.querySelector('#sb_group_editor_toolbar > #GroupFavDelOkBack');
             const icon = document.createElement('div');
@@ -830,7 +827,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
 }
 
 test('group row tags are capped at three chips plus the overflow count', async ({ page }) => {
-    await openCreateGroup(page, false);
+    await openCreateGroup(page);
     const fixture = await openFixtureGroup(page, { tagCount: 5 });
     const row = page.locator(`#rm_group_members .group_member[data-avatar=${JSON.stringify(fixture.members[0])}]`);
     await expect(row.locator('.ds-entity-row__tags .tag:not(.sb-tag-overflow):not([hidden])')).toHaveCount(3);
@@ -840,7 +837,7 @@ test('group row tags are capped at three chips plus the overflow count', async (
 });
 
 test('empty groups and filtered lists have distinct status and empty text', async ({ page }) => {
-    await openCreateGroup(page, false);
+    await openCreateGroup(page);
     const members = page.locator('#rm_group_members');
     await expect(members).toHaveAttribute('data-empty-text', 'Empty Group');
     await expect(page.locator('[data-sb-section="members"] .sb-status-page')).toContainText('Empty Group');
@@ -868,7 +865,7 @@ test('empty groups and filtered lists have distinct status and empty text', asyn
 });
 
 test('candidate Add focuses the next row, then the previous row, then search', async ({ page }) => {
-    await openCreateGroup(page, false);
+    await openCreateGroup(page);
     const count = await page.evaluate(async () => (await import('/script.js')).characters.length);
     // eslint-disable-next-line playwright/no-skipped-test -- The test uses existing cards only and keeps three candidates in memory.
     test.skip(count < 3, 'Requires three existing test characters');
