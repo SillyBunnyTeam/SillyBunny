@@ -10,6 +10,8 @@ const flushMicrotasks = async (turns = 10) => {
     }
 };
 
+const flushMacrotask = () => new Promise(resolve => setTimeout(resolve, 0));
+
 function createManualClock(start = Date.UTC(2026, 6, 1, 12, 0, 0)) {
     let time = start;
     let nextId = 1;
@@ -132,6 +134,145 @@ export function createConversationHarness() {
         scheduledTimeouts: [],
     };
 
+    async function mockHost() {
+        await jest.unstable_mockModule(pub('script.js'), () => ({
+            characters: mockEnv.characters,
+            chat: mockEnv.chat,
+            default_user_avatar: 'default.png',
+            getMobileThumbnailUrl: (_type, file) => `/thumb/${file || 'none'}`,
+            getThumbnailUrl: (_type, file) => `/thumb/${file || 'none'}`,
+            is_send_press: false,
+            messageFormatting: value => String(value || ''),
+            name1: 'Devon',
+            online_status: 'Connected',
+            saveSettingsDebounced: jest.fn(),
+            this_chid: undefined,
+        }));
+        await jest.unstable_mockModule(pub('scripts/group-chats.js'), () => ({
+            groups: mockEnv.groups,
+            selected_group: 'rp_group_42',
+        }));
+        await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({
+            extension_settings: mockEnv.extensionSettings,
+        }));
+        await jest.unstable_mockModule(pub('scripts/personas.js'), () => ({
+            user_avatar: 'persona.png',
+            normalizePersonaAppendixSelections: () => [],
+            setUserAvatar: jest.fn(),
+        }));
+        await jest.unstable_mockModule(pub('scripts/power-user.js'), () => ({
+            power_user: { persona_description: '' },
+            playMessageSound: jest.fn(),
+            fuzzySearchCharacters: () => [],
+            fuzzySearchGroups: () => [],
+            fuzzySearchPersonas: () => [],
+            fuzzySearchTags: () => [],
+            fuzzySearchWorldInfo: () => [],
+        }));
+        await jest.unstable_mockModule(pub('scripts/RossAscends-mods.js'), () => ({
+            getMessageTimeStamp: () => '2026-07-01',
+            shouldSendOnEnter: () => true,
+        }));
+    }
+
+    async function mockMenu() {
+        const openPopover = jest.fn((options) => {
+            document.body.append(options.content);
+            let open = true;
+            const surface = {
+                close: jest.fn(() => {
+                    if (open) {
+                        open = false;
+                        options.content.remove();
+                        options.onClose?.();
+                    }
+                }),
+                get isOpen() {
+                    return open;
+                },
+            };
+            mockEnv.popoverSurfaces.push({ options, surface });
+            return surface;
+        });
+        const openActionMenu = jest.fn((options) => {
+            mockEnv.lastActionMenuOptions = options;
+        });
+        const closeActionMenu = jest.fn();
+        await jest.unstable_mockModule(pub('scripts/sillybunny-action-menu.js'), () => ({
+            openPopover,
+            openActionMenu,
+            closeActionMenu,
+            positionPopover: jest.fn(),
+        }));
+        return { openPopover };
+    }
+
+    async function mockBrowserData() {
+        const conversationDataProxy = new Proxy({}, {
+            get(_target, prop) {
+                if (mockEnv.dataInstance && prop in mockEnv.dataInstance) {
+                    return mockEnv.dataInstance[prop];
+                }
+                if (prop === 'onRemoval' || prop === 'subscribe' || prop === 'onChatRead' || prop === 'onLoad') {
+                    return () => () => {};
+                }
+                if (prop === 'list') {
+                    return () => [];
+                }
+                if (prop === 'characterState') {
+                    return () => ({});
+                }
+                return () => null;
+            },
+        });
+        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/conversation-data-browser.js'), () => ({
+            conversationData: conversationDataProxy,
+            downloadConversationChat: jest.fn(),
+            installConversationDataHooks: jest.fn(),
+        }));
+    }
+
+    async function mockGeneration() {
+        const generateConversationReply = jest.fn(async () => 'Mock reply');
+        const generateConversationRaw = jest.fn(async () => 'Mock summary');
+        const postCharacterReply = jest.fn(async text => text);
+        const postMemberConversationReply = jest.fn(async () => true);
+        const reportConversationGenerationError = jest.fn();
+        const generateConversationImage = jest.fn(async () => '/user/images/selfie.png');
+
+        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/generation.js'), () => ({
+            generateConversationReply,
+            generateConversationRaw,
+            postCharacterReply,
+            postMemberConversationReply,
+            reportConversationGenerationError,
+            editConversationMessage: jest.fn(),
+            commitCharacterReplyCommands: jest.fn(),
+            extractCharacterReplyCommands: jest.fn(v => ({ text: v, selfieRequests: [] })),
+            generateSelfieFromContext: jest.fn(),
+            getCharacterReplyCommandMetadata: () => null,
+            getConversationErrorDetail: err => String(err?.message || err || ''),
+            getConversationReplySpeakers: () => [],
+            normalizeConversationOutputText: v => String(v || ''),
+            splitMemberChatroomMessages: () => [],
+        }));
+        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/media.js'), () => ({
+            buildCharacterImagePrompt: (_tpl, scene, avatar) => `${avatar}:${scene}`,
+            generateConversationImage,
+            getCharacterAuthorNote: () => '',
+            getCharacterForAvatar: avatar => mockEnv.characters.find(c => c.avatar === avatar) || null,
+            getCharacterImageDetails: () => null,
+            getCharacterIndexForAvatar: avatar => mockEnv.characters.findIndex(c => c.avatar === avatar),
+            getConversationDisplayName: avatar => avatar,
+            getConversationMemberAvatars: () => [],
+            getConversationParticipants: () => [],
+            getEffectiveConversationStatus: () => 'online',
+            getParticipantNamesForDisplay: () => [],
+            renderConversationParticipantStack: jest.fn(),
+        }));
+        return { postCharacterReply, generateConversationImage, generateConversationRaw };
+    }
+
     function bind(createConversationData, { conversationState, groupAsideBusyKeys, groupAsideLastSent, sendQueue }) {
         async function seedData(conversations, customFetch = null) {
             const clock = createManualClock();
@@ -229,5 +370,10 @@ export function createConversationHarness() {
         return seedData;
     }
 
-    return { pub, makeConversation, makeChatRecords, flushMicrotasks, bind };
+    return {
+        pub, mockEnv, makeConversation, makeChatRecords,
+        setMatchMedia, setMaxTouchPoints, setUserActivation,
+        flushMicrotasks, flushMacrotask,
+        mockHost, mockMenu, mockBrowserData, mockGeneration, bind,
+    };
 }
