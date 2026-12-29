@@ -14,11 +14,17 @@
 - **Why:** The clone's rule stops winning, and one message takes a different form in different windows.
 - **Guard:** partial: `tests/unit/dialogs/toast-sheet-css.test.js` (`no toast rule is important on what the measuring rule sets…`) scans `sillybunny-theme.css`; no other app sheet may style a toast.
 
-## Notification that stays until dismissed
+## The timeOut of 0 in a call
 
-- **Rule:** To keep an in-app notification until the user dismisses it, pass `timeOut: 0` and `extendedTimeOut: 0` in the call. A global `toastr.options.timeOut` is not the call's own value.
-- **Why:** toastr's `mouseleave` handler starts a hide timer when either value is above 0, so a hover and leave ends a message that only `timeOut: 0` kept.
-- **Guard:** partial: `tests/unit/dialogs/sillybunny-toast-queue.test.js` (an error stays after a hover and leave; a global timeout is not the call's); no test hovers a notification that has only `timeOut: 0`.
+- **Rule:** `timeOut: 0` makes an error or a warning critical: it stays until the user dismisses it. It makes an info or success message progress: the caller ends it with `toastr.clear()`, and the notification centre never keeps it. Leave it out of every other call.
+- **Why:** A critical banner holds back the ones behind it, and a result with `timeOut: 0` stays for good.
+- **Guard:** partial: `tests/unit/dialogs/sillybunny-notification-queue.test.js` (`the timing rule`); no test judges whether a call should be critical.
+
+## onHidden ends the banner, not the message
+
+- **Rule:** In `onHidden`, keep what a button of the message or a later `toastr.clear(toast)` needs. It runs once, when the banner is over or when a message without a banner enters the list. For a critical message it waits until the user dismisses it.
+- **Why:** The card is still in the notification centre, where its buttons work and its caller can withdraw it.
+- **Guard:** partial: `tests/unit/dialogs/sillybunny-notification-queue.test.js` (`onHidden`); no test covers what a caller drops.
 
 ## Relative colours behind a matching `@supports`
 
