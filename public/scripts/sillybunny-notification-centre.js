@@ -127,6 +127,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', t`Notifications`);
     panel.append(viewport, base, arrivals, announcement);
+    store.watchHolder(arrivals);
     list.setAttribute('role', 'list');
     list.setAttribute('aria-label', t`Notifications`);
     blockUpstreamDrawerClose(panel);
@@ -190,6 +191,13 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         record.entry.element.classList.remove(LATER_CLASS);
     }
 
+    /** An entry can wait for its frame, or for its place in the list, and the focus needs it drawn. @param {HTMLElement} card */
+    function showEntry(card) {
+        if (arrivals.contains(card)) placeArrivals();
+        const record = store.entries.find(({ entry }) => entry.element === card);
+        if (record) reveal(record);
+    }
+
     function placeArrivals() {
         const arrived = new Set(arrivals.children);
         store.entries.filter(({ entry }) => arrived.has(entry.element)).forEach(store.placeInOrder);
@@ -236,12 +244,19 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         return /** @type {HTMLElement|null} */ (beside);
     }
 
-    /** An entry that goes gives the focus to the next one, or to the one before it, as Shell's `_removeMessage()` does. */
-    function passFocusFrom(card) {
-        const hadFocus = card.contains(document.activeElement);
-        const neighbour = entryBeside(card, 'nextElementSibling') ?? entryBeside(card, 'previousElementSibling');
-        if (current === card) setCurrent(neighbour);
-        if (hadFocus) (neighbour ?? dndSwitch).focus({ preventScroll: neighbour === null });
+    /**
+     * An entry that goes gives the focus to the next one, or to the one before it, as Shell's `_removeMessage()` does.
+     * @param {HTMLElement} card
+     * @param {HTMLElement|null} next
+     */
+    function passFocusFrom(card, next) {
+        const active = document.activeElement;
+        // A card that its caller has removed took the focus with it, and nothing else in the open list leaves it on the page.
+        const hadFocus = card.contains(active) || (!card.isConnected && current === card && (active === null || active === document.body));
+        if (current === card) setCurrent(next);
+        if (!hadFocus) return;
+        if (next) showEntry(next);
+        (next ?? dndSwitch).focus({ preventScroll: next === null });
     }
 
     /** What the store tells the open list. @type {import('./sillybunny-toast-notification.js').NotificationView} */
@@ -254,8 +269,8 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             announce(card);
             scheduleReveal();
         },
-        leave(card, remove, { animate = true } = {}) {
-            passFocusFrom(card);
+        leave(card, remove, { animate, next }) {
+            passFocusFrom(card, next);
             const finish = () => {
                 remove();
                 syncEmpty();
@@ -376,7 +391,9 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     /** @param {{ restoreFocus?: boolean, animate?: boolean, swipedBy?: number }} [options] `swipedBy` is how far a swipe has moved the panel, in px. */
     function close({ restoreFocus = false, animate = true, swipedBy = 0 } = {}) {
         if (!open) return;
-        const target = open.returnFocusTo?.isConnected ? open.returnFocusTo : trigger;
+        const { returnFocusTo } = open;
+        // The menu that held the focus closed as the list opened.
+        const target = returnFocusTo?.isConnected && returnFocusTo.getClientRects().length > 0 ? returnFocusTo : trigger;
         const hadFocus = panel.contains(document.activeElement);
         open = null;
         cancelAnimationFrame(revealFrame);
@@ -437,16 +454,14 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     function onEntryKey(event) {
         const target = /** @type {HTMLElement} */ (event.target);
         const card = cardOf(target);
-        const recordOf = node => store.entries.find(({ entry }) => entry.element === node);
         if (!card || target.matches('input, textarea, select, [contenteditable]')) return;
         const { firstElementChild: first, lastElementChild: last } = list;
         const next = { ArrowDown: entryBeside(card, 'nextElementSibling'), ArrowUp: entryBeside(card, 'previousElementSibling'), Home: first, End: last }[event.key];
         if (next instanceof HTMLElement) {
-            const record = recordOf(next);
-            if (record) reveal(record);
+            showEntry(next);
             next.focus();
         } else if (event.key === 'Delete' || event.key === 'Backspace') {
-            recordOf(card)?.entry.dismiss();
+            store.entries.find(({ entry }) => entry.element === card)?.entry.dismiss();
         } else if ((event.key === 'Enter' || event.key === ' ') && target === card) {
             card.click();
         } else {

@@ -231,6 +231,11 @@
     animation: none;
 }
 
+/* toastr's own rule is for its container. */
+#sb-notification-list > .sb-form-notification.rtl {
+    direction: rtl;
+}
+
 #sb-notification-list > .sb-form-notification.sb-notification-later {
     display: none;
 }

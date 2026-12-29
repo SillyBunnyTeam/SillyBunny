@@ -241,6 +241,108 @@ inEngines(() => {
         await expect(centre(page)).toBeHidden();
     });
 
+    test('it closes a menu that is open, and gives the focus back to a control that is still there', async ({ page }) => {
+        await start(page);
+        await quietChatForSmoke(page);
+        await selectSampleCharacter(page);
+        await list(page, [{ name: 'Import failed' }]);
+        const menus = [['#sb-mode-toggle', '#sb-mode-menu'], ['#options_button', '#options'], ['#extensionsMenuButton', '#extensionsMenu']];
+        for (const [opener, menu] of menus) {
+            for (const open of [async () => page.keyboard.press(await shortcut(page)), () => title(page).click()]) {
+                await page.locator(opener).click();
+                await expect(page.locator(menu)).toBeVisible();
+                await open();
+                await expect(entry(page, 'Import failed')).toBeVisible();
+                await expect(page.locator(menu), `${menu} closes`).toBeHidden();
+                await expect(centre(page), 'and the list stays').toBeVisible();
+                await page.keyboard.press('Escape');
+                await expect(centre(page)).toBeHidden();
+                expect(await page.evaluate(() => document.activeElement?.getClientRects().length), 'the focus is on something that is drawn').toBeGreaterThan(0);
+                await expect(page.locator('body')).not.toBeFocused();
+            }
+        }
+    });
+
+    test('a first open that the user gives up on while it loads does not come', async ({ page }) => {
+        await start(page);
+        await list(page, [{ name: 'Import failed' }]);
+        /** @type {(value?: unknown) => void} */
+        let release;
+        const held = new Promise((resolve) => { release = resolve; });
+        await page.route(/sillybunny-notification-centre\.js/, async (route) => {
+            await held;
+            await route.fallback();
+        });
+        const [search, control] = [await boxOf(page.locator('#sb-topbar-search-toggle')), await boxOf(title(page))];
+        const givingUp = {
+            'Escape': () => page.keyboard.press('Escape'),
+            'a press elsewhere': () => page.mouse.click((search.x + search.width + control.x) / 2 + 30, control.y + control.height / 2),
+        };
+        const requested = page.waitForRequest(/sillybunny-notification-centre\.js/);
+        for (const giveUp of Object.values(givingUp)) {
+            await title(page).click();
+            await giveUp();
+        }
+        await requested;
+        // A window that a key opens meanwhile is what the user wants now.
+        await page.keyboard.press(await shortcut(page));
+        await page.keyboard.press('F1');
+        await expect(page.getByRole('dialog', { name: 'Help' })).toBeVisible();
+        const loaded = page.waitForResponse(/sillybunny-notification-centre\.js/);
+        release();
+        await loaded;
+        // The module has run, and the open that waited for it would have come with it.
+        await page.evaluate(() => import('/scripts/sillybunny-notification-centre.js').then(() => new Promise(resolve => setTimeout(resolve, 300))));
+        await expect(page.locator('#sb-notification-centre')).toBeHidden();
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog', { name: 'Help' })).toHaveCount(0);
+        await title(page).click();
+        await expect(entry(page, 'Import failed')).toBeVisible();
+    });
+
+    test('a card that its caller removes from the page leaves the focus in the list, and the last one leaves the empty page', async ({ page }) => {
+        await start(page);
+        await list(page, ['First', 'Second', 'Third'].map(name => ({ name })));
+        await page.keyboard.press(await shortcut(page));
+        await expect(entry(page, 'Third')).toBeFocused();
+        await page.keyboard.press('ArrowDown');
+        await expect(entry(page, 'Second')).toBeFocused();
+        const removeCard = name => page.evaluate(text => [...document.querySelectorAll('#sb-notification-list > *')].find(card => card.textContent.includes(text)).remove(), name);
+        await removeCard('Second');
+        await expect(entry(page, 'First'), 'the next entry takes the focus').toBeFocused();
+        await removeCard('First');
+        await expect(entry(page, 'Third'), 'and after the last one, the entry before it').toBeFocused();
+        await removeCard('Third');
+        await expect(doNotDisturb(page)).toBeFocused();
+        await expect(centre(page).getByText('No Notifications')).toBeVisible();
+        await expect(clear(page)).toBeHidden();
+
+        // A message that is gone before the frame in which it would have come into the list.
+        await page.evaluate(() => {
+            window.toastr.error('It was a mistake.', 'Withdrawn')[0].remove();
+        });
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await expect(centre(page).getByText('No Notifications')).toBeVisible();
+        expect(await page.evaluate(async () => (await import('/scripts/sillybunny-toast-motion.js')).notificationStore.entries.length)).toBe(0);
+        await page.keyboard.press('Tab');
+        await expect(doNotDisturb(page), 'no Tab stop is on a card that is gone').toBeFocused();
+    });
+
+    test('a message that reads from right to left does so in the list too', async ({ page }) => {
+        await start(page);
+        await page.evaluate(() => {
+            window.toastr.error('אי אפשר לשמור', 'שמירה', { rtl: true, timeOut: 1, extendedTimeOut: 1 });
+            window.toastr.error('It reads from left to right.', 'Import failed', { timeOut: 1, extendedTimeOut: 1 });
+        });
+        await expect.poll(() => page.locator('#sb-notification-list > *').count()).toBe(2);
+        await title(page).click();
+        const directionOf = locator => locator.evaluate(node => getComputedStyle(node).direction);
+        expect(await directionOf(entry(page, 'שמירה'))).toBe('rtl');
+        expect(await directionOf(entry(page, 'Import failed'))).toBe('ltr');
+        const [card, dismiss] = [await boxOf(entry(page, 'שמירה')), await boxOf(entry(page, 'שמירה').getByRole('button', { name: 'Dismiss' }))];
+        expect(dismiss.x + dismiss.width / 2, 'Dismiss is at the end of the row').toBeLessThan(card.x + card.width / 2);
+    });
+
     test.describe('with motion', () => {
         test.use({ contextOptions: { reducedMotion: 'no-preference' } });
 
@@ -301,42 +403,53 @@ inEngines(() => {
         await page.evaluate(() => {
             for (let index = 1; index <= 55; index++) window.toastr.error(`Text ${index}`, `Failure ${index}`);
         });
-        // End in the task in which the newest entry takes the focus, while most of the entries are not drawn yet.
+        // End and Delete in the task in which the newest entry takes the focus, while most of the entries are not drawn yet.
         await page.evaluate(() => {
             document.getElementById('sb-notification-list').addEventListener('focusin', ({ target }) => {
-                target.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+                const press = (node, key) => node.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+                press(target, 'End');
+                press(document.activeElement, 'Delete');
             }, { once: true });
         });
         await page.keyboard.press(await shortcut(page));
-        await expect(entry(page, 'Failure 6')).toBeFocused();
+        await expect(entry(page, 'Failure 7'), 'the entry before the last one has the focus').toBeFocused();
+        await expect(entries(page)).toHaveCount(49);
+        await page.evaluate(() => window.toastr.error('Text 56', 'Failure 56'));
         await expect(entries(page)).toHaveCount(50);
         const box = await boxOf(centre(page));
         expect(box.y + box.height).toBeLessThanOrEqual(DESKTOP.height - 8);
         await page.keyboard.press('Home');
-        await expect(entry(page, 'Failure 55')).toBeFocused();
+        await expect(entry(page, 'Failure 56')).toBeFocused();
         await page.keyboard.press('End');
-        await expect(entry(page, 'Failure 6')).toBeFocused();
-        await expect(entry(page, 'Failure 6')).toBeInViewport();
+        await expect(entry(page, 'Failure 7')).toBeFocused();
+        await expect(entry(page, 'Failure 7')).toBeInViewport();
         await expect(entries(page).filter({ hasText: 'Just now' })).toHaveCount(50);
     });
 
-    test('the title becomes a bell with the dot on its corner where it does not fit, and no control leaves the bar', async ({ page }) => {
+    test('the title becomes a bell with the dot on its corner where it does not fit, and no control leaves the bar, at every size of the buttons', async ({ page }) => {
         await page.setViewportSize({ width: 320, height: 640 });
         await start(page);
         await list(page, [{ name: 'Import failed' }]);
-        await expect(page.locator('html')).toHaveAttribute('data-sb-topbar-title', 'icon');
-        await expect(title(page)).toHaveAccessibleName(/, New Notifications$/);
-        const controls = await page.locator('#sb-topbar-inner button:visible, #sb-topbar-title').evaluateAll(nodes => nodes.map((node) => {
-            const { left, right, width, height } = node.getBoundingClientRect();
-            return { left, right, width, height };
-        }).sort((a, b) => a.left - b.left));
-        expect(controls).toHaveLength(7);
-        controls.forEach((control, index) => {
-            expect(control.width).toBeGreaterThanOrEqual(44);
-            expect(control.height).toBeGreaterThanOrEqual(44);
-            expect(control.left).toBeGreaterThanOrEqual(index === 0 ? 0 : controls[index - 1].right - 0.5);
-            expect(control.right).toBeLessThanOrEqual(320);
-        });
+        for (const scale of [1, 1.1, 1.3]) {
+            // The setting writes this property.
+            await page.evaluate((value) => {
+                document.documentElement.style.setProperty('--sb-mobile-button-scale', String(value));
+                window.dispatchEvent(new Event('resize'));
+            }, scale);
+            await expect(page.locator('html')).toHaveAttribute('data-sb-topbar-title', 'icon');
+            await expect(title(page)).toHaveAccessibleName(/, New Notifications$/);
+            await expect.poll(async () => {
+                const controls = await page.locator('#sb-topbar-inner button:visible, #sb-topbar-title').evaluateAll(nodes => nodes.map((node) => {
+                    const { left, right, width, height } = node.getBoundingClientRect();
+                    return { left, right, width, height };
+                }).sort((a, b) => a.left - b.left));
+                return controls.map((control, index) => ({
+                    isTarget: control.width >= 44 && control.height >= 44,
+                    startsAfterTheOneBefore: control.left >= (index === 0 ? 0 : controls[index - 1].right - 0.5),
+                    isInTheWindow: control.right <= 320,
+                }));
+            }, { message: `buttons at ${scale * 100}%` }).toEqual(new Array(7).fill({ isTarget: true, startsAfterTheOneBefore: true, isInTheWindow: true }));
+        }
         await title(page).click();
         await expect(entry(page, 'Import failed')).toBeVisible();
     });
@@ -345,19 +458,18 @@ inEngines(() => {
 test.describe('on a phone', () => {
     test.use({ viewport: PHONE, hasTouch: true, isMobile: true, contextOptions: { reducedMotion: 'no-preference' } });
 
-    /** A finger that goes up from the handle by `distance` px in `steps` moves of `pause` ms each, and leaves. */
+    /** A finger that goes up from the handle by `distance` px in `steps` moves of `pause` ms each, by its own clock, and leaves. */
     async function swipeUp(page, { distance, steps, pause }) {
         const box = await boxOf(page.locator('.sb-notification-centre__handle'));
         const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
         const client = await page.context().newCDPSession(page);
-        await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        const start = Date.now() / 1000;
+        const touch = (type, step, touchPoints) => client.send('Input.dispatchTouchEvent', { type, touchPoints, timestamp: start + step * pause / 1000 });
+        await touch('touchStart', 0, [{ x, y }]);
         for (let step = 1; step <= steps; step++) {
-            await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - distance * step / steps }] });
-            // The speed of the finger is what the test is about, so the pause is a time and no condition.
-            // eslint-disable-next-line playwright/no-wait-for-timeout
-            await page.waitForTimeout(pause);
+            await touch('touchMove', step, [{ x, y: y - distance * step / steps }]);
         }
-        await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await touch('touchEnd', steps + 1, []);
         await client.detach();
     }
 
@@ -377,6 +489,12 @@ test.describe('on a phone', () => {
         expect(panel.y).toBeGreaterThan(bar.y + bar.height);
         expect(panel.y + panel.height).toBeLessThanOrEqual(PHONE.height * 0.75);
 
+        expect(panel.height * 0.3, 'the flick is too short to close it by its distance').toBeGreaterThan(125);
+        await swipeUp(page, { distance: 120, steps: 3, pause: 8 });
+        await expect(centre(page), 'a short, fast flick closes it').toBeHidden();
+        await title(page).tap();
+        await expect(centre(page)).toBeVisible();
+        await atRest(page);
         await swipeUp(page, { distance: 30, steps: 12, pause: 40 });
         await atRest(page);
         await expect(centre(page), 'a short pull springs back').toBeVisible();
