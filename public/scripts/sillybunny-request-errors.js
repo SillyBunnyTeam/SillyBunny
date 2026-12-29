@@ -143,14 +143,42 @@ export function showRequestError({ title, status = 0, statusText = '', body = ''
 
 // Notices of a state: a failure that repeats, or that can end
 
-/** The toast of each notice and its words, by the state that it is about. @type {Map<string, { toast: any, words: string }>} */
+/**
+ * @typedef {object} Notice
+ * @property {any} toast
+ * @property {string} words
+ * @property {boolean} critical
+ * @property {boolean} isStored Whether the notification centre knows it, so that its end is heard.
+ * @property {{ chat: { avatar?: string, group?: string }, file: string }} [chat] The Roleplay chat that it is about.
+ * @property {() => boolean} [holds]
+ */
+
+/** @type {Map<string, Notice>} */
 const notices = new Map();
+/** @type {{ has: (element: Element) => boolean }|null} */
+let store = null;
 
 /**
- * Raises a notification about a state that has one entry at most, such as "this chat is not saved". A notice with the
- * same key takes the place of the earlier one, whatever its words are, and `withdrawNotice()` ends it when the state is
- * over. Every text is shown as text.
- * @param {string} key The state, and what it belongs to.
+ * Lets go of a notice, and of all that its actions hold, once the user has dismissed it or the list has dropped it.
+ * @param {{ has: (element: Element) => boolean, subscribe: (listener: () => void) => unknown }} notificationStore
+ */
+export function followNotificationStore(notificationStore) {
+    store = notificationStore;
+    notificationStore.subscribe(() => {
+        for (const [key, { toast, isStored }] of notices) {
+            if (isStored && !notificationStore.has(toast[0])) {
+                notices.delete(key);
+            }
+        }
+    });
+}
+
+/**
+ * Raises a notification about one thing, such as "this chat is not saved". The key names that thing: a notice with the same key
+ * takes the place of the earlier one, whatever its words are, and two chats with the same name keep a notice each. A notice ends
+ * when its caller withdraws it, when `holds()` says that its state is over, or when its chat is renamed or deleted. Every text is
+ * shown as text.
+ * @param {string} key What it is about, and whose. The name of a thing is not enough, because two things can share it.
  * @param {object} notice
  * @param {'error'|'warning'|'info'|'success'} notice.type An info or success message has a button or a click action, or nothing keeps it.
  * @param {string} notice.title
@@ -158,10 +186,12 @@ const notices = new Map();
  * @param {{ label: string, run: () => unknown }} [notice.button] A press on it also ends the notice.
  * @param {() => unknown} [notice.onclick] What a click on the notice does.
  * @param {boolean} [notice.staysAfterButton] A press on the button leaves the notice, for the caller to withdraw.
- * @param {boolean} [notice.critical] It stays on screen until it is dismissed or withdrawn. Only for lost work, or when the user cannot go on.
+ * @param {boolean} [notice.critical] It stays on screen until it is dismissed or withdrawn. Only for work that this page alone holds, or when the user cannot go on.
  * @param {number} [notice.timeOut]
+ * @param {Notice['chat']} [notice.chat]
+ * @param {() => boolean} [notice.holds] Asked again by `settleNotices()`. An action that would no longer do what the notice says is over.
  */
-export function raiseNotice(key, { type, title, text, button, staysAfterButton = false, onclick, critical = false, timeOut }) {
+export function raiseNotice(key, { type, title, text, button, staysAfterButton = false, onclick, critical = false, timeOut, chat, holds }) {
     const { toastr } = globalThis;
     if (!toastr) {
         return;
@@ -174,25 +204,33 @@ export function raiseNotice(key, { type, title, text, button, staysAfterButton =
     }
     withdrawNotice(key);
     const options = {
+        about: key,
         ...(onclick && { onclick: () => void onclick() }),
         ...(critical ? { timeOut: 0, extendedTimeOut: 0 } : timeOut && { timeOut }),
         ...(staysAfterButton && { tapToDismiss: false }),
     };
-    if (critical) {
-        // It runs once the user has dismissed the notice, whose button can hold what the user wrote.
-        options.onHidden = () => {
-            if (notices.get(key)?.toast === toast) {
-                notices.delete(key);
-            }
-            // The option of a call replaces the global one, which keeps the toast container alive inside open dialogs.
-            toastr.options.onHidden?.();
-        };
-    }
     const toast = button
         ? toastr[type](...withButton(title, text, button), { ...options, escapeHtml: false })
         : toastr[type](text, title, { ...options, escapeHtml: true });
-    notices.set(key, { toast, words });
+    notices.set(key, { toast, words, critical, isStored: Boolean(store?.has(toast[0])), chat, holds });
 }
+
+export const hasNotice = key => notices.has(key);
+
+/** Whether a notice says that this page alone holds work of the user, so that leaving the page would lose it. */
+export const isWorkHeld = () => [...notices.values()].some(({ critical }) => critical);
+
+/** Ends every notice that a rule picks. @param {(notice: Notice, key: string) => boolean} isOver */
+export function withdrawNotices(isOver) {
+    for (const [key, notice] of [...notices]) {
+        if (isOver(notice, key)) {
+            withdrawNotice(key);
+        }
+    }
+}
+
+/** Ends every notice whose state is over. Call it when something that a notice can depend on has changed. */
+export const settleNotices = () => withdrawNotices(({ holds }) => holds?.() === false);
 
 /** @returns {[HTMLElement, HTMLElement]} The message and the title. `escapeHtml` is off for a node, so both hold their texts as text. */
 function withButton(title, text, button) {

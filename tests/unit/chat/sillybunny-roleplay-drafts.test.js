@@ -472,7 +472,7 @@ describe('an unsaved message edit', () => {
         await openChat('Chat A', { messages: [greeting, userNods, { ...reisenNods, mes: '*a longer reply*' }] });
         await openChat('Chat A', { messages: [greeting, userNods, { ...reisenNods, mes: '*a longer reply*' }] });
 
-        expect(reportClosedEdit.mock.calls).toEqual([['*nods twice*']]);
+        expect(reportClosedEdit.mock.calls).toEqual([[{ mesId: expect.any(Number), identity: expect.any(String), text: '*nods twice*' }]]);
         expect(messageEdit).not.toHaveBeenCalled();
     });
 

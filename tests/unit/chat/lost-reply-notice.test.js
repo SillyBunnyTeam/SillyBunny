@@ -14,20 +14,21 @@ const message = (name, mes) => ({ name, mes, is_user: name === 'You', send_date:
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
 /**
- * The module on an app that holds chat files and has one of them open. Each action of the app acts on the open chat, and
- * Regenerate and Continue change it, as the app's do.
- * @param {{ group?: string|null }} options A module mock copies its exports once, so the open group is fixed for each app.
+ * The module on an app that holds chat files and has one of them open. What a press does to a chat is tested on the real app, in
+ * tests/e2e/chat/lost-reply-regenerate.e2e.js; these tests are about the message: what it says, and when it goes.
+ * @param {{ group?: string|null, online?: string }} options A module mock copies its exports once, so these are fixed for each app.
  */
-async function startApp({ group = null } = {}) {
+async function startApp({ group = null, online = 'Valid' } = {}) {
     jest.resetModules();
     const files = {
         [UNNAMED]: [message('You', 'Hi')],
         'Chat A': [message('You', 'Hi'), message('Nova', 'Hello'), message('You', 'Go on')],
         'Chat B': [message('You', 'Hey'), message('Nova', 'A reply that has to stay')],
     };
-    const app = { files, open: '', generating: false, stays: false, acted: [], streams: [] };
+    const app = { files, open: '', generating: false, stays: false, streams: [] };
     const chat = [];
     const characters = [{ avatar: 'Nova.png', name: 'Nova', chat: '' }];
+    const groups = [{ id: 'group', name: 'The Crew', chats: Object.keys(files) }];
     const events = new EventEmitter();
     const open = async (file) => {
         app.open = file;
@@ -36,24 +37,16 @@ async function startApp({ group = null } = {}) {
         events.emit('CHAT_CHANGED');
         await settle();
     };
-    const act = name => (...details) => {
-        app.acted.push([name, app.open, ...details]);
-        files[app.open].pop();
-    };
-    const accept = async (_id, { onAccepted }) => {
-        if (app.stays) {
-            return false;
-        }
-        onAccepted();
-        return true;
-    };
+    const Generate = jest.fn(async () => {});
 
     await jest.unstable_mockModule('../../../public/script.js', () => ({
         characters,
         chat,
         cleanUpMessage: ({ getMessage }) => getMessage,
+        deleteLastMessage: jest.fn(),
         event_types: new Proxy({}, { get: (_target, name) => String(name) }),
         eventSource: { on: (name, listener) => events.on(name, listener), emit: async () => {} },
+        Generate,
         getCurrentChatId: () => app.open,
         getGeneratingApi: () => '',
         getGeneratingModel: () => '',
@@ -63,12 +56,14 @@ async function startApp({ group = null } = {}) {
         main_api: 'openai',
         messageEdit: jest.fn(),
         name2: '',
+        online_status: online,
         openCharacterChat: open,
         reloadCurrentChat: jest.fn(),
         saveChatConditional: jest.fn(async () => true),
-        selectCharacterById: accept,
+        selectCharacterById: async () => true,
         setEditedMessageId: jest.fn(),
-        swipe: (_event, _direction, { forceMesId, message: swiped }) => act('swipe')(forceMesId, swiped.mes),
+        setSendButtonState: jest.fn(),
+        swipe: jest.fn(),
         this_chid: 0,
         updateMessageBlock: jest.fn(),
         updateMessageTokenAccounting: jest.fn(),
@@ -76,16 +71,22 @@ async function startApp({ group = null } = {}) {
     await jest.unstable_mockModule(`${scripts}/group-chats.js`, () => ({
         getGroupRoundRemaining: () => [],
         group_generation_id: null,
-        groups: [{ id: 'group', name: 'The Crew' }],
-        openGroupById: accept,
+        groups,
+        openGroupById: async () => true,
         openGroupChat: (_id, file) => open(file),
-        resumeGroupRound: act('round'),
+        resumeGroupRound: jest.fn(async () => {}),
         selected_group: group,
     }));
+    const notifyNotConnected = jest.fn();
     await jest.unstable_mockModule(`${scripts}/i18n.js`, () => createI18nMock());
     await jest.unstable_mockModule(`${scripts}/openai.js`, () => ({ getCurrentReasoningEffort: () => null }));
     await jest.unstable_mockModule(`${scripts}/reasoning.js`, () => ({ parseAutoReasoningFromString: () => null, parseReasoningInSwipes: () => {} }));
-    await jest.unstable_mockModule(`${scripts}/utils.js`, () => ({ copyText: jest.fn(), trimSpaces: text => text.trim() }));
+    await jest.unstable_mockModule(`${scripts}/utils.js`, () => ({ trimSpaces: text => text.trim() }));
+    await jest.unstable_mockModule(`${scripts}/sillybunny-connection-notices.js`, () => ({ notifyNotConnected }));
+    await jest.unstable_mockModule(`${scripts}/sillybunny-editor/navigation.js`, () => ({ confirmActiveEditorLeave: async () => !app.stays }));
+    await jest.unstable_mockModule(`${scripts}/sillybunny-temporary-chat.js`, () => ({ leaveTemporaryChat: async () => true }));
+    const toastr = globalThis.toastr = createToastrRecorder();
+    await jest.unstable_mockModule(`${scripts}/sillybunny-toast-motion.js`, () => ({ notificationStore: toastr.store }));
     await jest.unstable_mockModule(`${scripts}/resumable-generation.js`, () => ({
         getActiveGenerationIds: () => [],
         onActiveGenerationsChange: () => {},
@@ -93,11 +94,8 @@ async function startApp({ group = null } = {}) {
         pageId: 'page',
     }));
 
-    document.body.innerHTML = '<button id="option_regenerate"></button><button id="option_continue"></button>';
-    document.getElementById('option_regenerate').addEventListener('click', act('regenerate'));
-    document.getElementById('option_continue').addEventListener('click', act('continue'));
-    globalThis.$ = selector => ({ trigger: () => document.querySelector(selector).click() });
-    globalThis.fetch = jest.fn(async () => ({ ok: true }));
+    // The chats of the character on the server, for the check that a chat is still there.
+    globalThis.fetch = jest.fn(async () => ({ ok: true, json: async () => Object.keys(files).map(file => ({ file_name: `${file}.jsonl` })) }));
     globalThis.SillyBunnyShell = { showChat: jest.fn() };
     globalThis.EventSource = class {
         constructor() {
@@ -108,16 +106,23 @@ async function startApp({ group = null } = {}) {
         }
         close() {}
     };
-    const toastr = globalThis.toastr = createToastrRecorder();
-    const { describeOpenChat, initServerGenerations } = await import('../../../public/scripts/server-generations.js');
+    const { describeOpenChat, initServerGenerations, reportClosedEdit } = await import('../../../public/scripts/server-generations.js');
+    const { hasNotice } = await import('../../../public/scripts/sillybunny-request-errors.js');
     initServerGenerations();
 
     return {
         app,
         describeOpenChat,
+        Generate,
+        hasNotice,
+        notifyNotConnected,
+        reportClosedEdit,
         toastr,
         open,
-        emit: name => events.emit(name),
+        emit: async (name, ...details) => {
+            events.emit(name, ...details);
+            await settle();
+        },
         /** The chat that is open says that a restart lost a reply. */
         async lose(item) {
             app.streams.at(-1).push([{ id: `lost in ${app.open}`, state: 'lost', page: 'page', ...item }]);
@@ -135,106 +140,24 @@ afterEach(() => {
     delete globalThis.SillyBunnyShell;
 });
 
-const lastOf = (app, file) => app.files[file].at(-1);
-/** Each way that the user asks for a lost reply again, and what it does in the chat of that reply. */
-const KINDS = [
-    ['a new reply', null, app => ({ kind: 'append', index: 3, anchor: getMessageIdentity(lastOf(app, 'Chat A')) }), ['regenerate', 'Chat A']],
-    ['a continued reply', null, app => ({ kind: 'continue', index: 2, target: getMessageIdentity(lastOf(app, 'Chat A')) }), ['continue', 'Chat A']],
-    ['a swipe', null, app => ({ kind: 'swipe', index: 2, target: getMessageIdentity(lastOf(app, 'Chat A')) }), ['swipe', 'Chat A', 2, 'Go on']],
-    ['a member of a group', 'group', app => ({ kind: 'append', index: 3, anchor: getMessageIdentity(lastOf(app, 'Chat A')), member: 'Nova.png', round: ['Orion.png'] }), ['round', 'Chat A', ['Nova.png', 'Orion.png']]],
-];
-
-describe.each(KINDS)('the notice of a lost reply that was %s', (name, group, itemOf, action) => {
-    test('opens its own chat first when another one is open, and leaves that one as it was', async () => {
-        const { app, toastr, open, lose, press } = await startApp({ group });
-        await open('Chat A');
-        await lose(itemOf(app));
-        expect(toastr.lines()).toEqual([LOST('Chat A')]);
-
-        await open('Chat B');
-        const before = structuredCloneOf(app.files['Chat B']);
-        await press();
-
-        expect(app.acted.map(entry => entry.slice(0, action.length))).toEqual([action]);
-        expect(app.files['Chat B']).toEqual(before);
-        expect(app.open).toBe('Chat A');
-        expect(toastr.live).toEqual([]);
-        expect(globalThis.SillyBunnyShell.showChat).toHaveBeenCalled();
-    });
-
-    test('does nothing in either chat when its chat has moved on in the meantime, and goes', async () => {
-        const { app, toastr, open, lose, press } = await startApp({ group });
-        await open('Chat A');
-        await lose(itemOf(app));
-        await open('Chat B');
-        app.files['Chat A'].push(message('You', 'Written in another tab'));
-        const before = structuredCloneOf(app.files);
-        await press();
-
-        expect(app.acted).toEqual([]);
-        expect(app.files).toEqual(before);
-        expect(toastr.live).toEqual([]);
-    });
-});
-
-const structuredCloneOf = value => JSON.parse(JSON.stringify(value));
-
 describe('the notice of a lost reply', () => {
-    const append = (app, file = 'Chat A') => ({ kind: 'append', index: app.files[file].length, anchor: getMessageIdentity(lastOf(app, file)) });
-
-    test('goes when its chat gets another message, but not when another chat does', async () => {
-        const { app, toastr, open, lose, emit } = await startApp();
-        await open('Chat A');
-        await lose(append(app));
-        await open('Chat B');
-        emit('MESSAGE_SENT');
-        expect(toastr.live).toHaveLength(1);
-
-        app.files['Chat A'].push(message('You', 'Something else'));
-        await open('Chat A');
-        expect(toastr.live).toEqual([]);
-    });
-
-    test('stays when its chat cannot be opened, or while another reply is written', async () => {
-        const { app, toastr, open, lose, press } = await startApp();
-        await open('Chat A');
-        await lose(append(app));
-        await open('Chat B');
-
-        app.stays = true;
-        await press();
-        expect(app.acted).toEqual([]);
-        expect(app.open).toBe('Chat B');
-        expect(toastr.lines()).toEqual([LOST('Chat A')]);
-
-        app.stays = false;
-        app.generating = true;
-        await press();
-        expect(app.acted).toEqual([]);
-        expect(app.open).toBe('Chat B');
-        expect(toastr.lines()).toContain(LOST('Chat A'));
-
-        app.generating = false;
-        await press(toastr.live.find(entry => entry.title.includes('Chat A')));
-        expect(app.acted.map(([action, file]) => [action, file])).toEqual([['regenerate', 'Chat A']]);
-    });
+    /** A reply that would have been the next message of a chat. */
+    const append = (app, file = 'Chat A') => ({ kind: 'append', index: app.files[file].length, anchor: getMessageIdentity(app.files[file].at(-1)) });
+    /** An app that lost the next reply of Chat A and has Chat B open now. */
+    async function loseAndLeave(options) {
+        const run = await startApp(options);
+        await run.open('Chat A');
+        await run.lose(append(run.app));
+        await run.open('Chat B');
+        return run;
+    }
 
     test('is one entry for each of two chats, and the same reply again adds none', async () => {
-        const { app, toastr, open, lose } = await startApp();
+        const { app, toastr, open, lose } = await loseAndLeave();
+        await lose(append(app, 'Chat B'));
         await open('Chat A');
         await lose(append(app));
-        await lose(append(app));
-        await open('Chat B');
-        await lose(append(app, 'Chat B'));
         expect(toastr.lines()).toEqual([LOST('Chat A'), LOST('Chat B')]);
-    });
-
-    test.each([[null, 'Nova'], ['group', 'The Crew']])('names a chat that the user has not named by its character or group (%s)', async (group, name) => {
-        const { toastr, open, lose } = await startApp({ group });
-        await open(UNNAMED);
-        await lose({ kind: 'append', index: 9, anchor: 'another message' });
-        await lose({ kind: 'append', state: 'failed', page: 'other', id: 'failed', reason: 'empty-reply' });
-        expect(toastr.lines()).toEqual([LOST(name), `error | Reply in “${name}” was not added | The model did not return a reply`]);
     });
 
     test('has no button when its chat had moved on before it was raised', async () => {
@@ -243,6 +166,89 @@ describe('the notice of a lost reply', () => {
         await lose({ kind: 'append', index: 1, anchor: 'another message' });
         expect(toastr.lines()).toEqual([LOST('Chat A')]);
         expect(typeof toastr.live[0].message).toBe('string');
+    });
+
+    test.each([
+        ['got another message', (messages) => { messages.push(message('You', 'Something else')); }],
+        ['had its last message edited, which keeps its name and date', (messages) => { messages[2] = { ...messages[2], mes: 'Go on, please' }; }],
+        ['was swiped', (messages) => { messages[2] = { ...messages[2], swipes: ['Go on', 'More'], swipe_id: 1 }; }],
+    ])('goes when its chat %s, and not for what happens in another chat', async (name, change) => {
+        const { app, toastr, open, emit } = await loseAndLeave();
+        await emit('MESSAGE_SENT');
+        expect(toastr.live).toHaveLength(1);
+
+        change(app.files['Chat A']);
+        await open('Chat A');
+        expect(toastr.live).toEqual([]);
+    });
+
+    test.each([
+        ['is renamed', 'CHAT_RENAMED', { avatarId: 'Nova.png', oldFileName: 'Chat A.jsonl', newFileName: 'New.jsonl' }, { avatarId: 'Orion.png', oldFileName: 'Chat A.jsonl', newFileName: 'New.jsonl' }],
+        ['loses its character', 'CHARACTER_DELETED', { id: 0, character: { avatar: 'Nova.png' } }, { id: 1, character: { avatar: 'Orion.png' } }],
+        ['has its character renamed', 'CHARACTER_RENAMED', 'Nova.png', 'Orion.png'],
+    ])('goes when its chat %s, and not a chat of another character with the same name', async (name, event, own, other) => {
+        const { toastr, emit } = await loseAndLeave();
+        await emit(event, other);
+        expect(toastr.live).toHaveLength(1);
+        await emit(event, own);
+        expect(toastr.live).toEqual([]);
+    });
+
+    test('goes when its chat is deleted, which the event tells by the name of the file alone', async () => {
+        const { app, toastr, emit } = await loseAndLeave();
+        await emit('CHAT_DELETED', 'Chat A');
+        expect(toastr.live).toHaveLength(1);
+        delete app.files['Chat A'];
+        await emit('CHAT_DELETED', 'Chat A');
+        expect(toastr.live).toEqual([]);
+
+        const crew = await loseAndLeave({ group: 'group' });
+        await crew.emit('GROUP_CHAT_DELETED', 'Chat A');
+        expect(crew.toastr.live).toEqual([]);
+    });
+
+    test('stays through a press that cannot act, and through a chat that was deleted on another device it goes', async () => {
+        const { app, Generate, toastr, press } = await loseAndLeave();
+        const lost = toastr.live[0];
+        app.stays = true;
+        await press(lost);
+        app.stays = false;
+        app.generating = true;
+        await press(lost);
+        app.generating = false;
+        globalThis.fetch.mockRejectedValueOnce(new Error('offline'));
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        await press(lost);
+        expect(toastr.live).toContain(lost);
+        expect([app.open, Generate.mock.calls]).toEqual(['Chat B', []]);
+
+        delete app.files['Chat A'];
+        await press(lost);
+        expect(toastr.live).not.toContain(lost);
+        expect([app.open, Generate.mock.calls]).toEqual(['Chat B', []]);
+    });
+
+    test('stays without a connection, and says what is missing before it opens another chat', async () => {
+        const { app, notifyNotConnected, toastr, press } = await loseAndLeave({ online: 'no_connection' });
+        await press();
+        expect(notifyNotConnected).toHaveBeenCalledTimes(1);
+        expect(app.open).toBe('Chat B');
+        expect(toastr.lines()).toEqual([LOST('Chat A')]);
+    });
+
+    test('lets go of the chat and the reply that its button holds once the user has dismissed it', async () => {
+        const { hasNotice, toastr } = await loseAndLeave();
+        expect(hasNotice('lost-reply:lost in Chat A')).toBe(true);
+        toastr.dismiss(toastr.live[0]);
+        expect(hasNotice('lost-reply:lost in Chat A')).toBe(false);
+    });
+
+    test.each([[null, 'Nova'], ['group', 'The Crew']])('names a chat that the user has not named by its character or group (%s)', async (group, name) => {
+        const { toastr, open, lose } = await startApp({ group });
+        await open(UNNAMED);
+        await lose({ kind: 'append', index: 9, anchor: 'another message' });
+        await lose({ kind: 'append', state: 'failed', page: 'other', id: 'failed', reason: 'empty-reply' });
+        expect(toastr.lines()).toEqual([LOST(name), `error | Reply in “${name}” was not added | The model did not return a reply`]);
     });
 });
 
@@ -255,7 +261,7 @@ test.each([
     const { toastr, open, lose } = await startApp();
     await open('Chat A');
     await lose({ kind: 'append', state: 'failed', ...item });
-    await lose({ kind: 'append', state: 'failed', ...item });
+    await lose({ kind: 'append', state: 'failed', ...item }); // The server says so again until the acknowledgement lands.
     expect(toastr.lines()).toEqual([`${type} | Reply in “Chat A” was not added | ${text}`]);
 });
 
@@ -270,4 +276,30 @@ test('chats that the user has not named share the name of their character, and e
     const crew = await startApp({ group: 'group' });
     await crew.open('Chat A');
     expect(new Set([first.key, named.key, crew.describeOpenChat().key]).size).toBe(3);
+});
+
+describe('the notice of a message edit that was closed', () => {
+    const edit = (text, details) => ({ mesId: 1, identity: 'sent at noon', text, ...details });
+
+    test('is one entry for each edit, because each holds the only copy of its text', async () => {
+        const { open, reportClosedEdit, toastr } = await startApp();
+        await open('Chat A');
+        reportClosedEdit(edit('First'));
+        reportClosedEdit(edit('First')); // The reload and the draft both report it.
+        expect(toastr.live).toHaveLength(1);
+
+        reportClosedEdit(edit('Second'));
+        reportClosedEdit(edit('First', { identity: 'sent at one' }));
+        expect(toastr.live).toHaveLength(3);
+        expect(new Set(toastr.live.map(({ options }) => options.about)).size).toBe(3);
+    });
+
+    test('is raised for a later edit with the same text, once the first message is gone', async () => {
+        const { open, reportClosedEdit, toastr } = await startApp();
+        await open('Chat A');
+        reportClosedEdit(edit('Same words'));
+        toastr.dismiss(toastr.live[0]);
+        reportClosedEdit(edit('Same words'));
+        expect(toastr.live).toHaveLength(1);
+    });
 });

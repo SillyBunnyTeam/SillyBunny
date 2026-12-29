@@ -229,7 +229,7 @@ async function restoreEdit(key) {
         store.remove(EDIT, key);
         const replacement = chat[draft.mes];
         if (replacement && !replacement.is_user) {
-            reportClosedEdit(draft.text);
+            reportClosedEdit({ mesId: draft.mes, identity: draft.identity, text: draft.text });
         }
         return;
     }

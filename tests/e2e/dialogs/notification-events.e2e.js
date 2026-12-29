@@ -127,3 +127,32 @@ test.describe('a refused request shows the reason that the server gives', () => 
         await expect(message).toHaveCount(0);
     });
 });
+
+test('the text of a closed edit stays until the clipboard has it', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await bootApp(page, { writes: 'stubbed' });
+    await showToasts(page);
+    await page.evaluate(async () => {
+        window.sbCopied = [];
+        window.sbCopies = false;
+        // A browser without permission for the clipboard, where the older way to copy fails too.
+        navigator.clipboard.writeText = async (text) => { if (!window.sbCopies) throw new Error('denied'); window.sbCopied.push(text); };
+        document.execCommand = () => false;
+        const { reportClosedEdit } = await import('/scripts/server-generations.js');
+        reportClosedEdit({ mesId: 1, identity: 'a', text: 'The only copy' });
+    });
+    const message = banner(page, 'Your message edit in');
+    await message.getByRole('button', { name: 'Show Text' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Unsaved Text' });
+    await expect(dialog.getByRole('textbox')).toHaveValue('The only copy');
+    await dialog.getByRole('button', { name: 'Copy' }).click();
+    await expect(page.locator('.toast', { hasText: 'Could not copy message text' })).toHaveCount(1);
+    await expect(dialog).toBeVisible();
+    await expect(message).toHaveCount(1);
+
+    await page.evaluate(() => { window.sbCopies = true; });
+    await dialog.getByRole('button', { name: 'Copy' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(message).toHaveCount(0);
+    expect(await page.evaluate(() => window.sbCopied)).toEqual(['The only copy']);
+});

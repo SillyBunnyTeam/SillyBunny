@@ -32,6 +32,10 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
     characters: script.characters,
     chat: script.chat,
     cleanUpMessage: ({ getMessage }) => getMessage,
+    deleteLastMessage: jest.fn(),
+    Generate: jest.fn(),
+    online_status: 'Valid',
+    setSendButtonState: jest.fn(),
     event_types: { CHAT_CHANGED, CHAT_DELETED: 'chat_deleted', CHAT_RENAMED: 'chat_renamed', GROUP_CHAT_DELETED: 'group_chat_deleted', MESSAGE_DELETED: 'message_deleted', MESSAGE_SENT: 'message_sent', MESSAGE_SWIPED: 'message_swiped', MESSAGE_RECEIVED: 'message_received', CHARACTER_MESSAGE_RENDERED: 'character_message_rendered' },
     eventSource: { on: (name, handler) => scriptEvents.on(name, handler), emit: jest.fn(async () => {}) },
     getCurrentChatId: () => 'Seraphina - chat',
@@ -64,8 +68,12 @@ await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => (
 }));
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const raiseNotice = jest.fn();
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-request-errors.js', () => ({ describeFailedReply: jest.fn(), raiseNotice, withdrawNotice: jest.fn() }));
-await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({ copyText: jest.fn(), trimSpaces: text => text.trim() }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-request-errors.js', () => ({ describeFailedReply: jest.fn(), followNotificationStore: jest.fn(), hasNotice: () => false, raiseNotice, settleNotices: jest.fn(), withdrawNotice: jest.fn(), withdrawNotices: jest.fn() }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-connection-notices.js', () => ({ notifyNotConnected: jest.fn() }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/navigation.js', () => ({ confirmActiveEditorLeave: async () => true }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-temporary-chat.js', () => ({ leaveTemporaryChat: async () => true }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-toast-motion.js', () => ({ notificationStore: {} }));
+await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({ trimSpaces: text => text.trim() }));
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({ getCurrentReasoningEffort: () => null }));
 await jest.unstable_mockModule('../../../public/scripts/reasoning.js', () => ({
     parseAutoReasoningFromString: () => null,

@@ -11,21 +11,20 @@ function textOf(value) {
 }
 
 /**
- * A toastr that keeps what it shows. `live` holds the messages that nobody has taken away, oldest first, as the
- * notification centre holds them: the same error or warning again takes the place of the earlier one.
+ * A toastr that keeps what it shows. `live` holds the messages that nobody has taken away, oldest first. It merges nothing: a
+ * message that comes twice is there twice, unless its caller took the earlier one away. The real store has its own tests, and
+ * `useToastrHarness()` runs it.
  */
 export function createToastrRecorder() {
     const live = [];
+    const listeners = new Set();
     const take = (entry) => {
         entry.$toast[0].parentElement = null;
         live.splice(live.indexOf(entry), 1);
+        listeners.forEach(listener => listener());
     };
     const show = type => jest.fn((message, title, options = {}) => {
         const entry = { type, title: textOf(title), text: textOf(message), message, options, $toast: [{ parentElement: {}, isConnected: true, closest: () => null }] };
-        const repeated = live.find(other => other.type === type && other.title === entry.title && other.text === entry.text);
-        if (repeated && (type === 'error' || type === 'warning')) {
-            take(repeated);
-        }
         live.push(entry);
         return entry.$toast;
     });
@@ -44,8 +43,21 @@ export function createToastrRecorder() {
             }
         }),
         remove: jest.fn(),
-        /** Presses the button of an entry. */
-        press: ({ message }) => message.querySelector('button').click(),
+        /** What the notification centre's store says of these messages, for `followNotificationStore()`. */
+        store: {
+            has: element => live.some(({ $toast }) => $toast[0] === element),
+            subscribe: listener => listeners.add(listener),
+        },
+        /** The user takes a message away, with Dismiss or Clear, or the list drops it. */
+        dismiss: take,
+        /** Presses the button of an entry, which ends it unless its options say that its button works in place. */
+        press(entry) {
+            const button = entry.message.querySelector('button');
+            if (live.includes(entry) && entry.options.tapToDismiss !== false) {
+                take(entry);
+            }
+            button.click();
+        },
         /** What the user reads, for an assertion on all of it: `type | title | text`. */
         lines: () => live.map(({ type, title, text }) => [type, title, text].join(' | ')),
     };
