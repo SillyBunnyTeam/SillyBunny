@@ -23,6 +23,8 @@ const TIMES = [0, 20, 100, 200, 300, 1000, 1000, 3000, 4000, 5000, 9000];
 /** Longer than any time that the app gives a banner or a toast, with its motion and the longest wait after a hover. */
 const LONGEST_TURN = 9000;
 const LONG = 60_000;
+/** How many entries the list keeps. */
+const LIMIT = 50;
 /** Values that say nothing about a message. A Symbol and an object cannot stand in a sequence that prints, so they have names. */
 const ODD_VALUES = { empty: '', space: '  ', object: {}, symbol: Symbol('about') };
 
@@ -82,6 +84,8 @@ export function randomSequence(seed, length) {
         [1, () => ({ do: 'quietElsewhere', on: chance(0.6) })],
         [1, () => ({ do: 'listener', does: pick(['throws', 'raises', 'takes', 'nothing']) })],
         [1, () => ({ do: 'cancelMotion', card: card() })],
+        [0.5, () => ({ do: 'burst', count: 10 + Math.floor(random() * 30), ...(chance(0.3) && { timeOut: 0 }) })],
+        [0.5, () => ({ do: 'reduceMotion', on: chance(0.6) })],
     ];
     const total = others.reduce((sum, [weight]) => sum + weight, 0);
     const step = () => {
@@ -198,6 +202,8 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
 
     function look() {
         world.queues = { toasts: harness.toastQueue.getToastQueue(), notifications: harness.toastQueue.getNotificationQueue() };
+        // The oldest entries of a full list go, and never a critical one.
+        if (world.calls.length >= LIMIT) world.calls.filter(call => !isCritical(call)).forEach((call) => { call.mayEnd = true; });
         for (const call of world.calls) {
             call.place = placeOf(call);
             if (call.place === 'screen') call.wasOnScreen = true;
@@ -422,6 +428,14 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         listener({ does }) {
             world.listener = does;
         },
+        burst({ count, timeOut }) {
+            for (let index = 0; index < count; index += 1) {
+                raise({ type: 'error', text: `Burst ${world.calls.length}`, title: 'Title', ...(timeOut === 0 && { timeOut }) });
+            }
+        },
+        reduceMotion({ on }) {
+            harness.reducedMotion = on;
+        },
         cancelMotion({ card }) {
             const call = cardOf(card);
             const animation = harness.animations.find(({ element, done }) => element === call?.element && !done);
@@ -451,7 +465,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         look();
         const alive = ['screen', 'waiting', 'list', 'hidden'];
         world.calls.forEach((other, at) => {
-            if (other !== call && at < before.length && alive.includes(before[at]) && !alive.includes(other.place)) {
+            if (other !== call && !other.mayEnd && at < before.length && alive.includes(before[at]) && !alive.includes(other.place)) {
                 world.broken ??= `the card of call ${other.number} went with the card of call ${call.number}`;
             }
         });
@@ -473,6 +487,10 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         'work in progress is there until someone ends it': () => {
             const lost = world.calls.find(call => isProgress(call) && !call.spec.silenced && !call.ended && !call.mayEnd && call.place !== 'screen');
             return lost && `call ${lost.number} is ${lost.place}`;
+        },
+        'a full list lets its oldest entry go': () => {
+            const listed = world.calls.filter(({ place }) => place === 'list');
+            return listed.length > Math.max(LIMIT, listed.filter(isCritical).length + 1) && `it holds ${listed.length}`;
         },
         'a queue moves on': () => {
             const { toasts, notifications } = world.queues;
@@ -550,7 +568,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         centre.close();
         store().setDoNotDisturb(false);
         let failure = null;
-        for (let round = 0; round < 40 && failure === null; round += 1) {
+        for (let round = 0; round < 400 && failure === null; round += 1) {
             await pass(LONGEST_TURN);
             failure = check();
             const { toasts, notifications } = world.queues;
@@ -604,6 +622,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         harness.animations = [];
         movePointer(700, 700);
         world.nested = 0;
+        harness.reducedMotion = false;
         // An entry can be drawn and the list closed in one step.
         const { requestAnimationFrame } = window;
         if (!requestAnimationFrame.looks) {
@@ -651,7 +670,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         // The options of each call that do not matter go too.
         for (const [index, step] of current.entries()) {
             for (const key of Object.keys(step)) {
-                if (['do', 'type', 'text', 'ms', 'card', 'key', 'on', 'does'].includes(key)) continue;
+                if (['do', 'type', 'text', 'ms', 'card', 'key', 'on', 'does', 'count'].includes(key)) continue;
                 const candidate = current.with(index, Object.fromEntries(Object.entries(current[index]).filter(([name]) => name !== key)));
                 if (await stillBreaks(candidate)) current = candidate;
             }
