@@ -34,7 +34,7 @@ async function openSoloChat() {
     loaded.script.characters.push({ name: 'Bunny', avatar: 'bunny.png', chat: 'story', first_mes: 'Hello', data: { extensions: {} } });
     loaded.script.setCharacterId(0);
     loaded.script.chat.push({ name: 'Bunny', mes: 'Hello', extra: {} });
-    return { save: () => loaded.script.saveChat(), cleanup: loaded.cleanup };
+    return { save: options => loaded.script.saveChat(options), cleanup: loaded.cleanup };
 }
 
 describe('a Roleplay chat with one character that cannot be saved', () => {
@@ -62,6 +62,27 @@ describe('a Roleplay chat with one character that cannot be saved', () => {
         await chat.save();
         expect(toastr.lines()).toEqual([REFUSED]);
         expect(toastr.live[0].options.timeOut).toBe(0);
+        chat.cleanup();
+    });
+
+    test('a refused save that its caller must hear of keeps the message about the refusal', async () => {
+        const chat = await openSoloChat();
+        onSave = () => answer(409, { error: 'destructive', reason: 'shrink' });
+        await expect(chat.save({ throwOnError: true })).rejects.toThrow('destructive');
+        expect(toastr.lines()).toEqual([REFUSED]);
+        chat.cleanup();
+    });
+
+    test('a checkpoint that could not be written has a message of its own, which a save of the chat does not end', async () => {
+        const chat = await openSoloChat();
+        onSave = noAnswer;
+        await chat.save({ chatName: 'story - Checkpoint #1' });
+        onSave = () => answer(200, { integrity: 'later' });
+        await chat.save();
+        expect(toastr.lines()).toEqual([UNSAVED]);
+
+        await chat.save({ chatName: 'story - Checkpoint #1' });
+        expect(toastr.live).toEqual([]);
         chat.cleanup();
     });
 });

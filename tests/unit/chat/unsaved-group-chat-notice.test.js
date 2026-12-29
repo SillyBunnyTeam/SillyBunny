@@ -54,4 +54,11 @@ describe('a Roleplay chat with a group that cannot be saved', () => {
         await chat.save();
         expect(toastr.live).toEqual([]);
     });
+
+    test('a save that would remove most of the chat says so', async () => {
+        const chat = await openGroupChat();
+        onSave = () => answer(409, { error: 'destructive', reason: 'shrink' });
+        await chat.save();
+        expect(toastr.lines()).toEqual(['error | Chat not saved | This save would have wiped messages, so the chat file was left unchanged. Reload the page to resync.']);
+    });
 });

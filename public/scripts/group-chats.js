@@ -97,7 +97,7 @@ import {
     watchChatLoads,
 } from '../script.js';
 // SillyBunny: enqueueChatSave bounds each queued group chat save by upstream's hard timeout.
-import { enqueueChatSave, getQueuedChatSaveAbortReason, reportUnsavedChat } from './chat-save-guard.js';
+import { enqueueChatSave, getQueuedChatSaveAbortReason, reportSavedChat, reportUnsavedChat } from './chat-save-guard.js';
 import { getChatBackupSaveOptions } from './chat-backup-sequence.js';
 import { printTagList, getTagsList, createTagMapFromList, applyTagsOnCharacterSelect, tag_map, applyTagsOnGroupSelect, printTagFilters, tag_filter_type } from './tags.js';
 import { FILTER_TYPES, FilterHelper } from './filters.js';
@@ -1482,9 +1482,10 @@ async function saveGroupChatImmediately({ groupId, shouldSaveGroup, force = fals
         signal,
     });
     // SillyBunny: rebuild compressed save requests after refreshing a stale CSRF token.
+    const saveTarget = { chat: { group: String(groupId) }, file: String(chatId) }; // SillyBunny: names the chat in the message of a failure.
     // SillyBunny: a request without an answer leaves the chat unsaved too, and its error is only logged by the callers.
     const response = await fetchWithCsrfRetry('/api/chats/group/save', buildSaveGroupChatRequest, { refreshCsrfToken })
-        .catch(error => { reportUnsavedChat(); throw error; });
+        .catch(error => { reportUnsavedChat(saveTarget); throw error; });
     if (signal?.aborted) throw signal.reason;
 
     if (!response.ok) {
@@ -1492,7 +1493,7 @@ async function saveGroupChatImmediately({ groupId, shouldSaveGroup, force = fals
         const isIntegrityError = errorData?.error === 'integrity' && !force;
         if (!isIntegrityError) {
             // SillyBunny: this message stays until a save works and asks for no reload, which would lose the newest messages.
-            reportUnsavedChat();
+            reportUnsavedChat(saveTarget, { wouldShrink: errorData?.error === 'destructive' });
             console.error('Group chat could not be saved', response);
             if (throwOnError) {
                 throw new Error('Group chat could not be saved');
@@ -1535,6 +1536,7 @@ async function saveGroupChatImmediately({ groupId, shouldSaveGroup, force = fals
     const responseData = await response.json().catch(() => ({}));
     if (signal?.aborted) throw signal.reason;
     rememberQueuedGroupChatIntegrity(chatId, responseData?.integrity);
+    reportSavedChat(saveTarget); // SillyBunny: ends the message of an earlier failure.
     if (!isChatChanged() && typeof responseData?.integrity === 'string' && responseData.integrity) {
         chat_metadata.integrity = responseData.integrity;
     }

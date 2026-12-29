@@ -48,7 +48,7 @@ import { avoidsAutoTextFocus, createFieldFocusWatch, focusForTyping, isCoarseTou
 // SillyBunny: mobile inline message edit framing, composer hiding, and Android Back dismissal.
 import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from './scripts/sillybunny-mobile-message-edit.js';
 // SillyBunny: enqueueChatSave bounds each queued chat save by upstream's hard timeout.
-import { enqueueChatSave, getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason, reportUnsavedChat } from './scripts/chat-save-guard.js';
+import { enqueueChatSave, getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason, reportSavedChat, reportUnsavedChat } from './scripts/chat-save-guard.js';
 import {
     commitChatStaging,
     fetchChatRaw,
@@ -12431,6 +12431,9 @@ async function saveChatImmediately(...args) {
     const resolvedCharacterName = characterName || fallbackCharacter.name;
     const resolvedAvatarUrl = avatarUrl || fallbackCharacter.avatar;
     const integrityKey = getQueuedChatIntegrityKey(resolvedAvatarUrl, fileName);
+    // SillyBunny: a failure is about this file, which can be a branch or a checkpoint and not the open chat, and it is reported once.
+    const saveTarget = { chat: { avatar: resolvedAvatarUrl }, file: fileName };
+    let isRefusalReported = false;
 
     // SillyBunny: a temporary chat with a character is never written. Save as New Chat leaves the temporary state before it saves.
     if (isTemporaryChat()) {
@@ -12493,6 +12496,7 @@ async function saveChatImmediately(...args) {
             recordSuccessfulServerContact();
             const responseData = await result.json().catch(() => ({}));
             if (signal?.aborted) throw signal.reason;
+            reportSavedChat(saveTarget); // SillyBunny: ends the message of an earlier failure.
             rememberQueuedChatIntegrity(integrityKey, responseData?.integrity);
             if (isActiveChatSave && typeof responseData?.integrity === 'string' && responseData.integrity) {
                 chat_metadata.integrity = responseData.integrity;
@@ -12509,7 +12513,8 @@ async function saveChatImmediately(...args) {
         if (errorData?.error === 'destructive') {
             console.error(`Chat save refused as destructive (${errorData?.reason}). The file on disk was left unchanged.`);
             // SillyBunny: this message stays until the user dismisses it or a save works, because every later save is refused too.
-            reportUnsavedChat({ wouldShrink: true });
+            reportUnsavedChat(saveTarget, { wouldShrink: true });
+            isRefusalReported = true;
             if (throwOnError) {
                 throw new Error('destructive');
             }
@@ -12553,7 +12558,7 @@ async function saveChatImmediately(...args) {
     } catch (error) {
         console.error(error);
         // SillyBunny: this message stays until a save works and asks for no reload, which would lose the newest messages.
-        reportUnsavedChat();
+        if (!isRefusalReported) reportUnsavedChat(saveTarget);
         if (throwOnError) {
             throw error;
         }

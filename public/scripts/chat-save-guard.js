@@ -1,3 +1,4 @@
+import { getCommitChatKey } from './generation-commit-plan.js';
 import { t } from './i18n.js';
 import { raiseNotice, withdrawNotice } from './sillybunny-request-errors.js';
 
@@ -108,28 +109,37 @@ export function enqueueChatSave(queue, runSave, { timeoutMs = CHAT_SAVE_HARD_TIM
     return { task, next };
 }
 
-const CHAT_SAVE_NOTICE = 'chat-save';
-const withdrawChatSaveNotice = () => withdrawNotice(CHAT_SAVE_NOTICE);
+/**
+ * @typedef {object} SavedChat A Roleplay chat file
+ * @property {{ avatar?: string, group?: string }} chat Its character or group
+ * @property {string} file
+ */
+
+const saveNoticeOf = ({ chat, file }) => `chat-save:${getCommitChatKey(chat, file)}`;
 
 /**
- * Tells the user that the open chat is not saved, until the next save works. The newest messages exist only in this page
+ * Tells the user that a chat is not saved, until a save of that chat file works. The newest messages exist only in this page
  * then, so the message stays on screen, and it does not ask for a reload, which would lose them.
+ * @param {SavedChat} target
  * @param {object} [options]
  * @param {boolean} [options.wouldShrink] The server refused the save, because it would have removed most of the chat file.
  */
-export function reportUnsavedChat({ wouldShrink = false } = {}) {
-    raiseNotice(CHAT_SAVE_NOTICE, wouldShrink
-        ? {
-            type: 'error',
-            title: t`Chat not saved`,
-            text: t`This save would have wiped messages, so the chat file was left unchanged. Reload the page to resync.`,
-            critical: true,
-        }
-        : {
-            type: 'error',
-            title: t`Your chat could not be saved`,
-            text: t`Check the server connection and keep this page open until the chat saves`,
-            critical: true,
-        });
-    window.addEventListener('sb:chat-saved', withdrawChatSaveNotice, { once: true });
+export function reportUnsavedChat(target, { wouldShrink = false } = {}) {
+    raiseNotice(saveNoticeOf(target), {
+        type: 'error',
+        ...(wouldShrink
+            ? {
+                title: t`Chat not saved`,
+                text: t`This save would have wiped messages, so the chat file was left unchanged. Reload the page to resync.`,
+            }
+            : {
+                title: t`Your chat could not be saved`,
+                text: t`Check the server connection and keep this page open until the chat saves`,
+            }),
+        critical: true,
+        chat: target,
+    });
 }
+
+/** The chat file holds everything now. @param {SavedChat} target */
+export const reportSavedChat = target => withdrawNotice(saveNoticeOf(target));
