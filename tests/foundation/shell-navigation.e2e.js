@@ -123,7 +123,7 @@ test('phone Settings opens each section on its own remembered pane', async ({ pa
     await expect(settings).not.toHaveClass(/sb-settings-page--content/);
     await page.locator('#sb-settings-tab-list .sb-settings-tab[aria-selected="true"]').click();
     await expect(settings).toHaveClass(/sb-settings-page--content/);
-    await page.locator('#sb-settings-sidebar-close').click();
+    await page.locator('#sb-settings-close').click();
     await expect(settings).toHaveAttribute('hidden', '');
 
     await page.locator('#sb-right-shell-toggle').click();
@@ -334,7 +334,7 @@ test('settings page opens with sidebar tabs and switches content', async ({ page
     // Close lives in the content header, so a phone closes from the content view, and a named page reopens in it.
     await sidebar.locator('.sb-settings-tab[aria-selected="true"]').click();
     await expect(settingsPage).toHaveClass(/sb-settings-page--content/);
-    await page.locator('#sb-settings-sidebar-close').click();
+    await page.locator('#sb-settings-close').click();
     await expect(settingsPage).toHaveAttribute('hidden');
     // eslint-disable-next-line no-restricted-syntax -- The same proof after a close: a named page reopens in the content view with no click on the sidebar, which openPage() adds.
     await page.evaluate(() => window.SillyBunnyShell.openTab('left', 'connections'));

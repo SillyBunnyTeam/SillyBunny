@@ -5089,12 +5089,12 @@ function setCharacterShellMode(mode) {
 
 function openCharacterPanelTab(tabId) {
     // SillyBunny: Characters lives in the full-screen settings page.
-    if (tabId == null) {
-        openSettingsPage('characters', null);
+    if (isSettingsPageHosting('characters')) {
+        activateSettingsTab('characters', normalizeCharacterPanelTab(tabId));
         return;
     }
-    const normalizedTabId = normalizeCharacterPanelTab(tabId);
-    openSettingsPage('characters', normalizedTabId);
+
+    openSettingsPage('characters', tabId ? normalizeCharacterPanelTab(tabId) : null);
 }
 
 function activateCharacterPanelTabInPlace(tabId) {
@@ -6588,6 +6588,7 @@ async function revealSearchMatch(shellKey, match) {
     } else {
         openShell(shellKey, match.tabId);
     }
+
     const jump = ++searchJumpCount;
     const targetShell = sbSettingsState.activeShell;
     const targetTabId = sbSettingsState.activeTabId;
@@ -8064,7 +8065,8 @@ const sbSettingsState = {
     // Mobile only: tracks whether the content pane is visible (true) or the
     // sidebar is visible (false). Always false on desktop.
     mobileContentView: false,
-    mobilePaneByShell: Object.create(null),
+    /** The pane that the user left in each section on a phone. A section that is not here opens on its list. @type {Record<string, 'content'|'list'>} */
+    mobilePaneByShell: {},
 };
 
 function getSettingsPage() {
@@ -8227,10 +8229,11 @@ function openSettingsPage(shellKey, tabId = null) {
 
     // Already showing this section: switch tabs in place instead of replaying the open.
     if (isSettingsPageHosting(shellKey)) {
-        if (resolvedTab && (resolvedTab !== sbSettingsState.activeTabId || tabId)) {
+        if (resolvedTab && resolvedTab !== sbSettingsState.activeTabId) {
             activateSettingsTab(shellKey, resolvedTab);
+        } else if (tabId && isMobileViewport()) {
+            setSettingsMobileContentView(true);
         }
-        if (isMobileViewport() && tabId) setSettingsMobileContentView(true);
         return;
     }
 
@@ -8264,8 +8267,10 @@ function openSettingsPage(shellKey, tabId = null) {
     mountShellRootInSettingsPage(shellKey, resolvedTab);
     syncSettingsPageActiveButton();
 
+    // On a phone, a caller that names a page gets that page. Otherwise a section opens on its list first, so that the user meets
+    // its other pages, and later where the user left it.
     const showContent = isMobileViewport() && Boolean(tabId || sbSettingsState.mobilePaneByShell[shellKey] === 'content');
-    if (isMobileViewport() && tabId) sbSettingsState.mobilePaneByShell[shellKey] = 'content';
+    if (showContent) sbSettingsState.mobilePaneByShell[shellKey] = 'content';
     page.classList.toggle('sb-settings-page--content', showContent);
     sbSettingsState.mobileContentView = showContent;
 

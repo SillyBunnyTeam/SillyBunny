@@ -153,8 +153,6 @@ test.describe('Android APK WebView host bridge', () => {
         await expect(settingsPage).not.toHaveClass(/sb-settings-page--content/);
         await expect.poll(latestBackState).toBe(true);
 
-        // Native Back closes only the top dialog while Settings remains open.
-
         // Open a native <dialog> on top of Settings -> Back must dismiss ONLY the dialog first.
         await page.evaluate(() => {
             const dialog = document.createElement('dialog');
