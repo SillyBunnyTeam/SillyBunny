@@ -680,6 +680,52 @@ describe('owned host generation flow in script.js', () => {
         expect(getTokenCount).not.toHaveBeenCalled();
     });
 
+    test('a group dry run that waits for its member leaves the speaker of a reply that starts meanwhile', async () => {
+        const { script, groupChats, requests, fetchMock, fetchResumable } = await makeRuntime();
+        const beta = { name: 'Beta', avatar: 'beta.png', chat: 'beta', data: { extensions: {} } };
+        script.characters.push({ ...beta });
+        groupChats.groups.push({ id: 'group', name: 'Story Group', chat_id: 'group-chat', chats: ['group-chat'], members: ['story.png', 'beta.png'], disabled_members: [], activation_strategy: 0, generation_mode: 0 });
+        await groupChats.openGroupById('group', { switchMenu: false });
+        // A new character list holds shallow members again.
+        script.characters[1].shallow = true;
+
+        const memberLoad = Promise.withResolvers();
+        const memberRequested = Promise.withResolvers();
+        const answerFetch = fetchMock.getMockImplementation();
+        let memberLoads = 0;
+        fetchMock.mockImplementation(async (url, init) => {
+            if (url !== '/api/characters/get') {
+                return answerFetch(url, init);
+            }
+            // The reply loads the member as well, and only the load of the dry run is slow.
+            if (++memberLoads === 1) {
+                memberRequested.resolve();
+                await memberLoad.promise;
+            }
+            return { ok: true, status: 200, json: async () => ({ ...beta }) };
+        });
+        const replyRequested = Promise.withResolvers();
+        const replyAnswer = Promise.withResolvers();
+        const answerReply = fetchResumable.getMockImplementation();
+        fetchResumable.mockImplementation(async (url, init) => {
+            replyRequested.resolve();
+            await replyAnswer.promise;
+            return answerReply(url, init);
+        });
+
+        const dryRun = script.Generate('normal', { force_chid: 1 }, true);
+        await memberRequested.promise;
+        const reply = script.Generate('normal', { force_chid: 0, suppressUserMessage: true, suppressAutoContinue: true });
+        await replyRequested.promise;
+        memberLoad.resolve();
+        await dryRun;
+
+        expect({ speaker: Number(script.this_chid), name: script.name2 }).toEqual({ speaker: 0, name: 'Story' });
+        replyAnswer.resolve();
+        await reply;
+        expect(requests).toHaveLength(1);
+    });
+
     test.each([false, true])('tool successors retain controls but tool helpers do not (stream: %s)', async stream => {
         const saveFunctionToolInvocations = jest.fn(async () => {});
         let invokeOnce = false;

@@ -1,6 +1,6 @@
 {
     "version": 1,
-    "totalErrors": 528,
+    "totalErrors": 526,
     "files": {
         "plugins.js": {
             "TS2339": 1
@@ -29,8 +29,7 @@
             "TS18048": 3,
             "TS2322": 3,
             "TS2339": 5,
-            "TS2345": 1,
-            "TS2551": 2
+            "TS2345": 1
         },
         "src/connection-state-checker.js": {
             "TS2345": 1,

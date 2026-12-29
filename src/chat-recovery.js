@@ -19,6 +19,7 @@ import {
     isReliablePathStatTuple,
     isStatTupleRacy,
     statTuplesEqual,
+    statTuplesEqualExceptCtime,
     withValidationTime,
     writeDurableAtomicFileSync,
 } from './chat-io-fastpath.js';
@@ -351,18 +352,18 @@ function readRegularFile(filePath, { includeStats = false } = {}) {
         const data = fs.readFileSync(descriptor);
         if (includeStats) {
             const finalDescriptorStats = fs.fstatSync(descriptor, { bigint: true });
-            const descriptorChanged = finalDescriptorStats.dev !== descriptorStats.dev
-                || finalDescriptorStats.ino !== descriptorStats.ino
-                || finalDescriptorStats.size !== descriptorStats.size
-                || finalDescriptorStats.mtimeNs !== descriptorStats.mtimeNs
-                || finalDescriptorStats.ctimeNs !== descriptorStats.ctimeNs;
-            if (descriptorChanged) {
+            const statTuple = extractStatTuple(/** @type {import('node:fs').BigIntStats} */ (descriptorStats));
+            const finalStatTuple = extractStatTuple(finalDescriptorStats);
+            const isUnchanged = statTuplesEqual(statTuple, finalStatTuple)
+                || (statTuplesEqualExceptCtime(statTuple, finalStatTuple) && confirmFileContentSync(filePath, computeSha256(data)));
+            if (!isUnchanged) {
                 return corruptResult('changed-during-read');
             }
             return {
                 status: 'ok',
                 data,
-                statTuple: withValidationTime(extractStatTuple(finalDescriptorStats), validatedAtNs),
+                // The stat from before the read: if the metadata changed since, the next look at the file does not match it.
+                statTuple: withValidationTime(statTuple, validatedAtNs),
             };
         }
         return { status: 'ok', data };
