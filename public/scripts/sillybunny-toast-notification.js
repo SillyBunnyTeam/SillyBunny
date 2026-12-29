@@ -439,6 +439,7 @@ const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
 /**
  * @typedef {object} NotificationRecord
  * @property {RaisedNotification} entry
+ * @property {string|null} words `wordsOf()` the message as it was raised.
  * @property {number} time When it was raised or last repeated.
  * @property {boolean} seen The list has been open since then.
  */
@@ -467,8 +468,7 @@ const isListed = ({ entry }) => entry.state === MESSAGE.LISTED;
 
 /**
  * What a repeat of the message has in common with it: the same failure again is the same message. Null for a message that
- * offers something to do, because its words do not say which chat its action is about. It is read when two messages are
- * compared, because a caller can add its button after the call.
+ * offers something to do, because its words do not say which chat its action is about.
  * @param {RaisedNotification} entry
  * @returns {string|null}
  */
@@ -575,7 +575,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         },
         /** @param {RaisedNotification} entry */
         raise(entry) {
-            records.unshift({ entry, time: Date.now(), seen: false });
+            records.unshift({ entry, words: wordsOf(entry), time: Date.now(), seen: false });
             announce();
         },
         /** The message was raised again while its banner shows or waits. */
@@ -591,9 +591,13 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
          * @returns {RaisedNotification[]} The older messages that this one repeats. An ordinary message is no repeat of a critical one.
          */
         repeatsOf(entry) {
-            const words = wordsOf(entry);
-            return words === null ? [] : records.map(record => record.entry).filter(older => older !== entry && !isOver(older)
-                && older.type === entry.type && (entry.critical || !older.critical) && wordsOf(older) === words);
+            const words = find(entry.element)?.words ?? null;
+            if (words === null) {
+                return [];
+            }
+            // A caller can add its button after the call, so a card with the same words is read once more.
+            return records.filter(record => record.words === words).map(record => record.entry).filter(older => older !== entry
+                && !isOver(older) && (entry.critical || !older.critical) && wordsOf(older) === words);
         },
         /** @param {RaisedNotification} entry */
         allowsBanner: entry => view === null && (!doNotDisturb || entry.critical),

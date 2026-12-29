@@ -360,7 +360,7 @@ export function classifyToast(element, options, { type, critical = false, measur
 }
 
 /** How long an answer of `isHiddenByClass()` holds, in ms: a burst asks once, and a stylesheet that comes later is read. */
-const CLASS_READ_TIME = 50;
+const CLASS_READ_TIME = 1000;
 /** @type {Map<string, { hides: boolean, readAt: number }>} */
 const classReads = new Map();
 

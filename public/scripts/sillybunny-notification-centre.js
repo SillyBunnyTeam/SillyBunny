@@ -31,6 +31,8 @@ const BAR_GAP = 6;
 const FADE_HEIGHT = 68;
 /** More arrivals than this at once come without motion. */
 const ANIMATED_ARRIVALS = 3;
+/** Messages that follow each other faster than this, in ms, come into the list together and without motion. */
+const BURST_PAUSE = 150;
 /** The entries of the first frame, and how many follow in each frame after it, because the first layout of 50 is one long task. */
 const FIRST_ENTRIES = 4;
 const ENTRIES_PER_FRAME = 4;
@@ -95,6 +97,9 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     /** The entry that Tab enters at. @type {HTMLElement|null} */
     let current = null;
     let revealFrame = 0;
+    let revealTimer = 0;
+    let lastArrivalAt = -Infinity;
+    let isBurst = false;
     let isClearing = false;
     let nextId = 0;
     /** The time stamp of each card that this module has dressed. @type {WeakMap<HTMLElement, HTMLElement>} */
@@ -212,7 +217,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         const revealed = later.slice(0, ENTRIES_PER_FRAME);
         revealed.forEach(reveal);
         syncEmpty();
-        if (arrived.size > 0 && arrived.size <= ANIMATED_ARRIVALS && !prefersReducedMotion()) {
+        if (arrived.size > 0 && arrived.size <= ANIMATED_ARRIVALS && !isBurst && !prefersReducedMotion()) {
             for (const card of revealed.map(({ entry }) => entry.element).filter(revealedCard => arrived.has(revealedCard) && isInView(revealedCard))) {
                 card.animate(placeKeyframes(card).reverse(), { duration: MESSAGE_TIME, easing: MOTION_EASE_OUT_QUAD });
             }
@@ -220,8 +225,25 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         if (later.length > revealed.length) scheduleReveal();
     }
 
+    /** Every frame that draws entries lays out the whole list, so a burst gets one such frame in each pause. */
     function scheduleReveal() {
-        revealFrame ||= requestAnimationFrame(revealLater);
+        if (revealFrame || revealTimer) return;
+        isBurst &&= performance.now() - lastArrivalAt < BURST_PAUSE;
+        if (isBurst) {
+            revealTimer = window.setTimeout(() => {
+                revealTimer = 0;
+                revealFrame = requestAnimationFrame(revealLater);
+            }, BURST_PAUSE);
+        } else {
+            revealFrame = requestAnimationFrame(revealLater);
+        }
+    }
+
+    function stopRevealing() {
+        cancelAnimationFrame(revealFrame);
+        clearTimeout(revealTimer);
+        revealFrame = 0;
+        revealTimer = 0;
     }
 
     // The motion of an entry: it scales from or to nothing, and its place in the list with it (Shell's ScaleLayout)
@@ -265,6 +287,9 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             const card = record.entry.element;
             card.classList.add(LATER_CLASS);
             arrivals.append(card);
+            const now = performance.now();
+            isBurst = now - lastArrivalAt < BURST_PAUSE;
+            lastArrivalAt = now;
             if (current === null) setCurrent(card);
             announce(card);
             scheduleReveal();
@@ -396,8 +421,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         const target = returnFocusTo?.isConnected && returnFocusTo.getClientRects().length > 0 ? returnFocusTo : trigger;
         const hadFocus = panel.contains(document.activeElement);
         open = null;
-        cancelAnimationFrame(revealFrame);
-        revealFrame = 0;
+        stopRevealing();
         placeArrivals();
         store.close();
         markOpen(false);
