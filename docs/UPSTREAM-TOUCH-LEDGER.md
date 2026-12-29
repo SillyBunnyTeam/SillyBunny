@@ -1212,11 +1212,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Prompt context and settings. |
 | Divergence reason | SillyBunny exposes OOC and raw HTML retention depth, where `0` keeps the active turn and strips older context messages. |
 | Target seam | `public/scripts/ooc-blocks.js`. |
-| Adapter shape | Retention-depth normalisation and message-depth checks stay in `ooc-blocks.js`; the four JavaScript callers import them. The settings copy in `index.html` matches the behaviour. |
-| Protecting tests | `tests/unit/chat/ooc-blocks.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Adapter shape | Retention-depth normalisation and message-depth checks stay in `ooc-blocks.js`; the four JavaScript callers import them. The settings copy in `index.html` matches the behaviour. The block scan of `ooc-blocks.js` skips style blocks and tags, so `((` in CSS starts no note; `hasCrossBlockTextHazard()` in `stream-fadein.js` returns true for a `((` that the extraction leaves. |
+| Protecting tests | `tests/unit/chat/ooc-blocks.test.js`; `tests/unit/chat/streaming-block-format.test.js` (style block and note with double parentheses). |
+| Validation | 2026-12-29: root and tests lint, full unit suite, budgets, related e2e specs; Deus Ex Machina V5 compared with SillyTavern 1.20.2. |
 | Rollback path | Revert the comparison and the settings copy to the earlier strip-at-zero behaviour. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-29, preset style block fix |
 | Owner | Refactor integrator. |
 
 ### `public/scripts/samplerSelect.js` - selected sampler storage

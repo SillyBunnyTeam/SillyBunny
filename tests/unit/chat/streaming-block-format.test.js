@@ -73,6 +73,8 @@ const STREAMS = {
     'unclosed fence': 'intro\n\n```\ncode\n\nmore code\n\nand more\n\nlast',
     'tilde fence with blank lines': 'intro\n\n~~~\ncode\n\nmore\n~~~\n\nlast\n\nlast two',
     'out-of-character block over paragraphs': 'intro\n\n((ooc one\n\nooc two))\n\nafter\n\nlast',
+    'style element with double parentheses in its CSS': 'intro\n\n<style>.a{width:calc((1px + 2px) * 3);margin:var(--b,var(--c));}</style>\n\nmiddle ((note)) text\n\nafter\n\nlast',
+    'out-of-character block whose markup holds double parentheses': 'intro\n\n((ooc <span style="color:var(--a,var(--b))">one</span>\n\nooc two))\n\nafter\n\nlast',
     'reference link': 'See [a][1].\n\nmiddle\n\n[1]: https://example.com\n\nlast',
     'backtick that pairs with the fence closer added for the stream': 'Start "quoted" ``` text\n\nMiddle "quoted"\n\nEnd "quoted"\n\nLast "quoted"',
     'tilde run that pairs with the closer added for the stream': 'Start "quoted" ~~~ text\n\nMiddle "quoted"\n\nEnd "quoted"\n\nLast "quoted"',
@@ -617,6 +619,7 @@ describe('what makes a block unsafe to format on its own', () => {
         ['a less-than sign without a greater-than sign', 'a < b', true],
         ['a tag', 'a <b>b</b>', false],
         ['a style element that is not closed', '<style>.a{}', true],
+        ['an out-of-character block that markup with double parentheses keeps open', '((see <i title="f(g(x))">this</i>', true],
         ['a fence inside an out-of-character block, which is hidden from the scan', '((see ```))', false],
     ])('hasCrossBlockTextHazard: %s', (_name, block, expected) => {
         expect(hasCrossBlockTextHazard(block)).toBe(expected);

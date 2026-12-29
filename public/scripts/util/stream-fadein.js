@@ -951,6 +951,7 @@ const AUTO_FIX_FENCE_OPENING_RE = /^[ \t]*(`{3,}|~{3,})([\s\S]*)$/;
  * - a run of backticks that the pattern pairs as a shorter run, because it finds no closer in the block, where a
  *   closer after the block would pair it as a longer run;
  * - a `<` with no `>` after it in the block;
+ * - a `((` that OOC extraction leaves, because the block split also counts double parentheses in markup;
  * - a fence that `fixMarkdown` opens in the block and does not close in it.
  * The pattern and the `<...>` run read the text after OOC extraction, so the scans do as well.
  * @param {string} block Markdown source of one settled block
@@ -962,6 +963,8 @@ export function hasCrossBlockTextHazard(block) {
     }
 
     const text = extractOocBlocksForDisplay(block, []);
+
+    if (text.includes('((')) return true;
 
     if (text.includes('<')) {
         let rest = '';

@@ -11,6 +11,7 @@ import {
     stripHtmlTagsFromContext,
     stripOocBlocksFromContext,
 } from '../../../public/scripts/ooc-blocks.js';
+import { createMessageFormatPipeline } from '../../support/util/message-format-pipeline.js';
 
 describe('OOC block handling', () => {
     test('strips OOC when prompt-context retention is disabled', () => {
@@ -108,5 +109,59 @@ describe('OOC block handling', () => {
             .toBe('Visible <em>active turn tag</em> text');
         expect(stripHtmlTagsFromContext('Visible <em>older tag</em> text', shouldRetainContextAtDepth(1, 0)))
             .toBe('Visible older tag text');
+    });
+});
+
+describe('double parentheses in markup', () => {
+    test.each([
+        ['a calculation in a style block', '<style>.a{width:calc((var(--raw) - 50) * 2);margin:var(--b,var(--c));}</style>'],
+        ['a condition in a style block', '<style>\n@supports not ((anchor-name:--a) and (anchor-scope:all)){.a{color:var(--b,var(--c));}}\n</style>'],
+        ['a style block with attributes and capitals', '<STYLE type="text/css">.a{width:calc((1px + var(--b)) * 2);}</STYLE>'],
+        ['a style attribute', '<div class="a" style="width:calc((1px + var(--b)) * 2)">text</div>'],
+        ['an attribute that holds an angle bracket', '<div title="a > b" style=\'width:calc((1px + var(--b)) * 2)\'>text</div>'],
+    ])('are not a note: %s', (_name, markup) => {
+        const blocks = [];
+        expect(extractOocBlocksForDisplay(`Before ((note)) ${markup} after`, blocks)).toContain(`${markup} after`);
+        expect(blocks).toEqual(['note']);
+        expect(stripOocBlocksFromContext(`Before ((note)) ${markup} after`)).toBe(`Before ${markup} after`);
+    });
+
+    test('do not end a note', () => {
+        const note = 'see <span style="color:var(--a,var(--b))">this</span> first';
+        const blocks = [];
+        extractOocBlocksForDisplay(`A ((${note})) B`, blocks);
+        expect(blocks).toEqual([note]);
+    });
+
+    test('are not reached by an unclosed note before the markup', () => {
+        const text = 'A ((unfinished <style>.a{color:var(--a,var(--b));}</style> B';
+        expect(extractOocBlocksForDisplay(text, [])).toBe(text);
+    });
+
+    test('still end a note after an angle bracket in prose', () => {
+        const blocks = [];
+        expect(extractOocBlocksForDisplay('((stop if a <b)) then c > d', blocks)).toMatch(/ then c > d$/);
+        expect(blocks).toEqual(['stop if a <b']);
+    });
+
+    test.each(['markdown-it', 'showdown'])('leave the style blocks of a message whole with %s', async (engine) => {
+        const pipeline = await createMessageFormatPipeline({ engine });
+        try {
+            const html = pipeline.format([
+                '<style>.a{--now:calc((var(--raw) - 50) * 2);}',
+                '.a{--by:calc(var(--now) - var(--prev));}',
+                '@supports not ((anchor-name:--a) and (anchor-scope:all)){.b{color:red;}}</style>',
+                '<div class="a">Card</div>',
+                '',
+                'Story ((a note)) text',
+            ].join('\n'));
+
+            expect(html).not.toContain('CSS ERROR');
+            expect(html).toContain('calc((var(--raw) - 50) * 2)');
+            expect(html).toContain('@supports not ((anchor-name:--a) and (anchor-scope:all))');
+            expect(html.match(/<details/g)).toHaveLength(1);
+        } finally {
+            pipeline.cleanup();
+        }
     });
 });
