@@ -305,7 +305,7 @@ export function resolveTopmostBackTarget(doc = document, visibilityOptions = { r
         }
 
         // 6c. Expanded Settings sidebar search bar.
-        const sidebarSearchRow = doc.getElementById('sb-settings-sidebar-search-row');
+        const sidebarSearchRow = doc.getElementById('sb-settings-search-row');
         if (sidebarSearchRow?.classList.contains('is-expanded') && isVisibleSurface(sidebarSearchRow, visibilityOptions)) {
             return {
                 kind: 'settings-search',
@@ -885,7 +885,7 @@ export function initAndroidHostBridge({
             observe(doc.getElementById('sb-settings-page'), { attributes: true, attributeFilter: ['hidden', 'class'] });
             observe(doc.getElementById('sb-universal-search'), { attributes: true, attributeFilter: ['hidden', 'class'] });
             observe(doc.getElementById('sb-mode-menu'), { attributes: true, attributeFilter: ['hidden', 'class'] });
-            observe(doc.getElementById('sb-settings-sidebar-search-row'), { attributes: true, attributeFilter: ['class', 'aria-hidden'] });
+            observe(doc.getElementById('sb-settings-search-row'), { attributes: true, attributeFilter: ['class', 'aria-hidden'] });
             observe(doc.getElementById('sheld'), { attributes: true, attributeFilter: ['data-sb-message-editing', 'data-sb-conversation-editing'] });
 
             // Every class change inside a drawer reaches this observer, so its callback keeps out the ones that

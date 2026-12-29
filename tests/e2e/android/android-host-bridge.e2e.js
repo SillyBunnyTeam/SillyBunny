@@ -134,19 +134,24 @@ test.describe('Android APK WebView host bridge', () => {
             return results.length > before ? results[results.length - 1] : null;
         });
 
-        // 2. Open Settings on mobile (lands in content pane) -> Back #1 returns to sidebar -> dialog -> Back closes dialog -> Back closes Settings.
-        // eslint-disable-next-line no-restricted-syntax -- With no tab the shell shows the page that was last shown, which opens Settings in its content pane on a phone.
+        // 2. An unnamed Settings open starts on its list; Back closes the page.
         await page.evaluate(() => window.SillyBunnyShell.openTab('left'));
         const settingsPage = page.locator('#sb-settings-page');
         await expect(settingsPage).not.toHaveAttribute('hidden');
-        await expect(settingsPage).toHaveClass(/sb-settings-page--content/);
+        await expect(settingsPage).not.toHaveClass(/sb-settings-page--content/);
         await expect.poll(latestBackState).toBe(true);
 
-        const step1 = await sendNativeBack();
-        expect(step1?.handled).toBe(true);
-        await expect(settingsPage).not.toHaveClass(/sb-settings-page--content/);
-        await expect(settingsPage).not.toHaveAttribute('hidden');
+        await page.locator('#sb-settings-search-toggle').click();
+        await expect(page.locator('#sb-settings-search-row')).toHaveClass(/is-expanded/);
         await expect.poll(latestBackState).toBe(true);
+        const settingsSearchBack = await sendNativeBack();
+        expect(settingsSearchBack?.handled).toBe(true);
+        await expect(page.locator('#sb-settings-search-row')).not.toHaveClass(/is-expanded/);
+        await expect(settingsPage).not.toHaveAttribute('hidden');
+        await expect(settingsPage).not.toHaveClass(/sb-settings-page--content/);
+        await expect.poll(latestBackState).toBe(true);
+
+        // Native Back closes only the top dialog while Settings remains open.
 
         // Open a native <dialog> on top of Settings -> Back must dismiss ONLY the dialog first.
         await page.evaluate(() => {

@@ -304,7 +304,7 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
         const byId = new Map();
         if (universalSearch) byId.set('sb-universal-search', universalSearch);
         if (settingsPage) byId.set('sb-settings-page', settingsPage);
-        if (settingsSearchRow) byId.set('sb-settings-sidebar-search-row', settingsSearchRow);
+        if (settingsSearchRow) byId.set('sb-settings-search-row', settingsSearchRow);
         if (settingsSearchToggle) byId.set('sb-settings-search-toggle', settingsSearchToggle);
         if (settingsBackBtn) byId.set('sb-settings-back', settingsBackBtn);
         if (settingsCloseBtn) byId.set('sb-settings-close', settingsCloseBtn);
@@ -357,6 +357,17 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
         const doc = makeMockDoc();
         expect(hasBackTarget(doc)).toBe(false);
         expect(handleBackGesture(doc)).toBe(false);
+    });
+
+    test('Back closes the real Settings search row before the Settings page', () => {
+        const settingsPage = createFakeElement({ id: 'sb-settings-page' });
+        const toggle = createFakeElement({ tagName: 'BUTTON', onClick: () => searchRow.classList.remove('is-expanded') });
+        const searchRow = createFakeElement({ id: 'sb-settings-search-row', classes: ['is-expanded'] });
+        const doc = makeMockDoc({ settingsPage, settingsSearchRow: searchRow, settingsSearchToggle: toggle });
+
+        expect(hasBackTarget(doc)).toBe(true);
+        expect(handleBackGesture(doc)).toBe(true);
+        expect(searchRow.classList.contains('is-expanded')).toBe(false);
     });
 
     test('dismisses overlays in exact single-surface priority order', () => {
