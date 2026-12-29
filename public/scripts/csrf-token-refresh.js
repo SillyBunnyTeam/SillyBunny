@@ -5,8 +5,8 @@ const INVALID_CSRF_TOKEN_TEXT = 'Invalid CSRF token';
 let pageAccount;
 
 /**
- * Decides whether this page may use a token. The tabs of a browser share one session, so after another account signed in, its
- * token would let this page write its chats and settings into that account.
+ * Decides whether this page may use a token. The tabs of a browser share one session, so the answer can be about another
+ * account, and a page writes only to the account that it was loaded for.
  * @param {{ handle?: string, created?: number }} answer The answer of `/csrf-token`, which names the account that is signed in. A new
  *     account can have the handle of a deleted one, and only the time tells them apart.
  * @returns {boolean} False when that is not the account of the first answer

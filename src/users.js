@@ -873,7 +873,7 @@ export function isSessionExpired(session, timeoutMs, now = Date.now()) {
  * @param {User} user User account object
  */
 export function setSessionUser(session, user) {
-    // SillyBunny: the tabs of a browser share one session, so an open page of the previous account could write to this one with its CSRF token.
+    // SillyBunny: the tabs of a browser share one session, and a CSRF token is good for one account only.
     // It gets its new token here: tabs that each fetch one after the sign-in would overwrite the cookie, and so the token, of each other.
     if (session.handle !== user.handle) {
         session.csrfToken = crypto.randomBytes(32).toString('hex');
