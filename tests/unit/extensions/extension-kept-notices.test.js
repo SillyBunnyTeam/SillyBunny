@@ -33,6 +33,11 @@ describe('extensions that are switched on and did not load', () => {
         expect(showDetails).toHaveBeenCalledTimes(1);
     });
 
+    test('have a singular', () => {
+        reportFailedExtensions(['Dice'], () => {}, accountStorage);
+        expect(toastr.lines()).toEqual(['warning | 1 extension could not be loaded | Dice']);
+    });
+
     test('are named again when another one fails', () => {
         reportFailedExtensions(['Dice', 'Objective'], () => {}, accountStorage);
         reportFailedExtensions(['Dice', 'Objective', 'Live2D'], () => {}, accountStorage);

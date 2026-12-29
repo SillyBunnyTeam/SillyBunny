@@ -252,6 +252,16 @@ describe('Pathfinder retrieval with real pipeline and model transport stubs', ()
             expect(problems()).toEqual([FAILED('The selected pipeline is missing')]);
         });
 
+        test.each([
+            ['only the main model was asked', () => { setSettings({ connectionProfile: '' }); generateRaw.mockRejectedValue(new Error('offline')); }],
+            ['a lorebook could not be read', async () => { await buildTreeFromMetadata('Book A', books['Book A']); loadWorldInfo.mockRejectedValue(new Error('offline')); }],
+        ])('points to the console, which has the reason, when %s', async (name, breakIt) => {
+            await breakIt();
+            await look();
+            expect(problems()).toEqual([FAILED('Please check your browser’s console for details')]);
+            expect(console.warn).toHaveBeenCalled();
+        });
+
         test('says nothing when the lookup was stopped', async () => {
             const controller = new AbortController();
             sendRequest.mockImplementation(async () => { controller.abort(); throw controller.signal.reason; });

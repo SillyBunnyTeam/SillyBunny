@@ -181,9 +181,8 @@ function reportFailedLookup(failure) {
     const texts = {
         missing: t`The selected pipeline is missing`,
         connections: t`The connection profile and the main model both failed`,
-        model: t`Sidecar generation failed; Pathfinder retrieval was skipped.`,
     };
-    raiseNotice(LOOKUP_NOTICE, { type: 'error', title: t`Pathfinder could not check the lorebooks`, text: texts[failure] ?? '' });
+    raiseNotice(LOOKUP_NOTICE, { type: 'error', title: t`Pathfinder could not check the lorebooks`, text: texts[failure] ?? t`Please check your browser’s console for details` });
 }
 
 /** `onSlow` runs once when the lookup is still going on after the wait that the user has set. */

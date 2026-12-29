@@ -118,7 +118,7 @@ export function reportFailedExtensions(names, showDetails, storage) {
     }
     raiseNotice('failed-extensions', {
         type: 'warning',
-        title: t`${names.length} extensions could not be loaded`,
+        title: names.length === 1 ? t`1 extension could not be loaded` : t`${names.length} extensions could not be loaded`,
         text: names.join(', '),
         button: { label: t`Show Details`, run: showDetails },
     });

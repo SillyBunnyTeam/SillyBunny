@@ -35,7 +35,7 @@ function throwIfAborted(signal) {
  * @property {Object[]} [selectedEntryData] - Selected entries with their originating book and UID
  * @property {Object[]} stageResults - Results from each stage
  * @property {string} [error] - Error message if failed
- * @property {'missing'|'connections'|'model'} [failure] - What failed, for the message to the user
+ * @property {'missing'|'connections'} [failure] - What failed, when the message to the user can name it
  */
 
 /**

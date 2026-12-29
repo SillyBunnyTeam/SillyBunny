@@ -86,6 +86,6 @@ export async function sidecarGenerateWithProfile(prompt, systemPrompt = '', prof
         }
         console.warn('[Pathfinder] Sidecar via main model failed:', err);
         // The caller tells the user what is missing because of it.
-        throw Object.assign(err instanceof Error ? err : new Error(String(err)), { failure: profileFailed ? 'connections' : 'model' });
+        throw Object.assign(err instanceof Error ? err : new Error(String(err)), profileFailed && { failure: 'connections' });
     }
 }
