@@ -1,7 +1,10 @@
 /** @jest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { installBroadcastChannel } from '../../support/util/broadcast-channel.js';
 import { importScriptModule } from '../../support/util/script-harness.js';
 import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
+
+installBroadcastChannel();
 
 const UNSAVED = 'error | Your chat could not be saved | Check the server connection and keep this page open until the chat saves';
 const REFUSED = 'error | Chat not saved | This save would have wiped messages, so the chat file was left unchanged. Reload the page to resync.';

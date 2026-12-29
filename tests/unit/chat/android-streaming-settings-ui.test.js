@@ -11,7 +11,10 @@ import { EventEmitter } from '../../../public/lib/eventemitter.js';
 import { event_types } from '../../../public/scripts/events.js';
 import { ANDROID_STREAMING_SETTING_DEFAULTS } from '../../../public/scripts/mobile-streaming.js';
 import { splitUserSettingsContent } from '../../../public/scripts/sillybunny-settings-content.js';
+import { installBroadcastChannel } from '../../support/util/broadcast-channel.js';
 import { importPowerUserModule } from '../../support/util/power-user-harness.js';
+
+installBroadcastChannel();
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const pub = relative => fileURLToPath(new URL(`../../../public/${relative}`, import.meta.url));

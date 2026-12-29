@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
+import { isTokenForThisPage } from '../../../public/scripts/csrf-token-refresh.js';
 import { createReplyEvents } from '../../../public/scripts/sillybunny-conversation/reply-events.js';
+
+isTokenForThisPage({ handle: 'alice' });
 
 const PAGE = 'page-a';
 const CONVERSATION = 'conv_2_group001';
@@ -91,7 +94,7 @@ describe('the event stream of the mode', () => {
         makeEvents().sync();
 
         expect(open()).toHaveLength(1);
-        expect(open()[0].url).toBe(`/api/resumable-generations/events?owner=conversations&page=${PAGE}`);
+        expect(open()[0].url).toBe(`/api/resumable-generations/events?owner=conversations&page=${PAGE}&account=alice`);
     });
 
     test('is not opened for a user who has never used the mode, so that roleplay-only users keep their connections', () => {

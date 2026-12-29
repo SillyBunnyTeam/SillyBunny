@@ -274,7 +274,7 @@ import {
 } from './scripts/tags.js';
 // SillyBunny: migrate the opt-in legacy tag folders after both settings stores load.
 import { convertLegacyTagFolders } from './scripts/sillybunny-folders.js';
-import { fetchSave, isTokenForThisPage } from './scripts/csrf-token-refresh.js'; // SillyBunny: a page takes no token of another account, and a save waits for its own.
+import { announceSignIn, fetchSave, isTokenForThisPage } from './scripts/csrf-token-refresh.js'; // SillyBunny: a page takes no token of another account, and a save waits for its own.
 import { seedQuickImageGenFirstRun, showFirstRunWelcome } from './scripts/sillybunny-first-run-defaults.js'; // SillyBunny: first-run extension defaults and the first-run Welcome dialog.
 import { extractProviderMessage, getThrownResponseFailure, isWorkHeld, noteRefusedSave, noteServerAnswer, noteSignedOut, runContinue, showRequestError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: failed generation requests say what went wrong and what to do.
 import { checkOpenRouterAuth, initSecrets, readSecretState } from './scripts/secrets.js';
@@ -1443,6 +1443,7 @@ async function firstLoadInit() {
         // SillyBunny: kick off /version alongside /csrf-token before authenticated startup fetches begin.
         const clientVersionPromise = getClientVersion();
         await refreshCsrfToken();
+        announceSignIn(); // SillyBunny: the server can sign an account in without the login page.
         restoreBootFetch = beginBootApiPrefetch();
 
         registerPromptManagerMigration();

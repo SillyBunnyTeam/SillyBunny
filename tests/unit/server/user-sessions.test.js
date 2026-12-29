@@ -139,7 +139,7 @@ describe('setSessionUser', () => {
     const user = handle => ({ handle, password: 'hash', salt: 'salt' });
 
     test('ends the CSRF token of the account before, because the open pages of that account still hold it', () => {
-        const session = { csrfToken: 'token' };
+        const session = { csrfToken: 'token of nobody' };
         users.setSessionUser(session, user('alice'));
         expect(session.csrfToken).toBeUndefined();
 

@@ -404,9 +404,10 @@ describe('server-owned generation lifecycle', () => {
     /**
      * Follows the chat's generation events as a page load would.
      * @param {string} [page] Page load id
+     * @param {string} [account] The account that the page was loaded for
      * @returns {Promise<{ next: () => Promise<any[]>, close: () => Promise<void> }>}
      */
-    async function followChatEvents(page = 'page-b') {
+    async function followChatEvents(page = 'page-b', account = user.profile.handle) {
         const app = express();
         app.use((request, _response, next) => {
             request.user = user;
@@ -417,7 +418,7 @@ describe('server-owned generation lifecycle', () => {
             const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
         });
         const controller = new AbortController();
-        const query = new URLSearchParams({ avatar: 'Seraphina.png', file: 'Seraphina - chat', page });
+        const query = new URLSearchParams({ avatar: 'Seraphina.png', file: 'Seraphina - chat', page, account });
         const response = await fetch(`http://127.0.0.1:${server.address().port}/api/resumable-generations/events?${query}`, { signal: controller.signal });
         expect(response.headers.get('content-type')).toContain('text/event-stream');
         const reader = response.body.getReader();
@@ -597,6 +598,18 @@ describe('server-owned generation lifecycle', () => {
             expect(entries()).toEqual([]);
         });
 
+        test('is sent when only an old tab of another account has the same chat open, which hears nothing', async () => {
+            const oldTab = await followChatEvents('page-b', 'other');
+            try {
+                await expect(oldTab.next()).rejects.toThrow('Event stream ended');
+                await writeAlone('a'.repeat(32));
+                await (await followChatEvents('page-c', 'other')).close();
+                expect(entries()).toHaveLength(1);
+            } finally {
+                await oldTab.close();
+            }
+        });
+
         test('is not sent for a reply that failed, that its page claimed, or that the user stopped', async () => {
             await writeAlone('a'.repeat(32), { text: ' ' });
             const claimed = startGeneration('b'.repeat(32));
@@ -640,8 +653,8 @@ describe('server-owned generation lifecycle', () => {
                 const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
             });
             const id = 'a'.repeat(32);
-            const ask = async (headers = {}) => {
-                const response = await fetch(`http://127.0.0.1:${server.address().port}/outcome`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ id }) });
+            const ask = async (headers = {}, asked = id) => {
+                const response = await fetch(`http://127.0.0.1:${server.address().port}/outcome`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ id: asked }) });
                 return response.ok ? await response.json() : response.status;
             };
             try {
@@ -652,6 +665,7 @@ describe('server-owned generation lifecycle', () => {
                 await settled(generation);
                 expect(await ask()).toEqual({ isRunning: false, notification: expect.objectContaining({ kind: 'reply-ready' }) });
                 expect(await ask({ 'x-user': 'other' })).toBe(404);
+                for (const odd of [{ toString: 1 }, [id], 12345678, null]) expect(await ask({}, odd)).toBe(404);
 
                 // The list decides, so another tab in which the user saw, dismissed or read the reply ends it here, too.
                 openNotifications(user.profile);

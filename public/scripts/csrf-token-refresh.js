@@ -1,20 +1,41 @@
 import { importOrReport } from './deferred-module.js';
 const INVALID_CSRF_TOKEN_TEXT = 'Invalid CSRF token';
 
-/** The account that this page was loaded for, or null on a server that names none. Undefined until the first token. */
+/** The account that this page was loaded for. Its handle is null on a server that names none. Undefined until the first token. */
 let pageAccount;
 
 /**
  * Decides whether this page may use a token. The tabs of a browser share one session, so after another account signed in, its
  * token would let this page write its chats and settings into that account.
- * @param {{ handle?: string }} answer The answer of `/csrf-token`, which names the account that is signed in
+ * @param {{ handle?: string, created?: number }} answer The answer of `/csrf-token`, which names the account that is signed in. A new
+ *     account can have the handle of a deleted one, and only the time tells them apart.
  * @returns {boolean} False when that is not the account of the first answer
  */
-export function isTokenForThisPage({ handle = null }) {
-    if (pageAccount === undefined) {
-        pageAccount = handle;
-    }
-    return handle === pageAccount;
+export function isTokenForThisPage({ handle = null, created }) {
+    pageAccount ??= { handle, created };
+    return handle === pageAccount.handle && (created ?? pageAccount.created) === (pageAccount.created ?? created);
+}
+
+/** The handle of the account that this page was loaded for, or an empty text. */
+export const getPageHandle = () => pageAccount?.handle ?? '';
+
+const SIGN_IN_CHANNEL = 'sillybunny-sign-in';
+
+/** Tells the other tabs of this browser that an account has signed in. */
+export function announceSignIn() {
+    const channel = new BroadcastChannel(SIGN_IN_CHANNEL);
+    channel.postMessage(null);
+    channel.close();
+}
+
+/**
+ * @param {() => void} onSignIn Runs for each sign-in in another tab
+ * @returns {() => void} Stops listening
+ */
+export function followSignIns(onSignIn) {
+    const channel = new BroadcastChannel(SIGN_IN_CHANNEL);
+    channel.addEventListener('message', onSignIn);
+    return () => channel.close();
 }
 
 /**

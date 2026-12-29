@@ -41,6 +41,7 @@ import {
 import { SWIPE_DIRECTION } from './constants.js';
 import { getGroupRoundRemaining, group_generation_id, groups, openGroupById, openGroupChat, resumeGroupRound, selected_group } from './group-chats.js';
 import { getKnownChatName } from './chat-label.js';
+import { getPageHandle } from './csrf-token-refresh.js';
 import { GENERATION_COMMIT_PLAN_VERSION, GENERATION_PLACEHOLDER_KEY, getMessageIdentity, hashCommitText } from './generation-commit-plan.js';
 import { t } from './i18n.js';
 import { getCurrentReasoningEffort } from './openai.js';
@@ -751,7 +752,7 @@ function syncChatEvents() {
  * @param {string} chatKey Its key
  */
 function openChatEvents(target, chatKey) {
-    const query = new URLSearchParams({ ...target.chat, file: target.file, page: pageId });
+    const query = new URLSearchParams({ ...target.chat, file: target.file, page: pageId, account: getPageHandle() });
     chatEvents = new EventSource(`${EVENTS_URL}?${query}`);
     chatEvents.addEventListener('message', (event) => {
         try {

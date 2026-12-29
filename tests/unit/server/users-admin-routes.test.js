@@ -198,6 +198,21 @@ describe('POST /api/users/create', () => {
         expect((await harness.client().login('new-account', 'other-secret')).status).toBe(403);
     });
 
+    test('starts without what ended after the deletion of an account with the same handle', async () => {
+        const { openNotifications, raiseNotification } = await import('../../../src/sillybunny-notifications.js');
+        const { reportAutomaticBackup } = await import('../../../src/sillybunny-backup-health.js');
+        const profile = { handle: 'taken-again' };
+        raiseNotification(profile.handle, 'reply-ready', { chat: 'Old day', preview: 'The old account asked for this.' });
+        reportAutomaticBackup(profile.handle, 'chat', false);
+
+        expect((await admin.post('/api/users/create', { handle: profile.handle, name: 'New Person' })).status).toBe(200);
+
+        expect(openNotifications(profile)).toEqual([]);
+        // Its own failure counts as the first.
+        reportAutomaticBackup(profile.handle, 'chat', false);
+        expect(openNotifications(profile)).toHaveLength(1);
+    });
+
     test('creates an admin account without a password', async () => {
         const reply = await readReply(await admin.post('/api/users/create', { handle: 'open-admin', name: 'Open Admin', admin: true }));
 

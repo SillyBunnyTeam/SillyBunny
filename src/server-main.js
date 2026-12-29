@@ -403,6 +403,7 @@ if (!cliArgs.disableCsrf) {
         res.json({
             'token': csrfSyncProtection.generateToken(req),
             'handle': req.user?.profile.handle, // SillyBunny: a page takes a new token only for the account that it was loaded for.
+            'created': req.session?.handle ? req.user?.profile.created : undefined, // SillyBunny: with accounts off, this is the time of the server's start.
         });
     });
 

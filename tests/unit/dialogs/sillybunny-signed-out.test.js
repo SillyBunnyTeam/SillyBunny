@@ -5,6 +5,7 @@
 import { beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 
+import { installBroadcastChannel, openChannels } from '../../support/util/broadcast-channel.js';
 import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { useToastrHarness } from '../../support/util/toastr-harness.js';
 
@@ -32,9 +33,11 @@ await jest.unstable_mockModule(fileURLToPath(new URL('../../../public/script.js'
 }));
 await jest.unstable_mockModule(pub('i18n.js'), () => createI18nMock());
 
+installBroadcastChannel();
 const harness = useToastrHarness();
 const { advance, finishAnimations } = harness;
 
+let announceSignIn;
 let canSendAgain;
 let checkSignIn;
 let showSignedOut;
@@ -58,6 +61,7 @@ async function signIn(handle) {
 beforeAll(async () => {
     globalThis.toastr = harness.toastr;
     ({ canSendAgain, checkSignIn, showSignedOut } = await import('../../../public/scripts/sillybunny-signed-out.js'));
+    ({ announceSignIn } = await import('../../../public/scripts/csrf-token-refresh.js'));
     store = harness.toastQueue.notificationStore;
 });
 
@@ -150,6 +154,27 @@ describe('a save that the server refused', () => {
 
         await signIn('alice');
         expect(answers).toEqual([['first', 'signed-in'], ['second', 'signed-in']]);
+    });
+
+    test('goes at the moment of the sign-in in another tab, before the user comes back', async () => {
+        const answers = [];
+        canSendAgain(pageToken).then(mayGo => answers.push(mayGo));
+        await settle();
+        account = 'bob';
+        announceSignIn();
+        await settle();
+        expect(answers).toEqual([]);
+
+        account = 'alice';
+        announceSignIn();
+        await settle();
+        expect(answers).toEqual(['signed-in']);
+        expect(saveSettings).toHaveBeenCalledTimes(1);
+        expect(openChannels.size).toBe(0);
+
+        announceSignIn();
+        await settle();
+        expect(saveSettings).toHaveBeenCalledTimes(1);
     });
 
     test('goes again at once with a token that was renewed meanwhile', async () => {

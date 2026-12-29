@@ -13,6 +13,7 @@
  * Whatever belongs to the page comes in through the arguments, so that a test drives it with a fake stream.
  */
 
+import { getPageHandle } from '../csrf-token-refresh.js';
 import { getConversationMessageRevision } from './message-identity-utils.js';
 
 const COMMITTED_REFRESH_DELAY_MS = 500;
@@ -70,7 +71,7 @@ export function createReplyEvents({
         if (source) {
             return;
         }
-        source = createSource(`/api/resumable-generations/events?${new URLSearchParams({ owner: 'conversations', page: pageId })}`);
+        source = createSource(`/api/resumable-generations/events?${new URLSearchParams({ owner: 'conversations', page: pageId, account: getPageHandle() })}`);
         const mine = source;
         source.addEventListener('message', (event) => {
             if (source !== mine) {

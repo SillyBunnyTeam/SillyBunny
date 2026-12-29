@@ -137,7 +137,7 @@ describe('the event stream of this page', () => {
         installReplyEvents();
 
         expect(FakeEventSource.instances).toHaveLength(1);
-        expect(FakeEventSource.instances[0].url).toBe('/api/resumable-generations/events?owner=conversations&page=page-under-test');
+        expect(FakeEventSource.instances[0].url).toBe('/api/resumable-generations/events?owner=conversations&page=page-under-test&account=');
 
         globalThis.document.visibilityState = 'hidden';
         listeners.visibility.forEach(listener => listener());

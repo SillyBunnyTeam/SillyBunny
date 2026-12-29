@@ -151,6 +151,8 @@ globalThis.toastr = { info: jest.fn(() => ({})), warning: jest.fn(() => ({})), e
 globalThis.fetch = jest.fn(async () => new Response(null, { status: 204 }));
 
 const { createGenerationCommitPlan, initServerGenerations } = await import('../../../public/scripts/server-generations.js');
+const { isTokenForThisPage } = await import('../../../public/scripts/csrf-token-refresh.js');
+isTokenForThisPage({ handle: 'alice' });
 const temporaryChat = await import('../../../public/scripts/sillybunny-temporary-chat-state.js');
 initServerGenerations();
 
@@ -229,7 +231,7 @@ describe('server-generations event stream', () => {
         resumable.activeIds = ['a'.repeat(32)];
         resumable.onActiveChange();
         expect(FakeEventSource.open).toHaveLength(1);
-        expect(FakeEventSource.open[0].url).toContain(`page=${PAGE_ID}`);
+        expect(FakeEventSource.open[0].url).toContain(`page=${PAGE_ID}&account=alice`);
 
         resumable.activeIds = [];
         resumable.onActiveChange();

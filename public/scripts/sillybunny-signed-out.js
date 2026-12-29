@@ -3,11 +3,12 @@
  * account signed in since. The server then refuses each save, so one message says so until the user has signed in again. The
  * user does that in another tab, because a reload would lose what this page could not save. This page then needs a new CSRF
  * token, which `refreshCsrfToken()` takes only for the account that the page was loaded for. It saves the settings and the chat
- * again, and the saves that waited (`fetchSave()` in csrf-token-refresh.js) go on.
+ * again, and the saves that waited (`fetchSave()` in csrf-token-refresh.js) go on. That happens as soon as a tab of this browser
+ * signs in, because most routes write whatever they get: a save that waits longer could replace what the user changes in that tab.
  */
 
 import { getCurrentChatId, getRequestHeaders, refreshCsrfToken, saveChatConditional, saveSettings } from '../script.js';
-import { holdSave, releaseSave } from './csrf-token-refresh.js';
+import { followSignIns, holdSave, releaseSave } from './csrf-token-refresh.js';
 import { t } from './i18n.js';
 import { raiseNotice, withdrawNotice } from './sillybunny-request-errors.js';
 
@@ -15,6 +16,7 @@ const NOTICE = 'signed-out';
 /** The user went to the login page, which ends the message. */
 let isSigningIn = false;
 let isSignedOut = false;
+let stopFollowingSignIns = () => {};
 /** @type {Promise<void>|null} */
 let checking = null;
 /** The settings or a chat were refused, and the page has not saved them since. */
@@ -41,13 +43,17 @@ function showMessage() {
     });
 }
 
-/** Says once that the account of this page is not signed in, and looks for a sign-in when the user comes back to the page. */
+/**
+ * Says once that the account of this page is not signed in, and looks for it at each sign-in in this browser. A sign-in on another
+ * device cannot be heard, so the page looks when the user comes back to it, too.
+ */
 export function showSignedOut() {
     if (isSignedOut) {
         return;
     }
     isSignedOut = true;
     showMessage();
+    stopFollowingSignIns = followSignIns(() => void checkSignIn());
     window.addEventListener('focus', onReturn);
     document.addEventListener('visibilitychange', onReturn);
 }
@@ -87,6 +93,7 @@ async function renewToken() {
         return;
     }
     isSignedOut = false;
+    stopFollowingSignIns();
     window.removeEventListener('focus', onReturn);
     document.removeEventListener('visibilitychange', onReturn);
     isSigningIn = false;

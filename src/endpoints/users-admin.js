@@ -229,6 +229,9 @@ router.post('/create', requireAdminMiddleware, async (request, response) => {
         };
 
         await storage.setItem(toKey(handle), newUser);
+        // SillyBunny: work of a deleted account with this handle can end after the deletion and leave a notification.
+        forgetAccountNotifications(handle);
+        forgetAutomaticBackups(handle);
 
         // SillyBunny: an account whose folder was never made would answer 409 to a second create, so it is removed again.
         try {

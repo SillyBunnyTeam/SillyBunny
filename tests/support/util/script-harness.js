@@ -794,6 +794,7 @@ export async function importScriptModule(options = {}) {
         },
         'scripts/csrf-token-refresh.js': {
             ...csrfTokenRefresh,
+            announceSignIn: jest.fn(),
             fetchSave: jest.fn(async (resource, buildInit) => globalThis.fetch(resource, await buildInit())),
             fetchWithCsrfRetry: jest.fn(async (resource, buildInit) => globalThis.fetch(resource, await buildInit())),
             isTokenForThisPage: jest.fn(() => true),

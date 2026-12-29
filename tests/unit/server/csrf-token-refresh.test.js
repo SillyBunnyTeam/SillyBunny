@@ -23,6 +23,17 @@ describe('the account of a token', () => {
         expect(isTokenForThisPage({ token: 'd', handle: 'alice' })).toBe(true);
     });
 
+    test('is another one when a new account has the handle of a deleted one', async () => {
+        const { getPageHandle, isTokenForThisPage } = await loadModule();
+        expect(getPageHandle()).toBe('');
+        expect(isTokenForThisPage({ token: 'a', handle: 'alice', created: 1 })).toBe(true);
+        expect(isTokenForThisPage({ token: 'b', handle: 'alice', created: 2 })).toBe(false);
+        expect(isTokenForThisPage({ token: 'c', handle: 'alice', created: 1 })).toBe(true);
+        // Without accounts the server names no time.
+        expect(isTokenForThisPage({ token: 'd', handle: 'alice' })).toBe(true);
+        expect(getPageHandle()).toBe('alice');
+    });
+
     test('is not asked for on a server that names none', async () => {
         const { isTokenForThisPage } = await loadModule();
         expect(isTokenForThisPage({ token: 'a' })).toBe(true);

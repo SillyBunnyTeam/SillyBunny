@@ -147,7 +147,7 @@ test('an old tab writes nothing into the account that took its place, and saves 
     }
 });
 
-test('an account that was signed out says so once, and the page saves what it held after the sign-in', async ({ browser, context }) => {
+test('an account that was signed out says so once, and the page saves what it held at the sign-in, not over a later change', async ({ browser, context }) => {
     const id = randomUUID().slice(0, 8);
     const handle = `tab-out-${id}`;
     const names = { chat: `Old day ${id}`, book: `Held book ${id}`, value: `held-${id}`, conversation: '' };
@@ -173,9 +173,15 @@ test('an account that was signed out says so once, and the page saves what it he
             const [login] = await Promise.all([own.waitForEvent('page'), notice(tab.page).getByRole('button', { name: 'Sign In' }).click()]);
             return login;
         });
-        await tab.page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        // The user has not come back to the old tab yet.
         await expect(notice(tab.page)).toHaveCount(0);
         await expect.poll(() => readAccount(own.request, names)).toEqual({ group: names.value, conversation: [names.value], book: true, setting: true });
+
+        const entries = { 0: { uid: 0, key: ['forest'], content: 'Written in the new tab' } };
+        expect((await post(own.request, '/api/worldinfo/edit', { name: names.book, data: { entries } })).ok()).toBe(true);
+        await tab.page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await expect.poll(() => asksBeforeLeaving(tab.page), 'nothing waits any more').toBe(false);
+        expect(await (await post(own.request, '/api/worldinfo/get', { name: names.book })).json()).toMatchObject({ entries });
     } finally {
         await own.close();
         await post(context.request, '/api/users/delete', { handle, purge: true });

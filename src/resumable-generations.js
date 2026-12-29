@@ -59,6 +59,8 @@ const COMMITTABLE_PATHS = new Set([
 const IN_FLIGHT_COMMIT_STATES = new Set(['running', 'waiting', 'committing']);
 /** An idle event stream sends a comment this often, so proxies do not close it. */
 const EVENTS_KEEPALIVE_MS = 25 * 1000;
+/** How long a page of another account than the session's waits before it asks for events again. */
+const OTHER_ACCOUNT_RETRY_MS = 15 * 1000;
 /** Value of the `owner` query of GET /events that follows every conversation chat of the user. */
 const CONVERSATIONS_EVENTS_OWNER = 'conversations';
 /** The reasoning that some models write into the reply itself. The page takes it out when it opens the chat. */
@@ -823,8 +825,8 @@ export function resumableGenerationMiddleware(request, response, next) {
  * @returns {ResumableGeneration|null}
  */
 function findGeneration(request) {
-    const id = String(request.body?.id ?? '');
-    if (!GENERATION_ID_PATTERN.test(id)) {
+    const id = request.body?.id;
+    if (typeof id !== 'string' || !GENERATION_ID_PATTERN.test(id)) {
         return null;
     }
     return generations.get(getGenerationKey(request, id)) ?? null;
@@ -1093,6 +1095,8 @@ function notifyChatWatchers(handle, chatKey) {
  * EventSource reconnects on its own, so a page also hears about replies lost to a restart.
  * With `owner=conversations` the stream follows every conversation chat of the user instead of one
  * chat; each item then names its `conversation` and `chat`.
+ * The tabs of a browser share one session, so `account` names the account that the page was loaded for. An old tab of another
+ * account hears nothing and does not count as a page that shows the chat. It asks again, because its own account can come back.
  */
 router.get('/events', (request, response) => {
     const owner = request.query.owner;
@@ -1129,6 +1133,9 @@ router.get('/events', (request, response) => {
         'Cache-Control': 'no-cache, no-transform',
         'X-Accel-Buffering': 'no',
     });
+    if (request.query.account && request.query.account !== watcher.handle) {
+        return response.end(`retry: ${OTHER_ACCOUNT_RETRY_MS}\n\n`);
+    }
     response.flushHeaders();
     chatWatchers.add(watcher);
     if (watcher.chatKey) {
