@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import { SERVER_LIST_VARIABLE, isAccountIsolationEnabled } from '../../e2e-servers.js';
 import { showToasts } from '../../support/helpers/maintainer-server.js';
 import { DESKTOP } from '../../support/helpers/matrix.js';
 import { NOTIFICATION_FORM_SELECTOR } from '../../support/helpers/toasts.js';
@@ -10,11 +11,23 @@ import { bootApp, reloadApp } from '../../support/app/boot.js';
  * real writes, so the account of the worker stays as it is.
  */
 
+const hasAccounts = Boolean(process.env[SERVER_LIST_VARIABLE]) && isAccountIsolationEnabled(process.env, true);
+// eslint-disable-next-line playwright/no-skipped-test -- Accounts exist only on a managed server that isolates its workers.
+test.skip(!hasAccounts, 'needs a managed server with accounts on');
+
 // The first start of an account copies its content and shows Welcome.
 test.describe.configure({ timeout: 180_000 });
 
 const NOTICE = 'Your account was signed out';
 const notice = page => page.locator(NOTIFICATION_FORM_SELECTOR).filter({ hasText: NOTICE });
+/** Every message of a save that failed, on screen, waiting or in the notification centre. */
+const failures = page => page.locator('.toast-title, .toast-message').filter({ hasText: /not (?:be )?saved/ }).filter({ hasNotText: 'Your changes will not be saved until' });
+/** Whether the browser would ask before it leaves the page. */
+const asksBeforeLeaving = page => page.evaluate(() => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+});
 
 /** A client of the server that sends the CSRF token of the session that its cookies name. */
 const post = async (request, url, data = {}) => {
@@ -30,7 +43,7 @@ async function signInFromAnotherTab(context, handle, open = async () => {
 }) {
     const tab = await open();
     await tab.locator('#userList .userSelect').filter({ has: tab.locator('.userHandle').getByText(handle, { exact: true }) }).click();
-    await tab.waitForURL(url => url.pathname !== '/login');
+    await tab.waitForURL(url => url.pathname !== '/login', { waitUntil: 'commit', timeout: 20_000 });
     await tab.close();
 }
 
@@ -109,6 +122,9 @@ test('an old tab writes nothing into the account that took its place, and saves 
         await expect(notice(page)).toContainText('Your changes will not be saved until the next sign-in');
         expect(await readAccount(own.request, names)).toEqual({ group: null, conversation: null, book: false, setting: false });
         expect(await page.evaluate(() => window.saves.book)).toBe('waits');
+        // The account is the reason of all of them, so its message is the only one.
+        await expect(failures(page)).toHaveCount(0);
+        expect(await asksBeforeLeaving(page)).toBe(true);
 
         await signInFromAnotherTab(own, first, async () => {
             const [login] = await Promise.all([own.waitForEvent('page'), notice(page).getByRole('button', { name: 'Sign In' }).click()]);
@@ -118,6 +134,9 @@ test('an old tab writes nothing into the account that took its place, and saves 
         await expect(notice(page)).toHaveCount(0);
         await expect.poll(() => page.evaluate(() => window.saves.book)).toBe(names.book);
         await expect.poll(() => readAccount(own.request, names)).toEqual({ group: names.value, conversation: [names.value], book: true, setting: true });
+
+        await expect(failures(page)).toHaveCount(0);
+        await expect.poll(() => asksBeforeLeaving(page), 'nothing is left to lose').toBe(false);
 
         await reloadApp(page);
         const kept = await page.evaluate(async () => (await import('/scripts/util/AccountStorage.js')).accountStorage.getItem('sb-signed-out-spec'));
@@ -148,6 +167,7 @@ test('an account that was signed out says so once, and the page saves what it he
             await getGroupPastChats(selected_group);
         });
         await expect(notice(tab.page)).toHaveCount(1);
+        await expect(failures(tab.page)).toHaveCount(0);
 
         await signInFromAnotherTab(own, handle, async () => {
             const [login] = await Promise.all([own.waitForEvent('page'), notice(tab.page).getByRole('button', { name: 'Sign In' }).click()]);
@@ -159,5 +179,30 @@ test('an account that was signed out says so once, and the page saves what it he
     } finally {
         await own.close();
         await post(context.request, '/api/users/delete', { handle, purge: true });
+    }
+});
+
+test('a login page that was open before a sign-in in another tab still signs in', async ({ browser, context }) => {
+    const id = randomUUID().slice(0, 8);
+    const handles = [`login-one-${id}`, `login-two-${id}`];
+    for (const handle of handles) {
+        expect((await post(context.request, '/api/users/create', { handle, name: handle })).ok()).toBe(true);
+    }
+    const own = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    try {
+        const pages = [];
+        for (const handle of handles) {
+            const page = await own.newPage();
+            await page.goto('/login?noauto=true');
+            await page.locator('#userList .userSelect').first().waitFor();
+            pages.push([handle, page]);
+        }
+        for (const [handle, page] of pages) {
+            await signInFromAnotherTab(own, handle, async () => page);
+            expect((await (await own.request.get('/api/users/me')).json()).handle).toBe(handle);
+        }
+    } finally {
+        await own.close();
+        for (const handle of handles) await post(context.request, '/api/users/delete', { handle, purge: true });
     }
 });

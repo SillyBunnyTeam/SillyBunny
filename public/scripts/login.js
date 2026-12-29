@@ -123,6 +123,7 @@ async function performLogin(handle, password) {
     };
 
     try {
+        csrfToken = await getCsrfToken(); // SillyBunny: a sign-in in another tab has ended the token that this page loaded.
         const response = await fetch('/api/users/login', {
             method: 'POST',
             headers: {
