@@ -35,6 +35,7 @@ function throwIfAborted(signal) {
  * @property {Object[]} [selectedEntryData] - Selected entries with their originating book and UID
  * @property {Object[]} stageResults - Results from each stage
  * @property {string} [error] - Error message if failed
+ * @property {'missing'|'connections'|'model'} [failure] - What failed, for the message to the user
  */
 
 /**
@@ -54,6 +55,7 @@ export async function runPipeline(pipelineId, chatMessages, maxMessages = 10, si
             selectedEntries: [],
             stageResults: [],
             error: `Pipeline not found: ${pipelineId}`,
+            failure: 'missing',
         };
     }
 
@@ -99,6 +101,7 @@ export async function runPipeline(pipelineId, chatMessages, maxMessages = 10, si
                 selectedEntries: [],
                 stageResults,
                 error,
+                failure: 'missing',
             };
         }
 
@@ -170,6 +173,7 @@ export async function runPipeline(pipelineId, chatMessages, maxMessages = 10, si
                     selectedEntries: [],
                     stageResults,
                     error: `Stage ${i + 1} failed: ${errorMsg}`,
+                    failure: error?.failure,
                 };
             }
         }

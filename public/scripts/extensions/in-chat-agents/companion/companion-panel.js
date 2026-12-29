@@ -5,9 +5,11 @@ import { eventSource, event_types } from '../../../events.js';
 import { t } from '../../../i18n.js';
 import { Popup, POPUP_RESULT, POPUP_TYPE } from '../../../popup.js';
 import { confirmVerb } from '../../../sillybunny-delete-confirm.js';
+import { getOpenChatTarget, openRoleplayChat } from '../../../server-generations.js';
 import { openActionMenu } from '../../../sillybunny-action-menu.js';
 import { attachSortableKeys, reorderMenuItems } from '../../../sillybunny-editor/reorder-menu.js';
 import { registerSidePanel } from '../../../sillybunny-editor/side-panel.js';
+import { raiseNotice, withdrawNotice } from '../../../sillybunny-request-errors.js';
 import { createStatusPage, spinnerMarkup } from '../../../sillybunny-editor/status-page.js';
 import { accountStorage } from '../../../util/AccountStorage.js';
 import { escapeHtml } from '../../../utils.js';
@@ -886,12 +888,51 @@ export function updateCompanionPanelHandleVisibility() {
     }
 }
 
+/** The notifications of notes that were not written, by the chat file that they belong to. @type {Map<string, Set<string>>} */
+const failedNotes = new Map();
+
+/** The panel shows why a companion could not write its note. While it is closed nothing does, so a notification names the companion. */
+function reportCompanionResult({ messageIndex, agentId } = {}) {
+    const target = getOpenChatTarget();
+    const result = getCompanionResults(chat[messageIndex])[agentId];
+    if (!target || !result) {
+        return;
+    }
+    const notice = `companion-note:${JSON.stringify(target)}:${agentId}`;
+    if (result.status !== 'error') {
+        if (result.status === 'done') {
+            withdrawNotice(notice);
+        }
+        return;
+    }
+    if (panelOpen) {
+        return;
+    }
+    failedNotes.set(target.file, (failedNotes.get(target.file) ?? new Set()).add(notice));
+    const name = result.agentName || agentId;
+    raiseNotice(notice, {
+        type: 'warning',
+        title: t`${name} could not write its note`,
+        text: t`Please check the companion panel in “${target.file}” for details`,
+        // Another chat can be open by the time of the click.
+        onclick: async () => {
+            if (await openRoleplayChat(target)) {
+                await openCompanionPanel();
+            }
+        },
+    });
+}
+
 export function openCompanionPanel() {
     if (isConversationModeActive()) {
         closeCompanionPanel();
         updateCompanionPanelHandleVisibility();
         return;
     }
+
+    const file = getOpenChatTarget()?.file ?? '';
+    failedNotes.get(file)?.forEach(withdrawNotice);
+    failedNotes.delete(file);
 
     panelOpen = true;
     panelOpenedAt = Date.now();
@@ -1375,6 +1416,7 @@ export function initCompanionPanel() {
         closeCompanionPanel();
     });
 
+    eventSource.on(COMPANION_RESULTS_UPDATED_EVENT, reportCompanionResult);
     eventSource.on(COMPANION_RESULTS_UPDATED_EVENT, () => {
         if (panelOpen) {
             renderPanel();

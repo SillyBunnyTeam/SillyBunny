@@ -1,5 +1,6 @@
 /* global globalThis */
 import { createI18nMock } from '../../support/util/i18n-mock.js';
+import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 import { describe, test, expect, jest, beforeEach } from '@jest/globals';
 
 describe('companion tracker panel', () => {
@@ -12,6 +13,8 @@ describe('companion tracker panel', () => {
     let accountStorageValues;
     let accountStorage;
     let hiddenAgentIds;
+    let openTarget = null;
+    const openRoleplayChat = jest.fn(async (target) => { openTarget = target; return true; });
 
     function createEventSource() {
         const handlers = new Map();
@@ -35,6 +38,7 @@ describe('companion tracker panel', () => {
     async function importPanel({ registerSidePanel = jest.fn() } = {}) {
         jest.resetModules();
 
+        await jest.unstable_mockModule('../../../public/scripts/server-generations.js', () => ({ getOpenChatTarget: () => openTarget, openRoleplayChat }));
         await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({ openActionMenu: jest.fn() }));
         await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/side-panel.js', () => ({
             registerSidePanel,
@@ -143,7 +147,40 @@ describe('companion tracker panel', () => {
             body: {},
             querySelector: jest.fn(() => null),
         };
-        globalThis.$ = jest.fn(() => ({ length: 0, on: jest.fn(), append: jest.fn(), html: jest.fn(), toggle: jest.fn() }));
+        globalThis.$ = jest.fn(() => ({ length: 0, on: jest.fn(), append: jest.fn(), html: jest.fn(), toggle: jest.fn(), addClass() { return this; }, attr() { return this; } }));
+    });
+
+    test('a companion that could not write its note is named once for its chat, and a click opens that chat with the panel', async () => {
+        const toastr = globalThis.toastr = createToastrRecorder();
+        const chatA = { chat: { avatar: 'Nova.png' }, file: 'Chat A' };
+        const chatB = { chat: { avatar: 'Nova.png' }, file: 'Chat B' };
+        const { initCompanionPanel } = await importPanel();
+        initCompanionPanel();
+        const message = { mes: 'Hi', extra: {} };
+        chat.splice(0, chat.length, message);
+        const settle = async (status) => {
+            companionResultsByMessage.set(message, { recap: { status, agentName: 'Recap' } });
+            await eventSource.emit('companion_results_updated', { messageIndex: 0, agentId: 'recap' });
+        };
+        const failed = file => `warning | Recap could not write its note | Please check the companion panel in “${file}” for details`;
+
+        openTarget = chatA;
+        await settle('running');
+        expect(toastr.live).toEqual([]);
+        await settle('error');
+        await settle('error');
+        expect(toastr.lines()).toEqual([failed('Chat A')]);
+
+        openTarget = chatB;
+        await settle('done');
+        expect(toastr.lines()).toEqual([failed('Chat A')]);
+        await toastr.live[0].options.onclick();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(openRoleplayChat).toHaveBeenCalledWith(chatA);
+        // The open panel shows the reason.
+        expect(toastr.live).toEqual([]);
+        await settle('error');
+        expect(toastr.live).toEqual([]);
     });
 
     test('collects the latest state and a capped history per agent', async () => {

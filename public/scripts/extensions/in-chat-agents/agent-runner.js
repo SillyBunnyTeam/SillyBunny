@@ -22,6 +22,7 @@ import {
 import { getContext } from '../../extensions.js';
 import { eventSource, event_types } from '../../events.js';
 import { t } from '../../i18n.js';
+import { raiseNotice, withdrawNotice } from '../../sillybunny-request-errors.js';
 import { is_group_generating } from '../../group-chats.js';
 import { POPUP_RESULT, POPUP_TYPE, callGenericPopup } from '../../popup.js';
 import { ToolManager } from '../../tool-calling.js';
@@ -364,7 +365,7 @@ function releaseToolAgentRegistrations() {
 }
 
 function showPathfinderRetrievalToast() {
-    lifecycle.showPathfinderRetrievalToast(() => toastr.info('Pathfinder is processing lore for this reply…', 'Please wait', { timeOut: 0, extendedTimeOut: 0 }));
+    lifecycle.showPathfinderRetrievalToast(() => toastr.info(t`Pathfinder is processing lore for this reply…`, '', { timeOut: 0, extendedTimeOut: 0 }));
 }
 
 function clearPathfinderRetrievalToast() {
@@ -3831,11 +3832,12 @@ async function onGenerationAfterCommands(generationType, options, dryRun) {
             lifecycle.trackPathfinderRetrievalController(run.controller);
 
             try {
-                if (shouldShowPathfinderRetrievalToast(pathfinderAgent)) {
+                if (getGlobalSettings()?.promptTransformShowNotifications && shouldShowPathfinderRetrievalToast(pathfinderAgent)) {
                     showPathfinderRetrievalToast();
                 }
                 run.result = await runSidecarRetrieval(run.writePrompt, extension_prompt_types, extension_prompt_roles, run.controller.signal, {
                     chatMessages: getPathfinderRetrievalContextSnapshot(retrievalCacheTarget?.messageIndex ?? chat.length),
+                    onSlow: showPathfinderRetrievalToast,
                 });
             } finally {
                 if (lifecycle.getPathfinderRetrievalRun() === run) clearPathfinderRetrievalToast();
@@ -4785,6 +4787,24 @@ async function runPreGenerationInterceptorsOnText(initialContextText, generation
     return { text: currentContextText, runs };
 }
 
+/**
+ * Keeps the runs of the agents that change a prompt or a reply, and names each one that did not finish, because the reply
+ * looks normal without its change. It follows the switch of the agents' notifications.
+ * @param {object[]} runs
+ * @param {string} consequence
+ */
+function finishInterceptRuns(runs, consequence) {
+    lifecycle.pushPreGenerationInterceptRuns(runs);
+    for (const { agentId, agentName, status } of runs) {
+        const notice = `agent-run:${getCurrentSnapshotChatId()}:${agentId}`;
+        if (status === 'changed' || status === 'unchanged') {
+            withdrawNotice(notice);
+        } else if (status !== 'cancelled' && getGlobalSettings()?.promptTransformShowNotifications) {
+            raiseNotice(notice, { type: 'warning', title: t`${agentName} could not finish`, text: consequence });
+        }
+    }
+}
+
 function getContextInterceptChatRole(agent) {
     switch (Number(agent?.injection?.role)) {
         case extension_prompt_roles.USER:
@@ -5086,7 +5106,7 @@ async function onGenerateAfterCombinePrompts(eventData) {
         'text',
     );
     eventData.prompt = result.text;
-    lifecycle.pushPreGenerationInterceptRuns(result.runs);
+    finishInterceptRuns(result.runs, t`The prompt was sent without its changes`);
 }
 
 async function onChatCompletionPromptReady(eventData) {
@@ -5101,7 +5121,7 @@ async function onChatCompletionPromptReady(eventData) {
     const originalChat = eventData.chat;
     const result = await runPreGenerationInterceptorsOnChat(originalChat, lifecycle.getCurrentMainGenerationType());
     const nextChat = result.chat;
-    lifecycle.pushPreGenerationInterceptRuns(result.runs);
+    finishInterceptRuns(result.runs, t`The prompt was sent without its changes`);
     if (nextChat === originalChat || !result.runs.some(run => run.changed)) {
         return;
     }
@@ -5165,7 +5185,7 @@ async function onMainGenerationOutputReady(eventData) {
         activationSnapshot,
         skipChanges: false,
     });
-    lifecycle.pushPreGenerationInterceptRuns(result.runs);
+    finishInterceptRuns(result.runs, t`The reply was kept without its changes`);
 
     if (result.cancelled || lifecycle.isStopRequested()) {
         eventData.cancelled = true;
@@ -6084,9 +6104,11 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = li
     if (changedRuns.length > 0) parts.push(`${changedRuns.length} prompt transform${changedRuns.length > 1 ? 's' : ''} applied`);
     if (postProcessRuns > 0) parts.push(`${postProcessRuns} post-process${postProcessRuns > 1 ? 'es' : ''} run`);
     if (regexSnapshotChanged) parts.push('regex snapshot updated');
-    if (errorRuns > 0) parts.push(`${errorRuns} error${errorRuns > 1 ? 's' : ''}`);
 
-    if (parts.length > 0) {
+    if (errorRuns > 0) {
+        const fixed = trackerRepairs + changedRuns.length;
+        toastr.warning(t`${fixed} fixed, ${errorRuns} failed`, t`Some trackers could not be fixed`);
+    } else if (parts.length > 0) {
         toastr.success(parts.join(', '), 'Trackers fixed');
     } else {
         toastr.info('No changes made', 'Trackers fixed');

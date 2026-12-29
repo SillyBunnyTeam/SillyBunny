@@ -1,4 +1,6 @@
 import { chat, getCurrentChatId } from '../../../../script.js';
+import { t } from '../../../i18n.js';
+import { raiseNotice, withdrawNotice } from '../../../sillybunny-request-errors.js';
 import { isAbortLikeError } from '../../../util/abort-error.js';
 import { isPathfinderSubmoduleEnabled } from '../agent-store.js';
 import { getTree, findNodeById, getSettings } from './tree-store.js';
@@ -84,6 +86,7 @@ async function runPipelineRetrieval(books, chatMessages, signal) {
 
     return {
         success: result.success,
+        failure: result.failure,
         cacheable: result.stageResults.every(stage => stage.success !== false),
         selectedEntries: (result.selectedEntryData ?? []).map(entry => ({ name: entry.comment, bookName: entry.bookName, uid: entry.uid, content: entry.content || '' })),
         stageResults: result.stageResults,
@@ -171,7 +174,20 @@ export function injectPathfinderRetrieval(result, setExtensionPrompt, extensionP
     });
 }
 
-export async function runSidecarRetrieval(setExtensionPrompt, extensionPromptTypes, extensionPromptRoles, signal = null, { chatMessages = null } = {}) {
+const LOOKUP_NOTICE = 'pathfinder-lookup';
+
+/** The reply looks normal without its lore, so the user has to hear of a lookup that failed. @param {string|undefined} failure */
+function reportFailedLookup(failure) {
+    const texts = {
+        missing: t`The selected pipeline is missing`,
+        connections: t`The connection profile and the main model both failed`,
+        model: t`Sidecar generation failed; Pathfinder retrieval was skipped.`,
+    };
+    raiseNotice(LOOKUP_NOTICE, { type: 'error', title: t`Pathfinder could not check the lorebooks`, text: texts[failure] ?? '' });
+}
+
+/** `onSlow` runs once when the lookup is still going on after the wait that the user has set. */
+export async function runSidecarRetrieval(setExtensionPrompt, extensionPromptTypes, extensionPromptRoles, signal = null, { chatMessages = null, onSlow = () => {} } = {}) {
     const s = getSettings();
     if (!isPathfinderSubmoduleEnabled() || !(s.sidecarEnabled || s.pipelineEnabled)) {
         return { success: false };
@@ -192,7 +208,7 @@ export async function runSidecarRetrieval(setExtensionPrompt, extensionPromptTyp
     const timeoutMs = Math.max(1, Math.min(60, Number.isFinite(seconds) ? seconds : 8)) * 1000;
     const timeoutId = setTimeout(() => {
         if (isCurrent()) {
-            globalThis.toastr?.warning?.('Pathfinder is processing lore for this reply…', 'Please wait');
+            onSlow();
         }
     }, timeoutMs);
 
@@ -207,6 +223,11 @@ export async function runSidecarRetrieval(setExtensionPrompt, extensionPromptTyp
             : await runLegacySidecarRetrieval(books, messages, signal);
         throwIfAborted(signal);
         if (!isCurrent()) return { success: false };
+        if (selection.success) {
+            withdrawNotice(LOOKUP_NOTICE);
+        } else {
+            reportFailedLookup(selection.failure);
+        }
 
         const result = { ...selection, books, mode, promptKey, dedupeNaturalActivation: s.dedupeNaturalActivation };
         injectPathfinderRetrieval(result, writePrompt, extensionPromptTypes, extensionPromptRoles);
@@ -214,6 +235,7 @@ export async function runSidecarRetrieval(setExtensionPrompt, extensionPromptTyp
     } catch (err) {
         if (!isAbortLikeError(err, signal)) {
             console.warn('[Pathfinder] Retrieval failed:', err);
+            if (isCurrent()) reportFailedLookup(err?.failure);
         }
         return { success: false };
     } finally {

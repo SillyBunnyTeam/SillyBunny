@@ -1,6 +1,8 @@
 /* eslint-disable playwright/no-duplicate-hooks */
 /* global globalThis */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
+import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 
 const chat = [];
 let chatId;
@@ -13,6 +15,7 @@ const loadWorldInfo = jest.fn();
 const markSummaryMemoryInjected = jest.fn();
 const runAsInternalPromptTransform = jest.fn(request => request());
 
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/script.js', () => ({
     chat,
     getCurrentChatId: () => chatId,
@@ -66,7 +69,7 @@ describe('Pathfinder retrieval with real pipeline and model transport stubs', ()
         generateRaw.mockReset().mockResolvedValue('{"candidates":["Town"]}');
         context = { chat, loadWorldInfo, ConnectionManagerRequestService: { sendRequest } };
         globalThis.window = { SillyTavern: { getContext: () => context } };
-        globalThis.toastr = { warning: jest.fn(), error: jest.fn() };
+        globalThis.toastr = { warning: jest.fn(), error: jest.fn(), clear: jest.fn() };
         replaceSettings({
             pipelineEnabled: true,
             pipelineId: 'single-pass',
@@ -174,17 +177,19 @@ describe('Pathfinder retrieval with real pipeline and model transport stubs', ()
         expect(sendRequest.mock.calls[0][1][1].content).not.toContain('Different chat.');
     });
 
-    test('warns at the slow threshold and still injects the eventual successful response', async () => {
+    test('says once at the slow threshold that it takes time, and still injects the eventual successful response', async () => {
         jest.useFakeTimers();
         const started = deferred();
         const response = deferred();
         const controller = new AbortController();
         sendRequest.mockImplementation(() => { started.resolve(); return response.promise; });
-        const pending = runSidecarRetrieval(writePrompt, promptTypes, promptRoles, controller.signal);
+        const onSlow = jest.fn();
+        const pending = runSidecarRetrieval(writePrompt, promptTypes, promptRoles, controller.signal, { onSlow });
         await started.promise;
+        expect(onSlow).not.toHaveBeenCalled();
         await jest.advanceTimersByTimeAsync(1000);
 
-        expect(globalThis.toastr.warning).toHaveBeenCalledWith('Pathfinder is processing lore for this reply…', 'Please wait');
+        expect(onSlow).toHaveBeenCalledTimes(1);
         expect(controller.signal.aborted).toBe(false);
         response.resolve('{"candidates":["Town"]}');
         const result = await pending;
@@ -217,6 +222,42 @@ describe('Pathfinder retrieval with real pipeline and model transport stubs', ()
         expect(retried.success).toBe(true);
         expect(retried.selectedEntries).toEqual([]);
         expect(sendRequest).toHaveBeenCalledTimes(2);
+    });
+
+    describe('a lookup that failed', () => {
+        const FAILED = text => `error | Pathfinder could not check the lorebooks | ${text}`;
+        const problems = () => globalThis.toastr.lines().filter(line => line.startsWith('error'));
+        const look = () => runSidecarRetrieval(writePrompt, promptTypes, promptRoles);
+
+        beforeEach(() => {
+            globalThis.toastr = createToastrRecorder();
+            jest.spyOn(console, 'warn').mockImplementation(() => {});
+        });
+
+        test('says once that both connections failed, and goes when a lookup works', async () => {
+            sendRequest.mockRejectedValue(new Error('offline'));
+            generateRaw.mockRejectedValue(new Error('offline'));
+            await look();
+            await look();
+            expect(problems()).toEqual([FAILED('The connection profile and the main model both failed')]);
+
+            sendRequest.mockResolvedValue('[]');
+            await look();
+            expect(problems()).toEqual([]);
+        });
+
+        test('says that the selected pipeline is missing', async () => {
+            setSettings({ pipelineId: 'deleted' });
+            await look();
+            expect(problems()).toEqual([FAILED('The selected pipeline is missing')]);
+        });
+
+        test('says nothing when the lookup was stopped', async () => {
+            const controller = new AbortController();
+            sendRequest.mockImplementation(async () => { controller.abort(); throw controller.signal.reason; });
+            await runSidecarRetrieval(writePrompt, promptTypes, promptRoles, controller.signal);
+            expect(problems()).toEqual([]);
+        });
     });
 
     test('does not report a failed lorebook read as a successful empty selection', async () => {

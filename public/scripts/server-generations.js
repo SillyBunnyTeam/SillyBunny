@@ -81,7 +81,7 @@ const lostReplies = new Map();
 /**
  * @returns {ChatTarget|null} The open chat
  */
-function getOpenChatTarget() {
+export function getOpenChatTarget() {
     // A temporary chat has no file, so the server has nothing to commit a reply to or to watch.
     if (isTemporaryChat()) {
         return null;
