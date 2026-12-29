@@ -114,6 +114,7 @@ let initialized = false;
  * @property {string} [goesTo] Where a message that leaves will be: `LISTED` or `GONE`.
  * @property {boolean} [canReturn] A pointer that comes over a message that leaves brings it back. Its time was over, and nobody took it away.
  * @property {boolean} [isUntold] Its caller took it away, and does not hear of its end.
+ * @property {boolean} [isReplaced] A newer message took its place while the user held it, so it goes with its banner.
  * @property {Function} [endInToastr] toastr's own end of a message that it made without the wrapper.
  *
  * What follows is unset for such a message.
@@ -385,14 +386,15 @@ function pushBack(queue, entry) {
     queue.line = [entry, ...queue.line.filter(other => other !== entry)];
     pin(element);
     playLeave(element, () => {
-        if (entry.state === WAITING) {
-            element.style.display = 'none';
-            element.classList.remove(TOAST_LEAVING_CLASS);
-        }
+        element.style.display = 'none';
+        element.classList.remove(TOAST_LEAVING_CLASS);
     });
 }
 
-/** The time of a message is over: its banner goes, and the notification centre keeps the message unless it is routine. */
+/**
+ * The time of a message is over: its banner goes, and the notification centre keeps the message unless it is routine. A timer
+ * can run out after the message has left the screen for another reason.
+ */
 function timeIsOver(entry) {
     if (entry.state === SHOWN) {
         const isKept = notificationStore.has(entry.element) && !entry.routine;
@@ -418,9 +420,7 @@ function takeAway(entry, { byCaller = false, canReturn = false, endInToastr } = 
     }
     if (entry.state === LEAVING) {
         entry.goesTo = GONE;
-        if (!canReturn) {
-            keepAway(entry);
-        }
+        entry.canReturn &&= canReturn;
         return;
     }
     entry.isUntold = byCaller && entry.persistent;
@@ -447,9 +447,6 @@ function leave(entry, { goesTo, canReturn }) {
     setState(entry, LEAVING);
     entry.goesTo = goesTo;
     entry.canReturn = canReturn;
-    if (!canReturn) {
-        keepAway(entry);
-    }
     // Its way in can be cut short, and its caller has seen it by then.
     tellShown(entry);
     // The next toast shows in the place of this one while this one fades, so this one is taken out of the flow first. The
@@ -459,12 +456,6 @@ function leave(entry, { goesTo, canReturn }) {
     }
     playLeave(element, () => hasLeft(entry));
     scheduleNext(queue);
-}
-
-/** Nothing brings the message back now. */
-function keepAway(entry) {
-    entry.canReturn = false;
-    entry.timer?.stop();
 }
 
 /** Hovering a message while it leaves keeps it, like toastr's stop(true, true) + fadeIn. */
@@ -483,8 +474,7 @@ function hasLeft(entry) {
     if (entry.state !== LEAVING) {
         return;
     }
-    adoptOrphans();
-    if (entry.goesTo === LISTED && entry.element.isConnected) {
+    if (entry.goesTo === LISTED) {
         moveToList(entry);
     } else {
         end(entry);
@@ -497,6 +487,10 @@ function hasLeft(entry) {
  */
 function moveToList(entry) {
     const { element } = entry;
+    if (entry.isReplaced) {
+        end(entry);
+        return;
+    }
     entry.timer?.stop();
     setState(entry, LISTED);
     settleOnScreen(element);
@@ -516,8 +510,6 @@ function moveToList(entry) {
 function end(entry) {
     const { element } = entry;
     setState(entry, GONE);
-    clearTimeout(entry.ownTimer);
-    entry.timer?.stop();
     unwatchToastButtons(element);
     unwatchButtons(element);
     notificationStore.forget(element);
@@ -1128,7 +1120,9 @@ function presentNotification(entry) {
     notificationStore.raise(entry);
     for (const older of notificationStore.repeatsOf(entry)) {
         // The user is about to use a card that they hold.
-        if (older.state !== SHOWN || !isHeld(older.element)) {
+        if (older.state === SHOWN && isHeld(older.element)) {
+            older.isReplaced = true;
+        } else {
             older.dismiss();
         }
     }
@@ -1161,10 +1155,11 @@ function wrapNotifier(toastr, type) {
             closeButton: true,
             closeHtml: dismissButtonHtml(),
             closeClass: 'toast-close-button',
-            showMethod: TOAST_SHOW_METHOD,
             hideMethod: TOAST_HIDE_METHOD,
             closeMethod: TOAST_CLOSE_METHOD,
             onCloseClick: event => runForCaller(() => onCloseClick?.(event)),
+            // toastr would refuse a message about another thing that has the same words.
+            ...(optionsOverride?.about && { preventDuplicates: false }),
         };
         if (!queueEnabled) {
             return showUnqueued(original, message, title, forced);

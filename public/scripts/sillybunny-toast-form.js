@@ -476,7 +476,7 @@ export function duplicateKey(type, title, message, options, high) {
     if (high || typeof message !== 'string' || options.onclick || options.onShown || options.preventDuplicates || !(Number(options.timeOut) > 0)) {
         return null;
     }
-    return `${type}\u0000${title ?? ''}\u0000${message}`;
+    return [options.about, type, title, message].map(part => part ?? '').join('\u0000');
 }
 
 // What its caller runs

@@ -125,7 +125,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) (13): visible viewport, keyboard, full-height layers, touch focus, side panels, a button that keeps the focus in a field
 - [Dialog frame, Popup adapters, pages and Windows](lessons/dialogs-frame-pages-and-windows.md) (16): Popup adapters, dialog pages, Window rows, a disabled opener
 - [Menus, popovers and pickers](lessons/menus-and-pickers.md) (13): popovers, pickers, glyph boxes, context-menu key, secondary click, clicks that a control stops, a press on a popover trigger, arrow keys, a first focus that a frame delays, a field for a stored ID, Back, the tap after a flick
-- [Toasts and in-app notifications](lessons/toasts-and-notifications.md) (12): toast rules, timeouts, `onHidden`, the list of notifications, layout reads, a resting pointer, toastr calls, colours
+- [Toasts and in-app notifications](lessons/toasts-and-notifications.md) (14): toast rules, timeouts, `onHidden`, `about`, the state of a message, the list of notifications, layout reads, a resting pointer, toastr calls, colours
 - [Settings pages and sidebar search](lessons/settings-pages-and-search.md) (10): page frame, scrollbars, one switch, search index, document Escape, focus into a page that has just opened
 - [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) (20): adopted controls, hover text, extension rows, sprites
 - [Lists, row handlers and editors](lessons/lists-and-editors.md) (21): row handlers, keyboard moves, key guards of selection lists, Show More focus, editor headers, fields set again after a save

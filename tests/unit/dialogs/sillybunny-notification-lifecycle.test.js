@@ -19,6 +19,7 @@ beforeEach(() => {
     errors = [];
     // jsdom has no reportError().
     window.reportError = error => errors.push(error.message);
+    movePointer(700, 700);
 });
 
 afterEach(() => {
@@ -203,6 +204,8 @@ describe('its caller hears once', () => {
             [{}, () => advance(5000)],
             [{}, $toast => dismiss($toast)],
             [{ closeOnHover: false }, () => advance(5000)],
+            [{ hideMethod: 'fadeOut', closeMethod: 'slideUp', closeClass: 'mine' }, () => advance(5000)],
+            [{ hideMethod: 'fadeOut', closeMethod: 'slideUp', closeClass: 'mine' }, $toast => dismiss($toast)],
         ]) {
             const [onShown, onHidden] = [jest.fn(), jest.fn()];
             const $toast = toastr.info('Saved', '', { ...options, onShown, onHidden });
@@ -286,6 +289,19 @@ describe('a banner that leaves', () => {
         expect(banner()).toBe($next[0]);
     });
 
+    test('comes back for a finger that presses it where the pointer already was', async () => {
+        movePointer(100, 100);
+        const $toast = notice('error', 'Failed');
+        await advance(4000);
+        expect(leavingOrGone($toast)).toBe(true);
+        const press = new MouseEvent('pointerdown', { bubbles: true, clientX: 100, clientY: 100 });
+        Object.defineProperty(press, 'pointerType', { value: 'touch' });
+        $toast[0].dispatchEvent(press);
+        await finishAnimations();
+        expect(banner()).toBe($toast[0]);
+        document.body.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+    });
+
     test('and that the user dismisses does not come back under the pointer', async () => {
         const $toast = notice('error', 'Failed');
         await advance(4000);
@@ -323,6 +339,105 @@ describe('a banner that leaves', () => {
         await flush();
         expect(isListed($toast)).toBe(true);
         expect(banner()).toBe($next[0]);
+    });
+});
+
+describe('a message on its way out for good', () => {
+    test('is not kept by its timer, which runs out while it leaves, and a pointer does not save it then', async () => {
+        const $toast = notice('error', 'Failed');
+        await advance(3900);
+        dismiss($toast);
+        await advance(150);
+        hover($toast);
+        expect(leavingOrGone($toast)).toBe(true);
+        await finishAnimations();
+        expect($toast[0].isConnected).toBe(false);
+        expect(titles()).toEqual([]);
+    });
+
+    test('is over for the store at once, and one that goes into the list is not', async () => {
+        const $kept = notice('error', 'Kept');
+        await advance(4000);
+        expect(leavingOrGone($kept)).toBe(true);
+        expect(store.has($kept[0])).toBe(true);
+        dismiss($kept);
+        expect(store.has($kept[0])).toBe(false);
+    });
+
+    test('from the open list is no entry while the list plays its motion, and a pointer does not bring it back', async () => {
+        const $toast = notice('error', 'Failed');
+        await letGo();
+        const removals = [];
+        store.open({ ...view(), leave: (element, remove) => removals.push(remove) });
+        const heard = jest.fn();
+        store.subscribe(heard);
+        dismiss($toast);
+        expect([isListed($toast), store.has($toast[0]), titles()]).toEqual([false, false, []]);
+        hover($toast);
+        expect(isListed($toast)).toBe(false);
+        expect(banner()).toBeNull();
+        heard.mockClear();
+        removals.forEach(remove => remove());
+        expect($toast[0].isConnected).toBe(false);
+        // The store says that it has gone.
+        expect(heard).toHaveBeenCalled();
+    });
+
+    test('does not come into a list that opens while it leaves', async () => {
+        const $toast = notice('error', 'Failed');
+        dismiss($toast);
+        store.open(view());
+        await finishAnimations();
+        expect(titles()).toEqual([]);
+        expect($toast[0].isConnected).toBe(false);
+    });
+
+    test('that its caller withdrew in the handler of its button stays the caller\'s end', async () => {
+        const onHidden = jest.fn();
+        const $toast = toastr.error('<div>Lost <button type="button">Retry</button></div>', 'Reply lost', { ...stays, escapeHtml: false, onHidden });
+        $toast.find('.toast-message button').on('click', () => toastr.clear($toast, { force: true }));
+        store.open(view());
+        $toast.find('.toast-message button')[0].click();
+        await advance(10);
+        expect($toast[0].isConnected).toBe(false);
+        expect(onHidden).not.toHaveBeenCalled();
+    });
+});
+
+describe('a card that its caller removes', () => {
+    test('from the open list is taken out by the list, which passes on its focus', async () => {
+        const $first = notice('error', 'First');
+        await letGo();
+        const $second = notice('error', 'Second');
+        await letGo();
+        const open = { ...view(), leave: jest.fn((element, remove) => remove()) };
+        store.open(open);
+        $second.remove();
+        await flush();
+        expect(open.leave.mock.calls.map(([element, , { next }]) => [element, next])).toEqual([[$second[0], $first[0]]]);
+        expect(titles()).toEqual(['First']);
+    });
+
+    test('while it is critical is the caller\'s own end, and not when the user had dismissed it', async () => {
+        const onHidden = jest.fn();
+        const $removed = notice('error', 'Removed', { ...stays, onHidden });
+        $removed.remove();
+        await flush();
+        expect(onHidden).not.toHaveBeenCalled();
+        const $dismissed = notice('error', 'Dismissed', { ...stays, onHidden });
+        dismiss($dismissed);
+        $dismissed.remove();
+        await flush();
+        expect(onHidden).toHaveBeenCalledTimes(1);
+    });
+
+    test('lets the next banner go before a new message', async () => {
+        const [$first, $second] = [notice('error', 'First'), notice('error', 'Second')];
+        $first.remove();
+        const $third = notice('error', 'Third');
+        await flush();
+        expect(banner()).toBe($second[0]);
+        expect(waiting()).toEqual([$third[0]]);
     });
 });
 
@@ -408,6 +523,104 @@ describe('a repeat', () => {
         }
         await flush();
         expect(titles()).toEqual(['Chat B', 'Chat A']);
+    });
+});
+
+describe('a message whose call says what it is about', () => {
+    const button = '<div>The server restarted. <button type="button">Regenerate</button></div>';
+    const chat = (about, options) => ({ about, escapeHtml: false, ...options });
+
+    test('is another one than a message with the same words about something else, on screen, waiting and in the list', async () => {
+        const [$first, $second] = ['chat:1', 'chat:2'].map(about => notice('error', 'Not saved', { about }));
+        const $third = notice('error', 'Not saved');
+        expect(banner()).toBe($first[0]);
+        expect(waiting()).toEqual([$second[0], $third[0]]);
+        store.open(view());
+        expect(titles()).toEqual(['Not saved', 'Not saved', 'Not saved']);
+    });
+
+    test('also when the page has preventDuplicates on, which knows the words only', () => {
+        const saved = toastr.options;
+        toastr.options = { ...saved, preventDuplicates: true };
+        const cards = ['chat:1', 'chat:2'].map(about => notice('error', 'Not saved', { about }));
+        toastr.options = saved;
+        expect(cards.every($toast => $toast?.[0].isConnected)).toBe(true);
+    });
+
+    test.each([
+        ['with other words', () => toastr.warning('Three messages are not saved', 'Chat of Maren', chat('chat:1'))],
+        ['with a button', () => toastr.error(button, 'Reply lost', chat('chat:1'))],
+        ['of another kind and with a click action', () => toastr.info('It is back', 'Connected', chat('chat:1', { onclick: () => {} }))],
+        ['that is critical', () => toastr.error('It is worse', 'Not saved', chat('chat:1', stays))],
+    ])('takes the place of the entry about the same, %s', async (name, raise) => {
+        const $first = toastr.error(button, 'Reply lost', chat('chat:1'));
+        const $other = notice('error', 'Other', { about: 'chat:2' });
+        store.open(view());
+        store.close();
+        const $second = raise();
+        await finishAnimations();
+        expect($first[0].isConnected).toBe(false);
+        store.open(view());
+        expect(store.entries.map(({ entry }) => entry.element)).toEqual([$second[0], $other[0]]);
+    });
+
+    test('is one entry while its state goes on and off critical, because its caller speaks of the same state', async () => {
+        const $critical = notice('error', 'Not saved', { about: 'chat:1', ...stays });
+        const $ordinary = notice('warning', 'Saved again', { about: 'chat:1' });
+        await finishAnimations();
+        expect($critical[0].isConnected).toBe(false);
+        expect(banner()).toBe($ordinary[0]);
+    });
+
+    test('is the banner on screen again when it says the same words about the same', () => {
+        const $first = notice('error', 'Not saved', { about: 'chat:1' });
+        expect(notice('error', 'Not saved', { about: 'chat:1' })[0]).toBe($first[0]);
+    });
+});
+
+describe('a repeat of a banner that the user holds', () => {
+    test.each([['by its words', {}], ['by what it is about', { about: 'chat:1' }]])('waits behind it, and one entry is left, %s', async (name, options) => {
+        const onHidden = jest.fn();
+        const $first = notice('error', 'Not saved', { ...options, onShown: () => {}, onHidden });
+        $first.children('.toast-close-button')[0].focus();
+        const $second = notice('error', 'Not saved', { ...options, onShown: () => {} });
+        expect(banner()).toBe($first[0]);
+        expect(waiting()).toEqual([$second[0]]);
+        document.activeElement.blur();
+        await letGo(5000);
+        expect($first[0].isConnected).toBe(false);
+        expect(onHidden).toHaveBeenCalledTimes(1);
+        await letGo(5000);
+        expect(titles()).toEqual(['Not saved']);
+    });
+
+    test('is the one entry of a list that opens then', () => {
+        notice('error', 'Not saved', stays).children('.toast-close-button')[0].focus();
+        const $second = notice('error', 'Not saved', stays);
+        store.open(view());
+        expect(store.entries.map(({ entry }) => entry.element)).toEqual([$second[0]]);
+    });
+});
+
+describe('a routine message', () => {
+    test('goes as the list closes when its banner had shown, and stays when it never had one', async () => {
+        const [$shown, $waited] = [routine('Shown'), routine('Waited')];
+        store.open(view());
+        expect(titles()).toEqual(['Waited', 'Shown']);
+        store.close();
+        expect($shown[0].isConnected).toBe(false);
+        expect(isListed($waited)).toBe(true);
+    });
+});
+
+describe('an entry of the list', () => {
+    test('has no timer, also under the pointer', async () => {
+        const $toast = notice('error', 'Failed');
+        store.open(view());
+        await finishAnimations();
+        hover($toast);
+        unhover($toast);
+        expect(jest.getTimerCount()).toBe(0);
     });
 });
 
@@ -529,7 +742,39 @@ describe('a toast without hover handlers', () => {
     });
 });
 
+describe('a toast on its way out', () => {
+    test('is not what a repeat of it finds', async () => {
+        const $first = toastr.info('Saved');
+        await advance(5000);
+        const $again = toastr.info('Saved');
+        expect($again[0]).not.toBe($first[0]);
+        await finishAnimations();
+        expect(harness.toastQueue.getToastQueue().current).toBe($again[0]);
+    });
+
+    test('and that a pointer saves is on screen with the next one, and a button pushes both back in their order', async () => {
+        const [$first, $second] = [toastr.info('First'), toastr.info('Second')];
+        await advance(5000);
+        hover($first);
+        expect(shown($first) && shown($second)).toBe(true);
+        const $undo = toastr.info('Removed <button type="button">Undo</button>', '', { escapeHtml: false });
+        expect(harness.toastQueue.getToastQueue()).toEqual({ current: $undo[0], waiting: [$first[0], $second[0]] });
+    });
+});
+
 describe('a toast that a button pushes back', () => {
+    test('is not dropped when too many wait behind it', async () => {
+        const $first = toastr.info('First');
+        toastr.info('Removed <button type="button">Undo</button>', '', { escapeHtml: false });
+        for (let index = 0; index < 8; index += 1) {
+            toastr.info(`Step ${index}`);
+        }
+        await flush();
+        const { waiting: elements } = harness.toastQueue.getToastQueue();
+        expect(elements).toHaveLength(6);
+        expect(elements[0]).toBe($first[0]);
+    });
+
     test('waits, though the pointer is over it as it leaves', async () => {
         const $first = toastr.info('First');
         const $undo = toastr.info('Removed <button type="button">Undo</button>', '', { escapeHtml: false });

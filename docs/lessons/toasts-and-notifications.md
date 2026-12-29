@@ -22,20 +22,20 @@
 
 ## onHidden ends the banner, not the message
 
-- **Rule:** In `onHidden`, keep what a button of the message or a later `toastr.clear(toast)` needs. It runs once, when the banner is over or when a message without a banner enters the list. For a critical message it waits until the user dismisses it.
-- **Why:** The card is still in the notification centre, where its buttons work and its caller can withdraw it. A caller that has dropped its handle calls `toastr.clear(null)`, which takes every message on screen.
+- **Rule:** In `onHidden`, keep what a button of the message or a later `toastr.clear(toast)` needs. It runs once, when the banner is over or a message without one enters the list; for a critical message, when the user dismisses it.
+- **Why:** The notification centre still has the card, and its buttons work. A caller that dropped its handle calls `toastr.clear(null)`, which takes every message on screen.
 - **Guard:** partial: `tests/unit/dialogs/sillybunny-notification-lifecycle.test.js` (`its caller hears once`), `tests/unit/editors/sillybunny-prompt-editor.test.js` (Undo). A new caller has no test.
 
-## A repeated failure that offers an action
+## A message says what it is about
 
-- **Rule:** A caller that raises the same failure again with a button, a link or a click action first takes away the one before it, by the element that the call returned (`showNotice()` in `sillybunny-connection-notices.js`). The store replaces only a repeat without an action.
-- **Why:** The same words with an action can be about another chat, so the store keeps both, and a failure that repeats fills the list.
-- **Guard:** partial: `tests/unit/dialogs/sillybunny-notification-lifecycle.test.js` (`a repeat`), `tests/unit/connections/sillybunny-connection-notices.test.js`. A new caller has no test.
+- **Rule:** A notification that can come again, with a button, with other words, or for several chats, passes the option `about`: a string that names the one thing it is about (`showNotice()` in `sillybunny-connection-notices.js`). The newest message about a thing takes the place of the older one, also of a critical one.
+- **Why:** Without it, type, title and text decide: two chats with the same words become one entry, and a repeated failure with a button fills the list.
+- **Guard:** partial: `tests/unit/dialogs/sillybunny-notification-lifecycle.test.js` (`a message whose call says what it is about`). A new caller has no test.
 
 ## One record holds the state of a message
 
-- **Rule:** Change `state` only in the functions under "The life of a message" in `sillybunny-toast-motion.js`, and read it everywhere else. Set it before you stop a motion, because a cancelled motion runs its end. Run a caller's function through `runForCaller()`, after the change.
-- **Why:** A second flag, set or counter for the same fact drifts from it: a card came back into the list after its caller removed it, and an error in `onHidden` stopped every later banner.
+- **Rule:** Change `state` only in the functions under "The life of a message" in `sillybunny-toast-motion.js`. Set it before you stop a motion, because a cancelled motion runs its end. Run a caller's function through `runForCaller()`, after the change.
+- **Why:** A second flag or counter for the same fact drifts: a removed card came back into the list, and an error in `onHidden` stopped every later banner.
 - **Guard:** `tests/unit/dialogs/sillybunny-notification-lifecycle.test.js`
 
 ## A notification has two homes
@@ -46,8 +46,8 @@
 
 ## Layout reads for each message
 
-- **Rule:** Code that runs for every message reads no layout after it has changed the page. The open list takes the cards of one frame together (`placeArrivals()`), and the oldest entry of a full list leaves without motion.
-- **Why:** A card that comes into the list makes the style of every entry stale, so each read restyles all of them, and a burst of failures freezes the page.
+- **Rule:** Code that runs for every message, a global `onHidden` too, reads no layout or style after it has changed the page. The open list takes the cards of a burst together (`placeArrivals()`), and the oldest entry of a full list leaves without motion.
+- **Why:** A card that comes into the list makes every entry's style stale, so each read restyles all of them, and a burst freezes the page.
 - **Guard:** none: the time depends on the machine.
 
 ## A pointer that has not moved

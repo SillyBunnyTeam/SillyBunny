@@ -467,12 +467,17 @@ const isOver = ({ state, goesTo }) => state === MESSAGE.GONE || (state === MESSA
 const isListed = ({ entry }) => entry.state === MESSAGE.LISTED;
 
 /**
- * What a repeat of the message has in common with it: the same failure again is the same message. Null for a message that
- * offers something to do, because its words do not say which chat its action is about.
+ * What a repeat of the message has in common with it. A call says what its message is about with the option `about`, a string
+ * such as `chat:Maren.png/2026-12-29`: two states with the same words are then two messages, and one state with new words is one.
+ * Without it the words decide, because the same failure again is the same message. They are null for a message that offers
+ * something to do, which they do not say what it is about.
  * @param {RaisedNotification} entry
  * @returns {string|null}
  */
 function wordsOf({ element, type, options }) {
+    if (options.about) {
+        return ['about', options.about].join('\u0000');
+    }
     const offers = [...element.querySelectorAll(`${CONTROL_SELECTOR}, a`)].some(control => !control.closest('.toast-close-button'));
     if (offers || typeof options.onclick === 'function') {
         return null;
@@ -533,17 +538,15 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         parent.insertBefore(record.entry.element, next?.entry.element ?? null);
     }
 
-    /** The oldest entries go when the list is full. A critical one stays, and so does the newest of the others. */
+    /** An entry has come into the list, and the oldest one goes if that is full. A critical one stays, and so does the last of the others. */
     function trim() {
         const entries = listed();
-        const excess = entries.length - limit;
-        if (excess <= 0) {
-            return;
-        }
         const ordinary = entries.filter(({ entry }) => !entry.critical);
-        isTrimming = true;
-        ordinary.slice(Math.max(1, ordinary.length - excess)).forEach(({ entry }) => entry.dismiss());
-        isTrimming = false;
+        if (entries.length > limit && ordinary.length > 1) {
+            isTrimming = true;
+            ordinary.at(-1).entry.dismiss();
+            isTrimming = false;
+        }
     }
 
     /** @param {HTMLElement} element @returns {HTMLElement|null} */
@@ -588,7 +591,8 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         },
         /**
          * @param {RaisedNotification} entry
-         * @returns {RaisedNotification[]} The older messages that this one repeats. An ordinary message is no repeat of a critical one.
+         * @returns {RaisedNotification[]} The older messages that this one repeats. An ordinary message is no repeat of a critical one
+         *     with the same words, but its call can say that it is about the same.
          */
         repeatsOf(entry) {
             const words = find(entry.element)?.words ?? null;
@@ -597,7 +601,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
             }
             // A caller can add its button after the call, so a card with the same words is read once more.
             return records.filter(record => record.words === words).map(record => record.entry).filter(older => older !== entry
-                && !isOver(older) && (entry.critical || !older.critical) && wordsOf(older) === words);
+                && !isOver(older) && (entry.critical || !older.critical || entry.options.about) && wordsOf(older) === words);
         },
         /** @param {RaisedNotification} entry */
         allowsBanner: entry => view === null && (!doNotDisturb || entry.critical),

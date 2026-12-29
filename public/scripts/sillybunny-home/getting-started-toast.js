@@ -2,9 +2,6 @@ import { t } from '../i18n.js';
 import { getHomeDestination } from './tiles-view.js';
 import { openShellTarget } from './shell-targets.js';
 
-/** The last toast, on screen or in the notification centre. @type {unknown} */
-let current = null;
-
 /**
  * Decides what the toast of a step that just finished says. While a step is still open, that is the finished step and
  * the next open one, searching on from the finished step and wrapping round to an earlier open step. When the step
@@ -54,10 +51,8 @@ function showToast({ title: titleText, lines, onShowMe, toast, moveIntoDialog })
     message.className = 'sbHomeToast';
     message.append(...lines, showMe);
 
-    if (current) {
-        toast.clear(current, { force: true });
-    }
     const shown = toast.success(message, title, {
+        about: 'getting-started',
         timeOut: 12000,
         extendedTimeOut: 6000,
         closeButton: true,
@@ -65,7 +60,6 @@ function showToast({ title: titleText, lines, onShowMe, toast, moveIntoDialog })
         // These options replace the global onHidden, which keeps the container inside a dialog that is still open.
         onHidden: moveIntoDialog,
     });
-    current = shown;
     moveIntoDialog();
 
     const handleShowMe = async () => {

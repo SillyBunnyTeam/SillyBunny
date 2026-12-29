@@ -346,6 +346,36 @@ inEngines(() => {
     test.describe('with motion', () => {
         test.use({ contextOptions: { reducedMotion: 'no-preference' } });
 
+        test('two messages at once scale into the open list, and a burst comes in without motion and is drawn whole', async ({ page }) => {
+            await start(page);
+            await title(page).click();
+            await expect(centre(page).getByText('No Notifications')).toBeVisible();
+            await page.evaluate(() => {
+                window.sbMoved = [];
+                const animate = Element.prototype.animate;
+                Element.prototype.animate = function (...args) {
+                    if (this.parentElement?.id === 'sb-notification-list') window.sbMoved.push(this.querySelector('.toast-title').textContent);
+                    return animate.apply(this, args);
+                };
+                window.toastr.error('It waits.', 'First');
+                window.toastr.error('It waits.', 'Second');
+            });
+            await expect(entries(page)).toHaveText([/Second/, /First/]);
+            expect(await page.evaluate(() => window.sbMoved.sort())).toEqual(['First', 'Second']);
+
+            await page.evaluate(async () => {
+                window.sbMoved = [];
+                for (let index = 1; index <= 30; index++) {
+                    window.toastr.error(`Text ${index}`, `Failure ${index}`);
+                    await new Promise(resolve => setTimeout(resolve, 5));
+                }
+            });
+            await expect(entries(page)).toHaveCount(32);
+            await expect(entries(page).first()).toContainText('Failure 30');
+            expect(await page.evaluate(() => window.sbMoved.length), 'the first of a burst can still move').toBeLessThanOrEqual(3);
+            await expect(centre(page).getByText('Just now')).toHaveCount(32);
+        });
+
         test('two quick deletes keep the focus in the list, and Clear leaves a message that comes while the entries slide out', async ({ page }) => {
             await start(page);
             expect(await page.evaluate(async () => (await import('/scripts/sillybunny-motion.js')).prefersReducedMotion())).toBe(false);

@@ -28,44 +28,39 @@ function createNoticeBody(kind, text) {
     return body;
 }
 
-/** @type {Map<string, { shown: JQuery, isOnScreen: boolean }>} The last notice with each title. The notification centre keeps one that is no longer on screen. */
-const lastNotices = new Map();
+/** @type {Map<string, JQuery>} Notices on screen, by title. */
+const liveNotices = new Map();
 
 /**
  * @param {string} title
  * @returns {boolean} True while a notice with this title is still on screen.
  */
 function isNoticeLive(title) {
-    const last = lastNotices.get(title);
-    return Boolean(last?.isOnScreen && last.shown?.[0]?.isConnected);
+    return Boolean(liveNotices.get(title)?.[0]?.isConnected);
 }
 
 /**
- * Shows a notice in the place of the one before it. Callers check {@link isNoticeLive} first, so that pressing Send again
- * does not stack a copy or replace a toast the user is about to press.
+ * Shows a notice. Callers check {@link isNoticeLive} first, so that pressing Send again does not stack a copy
+ * or replace a toast the user is about to press.
  * @param {HTMLElement} message
  * @param {string} title
  * @param {typeof globalThis.toastr} toast
  */
 function showNotice(message, title, toast) {
-    const last = lastNotices.get(title);
-    if (last?.shown) {
-        toast.clear(last.shown, { force: true });
-    }
-    const notice = { shown: null, isOnScreen: true };
-    lastNotices.set(title, notice);
-    notice.shown = toast.warning(message, title, {
+    const shown = toast.warning(message, title, {
+        about: `connection-notice:${title}`,
         timeOut: 8000,
         extendedTimeOut: 4000,
         closeButton: true,
         escapeHtml: false,
         onHidden: () => {
-            notice.isOnScreen = false;
+            liveNotices.delete(title);
             // A per-toast onHidden replaces the global one, which keeps the toast container alive inside open dialogs.
             fixToastrForDialogs();
         },
     });
-    return notice.shown;
+    liveNotices.set(title, shown);
+    return shown;
 }
 
 /**
