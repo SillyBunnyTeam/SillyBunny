@@ -93,7 +93,7 @@
     -webkit-mask: radial-gradient(closest-side, transparent calc(100% - var(--sb-ring-line) - 0.5px), #000 calc(100% - var(--sb-ring-line)));
     mask: radial-gradient(closest-side, transparent calc(100% - var(--sb-ring-line) - 0.5px), #000 calc(100% - var(--sb-ring-line)));
     pointer-events: none;
-    animation: sb-ring-in var(--sb-duration-normal) var(--sb-ease-out-quad) 200ms backwards;
+    animation: sb-ring-in var(--sb-duration-normal) var(--sb-ease-out-quad) var(--sb-duration-fast) backwards;
 }
 
 @keyframes sb-ring-in {
