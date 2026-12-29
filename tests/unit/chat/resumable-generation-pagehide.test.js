@@ -168,9 +168,14 @@ describe('page unload handling of resumable generations', () => {
         expect(fetchCalls.some(c => c.url === '/api/resumable-generations/cancel')).toBe(false);
 
         // The next page of this tab asks about the reply, and only that one.
-        const { takeLeftReplies } = await import('../../../public/scripts/resumable-generation.js');
+        const { forgetLeftReply, getLeftReplies, releaseActiveGenerations } = await import('../../../public/scripts/resumable-generation.js');
         const { id } = JSON.parse(fetchCalls.find(c => c.url === '/api/resumable-generations/detach').init.body);
-        expect(takeLeftReplies()).toEqual([id]);
-        expect(takeLeftReplies()).toEqual([]);
+        expect(getLeftReplies()).toEqual([{ id, until: expect.any(Number) }]);
+        // A second reload before the reply is done leaves it there, and an answer about it takes it out.
+        releaseActiveGenerations();
+        expect(getLeftReplies().map(reply => reply.id)).toEqual([id]);
+        expect(getLeftReplies(Date.now() + 61 * 60_000)).toEqual([]);
+        forgetLeftReply(id);
+        expect(getLeftReplies()).toEqual([]);
     });
 });

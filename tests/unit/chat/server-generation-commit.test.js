@@ -11,7 +11,7 @@ import { setConfigFilePath } from '../../../src/util.js';
 import { encodeCommitPlan, getMessageIdentity, hashCommitText, normalizeCommitPlan } from '../../../public/scripts/generation-commit-plan.js';
 import { parseGenerationReply } from '../../../src/generation-reply-parser.js';
 import * as journal from '../../../src/generation-journal.js';
-import { openNotifications, resetNotificationsForTests } from '../../../src/sillybunny-notifications.js';
+import { dismissNotifications, openNotifications, resetNotificationsForTests } from '../../../src/sillybunny-notifications.js';
 import { removeTempDir } from '../../support/util/remove-temp-dir.js';
 
 setConfigFilePath(fileURLToPath(new URL('../../../default/config.yaml', import.meta.url)));
@@ -618,6 +618,16 @@ describe('server-owned generation lifecycle', () => {
             expect(entries()).toEqual([]);
         });
 
+        test.each([
+            ['dismissed', generation => dismissNotifications(user.profile, [generation.commit.notificationId])],
+            ['read in its chat', async () => (await followChatEvents()).close()],
+        ])('does not come back through its reply once it was %s', async (_name, end) => {
+            const generation = await writeAlone('a'.repeat(32));
+            expect(generation.getNewNotification()).toMatchObject({ kind: 'reply-ready' });
+            await end(generation);
+            expect(generation.getNewNotification()).toBeNull();
+        });
+
         test('POST /outcome tells the next page of the tab, and holds the reply back for nobody', async () => {
             const app = express();
             app.use(express.json());
@@ -640,8 +650,12 @@ describe('server-owned generation lifecycle', () => {
                 expect(await ask()).toEqual({ isRunning: true, notification: null });
                 finish();
                 await settled(generation);
-                expect(await ask()).toEqual({ isRunning: false, notification: openNotifications(user.profile)[0] });
+                expect(await ask()).toEqual({ isRunning: false, notification: expect.objectContaining({ kind: 'reply-ready' }) });
                 expect(await ask({ 'x-user': 'other' })).toBe(404);
+
+                // The list decides, so another tab in which the user saw, dismissed or read the reply ends it here, too.
+                openNotifications(user.profile);
+                expect(await ask()).toEqual({ isRunning: false, notification: null });
             } finally {
                 server.closeAllConnections();
                 await new Promise(resolve => server.close(resolve));

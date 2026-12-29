@@ -84,7 +84,8 @@ await jest.unstable_mockModule('../../../public/scripts/resumable-generation.js'
         return () => undefined;
     },
     pageId: PAGE_ID,
-    takeLeftReplies: () => resumable.leftReplies.splice(0),
+    getLeftReplies: () => resumable.leftReplies,
+    forgetLeftReply: (id) => { resumable.leftReplies = resumable.leftReplies.filter(reply => reply.id !== id); },
 }));
 const showServerNotification = jest.fn();
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-server-notifications.js', () => ({ showServerNotification }));
@@ -351,7 +352,7 @@ describe('a reply that the page before this one left to the server', () => {
         scriptEvents.removeAllListeners('app_ready');
         const { initServerGenerations: init } = await import('../../../public/scripts/server-generations.js');
         init();
-        resumable.leftReplies = ids;
+        resumable.leftReplies = ids.map(id => ({ id, until: Date.now() + 60 * 60_000 }));
         scriptEvents.emit('app_ready');
     }
 
@@ -362,7 +363,17 @@ describe('a reply that the page before this one left to the server', () => {
         await jest.advanceTimersByTimeAsync(60_000);
 
         expect(asked()).toEqual(Array(4).fill('left-reply'));
+        expect(resumable.leftReplies).toEqual([]);
         expect(showServerNotification.mock.calls).toEqual([[notification, { banner: true }]]);
+    });
+
+    test('is still there for the next reload while it runs, and while the account is signed out', async () => {
+        answers.push(Response.json({ isRunning: true, notification: null }), new Response(null, { status: 403 }));
+        await start(['left-reply']);
+        await jest.advanceTimersByTimeAsync(11_000);
+
+        expect(asked()).toHaveLength(2);
+        expect(resumable.leftReplies).toHaveLength(1);
     });
 
     test.each([

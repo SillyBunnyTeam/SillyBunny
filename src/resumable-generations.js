@@ -6,7 +6,7 @@ import { GENERATION_COMMIT_HEADER, decodeCommitPlan, getCommitChatKey } from '..
 import { acknowledgeLostGenerations, forgetGeneration, getLostGenerations, getLostGenerationsByPrefix, recordGeneration } from './generation-journal.js';
 import { parseGenerationReply } from './generation-reply-parser.js';
 import { stripPreviewText } from '../public/scripts/sillybunny-conversation/conversation-summary.js';
-import { raiseNotification, withdrawNotification } from './sillybunny-notifications.js';
+import { getNewNotification, raiseNotification, withdrawNotification } from './sillybunny-notifications.js';
 
 // Loaded on first commit: generation-commit.js reaches chats.js, which imports util.js, which imports this module.
 const loadGenerationCommit = () => import('./generation-commit.js');
@@ -135,7 +135,7 @@ function runCancelHook(hook) {
  * @property {Promise<void>|null} work The commit, once started
  * @property {import('./generation-commit.js').GenerationCommitUndo|null} undo How to take the commit back
  * @property {boolean} journaled Listed in the owner's generation journal
- * @property {import('./sillybunny-notifications.js').ServerNotification|null} notification Tells the owner that the reply is in its chat
+ * @property {string} notificationId The entry that tells the owner that the reply is in its chat, or empty
  */
 
 export class ResumableGeneration {
@@ -310,7 +310,7 @@ export class ResumableGeneration {
             work: null,
             undo: null,
             journaled: true,
-            notification: null,
+            notificationId: '',
         };
         recordGeneration(user, this.id, plan);
         notifyChatWatchers(this.commit.handle, this.commit.chatKey);
@@ -387,7 +387,7 @@ export class ResumableGeneration {
                 });
                 if (result.committed) {
                     commit.undo = result.undo;
-                    commit.notification = notifyReplyReady(commit, reply.text);
+                    commit.notificationId = notifyReplyReady(commit, reply.text);
                     this.setCommitState('committed');
                 } else {
                     this.setCommitState('failed', result.reason);
@@ -454,12 +454,19 @@ export class ResumableGeneration {
                 });
             if (reverted) {
                 withdrawNotification(commit.handle, 'reply-ready', commit.chatKey);
-                commit.notification = null;
                 console.info(`Took back the commit of generation ${this.id}; its page ${outcome === 'claimed' ? 'saves the reply itself' : 'stopped it'}`);
                 this.setCommitState(outcome);
             }
         }
         return commit.state;
+    }
+
+    /**
+     * The list of the account decides whether the reply is still news, not this generation: another tab can have shown it.
+     * @returns {import('./sillybunny-notifications.js').ServerNotification|null}
+     */
+    getNewNotification() {
+        return getNewNotification(this.commit.user.profile, this.commit.notificationId);
     }
 
     /**
@@ -591,14 +598,15 @@ export class ResumableGeneration {
  * and a reply that the user stopped is no news.
  * @param {GenerationCommit} commit
  * @param {string} text
+ * @returns {string} The id of the entry, or empty
  */
 function notifyReplyReady({ plan, handle, chatKey, commitPartial }, text) {
     if (plan.chat.conversation || commitPartial || isChatOpen(handle, chatKey)) {
-        return null;
+        return '';
     }
     const { avatar = '', group = '' } = plan.chat;
     const preview = stripPreviewText(text.replace(LEADING_REASONING, '').slice(0, PREVIEW_SOURCE_LENGTH));
-    return raiseNotification(handle, 'reply-ready', { chat: plan.file, preview, avatar, group }, chatKey);
+    return raiseNotification(handle, 'reply-ready', { chat: plan.file, preview, avatar, group }, chatKey).id;
 }
 
 /**
@@ -957,11 +965,11 @@ router.post('/claim', async (request, response) => {
  * reply runs. It does not follow the chat by that, so the reply is still written as soon as it is done.
  */
 router.post('/outcome', (request, response) => {
-    const commit = findGeneration(request)?.commit;
-    if (!commit) {
+    const generation = findGeneration(request);
+    if (!generation?.commit) {
         return response.sendStatus(404);
     }
-    return response.send({ isRunning: IN_FLIGHT_COMMIT_STATES.has(commit.state), notification: commit.notification });
+    return response.send({ isRunning: IN_FLIGHT_COMMIT_STATES.has(generation.commit.state), notification: generation.getNewNotification() });
 });
 
 /**

@@ -99,6 +99,15 @@ export function openNotifications(profile) {
 }
 
 /**
+ * @param {{ handle: string, admin?: boolean }} profile
+ * @param {string} id
+ * @returns {ServerNotification|null} The entry, when the account has neither seen nor dismissed it and it still holds.
+ */
+export function getNewNotification(profile, id) {
+    return getEntriesFor(profile).find(entry => entry.notification.id === id && !entry.seenBy.has(profile.handle))?.notification ?? null;
+}
+
+/**
  * The user of the account has dismissed these entries. Another administrator still sees the ones of the shared list.
  * @param {{ handle: string, admin?: boolean }} profile
  * @param {string[]} ids

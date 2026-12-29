@@ -29,8 +29,10 @@ const CLAIM_RETRY_DELAYS_MS = Object.freeze([250, 1000, 2000]);
 const CLAIM_TIMEOUT_MS = 4000;
 /** A stream with no bytes for this long when the page becomes visible again gets reconnected. */
 const STALE_STREAM_MS = 5000;
-/** In the storage of the tab, so that only the page load that follows this one asks about these replies. */
+/** In the storage of the tab, so that only the page loads that follow this one ask about these replies. */
 const LEFT_REPLIES_KEY = 'sb_left_replies';
+/** A reply runs no longer than an hour. */
+const LEFT_REPLY_LIFETIME_MS = 60 * 60 * 1000;
 const SKIPPED_RESPONSE_HEADERS = new Set(['content-encoding', 'content-length', 'transfer-encoding']);
 
 /** @type {Map<string, ResumableRequest>} */
@@ -492,35 +494,48 @@ export function reconnectStaleGenerations(now = Date.now()) {
  * The page is unloading: chat replies go to the server, everything else is cancelled.
  */
 export function releaseActiveGenerations() {
-    const roleplayReplies = [];
+    const until = Date.now() + LEFT_REPLY_LIFETIME_MS;
+    const leftReplies = new Map(getLeftReplies().map(reply => [reply.id, reply]));
     for (const request of [...activeRequests.values()]) {
         if (!request.detach()) {
             request.cancel();
         } else if (!request.commitPlan.chat.conversation) {
-            roleplayReplies.push(request.id);
+            leftReplies.set(request.id, { id: request.id, until });
         }
     }
-    if (roleplayReplies.length) {
-        try {
-            sessionStorage.setItem(LEFT_REPLIES_KEY, JSON.stringify(roleplayReplies));
-        } catch {
-            // The notification centre still shows the reply.
+    keepLeftReplies([...leftReplies.values()]);
+}
+
+/** @param {{ id: string, until: number }[]} replies */
+function keepLeftReplies(replies) {
+    try {
+        if (replies.length) {
+            sessionStorage.setItem(LEFT_REPLIES_KEY, JSON.stringify(replies));
+        } else {
+            sessionStorage.removeItem(LEFT_REPLIES_KEY);
         }
+    } catch {
+        // The notification centre still shows the reply.
     }
 }
 
 /**
- * Takes the Roleplay replies that the page before this one, in the same tab, left to the server.
- * @returns {string[]} Generation ids
+ * The Roleplay replies that the pages before this one, in the same tab, left to the server. They stay until the page knows what
+ * became of them, because it can be reloaded, too.
+ * @param {number} [now]
+ * @returns {{ id: string, until: number }[]} Generation ids, and the time after which it is no use to ask
  */
-export function takeLeftReplies() {
+export function getLeftReplies(now = Date.now()) {
     try {
-        const ids = JSON.parse(sessionStorage.getItem(LEFT_REPLIES_KEY) ?? '[]');
-        sessionStorage.removeItem(LEFT_REPLIES_KEY);
-        return Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : [];
+        return JSON.parse(sessionStorage.getItem(LEFT_REPLIES_KEY) ?? '[]').filter(({ id, until }) => typeof id === 'string' && until > now);
     } catch {
         return [];
     }
+}
+
+/** @param {string} id Generation id */
+export function forgetLeftReply(id) {
+    keepLeftReplies(getLeftReplies().filter(reply => reply.id !== id));
 }
 
 /**
@@ -535,8 +550,8 @@ export function getActiveGenerationIds() {
  * cancels them on the server instead of leaving them to be written into the chat.
  */
 export function reattachActiveGenerations() {
-    takeLeftReplies();
     for (const request of activeRequests.values()) {
+        forgetLeftReply(request.id);
         request.detached = false;
     }
 }
