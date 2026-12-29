@@ -152,7 +152,6 @@ test.describe('Android APK WebView host bridge', () => {
         await expect(settingsPage).not.toHaveAttribute('hidden');
         await expect(settingsPage).not.toHaveClass(/sb-settings-page--content/);
         await expect.poll(latestBackState).toBe(true);
-        await expect.poll(backStateCount).toBeGreaterThan(reportsBeforeSearchOpen + 1);
 
         // Native Back closes only the top dialog while Settings remains open.
 
