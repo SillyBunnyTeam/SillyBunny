@@ -1841,6 +1841,15 @@ function setPullToReload(enabled, { persist = true } = {}) {
     updateThemePickerUi();
 }
 
+/** Loads the swipe back once the page is idle. A desktop makes no request for it. */
+function startSwipeBack() {
+    if (!isCoarseTouchDevice()) return;
+    const load = () => import('./sillybunny-swipe-back.js').then(({ initSwipeBack }) => initSwipeBack()).catch(error => {
+        console.warn('SillyBunny: Swipe back could not start.', error);
+    });
+    (window.requestIdleCallback?.bind(window) ?? (callback => window.setTimeout(callback, 1000)))(load, { timeout: 3000 });
+}
+
 // SillyBunny: Limit Content Width is a desktop setting. The clamp is the default and has no attribute; the unclamped view is one
 // attribute on the root, so turning it on or off restyles no more than that write does.
 function applyContentClampPreference() {
@@ -7699,6 +7708,7 @@ function initializeMobileShellUi() {
 
     document.documentElement.dataset.sbMobileUi = 'chat-bar';
     initializeMobileBottomBar();
+    startSwipeBack();
     applyMobileShellUiState();
 
     window.matchMedia(BOTTOM_BAR_COMPACT_QUERY).addEventListener('change', applyMobileShellUiState);
