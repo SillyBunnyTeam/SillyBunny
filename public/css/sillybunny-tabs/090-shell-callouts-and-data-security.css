@@ -173,6 +173,10 @@
     line-height: 1.4;
 }
 
+.sb-server-risk > .fa-solid {
+    color: var(--sb-color-warning);
+}
+
 .sb-import-note {
     font-variant-numeric: tabular-nums;
 }

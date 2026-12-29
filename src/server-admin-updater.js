@@ -330,6 +330,39 @@ export async function getRepositoryStatus() {
     return status;
 }
 
+/** A check that nobody waits for gives up on a slow network, because it holds back the user's own git tasks. */
+const UPDATE_CHECK_TIMEOUT_MS = 30_000;
+
+/**
+ * Looks for an update that this checkout can fast-forward to, and leaves the working tree alone.
+ * @returns {Promise<{ commit: string, changes: number, version: string }|null>} `version` is empty when it is the installed one. Null
+ *     without an update, and for a copy that does not update through Git.
+ */
+async function getAvailableUpdate() {
+    if (!commandExistsSync('git')) {
+        return null;
+    }
+    const git = simpleGit({ baseDir: serverDirectory, ...GIT_OPTIONS, timeout: { block: UPDATE_CHECK_TIMEOUT_MS } });
+    if (!await isGitRepository(git, hasOwnGitCheckout(serverDirectory))) {
+        return null;
+    }
+    const trackingBranch = toTrimmedString(await git.revparse(['--abbrev-ref', '@{u}']).catch(() => ''));
+    if (!trackingBranch) {
+        return null;
+    }
+    await git.fetch();
+    const [ahead, behind] = (await git.raw(['rev-list', '--left-right', '--count', `HEAD...${trackingBranch}`])).trim().split(/\s+/).map(Number);
+    if (ahead > 0 || !(behind > 0)) {
+        return null;
+    }
+    const [commit, version] = await Promise.all([
+        git.revparse([trackingBranch]),
+        git.show([`${trackingBranch}:package.json`]).then(text => String(JSON.parse(text).version ?? '')).catch(() => ''),
+    ]);
+    const { pkgVersion } = await getVersion();
+    return { commit: toTrimmedString(commit), changes: behind, version: version === pkgVersion ? '' : version };
+}
+
 function isSafeGitBranchName(branch) {
     if (!branch || branch.startsWith('-') || branch.startsWith('/') || branch.endsWith('/') || branch.endsWith('.')) {
         return false;
@@ -403,6 +436,16 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
         holdGitGateForRestart();
         scheduleRestart(response, options);
     };
+
+    // The page of an administrator asks once a day. It asks again later when a git task runs or GitHub cannot be reached.
+    router.post('/available-update', requireAdminMiddleware, exclusiveGitRun(async (_request, response) => {
+        try {
+            response.json({ update: await getAvailableUpdate() });
+        } catch (error) {
+            console.warn('Could not look for a SillyBunny update:', error.message);
+            response.sendStatus(502);
+        }
+    }));
 
     router.post('/update', requireAdminMiddleware, exclusiveGitRun(async (_request, response) => {
         let git = null;

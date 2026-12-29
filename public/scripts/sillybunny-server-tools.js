@@ -4,6 +4,7 @@ import { loadListEditorStyles } from './sillybunny-editor/list-shell.js';
 import { createButtonRow, createPropertyRow, createRow, createSpinRow, createSwitchRow, createTextAreaField } from './sillybunny-editor/rows.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { createDataSecurityGroup } from './sillybunny-data-security.js';
+import { isUpdateCheckOn, setUpdateCheckOn } from './sillybunny-install-notice.js';
 import { t } from './i18n.js';
 
 const SB_CONSOLE_LOG_LIMIT = 260;
@@ -643,6 +644,25 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
         refs.statusRows.push(stat);
     }
 
+    /** Puts a note at the top of the page for each risk that the administrator's settings leave open. */
+    async function refreshSecurityNotes() {
+        const refs = getServerAdminRefs();
+        const { networkOpen, csrfDisabled, accountsWithoutPassword: count } = await requestServerAdmin('/api/server-admin/security-risks');
+        const notes = [
+            networkOpen && [t`Network protection is off`, t`Anyone on the network can currently open SillyBunny!`],
+            csrfDisabled && [t`CSRF protection is off`, t`Other websites can send requests to this server!`],
+            count > 0 && [t`${count} accounts have no password`, t`Anyone can sign into unprotected accounts without password authentication!`],
+        ].filter(Boolean);
+        refs.securityNotes.splice(0).forEach(note => note.destroy());
+        for (const [label, subtitle] of notes) {
+            const icon = createElement('i', { className: 'fa-solid fa-triangle-exclamation', attrs: { 'aria-hidden': 'true' } });
+            const note = createRow({ label, subtitle, field: 'security-note', prefix: icon });
+            note.row.classList.add('sb-server-risk');
+            refs.securityNotes.push(note);
+        }
+        refs.statusGrid.prepend(...refs.securityNotes.map(note => note.row));
+    }
+
     function updateServerConfigDirtyState() {
         const state = getServerAdminState();
         const refs = getServerAdminRefs();
@@ -778,6 +798,7 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
         refs.updateButton.dataset.sbCanUpdate = String(Boolean(updateMode));
         refs.updateButton.dataset.sbUpdateMode = updateMode;
         refs.updateButton.hidden = !isGitInstall;
+        refs.updateCheckRow.row.hidden = !isGitInstall;
         getServerButtonLabel(refs.refreshButton).textContent = isGitInstall ? 'Check for Updates' : 'Refresh Status';
 
         // SillyBunny: Docker and non-Git copies have no in-app updater; the note explains how they update instead.
@@ -1028,6 +1049,9 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
             refs.configState.dataset.state = 'loading';
         }
 
+        if (!thumbnailsOnly) {
+            void refreshSecurityNotes().catch(error => console.warn('Could not read the security risks of the server:', error));
+        }
         const statusPromise = thumbnailsOnly ? null : requestServerAdmin('/api/server-admin/status');
         const configPromise = shouldLoadConfig ? requestServerAdmin('/api/server-admin/config/get') : null;
         const thumbnailPromise = shouldLoadThumbnails
@@ -1614,13 +1638,21 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
         const updateSection = createServerSection('Updates & Restart', t`Updates use Git and only run when the repository can fast-forward cleanly.`, 'updates-restart');
         const autoStashCheckbox = createElement('input', { attrs: { type: 'checkbox', id: 'auto_stash_before_pull', 'aria-label': 'Auto-Stash Local Changes Before Pulling' } });
         const autoStashRow = createSwitchRow({ label: 'Auto-Stash Local Changes Before Pulling', field: 'auto-stash', input: autoStashCheckbox });
+        const updateCheckRow = createSwitchRow({
+            label: t`Check for updates`,
+            subtitle: t`Checks for new updates from SillyBunny’s GitHub once per day`,
+            field: 'update-check',
+            id: 'sb-update-check',
+            checked: isUpdateCheckOn(),
+            onChange: setUpdateCheckOn,
+        });
         const refreshButton = createServerButtonRow('Check for Updates', 'check-for-updates', () => refreshServerAdminPanel());
         const updateButton = createServerButtonRow('Update & Restart', 'update-restart', handleServerAdminUpdate);
         const restartButton = createServerButtonRow('Restart Server', 'restart-server', handleServerAdminRestart);
         const updateNote = createServerStatusRow('Git fast-forward updates restart automatically once they finish.');
         const updateOutput = createElement('pre', { className: 'sb-server-output' });
         updateOutput.hidden = true;
-        updateSection.append(autoStashRow, refreshButton, updateButton, restartButton, updateNote, updateOutput);
+        updateSection.append(updateCheckRow, autoStashRow, refreshButton, updateButton, restartButton, updateNote, updateOutput);
 
         const thumbnailSection = createServerSection(t`Quality`, 'Set thumbnail format, quality, and generated sizes without hand-editing config.yaml.', 'thumbnail-quality', undefined, ['Thumbnail Quality']);
         const thumbnailEnabled = createElement('input', { attrs: { type: 'checkbox', 'aria-label': 'Generate Thumbnails' } });
@@ -1684,6 +1716,8 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
             statusPill,
             statusGrid: statusSection.group,
             statusRows: [],
+            /** @type {{ row: HTMLElement, destroy: () => void }[]} */
+            securityNotes: [],
             statusNote,
             installLink,
             refreshButton,
@@ -1693,6 +1727,7 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
             updateOutput,
             autoStashCheckbox,
             autoStashRow,
+            updateCheckRow,
             thumbnailEnabled,
             thumbnailEnabledRow,
             thumbnailFormat,

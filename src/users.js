@@ -174,6 +174,20 @@ function logSecurityAlert(message) {
 }
 
 /**
+ * SillyBunny: the risks that the console warns of at each start, for a note on the Server page while they last.
+ * @returns {Promise<{ networkOpen: boolean, csrfDisabled: boolean, accountsWithoutPassword: number }>}
+ */
+export async function getSecurityRisks() {
+    const { listen, basicAuthMode, whitelistMode, disableCsrf } = globalThis.COMMAND_LINE_ARGS;
+    const users = listen && ENABLE_ACCOUNTS ? await getAllEnabledUsers() : [];
+    return {
+        networkOpen: Boolean(listen && !ENABLE_ACCOUNTS && !basicAuthMode && !whitelistMode),
+        csrfDisabled: Boolean(disableCsrf),
+        accountsWithoutPassword: users.filter(user => !user.password).length,
+    };
+}
+
+/**
  * Verifies the security settings and prints warnings if necessary
  * @returns {Promise<void>}
  */

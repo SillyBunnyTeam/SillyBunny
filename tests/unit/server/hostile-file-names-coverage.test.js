@@ -106,6 +106,8 @@ const NO_NAME_INPUT = {
 
     'POST /api/server-admin/install-type': 'reports the install',
     'POST /api/server-admin/status': 'reports the install',
+    'POST /api/server-admin/security-risks': 'reports settings',
+    'POST /api/server-admin/available-update': 'a git operation on the install',
     'POST /api/server-admin/config/get': 'reads the config file',
     'POST /api/server-admin/config/save': 'writes the config file',
     'POST /api/server-admin/config/chat-completions/get': 'reads the config file',
