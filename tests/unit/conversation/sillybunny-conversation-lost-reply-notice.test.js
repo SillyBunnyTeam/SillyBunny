@@ -62,6 +62,15 @@ describe('the notice of a lost reply', () => {
         expect(typeof globalThis.toastr.live[0].message).toBe('string');
     });
 
+    // The notification centre keeps the newest message about a thing, and reads the thing from `about`.
+    test.each([['with Regenerate', () => jest.fn()], ['without an action', () => null]])('two lost replies of one chat stay two messages, and each comes once (%s)', (_name, regenerate) => {
+        for (const id of ['lost-1', 'lost-2', 'lost-1']) {
+            showLostReplyNotice({ item: { ...item, id }, regenerate: regenerate() });
+        }
+        expect(globalThis.toastr.lines()).toEqual([LOST, LOST]);
+        expect(globalThis.toastr.live.map(({ options }) => options.about)).toEqual(['lost-reply:lost-2', 'lost-reply:lost-1']);
+    });
+
     test('opens its own conversation and chat, then asks for the reply once, and goes', async () => {
         const regenerate = [jest.fn(async () => true), jest.fn(async () => true)];
         chatName = (conversationId, chatId) => `${conversationId} ${chatId}`;
