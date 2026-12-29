@@ -127,6 +127,7 @@ test.describe('Android APK WebView host bridge', () => {
             const states = window.__androidHostMessages.filter(m => m.t === 'backState');
             return states.length > 0 ? states[states.length - 1].canDismiss : null;
         });
+        const backStateCount = () => page.evaluate(() => window.__androidHostMessages.filter(m => m.t === 'backState').length);
         const sendNativeBack = () => page.evaluate(() => {
             const before = window.__androidHostMessages.filter(m => m.t === 'backResult').length;
             window.__androidHostDeliver({ t: 'back' });
@@ -135,12 +136,13 @@ test.describe('Android APK WebView host bridge', () => {
         });
 
         // 2. An unnamed Settings open starts on its list; Back closes the page.
-        await page.evaluate(() => window.SillyBunnyShell.openTab('left'));
+        await page.locator('#sb-left-shell-toggle').click();
         const settingsPage = page.locator('#sb-settings-page');
         await expect(settingsPage).not.toHaveAttribute('hidden');
         await expect(settingsPage).not.toHaveClass(/sb-settings-page--content/);
         await expect.poll(latestBackState).toBe(true);
 
+        const reportsBeforeSearchOpen = await backStateCount();
         await page.locator('#sb-settings-search-toggle').click();
         await expect(page.locator('#sb-settings-search-row')).toHaveClass(/is-expanded/);
         await expect.poll(latestBackState).toBe(true);
@@ -150,6 +152,7 @@ test.describe('Android APK WebView host bridge', () => {
         await expect(settingsPage).not.toHaveAttribute('hidden');
         await expect(settingsPage).not.toHaveClass(/sb-settings-page--content/);
         await expect.poll(latestBackState).toBe(true);
+        await expect.poll(backStateCount).toBeGreaterThan(reportsBeforeSearchOpen + 1);
 
         // Native Back closes only the top dialog while Settings remains open.
 

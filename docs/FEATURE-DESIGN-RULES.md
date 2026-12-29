@@ -42,6 +42,8 @@ The layers and the order of the top bar are in [The Layered Shell](PRODUCT.md#th
 
 ### Settings Pages
 
+- **Phone opening and return:** An unnamed open shows the section's page list on the first visit after load, then restores the last pane separately for Backend, Customize and Characters. A named page opens the content pane; Back returns to the list, and Close exits Settings.
+
 Customize has at most 13 pages, at most 5 in each category. A separator divides the categories on desktop and phone. The categories have no headings and the separators hide during a search.
 
 - **App:** Appearance, Backgrounds & Effects, Interface, Bars & Panels.

@@ -123,7 +123,7 @@ test('phone Settings opens each section on its own remembered pane', async ({ pa
     await expect(settings).not.toHaveClass(/sb-settings-page--content/);
     await page.locator('#sb-settings-tab-list .sb-settings-tab[aria-selected="true"]').click();
     await expect(settings).toHaveClass(/sb-settings-page--content/);
-    await page.locator('#sb-settings-close').click();
+    await page.locator('#sb-settings-sidebar-close').click();
     await expect(settings).toHaveAttribute('hidden', '');
 
     await page.locator('#sb-right-shell-toggle').click();
@@ -144,6 +144,21 @@ test('phone Settings opens each section on its own remembered pane', async ({ pa
     await page.locator('#sb-character-toggle').click();
     await expect(settings).not.toHaveClass(/sb-settings-page--content/);
     await expect(page.locator('#sb-settings-back')).toHaveAttribute('aria-label', 'Back to Characters');
+});
+
+test('desktop opening a page does not preselect the mobile content pane', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'Desktop pane state must not seed mobile memory.');
+    await bootApp(page, { writes: 'stubbed' });
+    const settings = page.locator('#sb-settings-page');
+
+    await page.locator('#sb-left-shell-toggle').click();
+    await page.locator('#sb-settings-tab-list .sb-settings-tab[aria-selected="true"]').click();
+    await page.locator('#sb-settings-close').click();
+    await expect(settings).toHaveAttribute('hidden', '');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('#sb-left-shell-toggle').click();
+    await expect(settings).not.toHaveClass(/sb-settings-page--content/);
 });
 
 test('desktop Characters settings page opens from its top-bar trigger', async ({ page, isMobile }) => {

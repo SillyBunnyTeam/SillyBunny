@@ -439,6 +439,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-27, personas list rework. |
 | Owner | UI shell integrator. |
 
+### `public/index.html` - Settings Back label
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`#sb-settings-back` accessible-name seed] |
+| Area | Back control in the mobile Settings content header. |
+| Divergence reason | The Settings page is SillyBunny-owned. Its Back control names the active section so the accessible name and tooltip identify the destination. |
+| Target seam | `buildSettingsPageFor()` in `public/scripts/sillybunny-tabs.js`. |
+| Adapter shape | The marked button keeps a static Backend accessible-name seed; `buildSettingsPageFor()` sets both `aria-label` and `title` to the translated section name. |
+| Protecting tests | `tests/foundation/shell-navigation.e2e.js` (Backend, Customize and Characters labels). |
+| Validation | 2026-12-29: root lint and foundation navigation checks. |
+| Rollback path | Restore the old Settings Navigation label and remove the `buildSettingsPageFor()` assignments. No stored data changes. |
+| Last reviewed | 2026-12-29, mobile Back navigation. |
+| Owner | UI shell integrator. |
+
 ### `public/scripts/tags.js` and `public/scripts/personas.js` - favorites and tags of personas
 
 | Field | Value |
