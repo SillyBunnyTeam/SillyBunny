@@ -1,5 +1,6 @@
 /* global globalThis */
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 const appendConversationMessage = jest.fn();
 const addConversationReminder = jest.fn();
@@ -29,6 +30,7 @@ const onServerOwnedReplyMissing = jest.fn((listener) => {
 });
 let currentMainApi = 'openai';
 
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/script.js', () => ({
     characters: [{ avatar: 'char.png', name: 'Aster' }],
     generateRaw,
@@ -57,7 +59,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 }));
 const confirmConversationAction = jest.fn(async () => true);
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/dialogs.js', () => ({ confirmConversationAction }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/personas.js', () => ({ getConnectionProfiles }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/personas.js', () => ({ getConnectionProfiles, getMainConnectionName: () => 'Main' }));
 await jest.unstable_mockModule('../../../public/scripts/resumable-generation.js', () => ({ onServerOwnedReplyMissing, registerGenerationCommitPlan, settleGenerationCommit }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/prompt.js', () => ({
     buildConversationPromptMessages,

@@ -5,16 +5,18 @@ import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 
 const selectConversation = jest.fn();
+const openConversationDetails = jest.fn();
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/script.js', () => ({ getRequestHeaders: () => ({}) }));
 await jest.unstable_mockModule('../../../public/scripts/request-compression.js', () => ({ compressRequest: async init => init }));
 
 await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ playMessageSound: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/lazy-parts.js', () => ({ selectConversation }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/chrome.js', () => ({ openConversationDetails }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/settings-store.js', () => ({ getSettings: () => ({}) }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
     clearLegacyConversationUnreadStorage: () => 0,
-    getCharacterForAvatar: () => null,
+    getCharacterForAvatar: avatar => ({ avatar, name: 'Nova' }),
     getConversationGroupIdForAvatar: () => '',
     getConversationKey: () => ADDRESS.conversationId,
     getConversationName: () => 'Nova',
@@ -26,9 +28,10 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 
 const { conversationData } = await import('../../../public/scripts/sillybunny-conversation/conversation-data-browser.js');
 
-const { installConversationDataNotices, notifyNewConversationMessage } = await import('../../../public/scripts/sillybunny-conversation/notifications.js');
+const { installConversationDataNotices, notifyNewConversationMessage, reportMissedReminder } = await import('../../../public/scripts/sillybunny-conversation/notifications.js');
 
 const ADDRESS = { conversationId: 'conv_1_direct01', chatId: 'main' };
+const REMINDER = { id: 'rem_1', avatar: 'Nova.png', chatId: 'main', text: 'water the plants', triggerAt: new Date(2026, 0, 2, 9, 30).getTime(), fired: false, skippedAt: 1 };
 const UNSAVED = 'error | Your conversation with Nova could not be saved | Check the server connection and keep this page open until the chat saves';
 const UNDONE = 'error | Your changes to the conversation with Nova were undone | Saving them would have removed most of its messages';
 const NO_LIST = 'error | Conversations are not available | Loading is tried again automatically.';
@@ -41,7 +44,7 @@ function serve() {
     const messages = [{ name: 'Nova', mes: 'Hi', is_user: false, id: 'm1', extra: {} }];
     answers.set('/list', [200, {
         conversations: [{
-            id: ADDRESS.conversationId, kind: 'direct', personaId: 'user.png', characters: ['Nova.png'], activeChatId: 'main', reminders: [],
+            id: ADDRESS.conversationId, kind: 'direct', personaId: 'user.png', characters: ['Nova.png'], activeChatId: 'main', reminders: [REMINDER],
             chats: [{ id: 'main', name: 'Main', unread: 0, messageCount: 1 }], unread: 0, createdAt: 1, updatedAt: 1,
         }],
     }]);
@@ -138,6 +141,27 @@ describe('what the user hears of the conversations of the page', () => {
         expect(selectConversation).toHaveBeenCalledWith('Nova.png', expect.objectContaining({ showToast: false }));
 
         await conversationData.markRead(ADDRESS);
+        await jest.advanceTimersByTimeAsync(0);
+        expect(toastr.live).toEqual([]);
+    });
+
+    test('a reminder that was given up raises one notification that opens the reminders, and goes when it is delivered late', async () => {
+        const view = conversationData.get(ADDRESS.conversationId);
+        reportMissedReminder(view, REMINDER);
+        expect(toastr.live).toHaveLength(1);
+        const [{ type, title, text, options }] = toastr.live;
+        expect([type, title]).toEqual(['error', 'Reminder from Nova could not be delivered']);
+        expect(text).toMatch(/^“water the plants” was due at .*9:30/);
+
+        selectConversation.mockResolvedValueOnce(true);
+        options.onclick();
+        await jest.advanceTimersByTimeAsync(0);
+        expect(openConversationDetails).toHaveBeenCalledWith(ADDRESS.conversationId, { page: 'behaviour' });
+
+        conversationData.patchReminder(view.id, REMINDER.id, { attempts: 5 });
+        await jest.advanceTimersByTimeAsync(0);
+        expect(toastr.live).toHaveLength(1);
+        conversationData.patchReminder(view.id, REMINDER.id, { fired: true });
         await jest.advanceTimersByTimeAsync(0);
         expect(toastr.live).toEqual([]);
     });

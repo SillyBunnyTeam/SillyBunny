@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 import { createI18nMock } from '../../support/util/i18n-mock.js';
+import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 import http from 'node:http';
 import express from 'express';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
@@ -136,6 +137,7 @@ async function importGenerationAndPromptHarness({
         composeConversationPersonaDescription: jest.fn(() => ''),
         getAvailabilityCopy: jest.fn(() => ({ label: 'Online' })),
         getConnectionProfiles: jest.fn(() => profiles),
+        getMainConnectionName: () => 'Main',
         getConversationPersonaName: jest.fn(() => 'Alex'),
         getUserPersonaStatus: jest.fn(() => ''),
         getUserStatus: jest.fn(() => 'online'),
@@ -365,6 +367,35 @@ describe('conversation mode scoped connection profile', () => {
         expect(harness.getActiveApiResponseLength).toHaveBeenCalledWith(0);
         expect(harness.generateRaw).toHaveBeenCalledWith(expect.objectContaining({ responseLength: 250 }));
         expect(warnSpy).toHaveBeenCalled();
+    });
+
+    test('a chat that goes to the main connection in place of its profile raises one notification, which goes when the profile works again', async () => {
+        const harness = await importGenerationAndPromptHarness();
+        const notUsed = name => `warning | Connection profile “${name}” was not used | Conversation mode sent your chat to Main instead`;
+        const send = name => harness.generation.generateConversationRaw({ prompt: 'hello' }, { connection_profile: name });
+        const toastr = globalThis.toastr = createToastrRecorder();
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+        await send('Scoped Profile');
+        await send('');
+        expect(toastr.live).toEqual([]);
+
+        for (let attempt = 0; attempt < 2; attempt++) {
+            harness.cmrsSendRequest.mockRejectedValueOnce(new Error('profile down'));
+            await send('Scoped Profile');
+            expect(toastr.lines()).toEqual([notUsed('Scoped Profile')]);
+        }
+        await send('Scoped Profile');
+        expect(toastr.live).toEqual([]);
+
+        await send('Deleted Profile');
+        expect(toastr.lines()).toEqual([notUsed('Deleted Profile')]);
+        toastr.live.length = 0;
+
+        // The main connection is this profile, so the chat went where the user wanted it.
+        await send('Main');
+        expect(toastr.live).toEqual([]);
+        delete globalThis.toastr;
     });
 
     test('reply generation and memory summary both use the scoped generateConversationRaw path', async () => {

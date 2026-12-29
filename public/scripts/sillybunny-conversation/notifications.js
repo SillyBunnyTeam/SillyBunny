@@ -292,6 +292,43 @@ export function notifyNewConversationMessage(avatar, message, shouldNotify, { ch
     showMessageNotice(avatar, message, { chatId, groupId, personaId });
 }
 
+const reminderNoticeOf = reminderId => `conversation-reminder:${reminderId}`;
+/** The reminders that were given up while this page was open, with their conversations. @type {Map<string, string>} */
+const missedReminders = new Map();
+
+async function openReminders({ id, kind, personaId, characters }) {
+    const isGroup = kind === 'group';
+    const avatar = characters.find(member => getCharacterForAvatar(member)) ?? '';
+    if (await openConversationFromNotification(avatar, { groupId: isGroup ? id : null, personaId })) {
+        const { openConversationDetails } = await import('./chrome.js');
+        await openConversationDetails(id, { page: 'behaviour' });
+    }
+}
+
+/** Tells the user about a reminder that no further try will deliver. */
+export function reportMissedReminder(view, reminder) {
+    const name = (reminder.avatar && getCharacterForAvatar(reminder.avatar)?.name) || getConversationName(view.id);
+    const time = new Date(reminder.triggerAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+    raiseNotice(reminderNoticeOf(reminder.id), {
+        type: 'error',
+        title: t`Reminder from ${name} could not be delivered`,
+        text: t`“${reminder.text}” was due at ${time}`,
+        onclick: () => openReminders(view),
+    });
+    missedReminders.set(reminder.id, view.id);
+}
+
+/** A reply that the server wrote can still deliver a reminder after it was given up, and the user can delete the reminder. */
+function withdrawSettledReminderNotices() {
+    for (const [reminderId, conversationId] of missedReminders) {
+        const reminder = conversationData.get(conversationId)?.reminders.find(item => item.id === reminderId);
+        if (!reminder || reminder.fired) {
+            missedReminders.delete(reminderId);
+            withdrawNotice(reminderNoticeOf(reminderId));
+        }
+    }
+}
+
 /** The list is read again every few seconds while it fails, and the user is told once until it is back. */
 let isListMissing = false;
 const LIST_NOTICE = 'conversation-list';
@@ -333,6 +370,7 @@ function showDataEvent(event) {
         withdrawNotice(saveNoticeOf(event.address));
     } else if (event.type === 'list') {
         withdrawReadMessageNotices();
+        withdrawSettledReminderNotices();
     } else if (event.type === 'conflict') {
         // The page has merged the server's chat with its own, and what is left to save is saved again.
         withdrawNotice(saveNoticeOf(event.address));
