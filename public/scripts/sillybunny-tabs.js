@@ -442,9 +442,9 @@ function toggleNotificationCentre({ keyboard = false, returnFocusTo = null } = {
         () => loadControllerOrReport(() => Promise.all([notificationCentreLoader.load(), loadPanelStylesheets('notification-centre')]).then(([centre]) => centre), 'Notifications'),
         (centre, latest) => {
             // A window that a key has opened meanwhile would cover it.
-            if (latest === notificationCentreRequest && !getTopmostDialog()) centre.open({ keyboard, returnFocusTo });
+            if (latest.request === notificationCentreRequest && !getTopmostDialog()) centre.open(latest.how);
         },
-        { arg: request, hold: () => holdUntilGivenUp(forgetNotificationCentreRequest) },
+        { arg: { request, how: { keyboard, returnFocusTo } }, hold: () => holdUntilGivenUp(forgetNotificationCentreRequest) },
     );
 }
 

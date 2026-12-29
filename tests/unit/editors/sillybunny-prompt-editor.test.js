@@ -362,7 +362,7 @@ describe('Prompt editor item menu', () => {
         expect(fixToastrForDialogs).toHaveBeenCalledTimes(1);
     });
 
-    test('Undo takes away its own message, also from the notification centre, and the next removal takes the message before it', async () => {
+    test('Undo leaves the message to the press on its button, and the next removal takes the message before it', async () => {
         const column = await mountEditor();
         const removeFirst = async () => {
             openActionMenu.mockClear();
@@ -381,9 +381,8 @@ describe('Prompt editor item menu', () => {
         // Its banner is over, and the notification centre keeps it.
         onHidden();
         body.querySelector('button').click();
-        expect(global.toastr.clear.mock.calls).toEqual([[first, { force: true }]]);
+        expect(global.toastr.clear).not.toHaveBeenCalled();
 
-        global.toastr.clear.mockClear();
         await removeFirst();
         expect(global.toastr.clear.mock.calls).toEqual([[first, { force: true }]]);
     });

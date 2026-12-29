@@ -550,20 +550,18 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         if (activeToast) toastr.clear(activeToast, { force: true });
         const body = element('div', '', message);
         if (undo) {
+            // A press on the button of a toast takes the toast away.
             body.append(button(t`Undo`, null, () => {
                 run(undo);
-                // The message can be pressed when a later one has taken its place, or from the notification centre.
-                toastr.clear(shown, { force: true });
                 synchronize();
             }));
         }
-        const shown = toastr.info(body, '', {
+        activeToast = toastr.info(body, '', {
             timeOut: 5000,
             escapeHtml: false,
             // A per-toast onHidden replaces the global one, which keeps the toast container alive inside open dialogs.
             onHidden: fixToastrForDialogs,
         });
-        activeToast = shown;
     }
 
     function orderedIds() {
