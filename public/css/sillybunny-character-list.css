@@ -381,6 +381,12 @@
     margin: 0;
 }
 
+/* Upstream .avatar transitions every property, so clear it here to resize list and grid avatars immediately. */
+.sb-character-list .ds-entity-row__avatar,
+.sb-character-list .ds-entity-row__avatar > .avatar {
+    transition: none;
+}
+
 .sb-character-list .ds-entity-row.entity_block > .ds-entity-row__avatar {
     display: flex;
     align-items: center;
@@ -586,6 +592,8 @@ body .sb-character-list[data-grid='true'] :is(#rm_print_characters_block, .sb-pe
     max-width: none;
     height: auto;
     min-height: 190px;
+    /* Override toggle-dependent.css overflow: hidden because Gecko drops padding-block for one frame when a scroll container returns to content-visibility: auto. */
+    overflow: clip;
     contain-intrinsic-size: auto 242px;
     padding: 12px;
     border: 1px solid var(--sb-shell-border);

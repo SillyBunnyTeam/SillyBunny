@@ -267,6 +267,19 @@ describe('openDialog structure', () => {
         expect(openActionMenu).toHaveBeenCalledWith(expect.objectContaining({ sections, title: 'Things', bounds: dialog.surface }));
     });
 
+    test('the header menu button passes keyboard true on keyboard activation and false on pointer click', () => {
+        const sections = [{ items: [] }];
+        const dialog = openDialog({ title: 'T', menu: () => sections, menuLabel: 'Things' });
+        const button = dialog.header.querySelector('.sb-dialog__menu');
+
+        button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
+        expect(openActionMenu).toHaveBeenLastCalledWith(expect.objectContaining({ sections, title: 'Things', bounds: dialog.surface, keyboard: true }));
+
+        button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        expect(openActionMenu).toHaveBeenLastCalledWith(expect.objectContaining({ sections, title: 'Things', bounds: dialog.surface, keyboard: false }));
+        dialog.forceClose();
+    });
+
     test('explicit action: Cancel at the start, suggested affirmative at the end, no Close; extras in a bottom bar', () => {
         const dialog = openDialog({ title: 'T', responses: {
             affirmative: { id: 'save', label: 'Save', enabled: false },
