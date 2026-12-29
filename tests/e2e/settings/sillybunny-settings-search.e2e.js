@@ -1,10 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { fetchJsonOrSkip } from '../../support/helpers/route-fetch.js';
 import { showSettingsSidebar } from '../../support/helpers/settings-phone-pane.js';
-import { applyWelcomeSettings } from '../../support/helpers/welcome-dialog.js';
 import { waitForFocusInside } from '../../support/helpers/overlay-focus.js';
 import { openPage } from '../../support/app/open.js';
-import { bootApp } from '../../support/app/boot.js';
+import { bootSettingsPage } from '../../support/helpers/settings-test-boot.js';
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
@@ -16,39 +14,8 @@ const CLEAR_BUDGET_MS = 100;
 const HIGHLIGHT_NAME = 'sb-settings-search-text';
 
 async function loadApp(page, baseURL, { viewport }) {
-    const origin = new URL(baseURL).origin;
     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(new URL(baseURL).hostname);
-    let version = Date.now();
-    const readEndpoints = new Set([
-        '/api/characters/all', '/api/characters/chats', '/api/groups/all', '/api/backgrounds/all',
-        '/api/avatars/get', '/api/stats/get', '/api/secrets/read', '/api/users/me',
-    ]);
-    await page.setViewportSize({ width: viewport.width, height: viewport.height });
-    await page.route('**/*', async route => {
-        const request = route.request();
-        const url = new URL(request.url());
-        if (url.origin !== origin) return route.abort();
-        if (url.pathname === '/api/extensions/discover') {
-            const extensions = await fetchJsonOrSkip(route);
-            if (!extensions) return;
-            return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
-        }
-        if (readEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.fallback();
-        if (url.pathname.startsWith('/api/backends/')) return route.fulfill({ json: { data: [] } });
-        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) {
-            return route.fulfill({ json: url.pathname === '/api/settings/save' ? { version: ++version } : {} });
-        }
-        return route.fallback();
-    });
-    await bootApp(page, {
-        writes: 'real',
-        settings: (settings, answer) => {
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings.power_user.auto_connect = false;
-            answer.request_compression = { ...answer.request_compression, enabled: false };
-        },
-    });
+    await bootSettingsPage(page, baseURL, { viewport });
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));
 }
 
