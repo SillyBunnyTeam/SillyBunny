@@ -79,6 +79,10 @@ const FOUND = {
     'a banner under a finger left once the focus had gone from it': [
         { do: 'raise', type: 'error', text: 'same', onclick: true }, { do: 'touch', card: 0 }, { do: 'focus', card: 0 }, { do: 'blur' }, { do: 'wait', ms: 9000 },
     ],
+    'a replaced banner stayed once a dialog had taken the focus from it': [
+        { do: 'raise', type: 'error', text: 'other', timeOut: 60_000, about: 'x' }, { do: 'focus', card: 0 }, { do: 'raise', type: 'error', text: 'same', about: 'x' },
+        { do: 'dialog', open: true }, { do: 'wait', ms: 300 },
+    ],
     'the caller got a card back that had its button already': [
         { do: 'raise', type: 'error', text: 'same', about: 'x', late: 'message' }, { do: 'raise', type: 'error', text: 'same', about: 'x' },
     ],

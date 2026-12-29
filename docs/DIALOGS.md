@@ -324,6 +324,8 @@ The list under the top bar's title is a surface of its own. What it looks like i
   card has no Dismiss.
   - Write how far the work is on the card, as a number from 0 to 1: `$toast.attr('data-sb-progress', done / all)`. Without it the
     centre reads a text such as "13/40" or "33%".
+  - Work without a toast, such as a reply that is being written, calls `syncWork(key, work)` (`sillybunny-running-work.js`) with
+    what runs now, or with null, as often as that may have changed. Load the module with `import()` when the work starts.
   - `stays: true` marks a message that is no work, because it asks something or covers the page. It stays on screen.
   - `canDismiss: true` gives the card a Dismiss. It is for a call whose end depends on a user's script. A third-party extension's
     card has it without the option; `readCaller()` knows the extension by its address.

@@ -92,6 +92,7 @@ export function randomSequence(seed, length) {
         [0.5, () => ({ do: 'burst', count: 10 + Math.floor(random() * 30), ...(chance(0.3) && { timeOut: 0 }) })],
         [0.5, () => ({ do: 'reduceMotion', on: chance(0.6) })],
         [2, () => ({ do: 'progress', card: card(), share: pick(['0', '0.25', '0.5', '1', 'half']) })],
+        [1, () => ({ do: 'source', key: pick(['a', 'b']), runs: chance(0.6), hasRing: chance(0.5) })],
         [1.5, () => ({ do: 'dialog', open: chance(0.5), ...(chance(0.3) && { torn: true }) })],
     ];
     const total = others.reduce((sum, [weight]) => sum + weight, 0);
@@ -463,6 +464,20 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
             call.share = share;
             call.element.dataset.sbProgress = share;
         },
+        /** Work without a toast: its source alone says when it ends. */
+        source({ key: name, runs, hasRing }) {
+            const known = world.sources.get(name);
+            if (!runs) {
+                known?.end();
+                world.sources.delete(name);
+                return;
+            }
+            const card = known?.card ?? Object.assign(document.createElement('div'), { className: 'toast' });
+            const source = known ?? { card, ...harness.toastQueue.addWork(card, name) };
+            source.hasRing = hasRing;
+            source.update({ hasRing });
+            world.sources.set(name, source);
+        },
         /** A dialog can be closed first or taken out of the page as it is, with the messages that are in it. */
         async dialog({ open, torn }) {
             const shown = dialog();
@@ -553,6 +568,10 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
             const stale = !world.isMoving && world.calls.find(call => isWork(call) && call.ended && call.place !== 'gone');
             return stale && `call ${stale.number}, ended by its ${stale.ended}, is ${stale.place}`;
         },
+        'work without a toast has its card for as long as its source says': () => {
+            const lost = [...world.sources].find(([, { card }]) => !store().workshop.contains(card));
+            return lost && `the card of ${lost[0]} is not there`;
+        },
         'the banner of running work leaves by itself': () => {
             const stuck = world.calls.find(({ lingered }) => lingered > LONGEST_TURN);
             return stuck && `call ${stuck.number} has been on screen for ${stuck.lingered} ms`;
@@ -563,7 +582,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         },
         'the ring stands for the work that runs, and for how far it is': () => {
             if (world.isMoving) return null;
-            const works = world.calls.filter(call => isWork(call) && call.place !== 'gone');
+            const works = [...world.calls.filter(call => isWork(call) && call.place !== 'gone'), ...[...world.sources.values()].filter(({ hasRing }) => hasRing)];
             const shares = works.map(({ share }) => Number(share ?? NaN));
             const share = works.length > 0 && !shares.some(Number.isNaN) ? shares.reduce((sum, value) => sum + value, 0) / works.length : null;
             const { running } = store();
@@ -667,6 +686,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         const stuck = world.calls.find(call => takesPlace(call) && ['screen', 'waiting', 'leaving', 'hidden'].includes(call.place));
         if (stuck) return `every message comes to its end: call ${stuck.number} is ${stuck.place}`;
 
+        for (const key of ['a', 'b']) steps.source({ key, runs: false });
         for (const call of world.calls.filter(({ element }) => element.isConnected)) {
             endedBy(call, call.place === 'list' ? 'user' : 'caller');
             if (call.place === 'list') store().entries.find(({ entry }) => entry.element === call.element)?.entry.dismiss();
@@ -686,7 +706,8 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
     }
 
     async function reset() {
-        world = { calls: [], raising: [], responses: new Map(), errors: [], broken: null, listener: 'nothing', nested: Infinity, hovered: null, touched: null, pointer: 0, opensIn: 0, queues: { toasts: { waiting: [] }, notifications: { shown: [], waiting: [] } } };
+        world?.sources.forEach(({ end }) => end());
+        world = { calls: [], sources: new Map(), raising: [], responses: new Map(), errors: [], broken: null, listener: 'nothing', nested: Infinity, hovered: null, touched: null, pointer: 0, opensIn: 0, queues: { toasts: { waiting: [] }, notifications: { shown: [], waiting: [] } } };
         movePointer(50, 50, 'pointerup', document.body, 'touch');
         document.querySelectorAll('dialog').forEach(node => node.remove());
         harness.toastQueue.placeToastContainers();
@@ -754,7 +775,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         // The options of each call that do not matter go too.
         for (const [index, step] of current.entries()) {
             for (const key of Object.keys(step)) {
-                if (['do', 'type', 'text', 'ms', 'card', 'key', 'on', 'does', 'count', 'open'].includes(key)) continue;
+                if (['do', 'type', 'text', 'ms', 'card', 'key', 'on', 'does', 'count', 'open', 'runs'].includes(key)) continue;
                 const candidate = current.with(index, Object.fromEntries(Object.entries(current[index]).filter(([name]) => name !== key)));
                 if (await stillBreaks(candidate)) current = candidate;
             }

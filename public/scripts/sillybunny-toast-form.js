@@ -9,6 +9,7 @@ export const TOAST_FORM = 'toast';
 export const NOTIFICATION_FORM = 'notification';
 export const TOAST_FORM_CLASS = 'sb-form-toast';
 export const NOTIFICATION_FORM_CLASS = 'sb-form-notification';
+const DISMISS_LABEL = 'Dismiss';
 /** The class of the hidden clone that the default measure lays out on one line. */
 export const TOAST_MEASURE_CLASS = 'sb-toast-measure';
 /** A toast is at most this wide in em, at its own font size, whatever the window. */
@@ -396,6 +397,26 @@ function readHiddenByClass(element) {
             element.style.setProperty('display', inline, priority);
         }
     }
+}
+
+/**
+ * Every message has a close button (DESIGN: Toasts, Parts). toastr builds it from `closeHtml` and binds its click, which
+ * also runs `onCloseClick`, so the button is made by toastr and only its markup is ours. The label is libadwaita's.
+ * @param {(text: string) => string} translate
+ * @returns {string}
+ */
+export function dismissButtonHtml(translate) {
+    const label = translate(DISMISS_LABEL);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.dataset.i18n = `[title]${DISMISS_LABEL};[aria-label]${DISMISS_LABEL}`;
+    const glyph = document.createElement('i');
+    glyph.className = 'fa-solid fa-xmark';
+    glyph.setAttribute('aria-hidden', 'true');
+    button.append(glyph);
+    return button.outerHTML;
 }
 
 /**

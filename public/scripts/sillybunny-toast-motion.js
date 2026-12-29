@@ -36,6 +36,7 @@ import {
     TOAST_OVERLAY_ID,
     classifyToast,
     createProgressBar,
+    dismissButtonHtml,
     isCritical,
     isHiddenByClass,
     isHighPriority,
@@ -98,7 +99,6 @@ const NOTIFICATION_CONTAINER_ID = 'toast-container';
  * then, so it has to be empty only when no toast is left in either container.
  */
 const BOTH_CONTAINERS_ID = `${NOTIFICATION_CONTAINER_ID}, #${TOAST_OVERLAY_ID}`;
-const DISMISS_LABEL = 'Dismiss';
 /** The functions of a call that hear of its message. */
 const CALLBACKS = ['onclick', 'onShown', 'onHidden', 'onCloseClick'];
 const POSITION_CLASSES = [
@@ -140,6 +140,8 @@ let initialized = false;
  * @property {boolean} work It stands for work that runs, which only its caller ends.
  * @property {boolean} canDismiss Nobody knows whether its caller ends it, because an extension or a script of the user made it.
  * @property {() => void} [unwatchShare]
+ * @property {string} [source] What keeps it, for work that has no toast (`addWork()`).
+ * @property {boolean} [isSilent] The ring does not show it.
  * @property {boolean} [isAside] It shows at once and holds no place, so it does not keep the messages behind it waiting.
  * @property {boolean} [resumed] The toast was shown and pushed back by a high-priority toast.
  * @property {boolean} [bannered] It has been on screen.
@@ -188,6 +190,8 @@ const isOccupied = queue => placesIn(queue).some(({ state }) => state === SHOWN 
 const listedMessages = () => notificationStore.entries.map(({ entry }) => /** @type {any} */ (entry));
 /** @returns {Message[]} */
 const works = () => /** @type {any[]} */ (notificationStore.works);
+/** @returns {Message[]} The work that a call of toastr stands for. */
+const toastWorks = () => works().filter(({ source }) => source === undefined);
 
 /** The in-app notifications that the user has not dismissed. The title of the top bar and the notification centre read it. */
 export const notificationStore = createNotificationStore({
@@ -516,7 +520,7 @@ function moveToCentre(entry) {
     markClickable(element, entry.options, { listed: true });
     if (entry.work && !entry.canDismiss) {
         // An X beside the work would read as its Stop. The app ends its own work on every path.
-        /** @type {HTMLElement} */ (element.querySelector('.toast-close-button')).hidden = true;
+        element.querySelector('.toast-close-button')?.toggleAttribute('hidden', true);
     }
     tellShown(entry);
     if (!entry.critical && !entry.work) {
@@ -761,6 +765,7 @@ function moveContainersInto(host) {
     const elsewhere = [getOverlay(), notifications].filter(container => container !== null && container.parentElement !== host);
     host.append(...elsewhere);
     seen.notifications = notifications ?? seen.notifications;
+    dropReplaced();
     return elsewhere.length > 0;
 }
 
@@ -877,27 +882,6 @@ function placeToast(element, type, effective, options, critical) {
 function placeBanner(element) {
     const first = [...(element.parentElement?.children ?? [])].every(child => child === element || child.style.display === 'none');
     updateToastPlacement({ jump: first });
-}
-
-// The close button
-
-/**
- * Every message has a close button (DESIGN: Toasts, Parts). toastr builds it from `closeHtml` and binds its click, which
- * also runs `onCloseClick`, so the button is made by toastr and only its markup is ours. The label is libadwaita's.
- * @returns {string}
- */
-function dismissButtonHtml() {
-    const label = translateLabel(DISMISS_LABEL);
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.title = label;
-    button.setAttribute('aria-label', label);
-    button.dataset.i18n = `[title]${DISMISS_LABEL};[aria-label]${DISMISS_LABEL}`;
-    const glyph = document.createElement('i');
-    glyph.className = 'fa-solid fa-xmark';
-    glyph.setAttribute('aria-hidden', 'true');
-    button.append(glyph);
-    return button.outerHTML;
 }
 
 // The wrapper
@@ -1030,6 +1014,27 @@ function toastEntry(type, message, said, effective, optionsOverride, high, { $to
     return entry;
 }
 
+/**
+ * Puts the card of work that has no toast into the centre.
+ * @param {HTMLElement} element @param {string} source
+ */
+export function addWork(element, source) {
+    const entry = /** @type {any} */ ({
+        $toast: jQuery(element), element, source, type: 'info', form: NOTIFICATION_FORM, state: WAITING, options: {}, response: {}, work: true, isUntold: true, isSilent: true,
+    });
+    notificationStore.raise(entry);
+    moveToCentre(entry);
+    return {
+        /** @param {{ hasRing: boolean }} state */
+        update({ hasRing }) {
+            if (entry.isSilent !== hasRing) return;
+            entry.isSilent = !hasRing;
+            notificationStore.announce();
+        },
+        end: () => takeAway(entry),
+    };
+}
+
 /** Shows the message now, or lets it wait for its turn in the queue of its form. @param {Message} entry */
 function present(entry) {
     // Any other message that a class hides or that its caller made to stay does not enter the notification centre.
@@ -1096,11 +1101,12 @@ function replace(older) {
         return;
     }
     older.isReplaced = true;
-    older.$toast.on('mouseleave focusout', () => setTimeout(() => {
-        if (!isHeld(older.element)) {
-            older.dismiss();
-        }
-    }));
+    older.$toast.on('mouseleave focusout', () => setTimeout(dropReplaced));
+}
+
+/** Takes the replaced cards away that the user has let go of. A card that moves with its container loses the focus without an event. */
+function dropReplaced() {
+    allQueues.flatMap(queue => inState(queue, SHOWN)).filter(({ isReplaced, element }) => isReplaced && !isHeld(element)).forEach(({ dismiss }) => dismiss());
 }
 
 function wrapNotifier(toastr, type) {
@@ -1120,7 +1126,7 @@ function wrapNotifier(toastr, type) {
             target: 'body',
             positionClass: notificationPosition,
             closeButton: true,
-            closeHtml: dismissButtonHtml(),
+            closeHtml: dismissButtonHtml(translateLabel),
             closeClass: 'toast-close-button',
             hideMethod: TOAST_HIDE_METHOD,
             closeMethod: TOAST_CLOSE_METHOD,
@@ -1135,7 +1141,7 @@ function wrapNotifier(toastr, type) {
         findLostMessages();
         const critical = isCritical(type, optionsOverride);
         // toastr remembers one message for this option, until it has emptied its containers itself, which it never does here.
-        if (effective.preventDuplicates && !about && [...allQueues.flatMap(({ line }) => line), ...works()]
+        if (effective.preventDuplicates && !about && [...allQueues.flatMap(({ line }) => line), ...toastWorks()]
             .some(other => other.message === message && other.state !== LEAVING && (other.critical || !critical))) {
             return undefined;
         }
@@ -1206,7 +1212,7 @@ function wrapContainerCommands(toastr) {
         const original = toastr[command].bind(toastr);
         toastr[command] = function (...args) {
             const [$toast, how] = args;
-            const ended = works().filter(({ element }) => !$toast || element === getToastElement($toast));
+            const ended = toastWorks().filter(({ element }) => !$toast || element === getToastElement($toast));
             ended.forEach(entry => takeAway(entry, { byCaller: true }));
             if ($toast && ended.length > 0) {
                 return;

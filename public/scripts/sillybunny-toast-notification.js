@@ -440,6 +440,7 @@ const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
  * @property {boolean} routine It goes with its banner, and enters the list only when it had none.
  * @property {boolean} [bannered] Its banner has been on screen.
  * @property {boolean} [work] It stands for work that runs until its caller ends it.
+ * @property {boolean} [isSilent] The ring at the title does not show it.
  * @property {boolean} [isAside] It shows at once and holds no place in the queue.
  * @property {() => void} dismiss Takes the message away for good, wherever it is.
  */
@@ -733,7 +734,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
          * @returns {{ count: number, share: number|null }} `share` is how far all of it is, from 0 to 1, or null when one does not say.
          */
         get running() {
-            const shares = working().map(({ element }) => readShare(element));
+            const shares = working().filter(({ isSilent }) => !isSilent).map(({ element }) => readShare(element));
             const isKnown = shares.length > 0 && !shares.includes(null);
             return { count: shares.length, share: isKnown ? shares.reduce((sum, share) => sum + share, 0) / shares.length : null };
         },

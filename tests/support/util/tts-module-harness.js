@@ -336,6 +336,9 @@ export async function loadTtsModule(options = {}) {
 
     await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({ ...createI18nMock(), applyLocale: html => html }));
 
+    const syncWork = jest.fn();
+    await jest.unstable_mockModule(pub('scripts/sillybunny-running-work.js'), () => ({ syncWork }));
+
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/adapters/utility-dialogs.js'), () => ({
         adoptTtsProviderSettings: options.adoptTtsProviderSettings ?? (() => {}),
     }));
@@ -388,6 +391,7 @@ export async function loadTtsModule(options = {}) {
         slashCommands,
         toastr,
         renderExtensionTemplateAsync,
+        syncWork,
         cleanup,
     };
 }

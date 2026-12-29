@@ -3499,6 +3499,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
+### `public/scripts/extensions/tts/index.js` - a narration as running work
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/tts/index.js` [`syncNarrationWork()`, `toggleNarration()`; the calls in `updateUiAudioPlayState()` and `resetTtsPlayback()`; `text` of an audio job] |
+| Area | What a narration shows while it plays. |
+| Divergence reason | A narration goes on behind any page and can only be stopped from the wand menu. The notification centre shows who speaks, with Pause and Stop. |
+| Target seam | `syncWork()` in `public/scripts/sillybunny-running-work.js`, loaded with the first narration. |
+| Adapter shape | One function reads the state of the player and describes it. `audioPaused`, which SillyTavern reads and never sets, holds the pause. |
+| Protecting tests | `tests/unit/conversation/tts-conversation-integration.test.js` (`a narration is running work…`). |
+| Validation | 2026-12-29: root and tests lint; unit suite. No narration with a real voice. |
+| Rollback path | Remove the two functions, their calls, `narrationHasCard` and `text`. |
+| Last reviewed | 2026-12-29, SillyTavern 1.20.0 sync |
+| Owner | The toast and notification forms work. |
+
 ### `public/scripts/extensions/tts/index.js` - the `tts` body class on load
 
 | Field | Value |

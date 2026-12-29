@@ -843,6 +843,57 @@ describe('TTS Conversation integration', () => {
         }
     });
 
+    test('a narration is running work that says who speaks and what, and its Pause, Play and Stop are the player\'s', async () => {
+        jest.useFakeTimers();
+        try {
+            const voices = [{ name: 'Voice', voice_id: 'voice', lang: 'en-US' }];
+            class Provider {
+                settings = {};
+                settingsHtml = '';
+                async loadSettings(settings) { this.settings = settings || {}; }
+                async checkReady() {}
+                async fetchTtsVoiceObjects() { return voices; }
+                async getVoice() { return voices[0]; }
+                async processText(text) { return text; }
+                async generateTts() { return 'data:audio/wav;base64,'; }
+            }
+            activeHarness = await loadTtsModule({
+                chatId: 'chat',
+                name1: 'User',
+                name2: 'Mona',
+                characters: [{ name: 'Mona' }],
+                chat: [{ name: 'Mona', mes: 'Hello', is_user: false }],
+                ttsSettings: { enabled: true, auto_generation: true, currentProvider: 'CardTest', CardTest: { voiceMap: { Mona: 'Voice' } } },
+            });
+            const { ttsModule, syncWork, eventSource, event_types } = activeHarness;
+            ttsModule.registerTtsProvider('CardTest', Provider);
+            await ttsModule.init();
+            await jest.advanceTimersByTimeAsync(100);
+            expect(syncWork).not.toHaveBeenCalled();
+            const card = () => syncWork.mock.lastCall;
+            const names = () => card()[1].controls.map(({ name }) => name);
+            const press = async (name) => {
+                card()[1].controls.find(control => control.name === name).run();
+                await jest.advanceTimersByTimeAsync(0);
+            };
+
+            await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, 0);
+            await jest.advanceTimersByTimeAsync(2000);
+            expect(card()).toEqual(['narration', expect.objectContaining({ title: 'Mona', text: 'Hello' })]);
+            expect(names()).toEqual(['Pause', 'Stop']);
+            await press('Pause');
+            expect(names()).toEqual(['Play', 'Stop']);
+            await press('Play');
+            expect(names()).toEqual(['Pause', 'Stop']);
+            await press('Stop');
+            expect(card()).toEqual(['narration', null]);
+        } finally {
+            activeHarness?.cleanup();
+            activeHarness = null;
+            jest.useRealTimers();
+        }
+    });
+
     test('the first job after a chat switch waits for the new chat voice map and narrates with it', async () => {
         jest.useFakeTimers();
         try {

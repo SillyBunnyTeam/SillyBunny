@@ -524,8 +524,10 @@ function resetTtsPlayback() {
 
     // Set audio ready to process again
     audioQueueProcessorReady = true;
+    audioPaused = false; // SillyBunny: the next narration does not start paused.
     stopTtsWorkerTimer();
     resetNarrateButtonIcon();
+    syncNarrationWork(); // SillyBunny: the caller does not always update the state of the player.
 }
 
 function resetNarrateButtonIcon() {
@@ -671,6 +673,7 @@ const audioJobQueue = [];
  */
 let currentAudioJob;
 let audioPaused = false;
+let narrationHasCard = false; // SillyBunny: see syncNarrationWork().
 let audioQueueProcessorReady = true;
 
 /**
@@ -758,6 +761,32 @@ function updateUiAudioPlayState() {
     } else {
         $('#ttsExtensionMenuItem').hide();
     }
+    syncNarrationWork(); // SillyBunny: every change of the playback comes here.
+}
+
+// SillyBunny: a narration is running work in the notification centre, with the controls of the player. The voices of the system do not go
+// through the player, so they can only be stopped.
+function syncNarrationWork() {
+    const name = currentAudioJob?.char ?? currentTtsJob?.name;
+    if (!name && !narrationHasCard) return;
+    narrationHasCard = Boolean(name);
+    const work = name ? {
+        title: name,
+        text: currentAudioJob?.text ?? currentTtsJob?.paragraphText ?? currentTtsJob?.mes ?? '',
+        controls: [
+            ...(currentAudioJob ? [{ id: 'pause', name: audioPaused ? t`Play` : t`Pause`, icon: audioPaused ? 'fa-play' : 'fa-pause', run: toggleNarration }] : []),
+            { id: 'stop', name: t`Stop`, run: () => { resetTtsPlayback(); updateUiAudioPlayState(); } },
+        ],
+    } : null;
+    void import('../../sillybunny-running-work.js').then(({ syncWork }) => syncWork('narration', work)).catch(error => console.warn('Running work did not load:', error));
+}
+
+// SillyBunny: see syncNarrationWork().
+function toggleNarration() {
+    audioPaused = !audioPaused;
+    if (audioPaused) audioElement.pause();
+    else void audioElement.play().catch(error => console.warn('The narration could not go on:', error));
+    updateUiAudioPlayState();
 }
 
 function onAudioControlClicked() {
@@ -825,7 +854,7 @@ async function addAudioJob(response, char, epoch = ttsPlaybackEpoch) {
     if (!isTtsEpochCurrent(epoch)) {
         return null;
     }
-    audioJobQueue.push({ audioBlob, char, epoch });
+    audioJobQueue.push({ audioBlob, char, epoch, text: currentTtsJob?.paragraphText ?? currentTtsJob?.mes }); // SillyBunny: `text` for syncNarrationWork()
     syncTtsWorkerTimer();
     console.debug('Pushed audio job to queue.');
     await processAudioJobQueue();

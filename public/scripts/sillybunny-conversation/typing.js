@@ -57,26 +57,18 @@ export async function waitForReplyDelay(messageText, settings, avatar, { chatId 
     await waitForDelay(delay);
 }
 
-function getTypingParticipantMap(avatar = getCurrentCharAvatar(), { chatId = '', create = false, groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
-    const anchorAvatar = avatar || getCurrentCharAvatar();
+/** The key of a conversation in `activeTypingParticipants`. @returns {string} Empty when there is none. */
+function getTypingKey(anchorAvatar, { chatId, groupId, personaId }) {
     if (!anchorAvatar) {
-        return null;
+        return '';
     }
-
     const storageKey = getConversationKey(anchorAvatar, groupId || '', { personaId });
     const resolvedChatId = chatId || getConversationRecord(anchorAvatar, { groupId, personaId })?.activeChatId || '';
-    const conversationKey = resolvedChatId ? `${storageKey}:${resolvedChatId}` : storageKey;
-    if (!conversationKey) {
-        return null;
-    }
+    return resolvedChatId ? `${storageKey}:${resolvedChatId}` : storageKey;
+}
 
-    let participantMap = activeTypingParticipants.get(conversationKey);
-    if (!participantMap && create) {
-        participantMap = new Map();
-        activeTypingParticipants.set(conversationKey, participantMap);
-    }
-
-    return participantMap || null;
+function getTypingParticipantMap(avatar = getCurrentCharAvatar(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
+    return activeTypingParticipants.get(getTypingKey(avatar || getCurrentCharAvatar(), { chatId, groupId, personaId })) ?? null;
 }
 
 export function getActiveTypingParticipants(avatar = getCurrentCharAvatar(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
@@ -89,13 +81,27 @@ export function getPrimaryTypingParticipant(avatar = getCurrentCharAvatar(), { c
     return participants.length ? participants[participants.length - 1] : null;
 }
 
+/** A character that writes is running work in the notification centre, in any conversation. */
+function syncTypingWork(conversation, avatar) {
+    const participant = activeTypingParticipants.get(conversation)?.get(avatar);
+    void import('../sillybunny-running-work.js')
+        .then(({ syncTyping }) => syncTyping(`${conversation}:${avatar}`, participant?.name ?? null))
+        .catch(error => console.warn('[SillyBunny] Running work did not load:', error));
+}
+
 export async function withTypingParticipant(participant, task, avatar = getCurrentCharAvatar(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
     const anchorAvatar = avatar || getCurrentCharAvatar();
     const participantAvatar = participant?.avatar || anchorAvatar;
-    const participantMap = getTypingParticipantMap(anchorAvatar, { chatId, create: true, groupId, personaId });
+    const conversationKey = getTypingKey(anchorAvatar, { chatId, groupId, personaId });
+    let participantMap = activeTypingParticipants.get(conversationKey) ?? null;
+    if (!participantMap && conversationKey) {
+        participantMap = new Map();
+        activeTypingParticipants.set(conversationKey, participantMap);
+    }
     const previousTypingParticipant = participantMap?.get(participantAvatar) || null;
     if (participantMap && participantAvatar) {
         participantMap.set(participantAvatar, participant || { avatar: participantAvatar, name: 'Character' });
+        syncTypingWork(conversationKey, participantAvatar);
     }
 
     const isActive = isConversationActive(anchorAvatar, groupId, { chatId, personaId });
@@ -111,12 +117,10 @@ export async function withTypingParticipant(participant, task, avatar = getCurre
             } else {
                 participantMap.delete(participantAvatar);
             }
-            const storageKey = getConversationKey(anchorAvatar, groupId || '', { personaId });
-            const resolvedChatId = chatId || getConversationRecord(anchorAvatar, { groupId, personaId })?.activeChatId || '';
-            const conversationKey = resolvedChatId ? `${storageKey}:${resolvedChatId}` : storageKey;
-            if (!participantMap.size && conversationKey) {
+            if (!participantMap.size) {
                 activeTypingParticipants.delete(conversationKey);
             }
+            syncTypingWork(conversationKey, participantAvatar);
         }
         if (isConversationActive(anchorAvatar, groupId, { chatId, personaId })) {
             scheduleInterfaceRefresh();

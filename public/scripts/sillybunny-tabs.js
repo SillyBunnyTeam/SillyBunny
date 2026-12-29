@@ -3247,6 +3247,16 @@ function bindTopBarTitle(title, brand) {
         if (!event.repeat) void toggleNotificationCentre({ keyboard: true });
     });
     notificationStore.subscribe(() => syncTopBarTitleState(title, brand));
+    eventSource.on(event_types.GENERATION_STARTED, showReplyAsWork);
+}
+
+/** A reply that is being written is running work in the notification centre. The first one loads the module, which follows the next ones. */
+function showReplyAsWork(type, options, isDryRun) {
+    if (isDryRun || type === 'quiet' || options?.isAuxiliaryGeneration) {
+        return;
+    }
+    eventSource.removeListener(event_types.GENERATION_STARTED, showReplyAsWork);
+    void import('./sillybunny-running-work.js').then(({ followReplies }) => followReplies(type)).catch(error => console.warn('[SillyBunny] Running work did not load:', error));
 }
 
 /**
