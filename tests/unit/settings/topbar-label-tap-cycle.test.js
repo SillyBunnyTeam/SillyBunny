@@ -206,6 +206,26 @@ describe('topbar label title', () => {
         expect(change('none')).toEqual(['none', `${label}, Notifications`, `${label}, Notifications`]);
     });
 
+    test('the ring around the mark says that work runs and how far it is, and the name of the title says that it runs', async () => {
+        loaded = await importTabsModule({ context: { characterId: 0, name2: 'Lyra', chat: [{ mes: 'Hello' }] } });
+        const title = document.getElementById('sb-topbar-title');
+        const brand = title.parentElement;
+        const { notificationStore } = loaded.mocks['scripts/sillybunny-toast-motion.js'];
+        const change = (running, indicator = 'none') => {
+            Object.assign(notificationStore, { running, indicator });
+            notificationStore.subscribe.mock.calls.forEach(([listener]) => listener());
+            return [brand.dataset.sbWork, title.getAttribute('aria-label')];
+        };
+        const label = title.textContent;
+        expect(brand.querySelector('.sb-topbar-ring').getAttribute('aria-hidden')).toBe('true');
+        expect(brand.dataset.sbWork).toBe('none');
+        expect(change({ count: 2, share: null })).toEqual(['runs', `${label}, Notifications, In Progress`]);
+        expect(change({ count: 1, share: 1 / 3 }, 'unseen')).toEqual(['counts', `${label}, New Notifications, In Progress`]);
+        expect(brand.style.getPropertyValue('--sb-work-share')).toBe('33%');
+        expect(change({ count: 1, share: 0 }, 'dnd')).toEqual(['counts', `${label}, Notifications, Do Not Disturb, In Progress`]);
+        expect(change({ count: 0, share: null })).toEqual(['none', `${label}, Notifications`]);
+    });
+
     test('Ctrl+Shift+M opens the notification centre while the user types, and Ctrl+M still switches the chat mode', async () => {
         loaded = await importTabsModule();
         const { createNotificationCentre } = loaded.mocks['scripts/sillybunny-notification-centre.js'];

@@ -106,13 +106,14 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     const timeStamps = new WeakMap();
     const isPanelLayout = window.matchMedia(MENU_SHEET_QUERY);
 
-    const { list, panel } = store;
+    const { list, panel, workshop } = store;
     const empty = element('div', 'sb-notification-centre__empty', {}, [
         element('i', 'fa-solid fa-bell', { 'aria-hidden': 'true' }),
         element('span', '', {}, [t`No Notifications`]),
     ]);
-    // The view is a column of sections. The entries are one, with a status page in their place while there are none.
-    const sections = element('div', 'sb-notification-centre__sections', {}, [element('div', 'sb-notification-centre__entries', {}, [list, empty])]);
+    // The view is a column of sections. Running work is one, and the entries are another, with a status page in their place while there are
+    // none.
+    const sections = element('div', 'sb-notification-centre__sections', {}, [workshop, element('div', 'sb-notification-centre__entries', {}, [list, empty])]);
     const viewport = element('div', 'sb-notification-centre__view', {}, [sections]);
     const dndSwitch = /** @type {HTMLInputElement} */ (element('input', 'sb-switch', { type: 'checkbox', role: 'switch' }));
     const clearButton = /** @type {HTMLButtonElement} */ (element('button', 'sb-notification-centre__clear', { type: 'button', 'aria-label': t`Clear All Notifications` }, [t`Clear`]));
@@ -135,6 +136,9 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     store.watchHolder(arrivals);
     list.setAttribute('role', 'list');
     list.setAttribute('aria-label', t`Notifications`);
+    workshop.className = 'sb-notification-centre__work';
+    workshop.setAttribute('role', 'list');
+    workshop.setAttribute('aria-label', t`In Progress`);
     blockUpstreamDrawerClose(panel);
 
     // Entries
@@ -160,6 +164,19 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     /** The entries from the top, without the ones that are on their way out. */
     const cards = () => store.entries.map(({ entry }) => entry.element);
 
+    /** A card is an item of its list, and named by its title. */
+    function nameItem(card) {
+        card.removeAttribute('aria-live');
+        card.setAttribute('role', 'listitem');
+        const [title, message] = [partOf(card, '.toast-title'), partOf(card, '.toast-message')];
+        for (const part of [title, message]) {
+            if (part && !part.id) part.id = `sb-notification-part-${nextId += 1}`;
+        }
+        const name = title ?? message;
+        if (name) card.setAttribute('aria-labelledby', name.id);
+        if (title && message) card.setAttribute('aria-describedby', message.id);
+    }
+
     /** Gives a card what an entry has and a banner has not: its time, its role and its name. */
     function dress({ entry, time }) {
         const { element: card } = entry;
@@ -178,15 +195,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
                 card.prepend(picture);
                 card.classList.add(PICTURED_CLASS);
             }
-            card.removeAttribute('aria-live');
-            card.setAttribute('role', 'listitem');
-            const [title, message] = [partOf(card, '.toast-title'), partOf(card, '.toast-message')];
-            for (const part of [title, message]) {
-                if (part && !part.id) part.id = `sb-notification-part-${nextId += 1}`;
-            }
-            const name = title ?? message;
-            if (name) card.setAttribute('aria-labelledby', name.id);
-            if (title && message) card.setAttribute('aria-describedby', message.id);
+            nameItem(card);
             syncTabStops(card);
         }
         stamp.textContent = formatTimeSpan(time);
@@ -289,6 +298,10 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             announce(card);
             scheduleReveal();
         },
+        start({ entry }) {
+            nameItem(entry.element);
+            announce(entry.element);
+        },
         leave(card, remove, { animate, next }) {
             passFocusFrom(card, next);
             const finish = () => {
@@ -390,6 +403,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             if (index < FIRST_ENTRIES) reveal(record);
             else record.entry.element.classList.add(LATER_CLASS);
         });
+        store.works.forEach(({ element: card }) => nameItem(card));
         setCurrent(cards()[0] ?? null);
         dndSwitch.checked = store.doNotDisturb;
         stopMotion(panel);
@@ -495,9 +509,8 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
 
     /** Tab stays in the panel, as in every popover of the app. */
     function onTab(event) {
-        const stops = /** @type {HTMLElement[]} */ ([...(current?.querySelectorAll(CONTROLS) ?? []), dndSwitch, clearButton]
+        const stops = /** @type {HTMLElement[]} */ ([...workshop.querySelectorAll(CONTROLS), current, ...(current?.querySelectorAll(CONTROLS) ?? []), dndSwitch, clearButton]
             .filter(node => node instanceof HTMLElement && !node.hidden && !node.matches(':disabled') && node.getClientRects().length > 0));
-        if (current) stops.unshift(current);
         const index = stops.indexOf(/** @type {HTMLElement} */ (document.activeElement));
         const step = event.shiftKey ? -1 : 1;
         event.preventDefault();

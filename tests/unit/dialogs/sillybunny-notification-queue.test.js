@@ -77,8 +77,8 @@ describe('the timing rule', () => {
         expect(isListed($toast)).toBe(false);
     });
 
-    test.each(['info', 'success'])('an %s message with a timeOut of 0 is progress: it stays, takes no place and never enters the list', async (type) => {
-        const $progress = notice(type, 'Working', stays);
+    test.each([['a success message', 'success', {}], ['an info message whose call says so', 'info', { stays: true }]])('%s with a timeOut of 0 stays, takes no place and never enters the list', async (name, type, options) => {
+        const $progress = notice(type, 'Working', { ...stays, ...options });
         const $error = notice('error', 'Failed');
         expect(shown($progress) && shown($error)).toBe(true);
         expect(banner()).toBe($error[0]);
@@ -154,8 +154,8 @@ describe('the banner queue', () => {
         expect(banner()).toBe(next[0]);
     });
 
-    test('a progress message that is leaving holds no place', () => {
-        const progress = notice('info', 'Working', stays);
+    test('a message that its caller kept on screen holds no place as it leaves', () => {
+        const progress = notice('success', 'Working', stays);
         toastr.clear(progress);
         expect(leavingOrGone(progress)).toBe(true);
         const next = notice('error', 'Failed');
@@ -538,7 +538,7 @@ describe('what takes a message out of the list', () => {
 
     test('a button leaves a progress message, and one whose caller set tapToDismiss to false', async () => {
         const markup = '<div>Working <button type="button">Stop</button></div>';
-        const $progress = toastr.info(markup, 'Progress', { escapeHtml: false, ...stays });
+        const $progress = toastr.success(markup, 'Progress', { escapeHtml: false, ...stays });
         const $resident = toastr.error(markup, 'Resident', { escapeHtml: false, tapToDismiss: false });
         const pressed = [];
         for (const $toast of [$progress, $resident]) {

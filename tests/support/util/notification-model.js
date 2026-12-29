@@ -41,6 +41,7 @@ function randomCall(random) {
     if (chance(0.6)) call.title = pick(['Title', 'Title', 'Another']);
     if (chance(0.4)) call.blocks = true;
     if (chance(0.35)) call.timeOut = pick([0, 0, 0, 1000, LONG]);
+    if (chance(0.1)) Object.assign(call, { type: 'info', timeOut: 0 });
     if (chance(0.15)) call.extendedTimeOut = pick([0, 2000, LONG]);
     if (chance(0.3)) call.about = pick(['x', 'x', 'y', 'odd:empty', 'odd:space', 'odd:object', 'odd:symbol']);
     if (chance(0.25)) call.control = pick(['button', 'link', 'field']);
@@ -52,6 +53,10 @@ function randomCall(random) {
     if (chance(0.06)) call.priority = 'high';
     if (chance(0.05)) call.closeMethod = 'fadeOut';
     if (chance(0.04)) call.silenced = true;
+    if (call.type === 'info' && call.timeOut === 0) {
+        if (chance(0.2)) call.stays = true;
+        else if (chance(0.4)) Object.assign(call, { hasStop: true, control: 'button' });
+    }
     return call;
 }
 
@@ -86,6 +91,8 @@ export function randomSequence(seed, length) {
         [1, () => ({ do: 'cancelMotion', card: card() })],
         [0.5, () => ({ do: 'burst', count: 10 + Math.floor(random() * 30), ...(chance(0.3) && { timeOut: 0 }) })],
         [0.5, () => ({ do: 'reduceMotion', on: chance(0.6) })],
+        [2, () => ({ do: 'progress', card: card(), share: pick(['0', '0.25', '0.5', '1', 'half']) })],
+        [1.5, () => ({ do: 'dialog', open: chance(0.5), ...(chance(0.3) && { torn: true }) })],
     ];
     const total = others.reduce((sum, [weight]) => sum + weight, 0);
     const step = () => {
@@ -135,6 +142,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
     /** @type {any} */
     let world;
 
+    const dialog = () => document.querySelector('dialog[open]');
     const store = () => harness.toastQueue.notificationStore;
     const list = () => document.getElementById('sb-notification-list');
 
@@ -162,11 +170,16 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         const isBlocked = !blocker || isCritical(blocker) || isHeld(blocker) || [blocker.spec.timeOut, blocker.spec.extendedTimeOut].includes(LONG);
         for (const call of world.calls) {
             call.starved = call.place !== 'waiting' || !isCritical(call) || isBlocked ? 0 : call.starved + ms;
+            const staysForDialog = call.fromDialog && dialog();
+            call.lingered = isWork(call) && call.place === 'screen' && !isHeld(call) && !staysForDialog ? (call.lingered ?? 0) + ms : 0;
         }
     }
 
     const isNotification = call => call.element.classList.contains('sb-form-notification');
-    const isProgress = ({ spec }) => (spec.type === 'info' || spec.type === 'success') && spec.timeOut === 0;
+    /** Its caller works on something, and ends the message with the work. */
+    const isWork = ({ spec }) => spec.type === 'info' && spec.timeOut === 0 && !spec.stays && !spec.silenced;
+    /** It stays on screen until its caller ends it: a question, or a state that is not work. */
+    const isProgress = call => (call.spec.type === 'info' || call.spec.type === 'success') && call.spec.timeOut === 0 && !isWork(call);
     const isFailure = ({ spec }) => spec.type === 'error' || spec.type === 'warning';
     const isCritical = ({ spec }) => (spec.type === 'error' || spec.type === 'warning') && spec.timeOut === 0;
     /** A repeat of such a message is another message: each has something of its own that its words do not say. */
@@ -177,7 +190,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
 
     /** Whether the caller of one message says that it is the same as an older one. */
     function replaces(newer, older) {
-        if (!takesPlace(newer) || !takesPlace(older)) return false;
+        if (!takesPlace(newer) || !takesPlace(older) || isWork(newer) || isWork(older)) return false;
         if (aboutOf(newer) || aboutOf(older)) return aboutOf(newer) === aboutOf(older);
         // A button that comes after the call comes after its answer.
         return saysTheSame(newer.spec, older.spec) && !hasOwn({ spec: { ...newer.spec, late: undefined } }) && !hasOwn(older) && (isCritical(newer) || !isCritical(older));
@@ -196,6 +209,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         if (!element.isConnected) return 'gone';
         if (toasts.waiting.includes(element) || notifications.waiting.includes(element)) return 'waiting';
         if (store().isListed(element)) return 'list';
+        if (store().isRunning(element)) return 'running';
         if (store().panel.contains(element) || element.classList.contains('sb-toast-leaving')) return 'leaving';
         return element.style.display === 'none' ? 'hidden' : 'screen';
     }
@@ -206,7 +220,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         if (world.calls.length >= LIMIT) world.calls.filter(call => !isCritical(call)).forEach((call) => { call.mayEnd = true; });
         for (const call of world.calls) {
             call.place = placeOf(call);
-            if (call.place === 'screen') call.wasOnScreen = true;
+            if (['screen', 'running'].includes(call.place)) call.wasOnScreen = true;
             if (call.place === 'list') {
                 call.wasListed = true;
                 if (centre.isOpen && list().contains(call.element) && !call.element.classList.contains('sb-notification-later')) call.wasDrawn = true;
@@ -222,6 +236,8 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         const heard = [];
         const call = { spec, heard, published: [], ended: null, starved: 0, number: world.calls.length + 1, from };
         const { about, callbacks } = spec;
+        call.fromDialog = Boolean(dialog());
+        call.isQuiet = !call.fromDialog && (centre.isOpen || store().doNotDisturb);
         const hear = (what) => () => {
             heard.push(what);
             if (callbacks === 'throw') throw new Error('of the caller');
@@ -233,6 +249,8 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         const options = {
             escapeHtml: false,
             ...Object.fromEntries(['timeOut', 'extendedTimeOut', 'preventDuplicates', 'closeOnHover', 'priority', 'closeMethod'].filter(key => key in spec).map(key => [key, spec[key]])),
+            ...(spec.stays && { stays: true }),
+            ...(spec.hasStop && { hasStop: true }),
             ...(about !== undefined && { about: about.startsWith('odd:') ? ODD_VALUES[about.slice(4)] : about }),
             ...(callbacks && { ...(callbacks !== 'hidden' && { onShown: hear('shown') }), onHidden: hear('hidden') }),
             ...(spec.onclick && { onclick: () => { call.acted = true; } }),
@@ -241,7 +259,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         const words = spec.blocks ? `<div>${spec.text}</div><div>More</div>` : spec.text;
         const message = spec.control ? `<div>${words} ${CONTROLS[spec.control]}</div>` : words;
         const isRefusal = spec.preventDuplicates && !aboutOf(call)
-            && world.calls.some(other => other.message === message && ['screen', 'waiting', 'leaving'].includes(placeOf(other)) && (isCritical(other) || !isCritical(call)));
+            && world.calls.some(other => other.message === message && ['screen', 'waiting', 'leaving', 'running'].includes(placeOf(other)) && (isCritical(other) || !isCritical(call)));
         call.message = message;
         world.raising.push(call);
         let $toast;
@@ -354,13 +372,17 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         dismiss({ card }) {
             const call = cardOf(card);
             if (!call || !isReachable(call)) return;
-            endedBy(call, 'user');
+            if (isWork(call) && call.place === 'running' && call.spec.hasStop) return;
+            // Dismiss takes the banner of running work away, and the work goes on in the centre.
+            if (!isWork(call) || call.place === 'running') endedBy(call, 'user');
+            call.isDismissed = true;
             call.element.querySelector('.toast-close-button').click();
         },
         async click({ card }) {
             const call = cardOf(card);
             if (!call || !isReachable(call) || !isNotification(call) || call.place === 'leaving') return;
-            const acts = call.spec.onclick || call.place === 'screen';
+            const acts = !isWork(call) && (call.spec.onclick || call.place === 'screen');
+            call.isDismissed ||= call.place === 'screen';
             call.$toast.trigger('click');
             if (acts) call.mayEnd = true;
             await pass(260);
@@ -370,17 +392,18 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
             const call = cardOf(card);
             const control = call?.element.querySelector('button.do');
             if (!control || !isReachable(call) || call.place === 'leaving') return;
-            if (!isProgress(call) || !isNotification(call)) endedBy(call, 'user');
+            // The button of a toast ends it, unless it is the Stop of work that goes on.
+            if (isNotification(call) ? !isWork(call) && !isProgress(call) : !call.spec.hasStop) endedBy(call, 'user');
             control.click();
             await pass(1);
         },
         clear: ({ card, force }) => onOneCard(card, (call) => {
-            if (force || !call.element.contains(document.activeElement)) endedBy(call, 'caller');
+            if (force || isWork(call) || !call.element.contains(document.activeElement)) endedBy(call, 'caller');
             harness.toastr.clear(call.$toast, force ? { force } : undefined);
         }),
         remove: ({ card }) => onOneCard(card, (call) => {
             // toastr's remove() leaves a message that is on screen, and one with the focus.
-            if (call.place !== 'screen' && !call.element.contains(document.activeElement)) endedBy(call, 'caller');
+            if (isWork(call) || (call.place !== 'screen' && !call.element.contains(document.activeElement))) endedBy(call, 'caller');
             harness.toastr.remove(call.$toast);
         }),
         detach: ({ card }) => onOneCard(card, (call) => {
@@ -389,7 +412,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         }),
         clearAll({ force }) {
             for (const call of world.calls) {
-                if (!['list', 'gone'].includes(call.place) && (force || !call.element.contains(document.activeElement))) endedBy(call, 'caller');
+                if (!['list', 'gone'].includes(call.place) && (force || isWork(call) || !call.element.contains(document.activeElement))) endedBy(call, 'caller');
             }
             harness.toastr.clear(undefined, force ? { force } : undefined);
         },
@@ -428,6 +451,28 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         listener({ does }) {
             world.listener = does;
         },
+        progress({ card, share }) {
+            const call = cardOf(card);
+            if (!call) return;
+            call.share = share;
+            call.element.dataset.sbProgress = share;
+        },
+        /** A dialog can be closed first or taken out of the page as it is, with the messages that are in it. */
+        async dialog({ open, torn }) {
+            const shown = dialog();
+            if (open && !shown) {
+                centre.close();
+                const node = document.createElement('dialog');
+                node.setAttribute('data-sb-modal', '');
+                document.body.append(node);
+                node.setAttribute('open', '');
+            } else if (!open && shown) {
+                if (!torn) shown.setAttribute('closing', '');
+                await flush();
+                shown.remove();
+                harness.toastQueue.placeToastContainers();
+            }
+        },
         burst({ count, timeOut }) {
             for (let index = 0; index < count; index += 1) {
                 raise({ type: 'error', text: `Burst ${world.calls.length}`, title: 'Title', ...(timeOut === 0 && { timeOut }) });
@@ -447,9 +492,11 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
 
     const cardOf = index => (world.calls.length > 0 ? world.calls[world.calls.length - 1 - (index % world.calls.length)] : undefined);
     /** The user can press the parts of a message that is on screen, on its way out, or in the open list. */
-    const isReachable = ({ place }) => place === 'screen' || (centre.isOpen ? place === 'list' : place === 'leaving');
+    const isReachable = ({ place }) => place === 'screen' || (centre.isOpen ? ['list', 'running'].includes(place) : place === 'leaving');
 
     function openCentre() {
+        // It lies over the title.
+        if (dialog()) return;
         world.hasOpened = true;
         if (!centre.isOpen) centre.open({ keyboard: true });
         look();
@@ -463,7 +510,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         act(call);
         await flush();
         look();
-        const alive = ['screen', 'waiting', 'list', 'hidden'];
+        const alive = ['screen', 'waiting', 'list', 'running', 'hidden'];
         world.calls.forEach((other, at) => {
             if (other !== call && !other.mayEnd && at < before.length && alive.includes(before[at]) && !alive.includes(other.place)) {
                 world.broken ??= `the card of call ${other.number} went with the card of call ${call.number}`;
@@ -491,6 +538,34 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         'a full list lets its oldest entry go': () => {
             const listed = world.calls.filter(({ place }) => place === 'list');
             return listed.length > Math.max(LIMIT, listed.filter(isCritical).length + 1) && `it holds ${listed.length}`;
+        },
+        'running work is there until someone ends it': () => {
+            const lost = world.calls.find(call => isWork(call) && !call.ended && !['screen', 'waiting', 'leaving', 'running'].includes(call.place));
+            return lost && `call ${lost.number} is ${lost.place}`;
+        },
+        'the end of running work wins': () => {
+            const stale = !world.isMoving && world.calls.find(call => isWork(call) && call.ended && call.place !== 'gone');
+            return stale && `call ${stale.number}, ended by its ${stale.ended}, is ${stale.place}`;
+        },
+        'the banner of running work leaves by itself': () => {
+            const stuck = world.calls.find(({ lingered }) => lingered > LONGEST_TURN);
+            return stuck && `call ${stuck.number} has been on screen for ${stuck.lingered} ms`;
+        },
+        'running work that starts under Do Not Disturb or an open list has no banner': () => {
+            const loud = world.calls.find(call => isWork(call) && call.isQuiet && ['screen', 'waiting'].includes(call.place));
+            return loud && `call ${loud.number} is ${loud.place}`;
+        },
+        'the ring stands for the work that runs, and for how far it is': () => {
+            if (world.isMoving) return null;
+            const works = world.calls.filter(call => isWork(call) && call.place !== 'gone');
+            const shares = works.map(({ share }) => Number(share ?? NaN));
+            const share = works.length > 0 && !shares.some(Number.isNaN) ? shares.reduce((sum, value) => sum + value, 0) / works.length : null;
+            const { running } = store();
+            return (running.count !== works.length || running.share !== share) && `it says ${JSON.stringify(running)}, not ${works.length} and ${share}`;
+        },
+        'a row has Dismiss unless its call has a Stop of its own': () => {
+            const wrong = world.calls.find(({ place, element, spec }) => place === 'running' && element.querySelector('.toast-close-button').hidden !== Boolean(spec.hasStop));
+            return wrong && `call ${wrong.number}`;
         },
         'a queue moves on': () => {
             const { toasts, notifications } = world.queues;
@@ -521,7 +596,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         },
         'a banner that the user holds stays': () => {
             const { heldBefore } = world;
-            const taken = heldBefore && !heldBefore.ended && !heldBefore.mayEnd && !centre.isOpen && !world.hasOpened && !isCritical(heldBefore) && isHeld(heldBefore) && ['leaving', 'gone', 'list'].includes(heldBefore.place);
+            const taken = heldBefore && !heldBefore.ended && !heldBefore.mayEnd && !heldBefore.isDismissed && !centre.isOpen && !world.hasOpened && !isCritical(heldBefore) && isHeld(heldBefore) && ['leaving', 'gone', 'list', 'running'].includes(heldBefore.place);
             return taken && `call ${heldBefore.number} is ${heldBefore.place}`;
         },
         'a replaced banner goes once it is let go': () => {
@@ -529,7 +604,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
             return old && `call ${old.number} is still on screen`;
         },
         'a card that is drawn has no motion left that hides it': () => {
-            const hidden = world.calls.find(call => ['screen', 'list'].includes(call.place)
+            const hidden = world.calls.find(call => ['screen', 'list', 'running'].includes(call.place)
                 && harness.animations.some(({ element, done, fill, cancelled }) => element === call.element && done && fill === 'forwards' && !cancelled));
             return hidden && `call ${hidden.number} (${hidden.place})`;
         },
@@ -566,6 +641,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         world.nested = Infinity;
         world.isMoving = false;
         centre.close();
+        await steps.dialog({ open: false });
         store().setDoNotDisturb(false);
         let failure = null;
         for (let round = 0; round < 400 && failure === null; round += 1) {
@@ -606,6 +682,8 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
     async function reset() {
         world = { calls: [], raising: [], responses: new Map(), errors: [], broken: null, listener: 'nothing', nested: Infinity, hovered: null, touched: null, pointer: 0, opensIn: 0, queues: { toasts: { waiting: [] }, notifications: { shown: [], waiting: [] } } };
         movePointer(50, 50, 'pointerup', document.body, 'touch');
+        document.querySelectorAll('dialog').forEach(node => node.remove());
+        harness.toastQueue.placeToastContainers();
         centre.close({ animate: false });
         harness.toastr.clear(undefined, { force: true });
         store().clear();
@@ -670,7 +748,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         // The options of each call that do not matter go too.
         for (const [index, step] of current.entries()) {
             for (const key of Object.keys(step)) {
-                if (['do', 'type', 'text', 'ms', 'card', 'key', 'on', 'does', 'count'].includes(key)) continue;
+                if (['do', 'type', 'text', 'ms', 'card', 'key', 'on', 'does', 'count', 'open'].includes(key)) continue;
                 const candidate = current.with(index, Object.fromEntries(Object.entries(current[index]).filter(([name]) => name !== key)));
                 if (await stillBreaks(candidate)) current = candidate;
             }

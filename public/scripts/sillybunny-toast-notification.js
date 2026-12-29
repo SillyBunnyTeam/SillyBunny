@@ -219,7 +219,7 @@ function bindCardClick($toast, { options, dismiss, isLeaving, isListed }) {
  * @param {Record<string, any>} message.options The options object that toastr's closures read.
  * @param {boolean} message.endsWithButton False for a message that its caller ends.
  * @param {() => boolean} message.isLeaving
- * @param {() => boolean} message.isListed The card is in the list, and not on a banner.
+ * @param {() => boolean} message.isListed The card is in the centre, and not on a banner.
  * @param {() => boolean} message.isKept The store still has the message.
  * @param {() => void} message.dismiss
  * @param {() => void} message.closeList
@@ -289,7 +289,7 @@ export function trackPointer(document) {
  * @param {number} options.timeOut
  * @param {number} [options.releaseTimeOut] The call's own time after a hover, in place of Shell's.
  * @param {boolean} [options.holdOnHover]
- * @param {() => boolean} [options.isPressed] A finger is on it.
+ * @param {() => boolean} [options.isKept] A finger is on it, or it has to stay for another reason.
  * @param {() => void} options.expire
  * @param {(duration: number|null, resumes?: boolean) => void} [options.onRun] The timer runs for this long, or stands still for
  *     null. `resumes` says that it goes on from where it stood.
@@ -297,7 +297,7 @@ export function trackPointer(document) {
  *     over while the pointer has not moved since: the browser reports the pointer as entering again when the banner slides, and
  *     a banner that comes back for that would have no timer.
  */
-export function createBannerTimer($toast, { timeOut, releaseTimeOut, holdOnHover = true, isPressed = () => false, expire, onRun = () => {} }) {
+export function createBannerTimer($toast, { timeOut, releaseTimeOut, holdOnHover = true, isKept = () => false, expire, onRun = () => {} }) {
     /** @type {HTMLElement} */
     const element = $toast[0];
     let timeout = 0;
@@ -338,7 +338,7 @@ export function createBannerTimer($toast, { timeOut, releaseTimeOut, holdOnHover
         } else if (resting && !isAt(resting)) {
             resting = { ...pointer };
             run(RECHECK_TIMEOUT);
-        } else if (hasFocus() || isPressed() || hasSelectedText(element)) {
+        } else if (hasFocus() || isKept() || hasSelectedText(element)) {
             run(RECHECK_TIMEOUT);
         } else {
             atEnd = { x: pointer.x, y: pointer.y };
@@ -419,6 +419,8 @@ export const MESSAGE = Object.freeze({
     LEAVING: 'leaving',
     /** Its card is in the list of the notification centre. */
     LISTED: 'listed',
+    /** Its banner is over and its work goes on. Its card is in the centre too, apart from the list. */
+    RUNNING: 'running',
     GONE: 'gone',
 });
 
@@ -434,6 +436,8 @@ const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
  * @property {boolean} critical It stays until it is dismissed, and shows its banner under Do Not Disturb.
  * @property {boolean} routine It goes with its banner, and enters the list only when it had none.
  * @property {boolean} [bannered] Its banner has been on screen.
+ * @property {boolean} [work] It stands for work that runs until its caller ends it.
+ * @property {boolean} [isAside] It shows at once and holds no place in the queue.
  * @property {() => void} dismiss Takes the message away for good, wherever it is.
  */
 
@@ -451,8 +455,47 @@ const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
  *     goes, or its caller has removed it already; `remove` takes it out of the page. The oldest entry of a full list goes without
  *     motion, because it is out of sight and the check would lay out the page for each message. `next` is the entry after it, or
  *     before it if it was the last.
+ * @property {(record: NotificationRecord) => void} start The card of running work has come into the centre.
  * @property {() => void} close
  */
+
+/**
+ * How far a piece of work is. Its caller writes a number from 0 to 1 into `data-sb-progress` of the card, at any time. A text such as
+ * "13/40" or "33%" is read for a caller that cannot be changed.
+ * @param {HTMLElement} element
+ * @returns {number|null} Null when it does not say.
+ */
+export function readShare(element) {
+    const { sbProgress } = element.dataset;
+    if (sbProgress !== undefined) {
+        const share = Number.parseFloat(sbProgress);
+        return Number.isFinite(share) ? Math.min(1, Math.max(0, share)) : null;
+    }
+    const text = element.querySelector('.toast-message')?.textContent ?? '';
+    const [, done, all] = /(\d+)\s*\/\s*(\d+)/.exec(text) ?? /()(\d+)\s*%/.exec(text) ?? [];
+    if (all === undefined) {
+        return null;
+    }
+    const share = done ? Number(done) / Number(all) : Number(all) / 100;
+    return share <= 1 ? share : null;
+}
+
+/** Tells when how far a piece of work is may have changed. @param {HTMLElement} element @param {() => void} changed @returns {() => void} Stops watching. */
+export function watchShare(element, changed) {
+    if (typeof MutationObserver !== 'function') {
+        return () => {};
+    }
+    let last = readShare(element);
+    const observer = new MutationObserver(() => {
+        const share = readShare(element);
+        if (share !== last) {
+            last = share;
+            changed();
+        }
+    });
+    observer.observe(element, { attributes: true, attributeFilter: ['data-sb-progress'], childList: true, characterData: true, subtree: true });
+    return () => observer.disconnect();
+}
 
 function readDoNotDisturb() {
     try {
@@ -473,6 +516,7 @@ const isListed = ({ entry }) => entry.state === MESSAGE.LISTED;
  *     `chat:Maren.png/2026-12-29`.
  * @property {string|null} words `wordsOf()` the message as it was raised.
  * @property {boolean} critical
+ * @property {boolean} [work] Two pieces of work are two, whatever they say.
  */
 
 /** @param {any} about The option of a call. A caller can pass anything. @returns {string|undefined} */
@@ -500,7 +544,7 @@ export function wordsOf({ element, type, options, hasCallbacks }) {
  * @param {Said & { state: string, goesTo?: string, isReplaced?: boolean, element: HTMLElement, type: string, options: Record<string, any>, hasCallbacks: boolean }} older
  */
 export function repeats(newer, older) {
-    if (isOver(older) || older.isReplaced) {
+    if (isOver(older) || older.isReplaced || newer.work || older.work) {
         return false;
     }
     if (newer.about || older.about) {
@@ -533,11 +577,13 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
      */
     let panel = null;
     let list = null;
+    let workshop = null;
     let isTrimming = false;
     const cardObserver = typeof MutationObserver === 'function' ? new MutationObserver(() => findLost()) : null;
 
     const find = element => records.find(record => record.entry.element === element);
     const listed = () => records.filter(isListed);
+    const working = () => records.filter(({ entry }) => entry.work && !isOver(entry)).map(({ entry }) => entry);
     const announce = () => listeners.forEach(listener => listener());
 
     function getList() {
@@ -547,8 +593,11 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
             panel.hidden = true;
             list = document.createElement('div');
             list.id = 'sb-notification-list';
-            panel.append(list);
+            workshop = document.createElement('div');
+            workshop.id = 'sb-running-work';
+            panel.append(workshop, list);
             cardObserver?.observe(list, { childList: true });
+            cardObserver?.observe(workshop, { childList: true });
         }
         if (!panel.isConnected) {
             document.body.append(panel);
@@ -577,7 +626,8 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
     /** @param {HTMLElement} element @returns {HTMLElement|null} */
     function neighbourOf(element) {
         const index = records.findIndex(record => record.entry.element === element);
-        const beside = records.slice(index + 1).find(isListed) ?? records.slice(0, Math.max(0, index)).findLast(isListed);
+        const isPeer = records[index]?.entry.work ? ({ entry }) => entry.state === MESSAGE.RUNNING : isListed;
+        const beside = records.slice(index + 1).find(isPeer) ?? records.slice(0, Math.max(0, index)).findLast(isPeer);
         return beside?.entry.element ?? null;
     }
 
@@ -585,7 +635,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
     function applyDoNotDisturb(value) {
         doNotDisturb = value;
         if (value) {
-            records.filter(({ entry }) => !entry.critical && (entry.state === MESSAGE.WAITING || entry.state === MESSAGE.SHOWN))
+            records.filter(({ entry }) => !entry.critical && !entry.isAside && (entry.state === MESSAGE.WAITING || entry.state === MESSAGE.SHOWN))
                 .reverse().forEach(({ entry }) => retireBanner(entry));
         }
         announce();
@@ -616,10 +666,17 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         },
         /** @param {RaisedNotification} entry */
         allowsBanner: entry => view === null && (!doNotDisturb || entry.critical),
-        /** Puts a card whose message is `LISTED` now into the list, at its place in time. */
+        /** Puts a card whose message is `LISTED` now into the list, at its place in time, and one that is `RUNNING` with the other work. */
         enter(element) {
             const record = find(element);
             if (!record) {
+                return;
+            }
+            if (record.entry.state === MESSAGE.RUNNING) {
+                getList();
+                workshop.append(element);
+                view?.start(record);
+                announce();
                 return;
             }
             if (view) {
@@ -635,6 +692,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
             return record !== undefined && !isOver(record.entry);
         },
         isListed: element => listed().some(({ entry }) => entry.element === element),
+        isRunning: element => working().some(entry => entry.element === element && entry.state === MESSAGE.RUNNING),
         /** Takes the card of an entry that is `LEAVING` out of the list, with the motion of the open list. */
         remove(element, remove) {
             if (view) {
@@ -656,7 +714,25 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         get list() {
             return getList();
         },
-        /** The element of the centre, which holds nothing but the list until the centre is opened. */
+        /** The element that holds the cards of running work, apart from the list. */
+        get workshop() {
+            getList();
+            return workshop;
+        },
+        /** The messages of running work, also while their banner shows. */
+        get works() {
+            return working();
+        },
+        /**
+         * What the ring at the title shows.
+         * @returns {{ count: number, share: number|null }} `share` is how far all of it is, from 0 to 1, or null when one does not say.
+         */
+        get running() {
+            const shares = working().map(({ element }) => readShare(element));
+            const isKnown = shares.length > 0 && !shares.includes(null);
+            return { count: shares.length, share: isKnown ? shares.reduce((sum, share) => sum + share, 0) / shares.length : null };
+        },
+        /** The element of the centre, which holds nothing but the cards until the centre is opened. */
         get panel() {
             getList();
             return panel;
@@ -690,7 +766,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         },
         /** Every banner on screen or waiting goes into the list, and no banner shows until `close()`. @param {NotificationView} openView */
         open(openView) {
-            records.filter(record => !isListed(record) && !isOver(record.entry)).reverse().forEach(({ entry }) => takeBanner(entry));
+            records.filter(record => !isListed(record) && record.entry.state !== MESSAGE.RUNNING && !isOver(record.entry)).reverse().forEach(({ entry }) => takeBanner(entry));
             view = openView;
             announce();
         },
@@ -713,7 +789,10 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
             view = null;
             doNotDisturb = readDoNotDisturb();
             list?.replaceChildren();
+            workshop?.replaceChildren();
         },
+        /** How far a piece of work is has changed. */
+        announce,
     };
     return store;
 }

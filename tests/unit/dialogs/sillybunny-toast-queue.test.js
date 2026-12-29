@@ -255,7 +255,7 @@ describe('the toast queue', () => {
     });
 
     test('a toast that never times out is not queued and does not hold the queue', async () => {
-        const progress = toastr.info('working', 'Please wait', { timeOut: 0, extendedTimeOut: 0 });
+        const progress = toastr.info('working', 'Please wait', { timeOut: 0, extendedTimeOut: 0, stays: true });
         const first = toastr.info('first');
         const second = toastr.info('second');
         expect(shown(progress)).toBe(true);
@@ -339,8 +339,8 @@ describe('the toast queue', () => {
         expect(jest.getTimerCount()).toBe(0);
     });
 
-    test('a toast whose work is not finished stays after a hover', async () => {
-        const toast = toastr.info('Working…', '', { timeOut: 0 });
+    test('a toast that its caller keeps on screen stays after a hover', async () => {
+        const toast = toastr.success('Working…', '', { timeOut: 0 });
         toast.trigger('mouseenter');
         toast.trigger('mouseleave');
         await advance(60_000);
@@ -536,7 +536,7 @@ describe('the two queues', () => {
     });
 
     test('a notification with a timeout of 0 from the caller shows at once whatever is on screen, and takes no place', async () => {
-        const staying = ['A', 'B', 'C', 'D'].map(name => notice('info', name, { timeOut: 0, extendedTimeOut: 0 }));
+        const staying = ['A', 'B', 'C', 'D'].map(name => notice('info', name, { timeOut: 0, extendedTimeOut: 0, stays: true }));
         expect(staying.map(shown)).toEqual([true, true, true, true]);
         expect(notificationState()).toEqual({ shown: [], waiting: [] });
 
@@ -552,7 +552,7 @@ describe('the two queues', () => {
     });
 
     test('a toast with a timeout of 0 does not take the place of the toast queue', () => {
-        const progress = toastr.info('Working', '', { timeOut: 0, extendedTimeOut: 0 });
+        const progress = toastr.success('Working', '', { timeOut: 0, extendedTimeOut: 0 });
         const first = toastr.info('first');
         expect(shown(progress) && shown(first)).toBe(true);
         expect(queueState()).toEqual({ current: first[0], waiting: [] });
@@ -1027,7 +1027,7 @@ describe('toasts and modal dialogs', () => {
 });
 
 describe('preventDuplicates across the two containers', () => {
-    const stays = { preventDuplicates: true, timeOut: 0, extendedTimeOut: 0 };
+    const stays = { preventDuplicates: true, timeOut: 0, extendedTimeOut: 0, stays: true };
     // toastr keeps the last message of a preventDuplicates toast in a variable of its own, so each test has its own text.
     const textsOf = selector => [...document.querySelectorAll(selector)].map(node => node.textContent);
 
@@ -1260,11 +1260,11 @@ describe('a toast that shows while another one leaves', () => {
     }
 
     test('pins every toast that is leaving, and leaves a toast that is not leaving in the flow', async () => {
-        const stays = toastr.info('stays', '', { timeOut: 0, extendedTimeOut: 0 });
+        const stays = toastr.success('stays', '', { timeOut: 0, extendedTimeOut: 0 });
         const goes = toastr.info('goes', '', { timeOut: 300, extendedTimeOut: 300 });
         await advance(300);
         expect(goes.hasClass('sb-toast-leaving')).toBe(true);
-        toastr.info('new', '', { timeOut: 0, extendedTimeOut: 0 });
+        toastr.success('new', '', { timeOut: 0, extendedTimeOut: 0 });
         expect(goes[0].style.position).toBe('absolute');
         expect(stays[0].style.position).toBe('');
     });

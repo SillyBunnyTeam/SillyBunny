@@ -3231,6 +3231,7 @@ function bindTopBarTitle(title, brand) {
     }
 
     title.dataset.sbTopbarTitleBound = 'true';
+    brand.append(createElement('span', { className: 'sb-topbar-ring', attrs: { 'aria-hidden': 'true' } }));
     brand.addEventListener('click', event => {
         event.stopPropagation();
         // A click without a pointer (assistive technology) opens it as a key does.
@@ -3248,13 +3249,19 @@ function bindTopBarTitle(title, brand) {
     notificationStore.subscribe(() => syncTopBarTitleState(title, brand));
 }
 
-/** The mark beside the title, and the name of the control, which says the same: the item that is open, and what a press opens. */
+/**
+ * The mark beside the title with the ring around it, and the name of the control, which says the same: the item that is open, what a
+ * press opens, and that work runs.
+ */
 function syncTopBarTitleState(title, brand) {
-    const { indicator } = notificationStore;
+    const { indicator, running: { count, share } } = notificationStore;
     const names = { none: translate('Notifications'), unseen: translate('New Notifications'), dnd: translate('Notifications, Do Not Disturb') };
-    const name = `${title.textContent}, ${names[indicator]}`;
+    const name = [title.textContent, names[indicator], ...(count > 0 ? [translate('In Progress')] : [])].join(', ');
+    const work = count === 0 ? 'none' : share === null ? 'runs' : 'counts';
 
     if (brand.dataset.sbNotifications !== indicator) brand.dataset.sbNotifications = indicator;
+    if (brand.dataset.sbWork !== work) brand.dataset.sbWork = work;
+    if (work === 'counts') brand.style.setProperty('--sb-work-share', `${Math.round(share * 100)}%`);
     if (title.title !== name) title.title = name;
     if (title.getAttribute('aria-label') !== name) title.setAttribute('aria-label', name);
 }

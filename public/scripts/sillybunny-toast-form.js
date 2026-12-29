@@ -433,6 +433,14 @@ function hasOwnValue(options, name) {
     return options != null && options[name] !== undefined;
 }
 
+/**
+ * Running work: an info message whose call has a `timeOut` of 0, so that its caller ends it. A message that stays because it asks
+ * something, or because it covers the page, says so with the option `stays`.
+ */
+export function isWork(type, optionsOverride) {
+    return type === 'info' && hasOwnValue(optionsOverride, 'timeOut') && !(Number(optionsOverride.timeOut) > 0) && !optionsOverride.stays;
+}
+
 /** An error or a warning that its call makes stay, with a `timeOut` of 0. A global `toastr.options.timeOut` is not the call's own. */
 export function isCritical(type, optionsOverride) {
     return (type === 'error' || type === 'warning') && hasOwnValue(optionsOverride, 'timeOut') && !(Number(optionsOverride.timeOut) > 0);

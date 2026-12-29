@@ -365,7 +365,7 @@ describe('a click on the card', () => {
 });
 
 describe('a message that was dismissed', () => {
-    const options = { timeOut: 0, extendedTimeOut: 0 };
+    const options = { timeOut: 0, extendedTimeOut: 0, stays: true };
 
     test('is not brought back by a pointer that enters it while it leaves, whichever way it was dismissed', () => {
         const cleared = toastr.info('Cleared', 'One', options);
@@ -401,7 +401,7 @@ describe('a message that was dismissed', () => {
     });
 
     test('is not marked when it has focus inside, which clear() leaves on screen, so a timeout that ends it later can still be saved', () => {
-        const $toast = toastr.info('<button id="held">Held</button>', 'Held', { ...HTML });
+        const $toast = toastr.info('<button id="held">Held</button>', 'Held', { ...HTML, stays: true });
         $toast.find('#held')[0].focus();
         toastr.clear();
         expect($toast.hasClass('sb-toast-leaving')).toBe(false);
