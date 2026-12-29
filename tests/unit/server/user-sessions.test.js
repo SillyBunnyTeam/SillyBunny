@@ -134,6 +134,25 @@ describe('isSessionExpired', () => {
     });
 });
 
+// SillyBunny: a session gets another CSRF token when its account changes.
+describe('setSessionUser', () => {
+    const user = handle => ({ handle, password: 'hash', salt: 'salt' });
+
+    test('ends the CSRF token of the account before, because the open pages of that account still hold it', () => {
+        const session = { csrfToken: 'token of nobody' };
+        users.setSessionUser(session, user('alice'));
+        expect(session.csrfToken).toBeUndefined();
+
+        session.csrfToken = 'token of alice';
+        users.setSessionUser(session, user('alice'));
+        expect(session.csrfToken).toBe('token of alice');
+
+        users.setSessionUser(session, user('bob'));
+        expect(session.handle).toBe('bob');
+        expect(session.csrfToken).toBeUndefined();
+    });
+});
+
 describe('sessions', () => {
     test('logout ends the user\'s sessions on all devices', async () => {
         const laptop = new Device();

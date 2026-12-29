@@ -274,6 +274,7 @@ import {
 } from './scripts/tags.js';
 // SillyBunny: migrate the opt-in legacy tag folders after both settings stores load.
 import { convertLegacyTagFolders } from './scripts/sillybunny-folders.js';
+import { isTokenForThisPage } from './scripts/csrf-token-refresh.js'; // SillyBunny: a page takes no token of another account.
 import { seedQuickImageGenFirstRun, showFirstRunWelcome } from './scripts/sillybunny-first-run-defaults.js'; // SillyBunny: first-run extension defaults and the first-run Welcome dialog.
 import { extractProviderMessage, getThrownResponseFailure, showRequestError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: failed generation requests say what went wrong and what to do.
 import { checkOpenRouterAuth, initSecrets, readSecretState } from './scripts/secrets.js';
@@ -1081,7 +1082,7 @@ export function getRequestHeaders({ omitContentType = false } = {}) {
 
 /**
  * Refreshes the CSRF token used by fetch and jQuery requests.
- * @returns {Promise<string>} The refreshed CSRF token.
+ * @returns {Promise<string>} The refreshed CSRF token. SillyBunny: the old token while the account of this page is not signed in.
  */
 export async function refreshCsrfToken() {
     if (!csrfTokenRefreshPromise) {
@@ -1093,7 +1094,7 @@ export async function refreshCsrfToken() {
                 const prefetchedResponse = await prefetched.catch(() => null);
                 if (prefetchedResponse?.ok && !prefetchedResponse.bodyUsed) {
                     const prefetchedData = await prefetchedResponse.json().catch(() => null);
-                    if (prefetchedData?.token) {
+                    if (prefetchedData?.token && isTokenForThisPage(prefetchedData)) {
                         token = prefetchedData.token;
                         return token;
                     }
@@ -1114,7 +1115,10 @@ export async function refreshCsrfToken() {
             }
 
             const tokenData = await tokenResponse.json();
-            token = tokenData.token;
+            // SillyBunny: this page writes only to the account that it was loaded for. Without its token the server refuses the saves.
+            if (isTokenForThisPage(tokenData)) {
+                token = tokenData.token;
+            }
             return token;
         })().finally(() => {
             csrfTokenRefreshPromise = null;
