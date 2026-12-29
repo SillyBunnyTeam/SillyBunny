@@ -38,7 +38,7 @@ let toastr;
 const answers = new Map();
 
 function serve() {
-    const messages = [{ name: 'Nova', mes: 'Hi', is_user: false, extra: { id: 'm1' } }];
+    const messages = [{ name: 'Nova', mes: 'Hi', is_user: false, id: 'm1', extra: {} }];
     answers.set('/list', [200, {
         conversations: [{
             id: ADDRESS.conversationId, kind: 'direct', personaId: 'user.png', characters: ['Nova.png'], activeChatId: 'main', reminders: [],
@@ -48,11 +48,12 @@ function serve() {
     answers.set('/characters/get', [200, { version: 1, characters: {} }]);
     answers.set('/chat/get', [200, { chat: [{ chat_metadata: { integrity: 'first' } }, ...messages] }]);
     answers.set('/chat/save', [200, { integrity: 'next' }]);
+    answers.set('/update', [200, { conversation: answers.get('/list')[1].conversations[0] }]);
 }
 
 async function write(text) {
     conversationData.commitChat(ADDRESS, (draft) => {
-        draft.messages.push({ name: 'You', mes: text, is_user: true, extra: { id: text } });
+        draft.messages.push({ name: 'You', mes: text, is_user: true, id: text, extra: {} });
     });
     await conversationData.flush();
     // The three later tries of a save that gets no answer.
@@ -121,7 +122,7 @@ describe('what the user hears of the conversations of the page', () => {
     test('messages that come in raise one notification with the newest text, and it goes when the conversation is read', async () => {
         const receive = async (text) => {
             conversationData.commitChat(ADDRESS, (draft) => {
-                draft.messages.push({ name: 'Nova', mes: text, is_user: false, extra: { id: text } });
+                draft.messages.push({ name: 'Nova', mes: text, is_user: false, id: text, extra: {} });
             });
             notifyNewConversationMessage('Nova.png', { name: 'Nova', mes: text, role: 'character' }, true);
             await jest.advanceTimersByTimeAsync(0);
@@ -129,6 +130,7 @@ describe('what the user hears of the conversations of the page', () => {
         await conversationData.markRead(ADDRESS);
         await receive('First');
         await receive('Second <b>bold</b>');
+        expect(conversationData.get(ADDRESS.conversationId).unread).toBe(2);
         expect(toastr.lines()).toEqual(['info | New message from Nova | Second bold']);
         expect(toastr.live[0].options.escapeHtml).toBe(true);
 
