@@ -121,6 +121,8 @@ describe('startup module graph', () => {
             'scripts/sillybunny-tabs/interface-settings-ui.js',
             'scripts/sillybunny-switcher/index.js',
             'scripts/sillybunny-notification-centre.js',
+            'scripts/sillybunny-server-notifications.js',
+            'scripts/sillybunny-signed-out.js',
             'scripts/sillybunny-conversation/legacy-import.js',
             'scripts/sillybunny-conversation/conversation-store-utils.js',
             'scripts/sillybunny-conversation/schedule-utils.js',

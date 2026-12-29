@@ -9,7 +9,7 @@ import { sync as writeFileAtomicSync } from 'write-file-atomic';
 import { deleteConversationsOfPersona } from '../conversation-cleanup.js';
 import { getImages, tryParse } from '../util.js';
 import { getFileNameValidationFunction } from '../middleware/validateFileName.js';
-import { CONVERSATIONS_NOT_DELETED_HEADER, setFailedConversations } from '../middleware/page-state-headers.js'; // SillyBunny
+import { CONVERSATIONS_NOT_DELETED_HEADER, setFailedConversations } from '../middleware/sillybunny-page-headers.js'; // SillyBunny
 import { applyAvatarCropResize } from './characters.js';
 import { invalidateThumbnail } from './thumbnails.js';
 

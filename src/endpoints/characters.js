@@ -31,7 +31,7 @@ import { getSuspiciousEmptyCharacterDefinitionFields } from '../character-save-g
 import { readChatLastMessageDate } from '../chat-last-message-date.js';
 // SillyBunny: a deleted or renamed card changes the conversations that name it.
 import { deleteConversationsOfCharacter, renameCharacterInConversations } from '../conversation-cleanup.js';
-import { CONVERSATIONS_NOT_DELETED_HEADER, CONVERSATIONS_NOT_RENAMED_HEADER, setFailedConversations } from '../middleware/page-state-headers.js';
+import { CONVERSATIONS_NOT_DELETED_HEADER, CONVERSATIONS_NOT_RENAMED_HEADER, setFailedConversations } from '../middleware/sillybunny-page-headers.js';
 import { ensureMigrated } from '../conversation-migration.js';
 import { CharacterIndex } from '../character-index.js';
 // SillyBunny: serialize character sidecar writes through non-blocking async locks so concurrent routes do not stall the event loop.

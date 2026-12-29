@@ -146,7 +146,7 @@ export async function startAccountServer({ config = {} } = {}) {
     const { router: privateRouter } = await import('../../../src/endpoints/users-private.js');
     const { router: adminRouter } = await import('../../../src/endpoints/users-admin.js');
     const { router: notificationsRouter } = await import('../../../src/endpoints/sillybunny-notifications.js');
-    const { addUnseenNotifications, markSignedOut } = await import('../../../src/middleware/page-state-headers.js');
+    const { addUnseenNotifications, markSignedOut } = await import('../../../src/middleware/sillybunny-page-headers.js');
 
     await users.initUserStorage(dataRoot);
 

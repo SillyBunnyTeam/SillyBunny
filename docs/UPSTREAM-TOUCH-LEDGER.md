@@ -5975,6 +5975,66 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-27, PR #1245 review fixes |
 | Owner | UI shell and quick switcher integrator. |
 
+### `src/server-main.js`, `src/server-startup.js`, `src/users.js`, `src/plugin-loader.js`, `src/endpoints/chats.js`, `src/endpoints/settings.js`, `src/endpoints/users-admin.js`, `src/endpoints/users-private.js` and `public/scripts/user.js` - server notification list
+
+| Field | Value |
+| --- | --- |
+| File | `src/server-main.js` [ping route]; `src/server-startup.js` [mount]; `src/users.js` [`migrateUserData()`, `walkBackupFiles()`, `createBackupArchive()`]; `src/plugin-loader.js` [`loadPlugins()`, `loadFromDirectory()`, `loadFromPackage()`]; `src/endpoints/chats.js` [`backupChat()`, recovery snapshot in `trySaveChat()`]; `src/endpoints/settings.js` [`tryBackupUserSettings()`]; `src/endpoints/users-admin.js` [delete]; `src/endpoints/users-private.js` [backup]; `public/scripts/user.js` [ping] |
+| Area | Notification centre: events that happen on the server. |
+| Divergence reason | Upstream writes failed backups, plugins and migrations to the server console only. SillyBunny keeps a small list for each account in memory, and the session ping carries its unseen number. |
+| Target seam | `src/sillybunny-notifications.js`; `src/sillybunny-backup-health.js`; `src/endpoints/sillybunny-notifications.js`; `src/middleware/sillybunny-page-headers.js`; `public/scripts/sillybunny-server-notifications.js`. |
+| Adapter shape | `server-main.js` puts `addUnseenNotifications` on the ping, and `server-startup.js` mounts the router. `users.js` raises `migration-incomplete`, collects the paths that a backup lacks and calls `onIncomplete` after the archive ended. The loader's functions return false for a plugin that failed and null for a folder without one. Each automatic backup reports success and failure through `reportAutomaticBackup()`; one failed settings backup does not stop the next account's. Deleting an account forgets its list. The backup route raises `backup-incomplete` for the account that asked. `user.js` pings without accounts too, once when the app is ready, and passes the number to `notificationStore.setUnloaded()`. |
+| Protecting tests | `tests/unit/server/sillybunny-notifications.test.js`; `tests/unit/data/automatic-backup-notification.test.js`; `tests/unit/server/users-folder-guards.test.js` (incomplete backup); `tests/unit/extensions/plugin-loader.test.js`; `tests/unit/data/user-data-migrations.test.js`; `tests/unit/dialogs/sillybunny-server-notifications.test.js`; `tests/e2e/dialogs/server-notifications.e2e.js`. |
+| Validation | 2026-12-29: unit suite, lint, server types, `notification-centre`, `server-notifications` and `server-generation-commit` e2e specs, starts under Bun and Node.js. |
+| Rollback path | Remove the marked calls, the mount, the middleware on the ping and the seam modules. Restore upstream's return values in the plugin loader. Nothing is stored on disk. |
+| Last reviewed | 2026-12-29, notification centre, server messages |
+| Owner | Notification centre integrator. |
+
+### `src/endpoints/chats.js`, `src/endpoints/characters.js`, `src/endpoints/avatars.js`, `public/script.js`, `public/scripts/group-chats.js` and `public/scripts/personas.js` - facts in answer headers
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/chats.js` [`sendChatLoadResponse()`]; `src/endpoints/characters.js` [rename, delete]; `src/endpoints/avatars.js` [delete]; `public/script.js` [`getChat()`, `renameCharacter()`, `deleteCharacter()`]; `public/scripts/group-chats.js` [`loadGroupChat()`]; `public/scripts/personas.js` [`deletePersona()`] |
+| Area | Notifications about a recovered chat and about conversations that a rename or deletion missed. |
+| Divergence reason | The page must learn that a chat came from its recovery copy, or that conversations kept an old name or were not deleted. A header leaves the bodies that upstream code and extensions read as they are. |
+| Target seam | `src/middleware/sillybunny-page-headers.js`; `noteServerAnswer()` in `public/scripts/sillybunny-request-errors.js`; `public/scripts/sillybunny-server-notifications.js`. |
+| Adapter shape | `chats.js` sets `X-Chat-Recovered` where it logs a recovery. The rename and the two delete routes pass the result of the conversation clean-up to `setFailedConversations()`. In the page, each of the five requests hands its answer to `noteServerAnswer(response, name)` right after its success check, before a check for a load that is out of date. |
+| Protecting tests | `tests/unit/chat/chat-recovery-endpoints.test.js` (once, character and group); `tests/unit/conversation/conversation-cleanup-routes.test.js` (rename, delete); `tests/unit/connections/sillybunny-request-errors.test.js` (`noteServerAnswer`); `tests/unit/dialogs/sillybunny-server-notifications.test.js` (words). |
+| Validation | 2026-12-29: unit suite, lint, server types, `notification-centre`, `server-notifications` and `server-generation-commit` e2e specs, starts under Bun and Node.js. |
+| Rollback path | Remove the marked calls on both sides and the header helpers. The routes answer as before. |
+| Last reviewed | 2026-12-29, notification centre, server messages |
+| Owner | Notification centre integrator. |
+
+### `src/server-main.js`, `src/users.js`, `public/script.js`, `public/scripts/group-chats.js` and `public/scripts/user.js` - an account that was signed out
+
+| Field | Value |
+| --- | --- |
+| File | `src/server-main.js` [`markSignedOut` before the CSRF check]; `src/users.js` [`setUserDataMiddleware()`, stale account version]; `public/script.js` [chat save, settings save]; `public/scripts/group-chats.js` [`saveGroupChatImmediately()`]; `public/scripts/user.js` [`extendUserSession()`] |
+| Area | Accounts: a session that ends while the page is open. |
+| Divergence reason | The server refuses an ended session and a stale CSRF token with the same 403, and the page blamed the connection. It has to say which one it is, and save again after a sign-in in another tab. |
+| Target seam | `src/middleware/sillybunny-page-headers.js`; `noteServerAnswer()` in `public/scripts/sillybunny-request-errors.js`; `public/scripts/sillybunny-signed-out.js`. |
+| Adapter shape | `server-main.js` mounts `markSignedOut` between `setUserDataMiddleware` and the CSRF protection; it adds `X-Signed-Out` to answers other than GET without an account. `setUserDataMiddleware()` sets the header itself on the 403 that it sends. The saves of a chat, a group chat and the settings, and the ping, hand their answer to `noteServerAnswer()`. |
+| Protecting tests | `tests/unit/server/sillybunny-notifications.test.js` (the mark); `tests/unit/dialogs/sillybunny-signed-out.test.js` (one message, sign-in, another account); `tests/e2e/dialogs/server-notifications.e2e.js` (a real sign-in in a new tab). |
+| Validation | 2026-12-29: unit suite, lint, server types, `notification-centre`, `server-notifications` and `server-generation-commit` e2e specs, starts under Bun and Node.js. |
+| Rollback path | Remove the middleware, the header in `setUserDataMiddleware()`, the marked calls and `sillybunny-signed-out.js`. Sessions work as before. |
+| Last reviewed | 2026-12-29, notification centre, server messages |
+| Owner | Notification centre integrator. |
+
+### `src/users.js` - security risks for the Server page
+
+| Field | Value |
+| --- | --- |
+| File | `src/users.js` [`getSecurityRisks()`] |
+| Area | Server settings: notes on protections that are off. |
+| Divergence reason | Upstream warns of an open network, missing CSRF protection and accounts without a password in the server console only. |
+| Target seam | `src/endpoints/server-admin.js` (`/security-risks`); `refreshSecurityNotes()` in `public/scripts/sillybunny-server-tools.js`. |
+| Adapter shape | One exported function beside `verifySecuritySettings()`. It reads the same command-line values and account records, and changes nothing. It stays in this file because the accounts setting is private to it. |
+| Protecting tests | `tests/unit/server/security-risks.test.js` (accounts); `tests/unit/server/server-admin-routes.test.js` (no accounts, administrators only); `tests/unit/server/sillybunny-server-tools-branch-switch.test.js` (the notes). |
+| Validation | 2026-12-29: unit suite, lint, server types, `notification-centre`, `server-notifications` and `server-generation-commit` e2e specs, starts under Bun and Node.js. |
+| Rollback path | Remove the function, the route and the notes. The console warnings stay. |
+| Last reviewed | 2026-12-29, notification centre, server messages |
+| Owner | Notification centre integrator. |
+
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?
 - Does the target seam have a small interface and concentrated implementation?

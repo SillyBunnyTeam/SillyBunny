@@ -26,7 +26,7 @@ import { filterValidIpPatterns, getIpAddress, getIpFromRequest, retryAfter } fro
 import { extensionsEnabledFeatureGuard } from './endpoints/extensions.js';
 import { setStoredMediaHeaders } from './stored-media-headers.js'; // SillyBunny: gives the stored images route its own content type and nosniff.
 import { BACKUP_DEFLATE_LEVEL, NativeDeflateZipEntry, getZipEntryName, getZipUnixAttributes } from './zip-native-deflate.js'; // SillyBunny: native zlib deflate, Unix modes and cleaned names for the backup ZIP entries.
-import { SIGNED_OUT_HEADER } from './middleware/page-state-headers.js'; // SillyBunny: tells a page that its session ended.
+import { SIGNED_OUT_HEADER } from './middleware/sillybunny-page-headers.js'; // SillyBunny: tells a page that its session ended.
 import { ADMINISTRATORS, raiseNotification } from './sillybunny-notifications.js'; // SillyBunny: a failed migration reaches the administrators in the app.
 import { sameFileIdentity } from './file-identity.js'; // SillyBunny: tolerate libuv < 1.51 Windows lstat dev === 0 when matching against fstat dev.
 

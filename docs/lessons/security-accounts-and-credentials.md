@@ -1,6 +1,6 @@
 # Accounts, security boundaries and credentials
 
-**Read this when you change:** `src/middleware/sessionAuth.js`, `src/middleware/basicAuth.js`, `src/middleware/whitelist.js`, `src/express-common.js`, `src/users.js`, `src/endpoints/users-*.js`, `src/private-request-filter.js`, `public/scripts/card-script-runtime.js`, `public/scripts/card-script-sandbox/**`, `public/scripts/secrets.js`, `public/scripts/sillybunny-tabs/importer-ui.js`, `public/scripts/sillybunny-welcome.js`, `public/script.js` (`checkOpenRouterAuth()`).
+**Read this when you change:** `src/middleware/sessionAuth.js`, `src/middleware/basicAuth.js`, `src/middleware/whitelist.js`, `src/express-common.js`, `src/users.js`, `src/endpoints/users-*.js`, `src/private-request-filter.js`, `public/scripts/card-script-runtime.js`, `public/scripts/card-script-sandbox/**`, `public/scripts/secrets.js`, `public/scripts/csrf-token-refresh.js`, `public/scripts/sillybunny-signed-out.js`, `public/scripts/sillybunny-tabs/importer-ui.js`, `public/scripts/sillybunny-welcome.js`, `public/script.js` (`checkOpenRouterAuth()`).
 
 ## A client address comes from getIpAddress()
 
@@ -19,6 +19,12 @@
 - **Rule:** When you change who may use `/import-sillytavern/folder` or `/extensions` (`requireAdminMiddleware`), change both client checks: `updateFolderImportVisibility()` in `public/scripts/sillybunny-tabs/importer-ui.js` and `canImportFolder` in `openWelcomeDialog()` in `public/scripts/sillybunny-welcome.js`.
 - **Why:** A member sees the control, fills in a path and reads `Forbidden`.
 - **Guard:** partial: `tests/e2e/data/folder-import-visibility.e2e.js` (the Data & Security card for an admin, a member and a single user, in a normal run; not the Welcome dialog), `tests/e2e/home/welcome-startup.e2e.js` (e2e; both read, not run)
+
+## A new CSRF token for an open page
+
+- **Rule:** Before code takes a new CSRF token after a 403, it checks that `/api/users/me` still names the account that opened the page, as `isSameAccount()` in `public/scripts/sillybunny-signed-out.js` does.
+- **Why:** The tabs of a browser share one session. When another account signs in, the stale token is all that keeps an old page from saving its chats and settings into that account.
+- **Guard:** partial: `tests/unit/dialogs/sillybunny-signed-out.test.js` (another account); `fetchWithCsrfRetry()` renews the token without this check.
 
 ## Card script isolation
 

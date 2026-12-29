@@ -80,7 +80,7 @@ import restartCacheClear from './middleware/restartCacheClear.js';
 import corsProxyMiddleware from './middleware/corsProxy.js';
 import hostWhitelistMiddleware from './middleware/hostWhitelist.js';
 // SillyBunny: a page learns from its own requests that its session ended and that the server has notifications for it.
-import { addUnseenNotifications, markSignedOut } from './middleware/page-state-headers.js';
+import { addUnseenNotifications, markSignedOut } from './middleware/sillybunny-page-headers.js';
 import userCssMiddleware from './middleware/userCss.js';
 import { createUploadStorage } from './middleware/uploadStorage.js';
 import {

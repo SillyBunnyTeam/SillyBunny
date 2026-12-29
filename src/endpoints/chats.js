@@ -15,7 +15,7 @@ import { withChatFileLockAsync, withChatFileLocksAsync } from '../chat-file-lock
 import validateAvatarUrlMiddleware from '../middleware/validateFileName.js';
 import { hasPathSeparator } from '../path-containment.js';
 import { renameChatFile } from '../chat-rename.js';
-import { CHAT_RECOVERED_HEADER } from '../middleware/page-state-headers.js'; // SillyBunny: a chat that comes from its recovery copy says so.
+import { CHAT_RECOVERED_HEADER } from '../middleware/sillybunny-page-headers.js'; // SillyBunny: a chat that comes from its recovery copy says so.
 import { reportAutomaticBackup } from '../sillybunny-backup-health.js'; // SillyBunny: backups that fail reach the user in the app.
 import { resolveConversationChatTarget } from '../conversation-paths.js';
 // SillyBunny: fork-only backup bookkeeping, save comparison and search matching live in their own modules, so the upstream code stays in this file and a sync merges it without a hand port.

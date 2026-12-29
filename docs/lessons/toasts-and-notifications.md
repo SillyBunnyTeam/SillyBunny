@@ -1,6 +1,6 @@
 # Toasts and in-app notifications
 
-**Read this when you change:** `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, `public/scripts/sillybunny-toast-notification.js`, `public/scripts/sillybunny-toast-placement.js`, `public/scripts/sillybunny-notification-centre.js`, `public/css/sillybunny-notification-centre.css`, `public/css/sillybunny-theme.css` (toast rules), `public/scripts/sillybunny-connection-notices.js`, `public/scripts/chats.js`, `public/scripts/sillybunny-conversation/reply-events.js`, `tests/unit/dialogs/toast-sheet-css.test.js`, `tests/unit/dialogs/toast-theme-contrast.test.js`.
+**Read this when you change:** `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, `public/scripts/sillybunny-toast-notification.js`, `public/scripts/sillybunny-toast-placement.js`, `public/scripts/sillybunny-notification-centre.js`, `public/scripts/sillybunny-server-notifications.js`, `src/sillybunny-notifications.js`, `public/css/sillybunny-notification-centre.css`, `public/css/sillybunny-theme.css` (toast rules), `public/scripts/sillybunny-connection-notices.js`, `public/scripts/chats.js`, `public/scripts/sillybunny-conversation/reply-events.js`, `tests/unit/dialogs/toast-sheet-css.test.js`, `tests/unit/dialogs/toast-theme-contrast.test.js`.
 
 ## Toast rules keyed on the form marker
 
@@ -31,6 +31,12 @@
 - **Rule:** Style what is inside a notification twice: for the banner in the theme sheet, keyed on `#toast-container`, and for the entry in `sillybunny-notification-centre.css`, keyed on `#sb-notification-list`. Find a card by its element, never by its container.
 - **Why:** The same live card moves from the container into the list, and every rule and selector that names the container stops matching.
 - **Guard:** partial: `tests/unit/dialogs/toast-sheet-css.test.js` (`no surface styles a toast…` names the two owners); no test compares their rules.
+
+## What the server puts into the list
+
+- **Rule:** Raise a server event with `raiseNotification()` (`src/sillybunny-notifications.js`): a kind and the values that its text needs. Add the kind to `KINDS` there and its words to `WORDS` in `public/scripts/sillybunny-server-notifications.js`. Send no text, path, address or error message, and raise nothing that a request without an account can cause.
+- **Why:** The page would show what an attacker or a file system wrote, and a stranger could push out the user's own entries.
+- **Guard:** partial: `tests/unit/server/sillybunny-notifications.test.js` (limits, allowed values, owners); no test judges who can cause a new event.
 
 ## Layout reads for each message
 
