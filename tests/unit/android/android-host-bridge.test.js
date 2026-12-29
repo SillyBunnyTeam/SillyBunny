@@ -539,6 +539,109 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
         expect(registeredInset).toBeNull();
     });
 
+    describe('the notice before Back minimises the app', () => {
+        const NOTICE = 'Go back again to minimise SillyBunny';
+
+        function bootNotice({ host = {}, toastr = true, popups = [] } = {}) {
+            const reported = [];
+            const toasts = [];
+            let back = null;
+            const doc = makeMockDoc({ popups });
+            const win = toastr ? {
+                toastr: {
+                    info: jest.fn((message, title, options) => {
+                        const toast = { message, title, options };
+                        toasts.push(toast);
+                        return toast;
+                    }),
+                    clear: jest.fn(),
+                },
+            } : {};
+            const controller = initAndroidHostBridge({
+                win,
+                doc,
+                host: host && {
+                    reportBackState: state => reported.push(state),
+                    onBack: callback => {
+                        back = callback;
+                        return () => {};
+                    },
+                    ...host,
+                },
+                getMinimiseNotice: () => NOTICE,
+            });
+            return { controller, doc, win, toasts, reported, pressBack: () => back() };
+        }
+
+        test('takes the first Back, leaves the next one to Android, and arms again when the toast has left', () => {
+            const { controller, win, toasts, reported, pressBack } = bootNotice();
+            expect(reported.at(-1)).toBe(true);
+
+            expect(pressBack()).toBe(true);
+            expect(toasts).toHaveLength(1);
+            expect(toasts[0].message).toBe(NOTICE);
+            expect(reported.at(-1)).toBe(false);
+
+            // Android sent this one before the new state reached it.
+            expect(pressBack()).toBe(false);
+            expect(toasts).toHaveLength(1);
+
+            toasts[0].options.onHidden();
+            expect(reported.at(-1)).toBe(true);
+            expect(pressBack()).toBe(true);
+            expect(toasts).toHaveLength(2);
+            expect(win.SillyBunnyShell.hasBackTarget()).toBe(false);
+            controller.dispose();
+        });
+
+        test('shows at once and leaves by itself', () => {
+            const { controller, toasts, pressBack } = bootNotice();
+            pressBack();
+            expect(toasts[0].options.priority).toBe('high');
+            expect(toasts[0].options).not.toHaveProperty('timeOut');
+            controller.dispose();
+        });
+
+        test('a surface that opens while the notice shows takes the next Back', () => {
+            const popup = createFakeElement({ classes: ['sb-action-sheet'], hidden: true });
+            popup.addEventListener('keydown', event => {
+                if (event.key === 'Escape') popup.hidden = true;
+            });
+            const { controller, doc, reported, pressBack } = bootNotice({ popups: [popup] });
+            pressBack();
+            popup.hidden = false;
+            doc.dispatchEvent(new FakeEvent(BACK_STATE_DIRTY_EVENT));
+            expect(reported.at(-1)).toBe(true);
+            expect(pressBack()).toBe(true);
+            expect(popup.hidden).toBe(true);
+            expect(reported.at(-1)).toBe(false);
+            controller.dispose();
+        });
+
+        test('goes when the app goes to the background, and its late end does not touch a newer notice', () => {
+            const { controller, doc, win, toasts, reported, pressBack } = bootNotice();
+            pressBack();
+            doc.visibilityState = 'hidden';
+            doc.dispatchEvent(new FakeEvent('visibilitychange'));
+            expect(win.toastr.clear).toHaveBeenCalledWith(toasts[0], { force: true });
+            expect(reported.at(-1)).toBe(true);
+
+            doc.visibilityState = 'visible';
+            doc.dispatchEvent(new FakeEvent('visibilitychange'));
+            expect(pressBack()).toBe(true);
+            expect(toasts).toHaveLength(2);
+            toasts[0].options.onHidden();
+            expect(pressBack()).toBe(false);
+            controller.dispose();
+        });
+
+        test('leaves Back to Android when no toast can be shown', () => {
+            const { controller, pressBack } = bootNotice({ toastr: false });
+            expect(pressBack()).toBe(false);
+            controller.dispose();
+        });
+    });
+
     test('resolves and dismisses active inline message editors below dialogs and popups', () => {
         const calls = [];
         const customDismiss = jest.fn(() => {

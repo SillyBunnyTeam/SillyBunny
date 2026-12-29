@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { openQuietChatForSmoke } from '../../support/helpers/chat-scroll-regression-helpers.js';
+import { showToasts } from '../../support/helpers/maintainer-server.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SHELL_BRIDGE_SCRIPT = readFileSync(
@@ -167,14 +168,13 @@ test.describe('Android APK WebView host bridge', () => {
         await expect(settingsPage).not.toHaveAttribute('hidden');
         await expect.poll(latestBackState).toBe(true);
 
-        // Next Back closes the Settings page completely and releases Back back to Android.
+        // Next Back closes the Settings page completely.
         const closeSettingsBack = await sendNativeBack();
         expect(closeSettingsBack?.handled).toBe(true);
         await expect(settingsPage).toHaveAttribute('hidden', '');
-        await expect.poll(latestBackState).toBe(false);
         expect(await page.evaluate(() => window.SillyBunnyShell.hasBackTarget())).toBe(false);
 
-        // 3. Universal search opens -> native Back dismisses it -> backState returns false.
+        // 3. Universal search opens -> native Back dismisses it.
         await page.evaluate(() => window.SillyBunnyShell.openGlobalSearch());
         const searchOverlay = page.locator('#sb-universal-search');
         await expect(searchOverlay).toHaveClass(/\bis-open\b/);
@@ -183,10 +183,40 @@ test.describe('Android APK WebView host bridge', () => {
         const searchBack = await sendNativeBack();
         expect(searchBack?.handled).toBe(true);
         await expect(searchOverlay).not.toHaveClass(/\bis-open\b/);
-        await expect.poll(latestBackState).toBe(false);
+        await expect(page.getByText('Go back again to minimise SillyBunny')).toHaveCount(0);
 
         // 4. Clean up test dialog node.
         await page.evaluate(() => document.getElementById('sb-test-android-back-dialog')?.remove());
+    });
+
+    test('says that the next Back minimises, in a toast that leaves by itself, and arms again after it', async ({ page, baseURL }) => {
+        await bootAppWithAndroidHost(page, baseURL);
+        await showToasts(page);
+        const latestBackState = () => page.evaluate(() => window.__androidHostMessages.findLast(m => m.t === 'backState')?.canDismiss ?? null);
+        const sendNativeBack = () => page.evaluate(() => {
+            window.__androidHostDeliver({ t: 'back' });
+            return window.__androidHostMessages.findLast(m => m.t === 'backResult').handled;
+        });
+        const notice = page.locator('#sb-toast-overlay > .sb-form-toast', { hasText: 'Go back again to minimise SillyBunny' });
+        await expect.poll(latestBackState).toBe(true);
+
+        // Another message is on screen: the notice must not wait behind it.
+        await page.evaluate(() => { window.toastr.info('Something else'); });
+        expect(await sendNativeBack()).toBe(true);
+        await expect(notice).toBeVisible();
+        await expect(notice).toBeInViewport({ ratio: 1 });
+        await expect.poll(latestBackState).toBe(false);
+        const composer = await page.locator('#send_form').boundingBox();
+        await expect.poll(async () => {
+            const box = await notice.boundingBox();
+            return box.y + box.height <= composer.y;
+        }).toBe(true);
+
+        // It leaves without a press, and then the next Back shows it again.
+        await expect(notice).toHaveCount(0, { timeout: 15_000 });
+        await expect.poll(latestBackState).toBe(true);
+        expect(await sendNativeBack()).toBe(true);
+        await expect(notice).toBeVisible();
     });
 
     test('streams native IME insets to --sb-keyboard-inset without triggering root position:fixed flash', async ({ page, baseURL }) => {

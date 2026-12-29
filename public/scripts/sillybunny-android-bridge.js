@@ -707,6 +707,41 @@ export async function handleIncomingAndroidShare(payload, {
     return false;
 }
 
+/**
+ * The notice that the next Back minimises the Android app. Back at the top level belongs to Android and gives no feedback,
+ * so the page takes the first one and shows this. While the notice is on screen the page reports nothing to close, and the
+ * next Back is Android's again, with its own preview.
+ * @param {object} options
+ * @param {Window|typeof globalThis} options.win
+ * @param {() => string} options.getText
+ * @param {() => void} options.onLeave Runs when the notice has left the screen by itself or was dismissed.
+ */
+function createMinimiseNotice({ win, getText, onLeave }) {
+    let toast = null;
+    return {
+        isShown: () => toast !== null,
+        /** @returns {boolean} False when there is nothing to show it with; Back then stays Android's. */
+        show() {
+            // A toast that waited behind another one would arm the next Back before the user has read it.
+            const shown = win?.toastr?.info?.(getText(), '', {
+                priority: 'high',
+                onHidden: () => {
+                    if (toast !== shown) return;
+                    toast = null;
+                    onLeave();
+                },
+            }) ?? null;
+            toast = shown;
+            return toast !== null;
+        },
+        clear() {
+            const leaving = toast;
+            toast = null;
+            if (leaving) win.toastr.clear(leaving, { force: true });
+        },
+    };
+}
+
 let bridgeController = null;
 
 function keydownCanChangeBackState(event) {
@@ -743,6 +778,8 @@ function drawerBackClassesChanged(record) {
  * @param {(payload: object) => Promise<boolean>|boolean|void} [options.onShare]
  * @param {(request: { title: string, message: string, okLabel: string }, env: { doc: Document|null, win: Window|typeof globalThis }) => Promise<boolean>|boolean} [options.confirmShare]
  * @param {(file: File) => Promise<void>|void} [options.importSharedFile]
+ * @param {() => string} [options.getMinimiseNotice] The text of the notice before Back minimises the app. Without it Back
+ *     at the top level stays Android's.
  * @param {{ requireRects?: boolean }} [options.visibilityOptions]
  * @returns {{ syncBackState: () => boolean, dispose: () => void }}
  */
@@ -754,6 +791,7 @@ export function initAndroidHostBridge({
     onShare = undefined,
     confirmShare = defaultConfirmShare,
     importSharedFile = defaultImportSharedFile,
+    getMinimiseNotice = undefined,
     visibilityOptions = { requireRects: true },
 } = {}) {
     const isDefaultGlobal = win === (globalThis.window ?? globalThis) && doc === (globalThis.document ?? null) && host === undefined;
@@ -799,7 +837,7 @@ export function initAndroidHostBridge({
         }
         const canDismiss = hasBackTarget(doc, visibilityOptions);
         if (backHost && typeof backHost.reportBackState === 'function') {
-            backHost.reportBackState(canDismiss);
+            backHost.reportBackState(canDismiss || Boolean(minimiseNotice && !minimiseNotice.isShown()));
         }
         return canDismiss;
     };
@@ -829,6 +867,11 @@ export function initAndroidHostBridge({
         scheduleSync();
     };
 
+    // Only the native host minimises. In a browser, Back at the top level leaves the page.
+    const minimiseNotice = activeHost && getMinimiseNotice
+        ? createMinimiseNotice({ win, getText: getMinimiseNotice, onLeave: syncNowAndNextFrame })
+        : null;
+
     const shellApi = {
         hasBackTarget: () => hasBackTarget(doc, visibilityOptions),
         handleBackGesture: () => {
@@ -857,7 +900,9 @@ export function initAndroidHostBridge({
             return;
         }
         cleanups.push(host.onBack(() => {
-            const handled = handleBackGesture(doc, visibilityOptions);
+            // A Back that Android sent before it knew of the notice is answered as not handled, which makes the next one its own.
+            const handled = handleBackGesture(doc, visibilityOptions)
+                || Boolean(minimiseNotice && !minimiseNotice.isShown() && minimiseNotice.show());
             // Re-sync both immediately (for synchronous closers) and on next frame (for animated closers).
             syncBackState();
             scheduleSync();
@@ -922,6 +967,12 @@ export function initAndroidHostBridge({
                 ['cancel', scheduleSync, capturePassive],
                 ['sb-menu-layer-closed', scheduleSync, passive],
                 [BACK_STATE_DIRTY_EVENT, syncNowAndNextFrame, passive],
+                // A notice that is still up when the user returns would let the first Back minimise again.
+                ['visibilitychange', () => {
+                    if (doc.visibilityState !== 'hidden') return;
+                    minimiseNotice?.clear();
+                    syncBackState();
+                }, passive],
             ];
             for (const [type, handler, opts] of listeners) {
                 doc.addEventListener(type, handler, opts);
