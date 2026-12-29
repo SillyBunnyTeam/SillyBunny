@@ -198,7 +198,6 @@ let capture = null;
 /** `toastr.clear()` runs: toastr hides messages because a caller asks for it. */
 let isClearing = false;
 let userListener = null;
-let subscribeHooked = false;
 let toastrApi = null;
 /** The toast that a finger is on. */
 let pressed = null;
@@ -1191,14 +1190,13 @@ function wrapContainerCommands(toastr) {
 
 /**
  * toastr hands the options object of a toast to its listener, and nothing else reaches it. The queue needs that object
- * to start the hide timer of a toast later, so it listens first and passes every event on to the listener that the app
+ * for every message that it holds, so it listens first and passes every event on to the listener that the app
  * sets. This has to run before the app calls toastr.subscribe.
  */
 function hookSubscribe(toastr) {
-    if (subscribeHooked || typeof toastr?.subscribe !== 'function') {
+    if (typeof toastr.subscribe !== 'function') {
         return;
     }
-    subscribeHooked = true;
     const subscribe = toastr.subscribe.bind(toastr);
     subscribe((args) => {
         if (capture) {
@@ -1344,10 +1342,6 @@ function watchDialogs() {
         .observe(document.body, { attributes: true, subtree: true, attributeFilter: ['open', 'closing'] });
 }
 
-if (globalThis.toastr) {
-    hookSubscribe(globalThis.toastr);
-}
-
 function applyMotionOptions(options) {
     if (options && typeof options === 'object') {
         options.showMethod = TOAST_SHOW_METHOD;
@@ -1389,39 +1383,25 @@ function holdWhilePressed(jQuery, document) {
 }
 
 /**
- * @param {object} [dependencies]
- * @param {any} [dependencies.jQuery]
- * @param {any} [dependencies.toastr]
- * @param {(element: HTMLElement) => { width: number, em: number }} [dependencies.measure] Replaces the browser's measure
- * of a toast on one line, for a test that has no layout.
- * @param {(text: string) => string} [dependencies.translate] The app's translation of a UI string.
+ * Puts the queues around toastr. This happens as the module loads, because a message of the start-up, such as the one that the app
+ * could not start, has to go through them too.
  */
-export function initializeToastMotion({ jQuery = globalThis.jQuery, toastr = globalThis.toastr, measure, translate } = {}) {
-    if (initialized || !jQuery?.fn || !toastr) {
+function takeOver(jQuery, toastr) {
+    if (toastrApi || !jQuery?.fn || !toastr) {
         return;
     }
-    initialized = true;
     toastrApi = toastr;
-    measureOverride = measure ?? null;
-    translateLabel = translate ?? translateLabel;
-    startToastPlacement();
     jQuery.fn[TOAST_SHOW_METHOD] = sbToastIn;
     jQuery.fn[TOAST_HIDE_METHOD] = sbToastOut;
     jQuery.fn[TOAST_CLOSE_METHOD] = sbToastClose;
     jQuery.fn[TOAST_HOLD_METHOD] = sbToastHold;
     hookSubscribe(toastr);
-    holdWhilePressed(jQuery, globalThis.document);
-    if (globalThis.document?.addEventListener) {
-        trackPointer(document);
-        notificationStore.start();
-    }
-    watchDialogs();
     wrapContainerCommands(toastr);
     for (const type of NOTIFIER_TYPES) {
         wrapNotifier(toastr, type);
     }
 
-    // script.js assigns a fresh toastr.options after an awaited page load, so catch reassignment.
+    // script.js assigns a fresh toastr.options, so catch reassignment.
     let options = applyMotionOptions(toastr.options ?? {});
     Object.defineProperty(toastr, 'options', {
         configurable: true,
@@ -1431,4 +1411,34 @@ export function initializeToastMotion({ jQuery = globalThis.jQuery, toastr = glo
             options = applyMotionOptions(value);
         },
     });
+}
+
+if (typeof globalThis.toastr?.subscribe === 'function') {
+    takeOver(globalThis.jQuery, globalThis.toastr);
+}
+
+/**
+ * Starts what a message needs of the page: where it stands, the pointer and the finger on it, and the list.
+ * @param {object} [dependencies]
+ * @param {any} [dependencies.jQuery]
+ * @param {any} [dependencies.toastr]
+ * @param {(element: HTMLElement) => { width: number, em: number }} [dependencies.measure] Replaces the browser's measure
+ * of a toast on one line, for a test that has no layout.
+ * @param {(text: string) => string} [dependencies.translate] The app's translation of a UI string.
+ */
+export function initializeToastMotion({ jQuery = globalThis.jQuery, toastr = globalThis.toastr, measure, translate } = {}) {
+    takeOver(jQuery, toastr);
+    if (initialized || !toastrApi) {
+        return;
+    }
+    initialized = true;
+    measureOverride = measure ?? null;
+    translateLabel = translate ?? translateLabel;
+    startToastPlacement();
+    holdWhilePressed(jQuery, globalThis.document);
+    if (globalThis.document?.addEventListener) {
+        trackPointer(document);
+        notificationStore.start();
+    }
+    watchDialogs();
 }
