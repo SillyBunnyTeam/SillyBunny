@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { quietChatForSmoke, selectSampleCharacter, waitForAnimationFrames } from '../../support/helpers/chat-scroll-regression-helpers.js';
+import { quietChatForSmoke, selectSampleCharacter } from '../../support/helpers/chat-scroll-regression-helpers.js';
 import { applyGettingStartedSettings, gettingStartedValue } from '../../support/helpers/getting-started-state.js';
 import { showToasts } from '../../support/helpers/maintainer-server.js';
 import { DESKTOP, PHONE } from '../../support/helpers/matrix.js';
@@ -335,21 +335,25 @@ inEngines(() => {
 });
 
 test.describe('on a phone', () => {
-    test.use({ viewport: PHONE, hasTouch: true, isMobile: true });
+    test.use({ viewport: PHONE, hasTouch: true, isMobile: true, contextOptions: { reducedMotion: 'no-preference' } });
 
-    /** A finger that goes from the handle of the panel by `distance` px in `steps` moves. */
-    async function dragHandle(page, distance, steps = 6) {
+    /** A finger that goes up from the handle by `distance` px in `steps` moves of `pause` ms each, and leaves. */
+    async function swipeUp(page, { distance, steps, pause }) {
         const box = await boxOf(page.locator('.sb-notification-centre__handle'));
         const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
         const client = await page.context().newCDPSession(page);
         await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
         for (let step = 1; step <= steps; step++) {
-            await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + distance * step / steps }] });
-            await waitForAnimationFrames(page, 2);
+            await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - distance * step / steps }] });
+            // The speed of the finger is what the test is about, so the pause is a time and no condition.
+            // eslint-disable-next-line playwright/no-wait-for-timeout
+            await page.waitForTimeout(pause);
         }
         await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await client.detach();
     }
+
+    const atRest = page => expect.poll(() => centre(page).evaluate(node => node.getAnimations().length)).toBe(0);
 
     test('it is a panel under the bar with a quarter of the window free below it, and a swipe up, Back, the title and a tap outside close it', async ({ page }) => {
         await start(page);
@@ -358,21 +362,23 @@ test.describe('on a phone', () => {
         });
         await title(page).tap();
         await expect(entry(page, 'Failure 20')).toBeVisible();
+        await atRest(page);
         const [panel, bar] = [await boxOf(centre(page)), await boxOf(page.locator('#sb-topbar-primary'))];
         expect(panel.x).toBe(8);
         expect(panel.width).toBe(PHONE.width - 16);
         expect(panel.y).toBeGreaterThan(bar.y + bar.height);
         expect(panel.y + panel.height).toBeLessThanOrEqual(PHONE.height * 0.75);
 
-        await dragHandle(page, -30, 12);
+        await swipeUp(page, { distance: 30, steps: 12, pause: 40 });
+        await atRest(page);
         await expect(centre(page), 'a short pull springs back').toBeVisible();
-        await expect.poll(async () => (await boxOf(centre(page))).y).toBe(panel.y);
-        await dragHandle(page, -300);
+        expect((await boxOf(centre(page))).y).toBe(panel.y);
+        await swipeUp(page, { distance: 200, steps: 5, pause: 12 });
         await expect(centre(page)).toBeHidden();
 
-        // Chromium drops the tap that follows a flick, unless the touch of the flick was cancelled.
         await title(page).tap();
         await expect(centre(page)).toBeVisible();
+        await atRest(page);
         expect((await boxOf(centre(page))).y, 'it opens at its place after a swipe').toBe(panel.y);
         await centre(page).getByText('Do Not Disturb').tap();
         await expect(doNotDisturb(page), 'a tap on the footer that is no swipe is a tap').toBeChecked();

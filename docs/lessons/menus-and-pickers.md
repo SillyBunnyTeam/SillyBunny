@@ -70,9 +70,9 @@
 
 ## The tap after a flick
 
-- **Rule:** A surface that a swipe closes cancels the `touchstart` of its drag area, in a listener with `passive: false`, except on a control (`handle` and `footer` in `sillybunny-notification-centre.js`).
+- **Rule:** A surface that a swipe closes cancels the `touchstart` of its drag area, in a listener with `passive: false`, except on a control (`base` in `sillybunny-notification-centre.js`).
 - **Why:** After a flick on an element with `touch-action: none`, Chromium drops the next tap anywhere in the page for about a second.
-- **Guard:** partial: `tests/e2e/dialogs/notification-centre.e2e.js` (the notification centre); the bottom sheets of `bindSheetGestures()` have none.
+- **Guard:** none: the emulated finger of a spec does not lose the tap, so try it by hand on a touch screen. The bottom sheets of `bindSheetGestures()` do not follow the rule yet.
 
 ## A field for a stored ID
 
