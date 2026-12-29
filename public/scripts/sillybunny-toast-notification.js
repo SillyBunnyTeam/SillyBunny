@@ -6,7 +6,7 @@
  * the start-up half of the notification centre: it keeps the live cards in a hidden element until the list is opened.
  */
 
-import { BUTTON_SELECTOR, afterPress, hasAction, messageOf } from './sillybunny-toast-form.js';
+import { BUTTON_SELECTOR, afterPress, childWithClass, messageOf, runForCaller } from './sillybunny-toast-form.js';
 import {
     MOTION_EASE_OUT_BACK,
     MOTION_EASE_OUT_QUAD,
@@ -191,9 +191,7 @@ function bindCardClick($toast, { options, dismiss, isLeaving, isListed }) {
             return;
         }
         acted = true;
-        if (typeof options.onclick === 'function') {
-            options.onclick(lastClick);
-        }
+        runForCaller(() => options.onclick?.(lastClick));
         dismiss();
     };
     $toast.on('click', (event) => {
@@ -406,6 +404,21 @@ export function createBannerTimer($toast, { timeOut, releaseTimeOut, holdOnHover
 
 // The store
 
+/**
+ * Where a message is. It is in one of these places from its call to its end, and only the queue moves it
+ * (sillybunny-toast-motion.js); everything else reads it.
+ */
+export const MESSAGE = Object.freeze({
+    /** Made, and hidden until its turn comes. */
+    WAITING: 'waiting',
+    SHOWN: 'shown',
+    /** Its leave animation plays, or the list plays its own; `goesTo` says where that ends. */
+    LEAVING: 'leaving',
+    /** Its card is in the list of the notification centre. */
+    LISTED: 'listed',
+    GONE: 'gone',
+});
+
 /** How many notifications the centre keeps. */
 export const NOTIFICATION_LIMIT = 50;
 const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
@@ -415,27 +428,29 @@ const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
  * @property {HTMLElement} element The live card.
  * @property {string} type
  * @property {Record<string, any>} options
+ * @property {string} state Where it is, one of `MESSAGE`.
+ * @property {string} [goesTo] Where it is when it has left: in the list, or gone.
  * @property {boolean} critical It stays until it is dismissed, and shows its banner under Do Not Disturb.
  * @property {boolean} routine It goes with its banner, and enters the list only when it had none.
+ * @property {boolean} [bannered] Its banner has been on screen.
  * @property {() => void} dismiss Takes the message away for good, wherever it is.
  */
 
 /**
  * @typedef {object} NotificationRecord
  * @property {RaisedNotification} entry
- * @property {string|null} words What a repeat of the message has in common with it, or null when no message is its repeat.
+ * @property {string|null} words `wordsOf()` the message as it was raised.
  * @property {number} time When it was raised or last repeated.
  * @property {boolean} seen The list has been open since then.
- * @property {boolean} bannered Its banner has been on screen.
- * @property {boolean} listed Its banner is over, or it had none, and its card is in the list.
  */
 
 /**
  * @typedef {object} NotificationView The open list.
  * @property {(record: NotificationRecord) => void} arrive A card has come into the list.
- * @property {(element: HTMLElement, remove: () => void, options?: { animate?: boolean }) => void} leave A card goes; `remove` takes
- *     it out of the page. The oldest entry of a full list goes without motion, because it is out of sight and the check would lay
- *     out the page for each message.
+ * @property {(element: HTMLElement, remove: () => void, options: { animate: boolean, next: HTMLElement|null }) => void} leave A card
+ *     goes, or its caller has removed it already; `remove` takes it out of the page. The oldest entry of a full list goes without
+ *     motion, because it is out of sight and the check would lay out the page for each message. `next` is the entry after it, or
+ *     before it if it was the last.
  * @property {() => void} close
  */
 
@@ -447,24 +462,39 @@ function readDoNotDisturb() {
     }
 }
 
+/** The message is gone, or on its way out for good. */
+const isOver = ({ state, goesTo }) => state === MESSAGE.GONE || (state === MESSAGE.LEAVING && goesTo === MESSAGE.GONE);
+const isListed = ({ entry }) => entry.state === MESSAGE.LISTED;
+
 /**
- * The same failure again is the same message, whatever its buttons are: the newer card has the actions that still apply.
- * An info or success message with an action is never a repeat, because each action can be about another thing.
+ * What a repeat of the message has in common with it. A call says what its message is about with the option `about`, a string
+ * such as `chat:Maren.png/2026-12-29`: two states with the same words are then two messages, and one state with new words is one.
+ * Without it the words decide, because the same failure again is the same message. They are null for a message that offers
+ * something to do, which they do not say what it is about.
+ * @param {RaisedNotification} entry
+ * @returns {string|null}
  */
 function wordsOf({ element, type, options }) {
-    if ((type === 'info' || type === 'success') && hasAction(element, options)) {
+    if (options.about) {
+        return ['about', options.about].join('\u0000');
+    }
+    const offers = [...element.querySelectorAll(`${CONTROL_SELECTOR}, a`)].some(control => !control.closest('.toast-close-button'));
+    if (offers || typeof options.onclick === 'function') {
         return null;
     }
-    const title = [...element.children].find(child => child.classList.contains(options.titleClass ?? 'toast-title'));
-    return [type, title?.textContent.trim(), messageOf(element, options)?.textContent.trim()].join('\u0000');
+    return [type, childWithClass(element, options.titleClass ?? 'toast-title')?.textContent.trim(), messageOf(element, options)?.textContent.trim()].join('\u0000');
 }
 
 /**
  * The notifications that the user has not dismissed, newest first, for as long as the page lasts. The queue raises each
  * message here and asks whether its banner may show; once the banner is over, the card goes into the list.
- * @param {{ limit?: number, takeBanner?: (entry: any) => void }} [options] `takeBanner` ends a banner at once and puts its card into the list.
+ * @param {object} [options]
+ * @param {number} [options.limit]
+ * @param {(entry: any) => void} [options.takeBanner] Ends a banner at once and puts its card into the list.
+ * @param {(entry: any) => void} [options.retireBanner] Lets a banner go because Do Not Disturb is on now.
+ * @param {() => void} [options.findLost] Looks for messages whose card a caller has removed.
  */
-export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner = () => {} } = {}) {
+export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner = () => {}, retireBanner = () => {}, findLost = () => {} } = {}) {
     /** @type {NotificationRecord[]} */
     let records = [];
     /** @type {Set<() => void>} */
@@ -479,9 +509,10 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
     let panel = null;
     let list = null;
     let isTrimming = false;
+    const cardObserver = typeof MutationObserver === 'function' ? new MutationObserver(() => findLost()) : null;
 
     const find = element => records.find(record => record.entry.element === element);
-    const listed = () => records.filter(record => record.listed);
+    const listed = () => records.filter(isListed);
     const announce = () => listeners.forEach(listener => listener());
 
     function getList() {
@@ -492,11 +523,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
             list = document.createElement('div');
             list.id = 'sb-notification-list';
             panel.append(list);
-            if (typeof MutationObserver === 'function') {
-                new MutationObserver(() => {
-                    listed().filter(({ entry }) => !entry.element.isConnected).forEach(({ entry }) => store.forget(entry.element));
-                }).observe(list, { childList: true });
-            }
+            cardObserver?.observe(list, { childList: true });
         }
         if (!panel.isConnected) {
             document.body.append(panel);
@@ -511,20 +538,47 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         parent.insertBefore(record.entry.element, next?.entry.element ?? null);
     }
 
+    /** An entry has come into the list, and the oldest one goes if that is full. A critical one stays, and so does the last of the others. */
+    function trim() {
+        const entries = listed();
+        const ordinary = entries.filter(({ entry }) => !entry.critical);
+        if (entries.length > limit && ordinary.length > 1) {
+            isTrimming = true;
+            ordinary.at(-1).entry.dismiss();
+            isTrimming = false;
+        }
+    }
+
+    /** @param {HTMLElement} element @returns {HTMLElement|null} */
+    function neighbourOf(element) {
+        const index = records.findIndex(record => record.entry.element === element);
+        const beside = records.slice(index + 1).find(isListed) ?? records.slice(0, Math.max(0, index)).findLast(isListed);
+        return beside?.entry.element ?? null;
+    }
+
+    /** @param {boolean} value */
+    function applyDoNotDisturb(value) {
+        doNotDisturb = value;
+        if (value) {
+            records.filter(({ entry }) => !entry.critical && (entry.state === MESSAGE.WAITING || entry.state === MESSAGE.SHOWN))
+                .reverse().forEach(({ entry }) => retireBanner(entry));
+        }
+        announce();
+    }
+
     const store = {
         /** Puts the list into the page and follows Do Not Disturb of the browser's other tabs. */
         start() {
             getList();
             window.addEventListener('storage', ({ key }) => {
                 if (key === DO_NOT_DISTURB_KEY) {
-                    doNotDisturb = readDoNotDisturb();
-                    announce();
+                    applyDoNotDisturb(readDoNotDisturb());
                 }
             });
         },
         /** @param {RaisedNotification} entry */
         raise(entry) {
-            records.unshift({ entry, words: wordsOf(entry), time: Date.now(), seen: false, bannered: false, listed: false });
+            records.unshift({ entry, words: wordsOf(entry), time: Date.now(), seen: false });
             announce();
         },
         /** The message was raised again while its banner shows or waits. */
@@ -537,53 +591,53 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         },
         /**
          * @param {RaisedNotification} entry
-         * @returns {RaisedNotification|null} The older message that this one repeats.
+         * @returns {RaisedNotification[]} The older messages that this one repeats. An ordinary message is no repeat of a critical one
+         *     with the same words, but its call can say that it is about the same.
          */
-        repeatOf(entry) {
+        repeatsOf(entry) {
             const words = find(entry.element)?.words ?? null;
-            return words === null ? null : records.find(record => record.entry !== entry && record.words === words)?.entry ?? null;
+            if (words === null) {
+                return [];
+            }
+            // A caller can add its button after the call, so a card with the same words is read once more.
+            return records.filter(record => record.words === words).map(record => record.entry).filter(older => older !== entry
+                && !isOver(older) && (entry.critical || !older.critical || entry.options.about) && wordsOf(older) === words);
         },
         /** @param {RaisedNotification} entry */
         allowsBanner: entry => view === null && (!doNotDisturb || entry.critical),
-        bannerShown(element) {
-            const record = find(element);
-            if (record) {
-                record.bannered = true;
-            }
-        },
-        /** Puts the card into the list, at its place in time. The oldest entry goes when the list is full. */
+        /** Puts a card whose message is `LISTED` now into the list, at its place in time. */
         enter(element) {
             const record = find(element);
             if (!record) {
                 return;
             }
-            record.listed = true;
             record.seen = view !== null;
             if (view) {
                 view.arrive(record);
             } else {
                 placeInOrder(record);
             }
-            isTrimming = true;
-            listed().slice(limit).forEach(({ entry }) => entry.dismiss());
-            isTrimming = false;
+            trim();
             announce();
         },
-        has: element => find(element) !== undefined,
-        isListed: element => find(element)?.listed === true,
-        /** The message is gone, or its caller has taken it away. */
+        has(element) {
+            const record = find(element);
+            return record !== undefined && !isOver(record.entry);
+        },
+        isListed: element => listed().some(({ entry }) => entry.element === element),
+        /** Takes the card of an entry that is `LEAVING` out of the list, with the motion of the open list. */
+        remove(element, remove) {
+            if (view) {
+                view.leave(element, remove, { animate: !isTrimming, next: neighbourOf(element) });
+            } else {
+                remove();
+            }
+        },
+        /** The message is gone. */
         forget(element) {
             if (find(element)) {
                 records = records.filter(record => record.entry.element !== element);
                 announce();
-            }
-        },
-        /** Takes the card of a forgotten entry out of the list, with the motion of the open list. */
-        remove(element, remove) {
-            if (view) {
-                view.leave(element, remove, { animate: !isTrimming });
-            } else {
-                remove();
             }
         },
 
@@ -602,28 +656,31 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
             return listed();
         },
         placeInOrder,
+        /** Cards wait in this holder on their way into the list, and a caller can remove its own card there too. @param {HTMLElement} holder */
+        watchHolder(holder) {
+            cardObserver?.observe(holder, { childList: true });
+        },
         /** What stands beside the title: Do Not Disturb, or whether the list has an entry that it has not shown. */
         get indicator() {
             if (doNotDisturb) {
                 return 'dnd';
             }
-            return records.some(record => record.listed && !record.seen) ? 'unseen' : 'none';
+            return records.some(record => isListed(record) && !record.seen) ? 'unseen' : 'none';
         },
         get doNotDisturb() {
             return doNotDisturb;
         },
         setDoNotDisturb(value) {
-            doNotDisturb = value;
             try {
                 localStorage.setItem(DO_NOT_DISTURB_KEY, String(value));
             } catch {
                 // Without storage it holds until the page is reloaded.
             }
-            announce();
+            applyDoNotDisturb(value);
         },
         /** Every banner on screen or waiting goes into the list, and no banner shows until `close()`. @param {NotificationView} openView */
         open(openView) {
-            records.filter(record => !record.listed).reverse().forEach(({ entry }) => takeBanner(entry));
+            records.filter(record => !isListed(record) && !isOver(record.entry)).reverse().forEach(({ entry }) => takeBanner(entry));
             view = openView;
             records.forEach((record) => { record.seen = true; });
             announce();
@@ -631,7 +688,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         /** A routine message whose banner had shown goes now, as it would have gone with its banner. */
         close() {
             view = null;
-            listed().filter(({ entry, bannered }) => entry.routine && bannered).forEach(({ entry }) => entry.dismiss());
+            listed().filter(({ entry }) => entry.routine && entry.bannered).forEach(({ entry }) => entry.dismiss());
         },
         /** An action of an entry shows something in the window, so the list gives way to it (GNOME Shell's `closeCalendar()`). */
         closeView: () => view?.close(),

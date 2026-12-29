@@ -19,7 +19,9 @@ for (const { form, title, message } of FORMS) {
     test(`a ${form} ${form === 'toast' ? 'is a pill' : 'is a card'}, and only an error, warning or success one has a status glyph, drawn in the status colour`, async ({ page }) => {
         const measured = await page.evaluate(({ titleText, messageText }) => {
             const read = (kind) => {
-                const toast = window.toastr[kind](messageText, titleText, { timeOut: 0, extendedTimeOut: 0 });
+                // One toast shows at a time, and an error or a warning with a timeOut of 0 is critical, and so no toast.
+                window.toastr.remove();
+                const toast = window.toastr[kind](messageText, titleText, { timeOut: 90_000, extendedTimeOut: 90_000 });
                 const node = toast[0];
                 const style = getComputedStyle(node);
                 const titleNode = node.querySelector('.toast-title');
@@ -69,7 +71,7 @@ for (const theme of ['Libadwaita Dark', 'Libadwaita Light']) {
         await page.evaluate(name => window.$('#themes').val(name).trigger('change'), theme);
         await expect(page.locator('html')).toHaveAttribute('data-sb-surface-tone', theme === 'Libadwaita Light' ? 'light' : 'dark');
         await page.evaluate(() => {
-            const options = { timeOut: 0, extendedTimeOut: 0, escapeHtml: false };
+            const options = { timeOut: 90_000, extendedTimeOut: 90_000, escapeHtml: false };
             window.toastr.error('A toast with <a href="#toast-link">a link</a>, <label>a label</label> and <a>an anchor</a>.', '', options);
             window.toastr.error('A notification with <a href="#card-link">a link</a>, <label>a label</label> and <a>an anchor</a>.', 'Title', options);
         });

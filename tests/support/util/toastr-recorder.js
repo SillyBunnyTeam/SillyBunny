@@ -11,9 +11,9 @@ function textOf(value) {
 }
 
 /**
- * A toastr that keeps what it shows. `live` holds the messages that nobody has taken away, oldest first. It merges nothing: a
- * message that comes twice is there twice, unless its caller took the earlier one away. The real store has its own tests, and
- * `useToastrHarness()` runs it.
+ * A toastr that keeps what it shows. `live` holds the messages that nobody has taken away, oldest first. A message takes the place
+ * of an earlier one with the same `about`, as in the real store. Nothing else merges, so the same words twice are there twice. The
+ * real store has its own tests, and `useToastrHarness()` runs it.
  */
 export function createToastrRecorder() {
     const live = [];
@@ -24,6 +24,7 @@ export function createToastrRecorder() {
         listeners.forEach(listener => listener());
     };
     const show = type => jest.fn((message, title, options = {}) => {
+        live.filter(earlier => options.about && earlier.options.about === options.about).forEach(take);
         const entry = { type, title: textOf(title), text: textOf(message), message, options, $toast: [{ parentElement: {}, isConnected: true, closest: () => null }] };
         live.push(entry);
         return entry.$toast;

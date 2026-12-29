@@ -202,9 +202,8 @@ export function raiseNotice(key, { type, title, text, button, staysAfterButton =
         // It is on screen already. A chat that cannot be saved fails again at each message, and the banner would come and go each time.
         return;
     }
-    withdrawNotice(key);
     const options = {
-        about: key,
+        about: key, // The notification centre takes away the earlier message about the same thing.
         ...(onclick && { onclick: () => void onclick() }),
         ...(critical ? { timeOut: 0, extendedTimeOut: 0 } : timeOut && { timeOut }),
         ...(staysAfterButton && { tapToDismiss: false }),

@@ -443,13 +443,14 @@ export function describeOpenChat() {
     return { key: getTargetKey(target), name: getChatName(target), chat: target };
 }
 
-/** @param {any} item Generation that ended without a reply in the chat @param {string} chatName */
-function showFailedNotice({ reason }, chatName) {
-    const title = t`Reply in “${chatName}” was not added`;
+/** @param {any} item Generation that ended without a reply in the chat @param {ChatTarget} target Its chat */
+function showFailedNotice({ reason }, target) {
+    const title = t`Reply in “${getChatName(target)}” was not added`;
+    const options = { about: `failed-reply:${getTargetKey(target)}` };
     if (CHAT_CHANGED_REASONS.has(reason)) {
-        toastr.warning(t`The chat changed in the meantime`, title);
+        toastr.warning(t`The chat changed in the meantime`, title, options);
     } else {
-        toastr.error(describeFailedReply(reason), title);
+        toastr.error(describeFailedReply(reason), title, options);
     }
 }
 
@@ -679,7 +680,7 @@ function onPendingGenerations(chatKey, pending) {
         if (item.state === 'lost') {
             showLostNotice(item, watchedTarget);
         } else {
-            showFailedNotice(item, getChatName(watchedTarget));
+            showFailedNotice(item, watchedTarget);
         }
     }
     acknowledge(outcomes.map(item => item.id));

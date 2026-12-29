@@ -71,10 +71,11 @@ export function showLostReplyNotice({ item, regenerate }) {
 
 export function showFailedReplyNotice(item) {
     const title = t`Reply in “${getConversationChatName(item.conversation, item.chat)}” was not added`;
+    const options = { ...SAFE_TOAST_OPTIONS, about: `failed-reply:${item.conversation}:${item.chat}` };
     if (['trigger-changed', 'target-changed'].includes(item.reason)) {
-        globalThis.toastr?.warning?.(t`The chat changed in the meantime`, title, { ...SAFE_TOAST_OPTIONS });
+        globalThis.toastr?.warning?.(t`The chat changed in the meantime`, title, options);
     } else {
-        globalThis.toastr?.error?.(describeFailedReply(item.reason), title, { ...SAFE_TOAST_OPTIONS });
+        globalThis.toastr?.error?.(describeFailedReply(item.reason), title, options);
     }
 }
 

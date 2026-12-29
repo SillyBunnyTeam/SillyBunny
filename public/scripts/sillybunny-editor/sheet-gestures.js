@@ -4,6 +4,8 @@ import { MENU_SHEET_QUERY, OVERLAY_SHEET_QUERY } from './breakpoints.js';
 const SWIPE_DISTANCE_RATIO = 0.3;
 const SWIPE_VELOCITY = 0.5;
 const DRAG_SLOP = 4;
+/** A finger that rests this long, in ms, has ended its swipe, however fast that was. */
+const REST_TIME = 80;
 const INTERACTIVE_SELECTOR = 'button, input, select, textarea, a[href], [contenteditable], [role="button"], [role="switch"], [role="menuitem"]';
 
 function settle(result, onResolved) {
@@ -78,9 +80,12 @@ export function bindSheetGestures({ surface, scrim = null, targets, startSelecto
     function track(event) {
         const offset = Math.max(0, (event.clientY - drag.startY) * direction);
         const elapsed = event.timeStamp - drag.lastTime;
-        if (elapsed > 0) drag.velocity = (event.clientY - drag.lastY) * direction / elapsed;
-        drag.lastY = event.clientY;
-        drag.lastTime = event.timeStamp;
+        // The release reports the place of the last move, so an event without a distance does not end the speed at once.
+        if (elapsed > 0 && (event.clientY !== drag.lastY || elapsed > REST_TIME)) {
+            drag.velocity = (event.clientY - drag.lastY) * direction / elapsed;
+            drag.lastY = event.clientY;
+            drag.lastTime = event.timeStamp;
+        }
         drag.offset = offset;
         return offset;
     }
@@ -230,6 +235,14 @@ function setEscapeBound(bound) {
     escapeBound = bound;
     if (bound) document.addEventListener('keydown', onEscapeKey, true);
     else document.removeEventListener('keydown', onEscapeKey, true);
+}
+
+/**
+ * Closes every menu that `presentMenuAsSheet` follows, for a surface that takes its place. Upstream closes these at a click
+ * elsewhere, which a key does not send.
+ */
+export function closeShownMenus() {
+    [...shownMenus].forEach(menu => menu.close());
 }
 
 function readTriggerTooltip(trigger) {
@@ -474,6 +487,7 @@ export function presentMenuAsSheet({ node, getTrigger = () => null, close = null
 
     const entry = {
         node,
+        close: requestClose,
         owns(target) {
             const trigger = getTrigger();
             return target === document.body || target === document.documentElement

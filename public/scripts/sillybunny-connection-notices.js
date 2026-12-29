@@ -48,6 +48,7 @@ function isNoticeLive(title) {
  */
 function showNotice(message, title, toast) {
     const shown = toast.warning(message, title, {
+        about: `connection-notice:${title}`,
         timeOut: 8000,
         extendedTimeOut: 4000,
         closeButton: true,

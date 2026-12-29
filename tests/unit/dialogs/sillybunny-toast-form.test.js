@@ -813,3 +813,40 @@ describe('the button markers', () => {
     });
 });
 
+describe('isHiddenByClass', () => {
+    const card = (className) => {
+        const element = document.createElement('div');
+        element.className = className;
+        element.style.display = 'none';
+        document.body.append(element);
+        return element;
+    };
+
+    afterEach(() => {
+        jest.useRealTimers();
+        document.body.replaceChildren();
+        document.getElementById('hides')?.remove();
+    });
+
+    test('reads the style once for the messages of a burst, and again after it', () => {
+        jest.useFakeTimers();
+        document.head.insertAdjacentHTML('beforeend', '<style id="hides">.displayNone { display: none !important; }</style>');
+        const reads = jest.spyOn(window, 'getComputedStyle');
+        const seen = Array.from({ length: 5 }, () => [form.isHiddenByClass(card('toast displayNone')), form.isHiddenByClass(card('toast'))]);
+        expect(seen).toEqual(new Array(5).fill([true, false]));
+        expect(reads).toHaveBeenCalledTimes(2);
+
+        document.getElementById('hides').remove();
+        jest.advanceTimersByTime(1000);
+        expect(form.isHiddenByClass(card('toast displayNone'))).toBe(false);
+        expect(reads).toHaveBeenCalledTimes(3);
+        reads.mockRestore();
+    });
+
+    test('leaves the inline value as it was', () => {
+        const element = card('toast inline');
+        element.style.setProperty('display', 'none', 'important');
+        form.isHiddenByClass(element);
+        expect([element.style.getPropertyValue('display'), element.style.getPropertyPriority('display')]).toEqual(['none', 'important']);
+    });
+});

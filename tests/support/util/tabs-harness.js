@@ -720,6 +720,7 @@ export async function importTabsModule(options = {}) {
             bindSheetSwipeClose: jest.fn(() => ({ destroy: jest.fn() })),
             presentMenuAsSheet: jest.fn(() => ({ destroy: jest.fn() })),
             adoptComposerMenus: jest.fn(),
+            closeShownMenus: jest.fn(),
             adoptLegacyPopup: jest.fn(),
             FOCUSABLE_SELECTOR: 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
         },

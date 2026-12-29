@@ -775,6 +775,16 @@ describe('the two queues', () => {
         expect(overlay()).toBeNull();
     });
 
+    test('placeToastContainers reads no layout when both containers are where they belong, because it runs at the end of each message', async () => {
+        toastr.info('A toast');
+        notice('info', 'Note');
+        await flush();
+        const reads = jest.spyOn(window, 'getComputedStyle');
+        toastQueue.placeToastContainers();
+        expect(reads).not.toHaveBeenCalled();
+        reads.mockRestore();
+    });
+
     test('a toast made while a dialog is open lands in the overlay inside that dialog', () => {
         const dialog = document.createElement('dialog');
         dialog.setAttribute('open', '');

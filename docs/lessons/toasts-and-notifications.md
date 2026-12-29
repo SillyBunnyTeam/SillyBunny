@@ -1,6 +1,6 @@
 # Toasts and in-app notifications
 
-**Read this when you change:** `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, `public/scripts/sillybunny-toast-notification.js`, `public/scripts/sillybunny-toast-placement.js`, `public/scripts/sillybunny-notification-centre.js`, `public/css/sillybunny-notification-centre.css`, `public/css/sillybunny-theme.css` (toast rules), `public/scripts/sillybunny-connection-notices.js`, `public/scripts/sillybunny-request-errors.js`, `public/scripts/chats.js`, `public/scripts/sillybunny-conversation/reply-events.js`, `tests/unit/dialogs/toast-sheet-css.test.js`, `tests/unit/dialogs/toast-theme-contrast.test.js`.
+**Read this when you change:** `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, `public/scripts/sillybunny-toast-notification.js`, `public/scripts/sillybunny-toast-placement.js`, `public/scripts/sillybunny-notification-centre.js`, `public/css/sillybunny-notification-centre.css`, `public/css/sillybunny-theme.css` (toast rules), `public/scripts/sillybunny-connection-notices.js`, `public/scripts/sillybunny-prompt-editor.js`, `public/scripts/sillybunny-request-errors.js`, `public/scripts/chats.js`, `public/scripts/sillybunny-conversation/reply-events.js`, `tests/unit/dialogs/toast-sheet-css.test.js`, `tests/unit/dialogs/toast-theme-contrast.test.js`.
 
 ## Toast rules keyed on the form marker
 
@@ -22,9 +22,21 @@
 
 ## onHidden ends the banner, not the message
 
-- **Rule:** In `onHidden`, keep what a button of the message or a later `toastr.clear(toast)` needs. It runs once, when the banner is over or when a message without a banner enters the list. For a critical message it waits until the user dismisses it.
-- **Why:** The card is still in the notification centre, where its buttons work and its caller can withdraw it.
-- **Guard:** partial: `tests/unit/dialogs/sillybunny-notification-queue.test.js` (`onHidden`); no test covers what a caller drops.
+- **Rule:** In `onHidden`, keep what a button of the message or a later `toastr.clear(toast)` needs. It runs once, when the banner is over or a message without one enters the list; for a critical message, when the user dismisses it.
+- **Why:** The notification centre still has the card, and its buttons work. A caller that dropped its handle calls `toastr.clear(null)`, which takes every message on screen.
+- **Guard:** partial: `tests/unit/dialogs/sillybunny-notification-lifecycle.test.js` (`its caller hears once`), `tests/unit/editors/sillybunny-prompt-editor.test.js` (Undo). A new caller has no test.
+
+## A message says what it is about
+
+- **Rule:** A notification that can come again, with a button, with other words, or for several chats, passes the option `about`: a string that names the one thing it is about (`showNotice()` in `sillybunny-connection-notices.js`). The newest message about a thing replaces the older one.
+- **Why:** Without it the words decide: two chats become one entry, and a repeated failure with a button fills the list.
+- **Guard:** partial: `tests/unit/dialogs/sillybunny-notification-lifecycle.test.js` (`a message whose call says what it is about`). A new caller has no test.
+
+## One record holds the state of a message
+
+- **Rule:** Change `state` only in the functions under "The life of a message" in `sillybunny-toast-motion.js`. Set it before you stop a motion, because a cancelled motion runs its end. Run a caller's function through `runForCaller()`, after the change.
+- **Why:** A second flag or counter for the same fact drifts: a removed card came back into the list, and an error in `onHidden` stopped every later banner.
+- **Guard:** `tests/unit/dialogs/sillybunny-notification-lifecycle.test.js`
 
 ## A notification has two homes
 
@@ -34,8 +46,8 @@
 
 ## Layout reads for each message
 
-- **Rule:** Code that runs for every message reads no layout after it has changed the page. The open list takes the cards of one frame together (`placeArrivals()`), and the oldest entry of a full list leaves without motion.
-- **Why:** A card that comes into the list makes the style of every entry stale, so each read restyles all of them, and a burst of failures freezes the page.
+- **Rule:** Code that runs for every message, a global `onHidden` too, reads no layout or style after it has changed the page. The open list takes the cards of a burst together (`placeArrivals()`), and the oldest entry of a full list leaves without motion.
+- **Why:** A card that comes into the list makes every entry's style stale, so each read restyles all of them, and a burst freezes the page.
 - **Guard:** none: the time depends on the machine.
 
 ## A pointer that has not moved
@@ -65,7 +77,7 @@
 ## Per-toast onHidden replaces the global hook
 
 - **Rule:** A toastr toast that passes its own `onHidden` calls `fixToastrForDialogs()` from that function. Code that must not import `popup.js` calls `toastr.options.onHidden?.()`, the global hook, instead (`showDraftRecoveryToast()` in `public/scripts/sillybunny-editor/chrome.js`).
-- **Why:** The per-toast option replaces the global hook that keeps the toast container alive inside open dialogs. `toastr.clear()` never runs `onHidden`; only a timeout, a tap or the close button does.
+- **Why:** The per-toast option replaces the global hook that keeps the toast container alive inside open dialogs. `toastr.clear()` does not run `onHidden` for a message with a `timeOut` of 0.
 - **Guard:** partial: `tests/e2e/dialogs/toast-forms.e2e.js` (the draft recovery toast, closed inside a dialog), `tests/unit/editors/sillybunny-prompt-editor.test.js` and `tests/unit/connections/sillybunny-connection-notices.test.js` cover one toast each. `public/scripts/extensions/connection-manager/profile-kept-notices.js` makes the call and no test asserts it.
 
 ## A new composer is a bar for the toasts

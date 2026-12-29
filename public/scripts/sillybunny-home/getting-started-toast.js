@@ -2,9 +2,6 @@ import { t } from '../i18n.js';
 import { getHomeDestination } from './tiles-view.js';
 import { openShellTarget } from './shell-targets.js';
 
-/** @type {unknown} */
-let current = null;
-
 /**
  * Decides what the toast of a step that just finished says. While a step is still open, that is the finished step and
  * the next open one, searching on from the finished step and wrapping round to an earlier open step. When the step
@@ -33,7 +30,7 @@ export function planCompletionToast({ steps, state, finishedId }) {
 }
 
 /**
- * Shows one toast with a title, a body and one Show Me button. The toast replaces the one still on screen. toastr has
+ * Shows one toast with a title, a body and one Show Me button. The toast replaces the one before it. toastr has
  * no action button of its own, so the button is part of the message, as in the draft-recovery toast of the editors.
  * @param {object} options
  * @param {string} options.title
@@ -54,23 +51,15 @@ function showToast({ title: titleText, lines, onShowMe, toast, moveIntoDialog })
     message.className = 'sbHomeToast';
     message.append(...lines, showMe);
 
-    if (current) {
-        toast.clear(current, { force: true });
-    }
     const shown = toast.success(message, title, {
+        about: 'getting-started',
         timeOut: 12000,
         extendedTimeOut: 6000,
         closeButton: true,
         escapeHtml: false,
         // These options replace the global onHidden, which keeps the container inside a dialog that is still open.
-        onHidden: () => {
-            if (current === shown) {
-                current = null;
-            }
-            moveIntoDialog();
-        },
+        onHidden: moveIntoDialog,
     });
-    current = shown;
     moveIntoDialog();
 
     const handleShowMe = async () => {

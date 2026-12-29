@@ -560,11 +560,8 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         const shown = toastr.info(body, '', {
             timeOut: 5000,
             escapeHtml: false,
-            onHidden: () => {
-                if (activeToast === shown) activeToast = null;
-                // A per-toast onHidden replaces the global one, which keeps the toast container alive inside open dialogs.
-                fixToastrForDialogs();
-            },
+            // A per-toast onHidden replaces the global one, which keeps the toast container alive inside open dialogs.
+            onHidden: fixToastrForDialogs,
         });
         activeToast = shown;
     }

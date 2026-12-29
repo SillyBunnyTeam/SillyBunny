@@ -919,20 +919,16 @@ describe('the completion toast', () => {
         expect(order).toEqual(['shown', 'moved']);
     });
 
-    test('keeps the container in a dialog that is still open when the toast hides, and forgets the toast', () => {
+    test('keeps the container in a dialog that is still open when the toast hides', () => {
         const plan = planCompletionToast({ steps, state: stateWith({ done: ['connect'] }), finishedId: 'connect' });
         const toast = { success: jest.fn(() => 'toast'), clear: jest.fn() };
         const moveIntoDialog = jest.fn();
         showCompletionToast(plan, { toast, openTarget: jest.fn(), moveIntoDialog });
         moveIntoDialog.mockClear();
-        toast.clear.mockClear();
 
         toast.success.mock.calls[0][2].onHidden();
-        showCompletionToast(plan, { toast, openTarget: jest.fn(), moveIntoDialog });
 
-        expect(moveIntoDialog).toHaveBeenCalledTimes(2);
-        // A toast that is gone is not cleared again when the next one shows.
-        expect(toast.clear).not.toHaveBeenCalled();
+        expect(moveIntoDialog).toHaveBeenCalledTimes(1);
     });
 
     test('Show Me closes the Getting Started window first, and opens the target once it has gone', async () => {
@@ -950,14 +946,14 @@ describe('the completion toast', () => {
         expect(order).toEqual(['closing', 'closed', 'open presets']);
     });
 
-    test('a new toast replaces the one that is still on screen', () => {
-        const plan = planCompletionToast({ steps, state: stateWith({ done: ['connect'] }), finishedId: 'connect' });
+    test('every toast is about the same, so a new one takes the place of the one before it', () => {
         const toast = { success: jest.fn(() => 'toast'), clear: jest.fn() };
 
-        showCompletionToast(plan, { toast, openTarget: jest.fn() });
-        showCompletionToast(plan, { toast, openTarget: jest.fn() });
+        for (const finishedId of ['connect', 'preset']) {
+            showCompletionToast(planCompletionToast({ steps, state: stateWith({ done: ['connect'] }), finishedId }), { toast, openTarget: jest.fn() });
+        }
 
-        expect(toast.clear).toHaveBeenCalledWith('toast', { force: true });
+        expect(toast.success.mock.calls.map(([, , { about }]) => about)).toEqual(['getting-started', 'getting-started']);
     });
 
     describe('the final toast', () => {
@@ -1007,7 +1003,8 @@ describe('the completion toast', () => {
             showCompletionToast(finishedPlan(), { toast, moveIntoDialog });
 
             expect(moveIntoDialog).toHaveBeenCalledTimes(2);
-            expect(toast.clear).toHaveBeenCalledWith('toast', { force: true });
+            const [step, final] = toast.success.mock.calls.map(([, , { about }]) => about);
+            expect(final).toBe(step);
         });
     });
 });

@@ -356,7 +356,7 @@ function showDataError({ code, address, unsaved }) {
         });
     } else if (address && code === 'destructive') {
         withdrawNotice(saveNoticeOf(address));
-        globalThis.toastr?.error?.(t`Saving them would have removed most of its messages`, t`Your changes to the conversation with ${getConversationName(address.conversationId)} were undone`, SAFE_TOAST_OPTIONS);
+        globalThis.toastr?.error?.(t`Saving them would have removed most of its messages`, t`Your changes to the conversation with ${getConversationName(address.conversationId)} were undone`, { ...SAFE_TOAST_OPTIONS, about: `conversation-undone:${address.conversationId}:${address.chatId}` });
     } else {
         globalThis.toastr?.error?.('Try the change again.', 'A conversation change was not saved', { ...SAFE_TOAST_OPTIONS, preventDuplicates: true });
     }

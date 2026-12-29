@@ -344,11 +344,13 @@ describe('in-chat-agents kit-generator', () => {
 
         popupShowResults.push('affirmative', 'affirmative');
         generateQuietPromptMock.mockResolvedValueOnce('  Sharper prompt  ');
+        globalThis.toastr.info.mockReturnValue('progress');
 
         const accepted = await kitGenerator.refinePromptWithAI('Original prompt', 'custom', 'post');
         expect(prepareRefinePromptDialogMock).toHaveBeenCalledTimes(1);
         expect(accepted).toBe('Sharper prompt');
-        expect(globalThis.toastr.clear).toHaveBeenCalledTimes(1);
+        // Without an argument, clear() would also take away a critical message that is on screen.
+        expect(globalThis.toastr.clear.mock.calls).toEqual([['progress']]);
         expect(popupCalls).toHaveLength(2);
         const comparison = popupCalls[1].content;
         expect(comparison.hasClass('ica--prompt-preview--compare')).toBe(true);
@@ -356,6 +358,14 @@ describe('in-chat-agents kit-generator', () => {
             ['region', 'Original', '0', 'Original prompt'],
             ['region', 'Refined', '0', 'Sharper prompt'],
         ]);
+    });
+
+    test('refinePromptWithAI takes away its own progress message only, also when the request fails', async () => {
+        popupShowResults.push('affirmative');
+        globalThis.toastr.info.mockReturnValue('progress');
+        generateQuietPromptMock.mockRejectedValueOnce(new Error('offline'));
+        expect(await kitGenerator.refinePromptWithAI('Original prompt', 'custom', 'post')).toBeNull();
+        expect(globalThis.toastr.clear.mock.calls).toEqual([['progress']]);
     });
 
     test('each box of the Refine comparison scrolls within a bounded height', () => {

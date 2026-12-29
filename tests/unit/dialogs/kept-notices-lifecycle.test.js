@@ -62,8 +62,17 @@ describe('a notice on the real notification store', () => {
         expect(hasNotice('reply:nova')).toBe(false);
     });
 
-    // The notification store takes the same words for the same message until it reads the option `about`, which raiseNotice() passes.
-    test.failing.each([['chat:nova', 'chat:orion'], ['chat:orion', 'chat:nova']])('about one of two chats with the same name ends alone (%s)', async (over, stays) => {
+    test('takes the place of the earlier one about the same thing, also with other words', async () => {
+        raiseNotice('chat:nova', { ...UNSAVED, critical: true });
+        raiseNotice('chat:nova', { type: 'warning', title: 'Your chat “Main” was not changed', text: 'Its messages are gone' });
+        await advance(20000);
+        await finishAnimations();
+        expect(cards().map(card => card.querySelector('.toast-title').textContent)).toEqual(['Your chat “Main” was not changed']);
+        expect(hasNotice('chat:nova')).toBe(true);
+        expect(isWorkHeld()).toBe(false);
+    });
+
+    test.each([['chat:nova', 'chat:orion'], ['chat:orion', 'chat:nova']])('about one of two chats with the same name ends alone (%s)', async (over, stays) => {
         raiseNotice('chat:nova', UNSAVED);
         raiseNotice('chat:orion', UNSAVED);
         await advance(20000);
