@@ -121,7 +121,6 @@ import { getTopmostDialog } from './sillybunny-editor/overlay-host.js';
 const sbMobileShellLifecycle = createMobileShellLifecycle();
 const sbPresetApiSyncLifecycle = createPresetApiSyncLifecycle();
 const sbSearchRenderRequests = new WeakMap();
-const loadServerToolsModule = createDeferredModule(new URL('./sillybunny-server-tools.js', import.meta.url));
 const loadDataSecurityModule = createDeferredModule(new URL('./sillybunny-data-security.js', import.meta.url));
 const loadAppearanceModule = createDeferredModule(new URL('./sillybunny-appearance.js', import.meta.url));
 const loadBackgroundGalleryModule = createDeferredModule(new URL('./sillybunny-background-gallery.js', import.meta.url));
@@ -130,22 +129,25 @@ const loadSamplingModule = createDeferredModule(new URL('./sillybunny-sampling.j
 /** Set once the Formatting and Presets rows have been built; the Backend updates call into it. */
 let backendPagesModule = null;
 let backendPagesPromise;
-let serverToolsPromise;
 let settingsPanelPromise;
 /** Set once the Appearance module has regrouped the upstream rows; the Appearance helpers need it. */
 let appearanceModule = null;
 
 // SillyBunny: lazy sub-module loaders shrink the eager boot chunk by deferring panel builders,
 // interface settings UI, character panel tabs, universal search, chat management/search, and importer UI until first activation.
-let samplingPanelController = null;
-let backendPanelsController = null;
-let interfaceSettingsUiController = null;
-let characterPanelController = null;
-let chatActionsSearchController = null;
-let universalSearchController = null;
+const serverToolsLoader = createLazyController(new URL('./sillybunny-server-tools.js', import.meta.url), module => (
+    module.createServerTools({
+        createElement, createShellPanel, getSillyTavernContext, hasServerReturnedAfterRestart, isShellOpen, isShellTabOpen, setButtonDisabled,
+        setServerAdminMessage, setServerAdminPill, wait, waitForAuthorizedRequestHeaders,
+    })
+));
 
-const samplingPanelLoader = createLazyController(new URL('./sillybunny-tabs/sampling-panel.js', import.meta.url), module => {
-    samplingPanelController = module.createSamplingPanelController({
+function loadServerTools() {
+    return serverToolsLoader.load();
+}
+
+const samplingPanelLoader = createLazyController(new URL('./sillybunny-tabs/sampling-panel.js', import.meta.url), module => (
+    module.createSamplingPanelController({
         createElement,
         createShellPanel,
         createBackendGroupHeader,
@@ -153,17 +155,16 @@ const samplingPanelLoader = createLazyController(new URL('./sillybunny-tabs/samp
         isShellTabOpen,
         loadSamplingModule,
         openShell,
-        hideEmptyGroupedSettingsDrawers: () => backendPanelsController?.hideEmptyGroupedSettingsDrawers(),
-    });
-    return samplingPanelController;
-});
+        hideEmptyGroupedSettingsDrawers: () => backendPanelsLoader.current?.hideEmptyGroupedSettingsDrawers(),
+    })
+));
 
 function loadSamplingPanelController() {
     return samplingPanelLoader.load();
 }
 
-const backendPanelsLoader = createLazyController(new URL('./sillybunny-tabs/backend-panels.js', import.meta.url), module => {
-    backendPanelsController = module.createBackendPanelsController({
+const backendPanelsLoader = createLazyController(new URL('./sillybunny-tabs/backend-panels.js', import.meta.url), module => (
+    module.createBackendPanelsController({
         createElement,
         createBackendGroupHeader,
         createBackendPromptGroup,
@@ -174,10 +175,9 @@ const backendPanelsLoader = createLazyController(new URL('./sillybunny-tabs/back
         getBackendPagesModule: () => backendPagesModule,
         backendPagesContext,
         invalidateUserSettingsTabSearchIndexes,
-        updateSamplingSectionVisibility: section => samplingPanelController?.updateSamplingCardVisibility(section),
-    });
-    return backendPanelsController;
-});
+        updateSamplingSectionVisibility: section => samplingPanelLoader.current?.updateSamplingCardVisibility(section),
+    })
+));
 
 function loadBackendPanelsController() {
     return backendPanelsLoader.load();
@@ -198,8 +198,8 @@ function loadImporterUiController() {
     return importerUiLoader.load();
 }
 
-const interfaceSettingsUiLoader = createLazyController(new URL('./sillybunny-tabs/interface-settings-ui.js', import.meta.url), module => {
-    interfaceSettingsUiController = module.createInterfaceSettingsUiController({
+const interfaceSettingsUiLoader = createLazyController(new URL('./sillybunny-tabs/interface-settings-ui.js', import.meta.url), module => (
+    module.createInterfaceSettingsUiController({
         createElement,
         getAppearanceModule: () => appearanceModule,
         getSplashPreferences,
@@ -246,16 +246,15 @@ const interfaceSettingsUiLoader = createLazyController(new URL('./sillybunny-tab
         setContentClamp,
         syncContentClampInput,
         isCharactersPinStored,
-    });
-    return interfaceSettingsUiController;
-});
+    })
+));
 
 function loadInterfaceSettingsUiController() {
     return interfaceSettingsUiLoader.load();
 }
 
-const characterPanelLoader = createLazyController(new URL('./sillybunny-tabs/character-panel.js', import.meta.url), module => {
-    characterPanelController = module.createCharacterPanelController({
+const characterPanelLoader = createLazyController(new URL('./sillybunny-tabs/character-panel.js', import.meta.url), module => (
+    module.createCharacterPanelController({
         getCharacterPanel,
         getSillyTavernContext,
         getPanelStylesheets: key => SB_PANEL_STYLESHEETS[key] ?? [],
@@ -279,16 +278,15 @@ const characterPanelLoader = createLazyController(new URL('./sillybunny-tabs/cha
         syncCharacterTitlebarVisibility,
         onRevealPromise: promise => { characterPanelRevealPromise = promise; },
         onListViewPromise: promise => { characterListViewPromise = promise; },
-    });
-    return characterPanelController;
-});
+    })
+));
 
 function loadCharacterPanelController() {
     return characterPanelLoader.load();
 }
 
-const chatActionsSearchLoader = createLazyController(new URL('./sillybunny-tabs/chat-actions-search.js', import.meta.url), module => {
-    chatActionsSearchController = module.createChatActionsSearchController({
+const chatActionsSearchLoader = createLazyController(new URL('./sillybunny-tabs/chat-actions-search.js', import.meta.url), module => (
+    module.createChatActionsSearchController({
         createElement,
         formatChatTokenEstimate,
         normalizeChatFileName,
@@ -313,16 +311,15 @@ const chatActionsSearchLoader = createLazyController(new URL('./sillybunny-tabs/
         scrollElementIntoManagedView,
         SB_CHAT_SEARCH_MARK_SELECTOR,
         SB_CHATBAR_SEARCH_DEBOUNCE,
-    });
-    return chatActionsSearchController;
-});
+    })
+));
 
 function loadChatActionsSearchController() {
     return chatActionsSearchLoader.load();
 }
 
-const universalSearchLoader = createLazyController(new URL('./sillybunny-tabs/universal-search-panel.js', import.meta.url), module => {
-    universalSearchController = module.createUniversalSearchController({
+const universalSearchLoader = createLazyController(new URL('./sillybunny-tabs/universal-search-panel.js', import.meta.url), module => (
+    module.createUniversalSearchController({
         getShells: () => sbShells,
         sbSubpageStacks,
         sbSearchRenderRequests,
@@ -349,9 +346,8 @@ const universalSearchLoader = createLazyController(new URL('./sillybunny-tabs/un
         scrollElementIntoManagedView,
         getSillyTavernContext,
         scheduleUniversalSearchRender,
-    });
-    return universalSearchController;
-});
+    })
+));
 
 function loadUniversalSearchController() {
     return universalSearchLoader.load();
@@ -512,17 +508,6 @@ async function presentAppearancePage() {
     setAnimatedBackgroundPresenter(module.presentAnimatedBackgrounds);
 }
 
-function loadServerTools() {
-    serverToolsPromise ??= loadServerToolsModule().then(module => module.createServerTools({
-        createElement, createShellPanel, getSillyTavernContext, hasServerReturnedAfterRestart, isShellOpen, isShellTabOpen, setButtonDisabled,
-        setServerAdminMessage, setServerAdminPill, wait, waitForAuthorizedRequestHeaders,
-    })).catch(error => {
-        serverToolsPromise = undefined;
-        throw error;
-    });
-    return serverToolsPromise;
-}
-
 /** Opens a Backend page and brings one of its groups into view, as a search result does. */
 function revealBackendGroup(tabId, groupId) {
     const group = document.getElementById(groupId);
@@ -533,7 +518,7 @@ function revealBackendGroup(tabId, groupId) {
 
 const backendPagesContext = {
     revealGroup: revealBackendGroup,
-    templateMenuSections: holder => backendPanelsController?.getPresetMenuSections(holder, false, { master: false }) ?? [],
+    templateMenuSections: holder => backendPanelsLoader.current?.getPresetMenuSections(holder, false, { master: false }) ?? [],
     refreshPresets() {
         const prompting = getShellState('left')?.tabs.get('prompting');
         if (prompting?.panel instanceof HTMLElement) updatePromptingPanel(prompting.panel);
@@ -4252,8 +4237,8 @@ let chatSidebarOpenRequestToken = 0;
 function setChatSidebarOpenState(shouldOpen, options = {}) {
     const token = ++chatSidebarOpenRequestToken;
     const nextOpen = Boolean(shouldOpen);
-    if (chatActionsSearchController) {
-        chatActionsSearchController.setChatSidebarOpenState(nextOpen, options);
+    if (chatActionsSearchLoader.current) {
+        chatActionsSearchLoader.current.setChatSidebarOpenState(nextOpen, options);
         return;
     }
     getChatbarState().sidebarOpen = nextOpen;
@@ -4280,8 +4265,8 @@ function setChatSidebarOpenState(shouldOpen, options = {}) {
 }
 
 function toggleChatSidebar() {
-    if (chatActionsSearchController) {
-        chatActionsSearchController.toggleChatSidebar();
+    if (chatActionsSearchLoader.current) {
+        chatActionsSearchLoader.current.toggleChatSidebar();
         return;
     }
     if (!getChatUiContext().canBrowseChats) {
@@ -4347,7 +4332,7 @@ function getSearchTerms(query = getChatbarState().searchQuery) {
 }
 
 function clearChatSearchHighlights() {
-    chatActionsSearchController?.clearChatSearchHighlights();
+    chatActionsSearchLoader.current?.clearChatSearchHighlights();
 }
 
 function scheduleChatSearchHighlight(options = {}) {
@@ -4427,7 +4412,7 @@ async function refreshChatbarState({ refreshStale = false } = {}) {
             }
 
             // SillyBunny: the sidebar list is built by the chat sidebar module, so the list exists only after the module has loaded.
-            chatActionsSearchController?.renderChatFiles(listRoot, files, chatContext.chatId, {
+            chatActionsSearchLoader.current?.renderChatFiles(listRoot, files, chatContext.chatId, {
                 onSelect: chatId => openChatById(chatId),
                 contextKey,
             });
@@ -4792,9 +4777,9 @@ let personaEditorRequested = false;
 /** @param {string} [menuType] The page of the panel, when it has another name than the tab. */
 function runCharacterPanelReveal(pendingTab, action, menuType = pendingTab) {
     const token = ++characterPanelActionToken;
-    if (characterPanelController) {
+    if (characterPanelLoader.current) {
         characterPanelPendingTab = null;
-        characterPanelRevealPromise = action(characterPanelController);
+        characterPanelRevealPromise = action(characterPanelLoader.current);
         return characterPanelRevealPromise;
     }
     setCharacterPanelMenuType(getCharacterPanel(), menuType);
@@ -4816,9 +4801,9 @@ function runCharacterPanelReveal(pendingTab, action, menuType = pendingTab) {
 function showCharacterListView(view = 'characters') {
     const actionToken = ++characterPanelActionToken;
     const listToken = ++characterListViewActionToken;
-    if (characterPanelController) {
+    if (characterPanelLoader.current) {
         characterPanelPendingTab = null;
-        characterListViewPromise = characterPanelController.showCharacterListView(view);
+        characterListViewPromise = characterPanelLoader.current.showCharacterListView(view);
         return characterListViewPromise;
     }
     const normalizedView = view === 'groups' ? 'groups' : 'characters';
@@ -4857,8 +4842,8 @@ function preserveCharacterImportTab() {
     if (panel instanceof HTMLElement && panel.dataset.menuType !== 'import') {
         return;
     }
-    if (characterPanelController) {
-        characterPanelController.preserveCharacterImportTab();
+    if (characterPanelLoader.current) {
+        characterPanelLoader.current.preserveCharacterImportTab();
         return;
     }
     if (!isCharacterPanelOpen()) {
@@ -4882,10 +4867,10 @@ function openCharacterPersonaEditorTab() {
 function openCharacterEditorTab() {
     if (personaEditorRequested) return openCharacterPersonaEditorTab();
     const token = ++characterPanelActionToken;
-    if (characterPanelController) {
+    if (characterPanelLoader.current) {
         characterPanelPendingTab = null;
         return Promise.resolve()
-            .then(() => characterPanelController.openCharacterEditorTab())
+            .then(() => characterPanelLoader.current.openCharacterEditorTab())
             .catch(error => {
                 console.warn('[SillyBunny] Could not open character editor.', error);
                 return false;
@@ -5152,13 +5137,13 @@ function syncCharacterShellTabs(activeTab = null) {
 
     if (normalizedTab !== 'characters' && normalizedTab !== 'groups') {
         characterListViewActionToken += 1;
-        characterPanelController?.bumpListViewRevision();
+        characterPanelLoader.current?.bumpListViewRevision();
     }
 
     sbCharacterDrawerState.lastTab = normalizedTab;
 
     if (menuType === 'characters' || menuType === 'groups') {
-        characterPanelController?.syncCharacterListControls(menuType);
+        characterPanelLoader.current?.syncCharacterListControls(menuType);
     }
 
     panel?.querySelectorAll('[data-sb-character-tab]').forEach(tab => {
@@ -5257,8 +5242,8 @@ function bindCharacterDrawerStateObserver() {
             if (entityEditorActive) {
                 personaEditorRequested = false;
             }
-            if (characterPanelController) {
-                characterPanelController.syncForMenuType(menuType);
+            if (characterPanelLoader.current) {
+                characterPanelLoader.current.syncForMenuType(menuType);
                 if (entityEditorActive) {
                     window.dispatchEvent(new CustomEvent('sb:entity-editor-active'));
                 }
@@ -6137,7 +6122,7 @@ function prepareEmbeddedDrawer(drawerId, root = document) {
 }
 
 function syncBackgroundSettingsSection() {
-    backendPanelsController?.syncBackgroundSettingsSection();
+    backendPanelsLoader.current?.syncBackgroundSettingsSection();
 }
 
 // SillyBunny: manually built Backend groups share the Messages category-heading anatomy.
@@ -6234,9 +6219,9 @@ function buildEditorPanel() {
         ensureReady: ensureEditorReady,
         onActivate: () => {
             // Once the page is built, an activation only brings it up to date.
-            if (built && backendPanelsController) {
-                backendPanelsController.groupAdvancedFormattingIntoDrawers();
-                backendPanelsController.updateEditorPanel(panel);
+            if (built && backendPanelsLoader.current) {
+                backendPanelsLoader.current.groupAdvancedFormattingIntoDrawers();
+                backendPanelsLoader.current.updateEditorPanel(panel);
             } else {
                 void ensureEditorReady().catch(error => logHeldPageFailure('Editor panel', error));
             }
@@ -6245,8 +6230,8 @@ function buildEditorPanel() {
 }
 
 function updateEditorPanel(panel = getShellState('left')?.tabs.get('editor')?.panel) {
-    if (backendPanelsController) {
-        backendPanelsController.updateEditorPanel(panel);
+    if (backendPanelsLoader.current) {
+        backendPanelsLoader.current.updateEditorPanel(panel);
         return;
     }
     void loadBackendPanelsController().then(panels => panels.updateEditorPanel(panel)).catch(error => logHeldPageFailure('Editor panel', error));
@@ -6254,8 +6239,8 @@ function updateEditorPanel(panel = getShellState('left')?.tabs.get('editor')?.pa
 
 function updatePromptingPanel(panel) {
     if (!(panel instanceof HTMLElement)) return;
-    if (backendPanelsController) {
-        backendPanelsController.updatePromptingPanel(panel);
+    if (backendPanelsLoader.current) {
+        backendPanelsLoader.current.updatePromptingPanel(panel);
         return;
     }
     void loadBackendPanelsController().then(panels => panels.updatePromptingPanel(panel)).catch(error => logHeldPageFailure('Prompting panel', error));
@@ -6281,16 +6266,16 @@ function setServerAdminMessage(element, message, tone = 'neutral') {
 }
 
 function groupAdvancedFormattingIntoDrawers() {
-    if (backendPanelsController) {
-        backendPanelsController.groupAdvancedFormattingIntoDrawers();
+    if (backendPanelsLoader.current) {
+        backendPanelsLoader.current.groupAdvancedFormattingIntoDrawers();
         return;
     }
     void loadBackendPanelsController().then(panels => panels.groupAdvancedFormattingIntoDrawers()).catch(error => logHeldPageFailure('Formatting panel', error));
 }
 
 function updateFormattingGroupVisibility(formatting) {
-    if (backendPanelsController) {
-        backendPanelsController.updateFormattingGroupVisibility(formatting);
+    if (backendPanelsLoader.current) {
+        backendPanelsLoader.current.updateFormattingGroupVisibility(formatting);
         return;
     }
     void loadBackendPanelsController().then(panels => panels.updateFormattingGroupVisibility(formatting)).catch(error => logHeldPageFailure('Formatting panel', error));
@@ -6364,13 +6349,13 @@ function syncShortcutButtonActiveStates() {
 }
 
 function updateThemePickerUi() {
-    interfaceSettingsUiController?.updateThemePickerUi();
+    interfaceSettingsUiLoader.current?.updateThemePickerUi();
 }
 
 function createSearchIndex(tabState) {
     // Persona results come from data; hidden transports and transient editor fields are not search targets.
     if (tabState.id === 'persona') return [];
-    return universalSearchController?.buildTabSearchIndex(tabState) ?? [];
+    return universalSearchLoader.current?.buildTabSearchIndex(tabState) ?? [];
 }
 
 /**
@@ -6448,7 +6433,7 @@ function getEntityPersonaSearchEntries() {
 }
 
 function collectGlobalSearchMatches(query, options = {}) {
-    return universalSearchController?.collectGlobalSearchMatches(query, options) ?? [];
+    return universalSearchLoader.current?.collectGlobalSearchMatches(query, options) ?? [];
 }
 
 async function renderUniversalSearchResults(query) {
@@ -6457,7 +6442,7 @@ async function renderUniversalSearchResults(query) {
 }
 
 function setUniversalSearchActiveIndex(index) {
-    universalSearchController?.setUniversalSearchActiveIndex(index);
+    universalSearchLoader.current?.setUniversalSearchActiveIndex(index);
 }
 
 const SB_SEARCH_HIGHLIGHT_CLASS = 'highlighted-drawer';
@@ -6948,7 +6933,7 @@ function buildShell(shellKey) {
                 updatePromptingAfterSampling(promptingPanel.panel);
             };
             $(document).on('change.sbPromptingPanel', '#main_api, #chat_completion_source, #textgen_type', () => {
-                if (backendPanelsController) {
+                if (backendPanelsLoader.current) {
                     window.requestAnimationFrame(() => updatePromptingPanel(promptingPanel.panel));
                 }
             });
@@ -6962,14 +6947,14 @@ function buildShell(shellKey) {
             const editorPanel = buildEditorPanel();
             registerShellTab(shellKey, customTab, editorPanel, editorPanel.searchRoot);
             $(document).on('change.sbEditorPanel input.sbEditorPanel', '#settings_preset_openai, #sysprompt_select, #instruct_presets, #context_presets, #sysprompt_enabled', () => {
-                if (backendPanelsController) {
+                if (backendPanelsLoader.current) {
                     window.requestAnimationFrame(() => updateEditorPanel(editorPanel.panel));
                 }
             });
             const systemBlock = document.getElementById('SystemPromptBlock');
             if (systemBlock instanceof HTMLElement) {
                 new MutationObserver(() => {
-                    if (backendPanelsController) updateEditorPanel(editorPanel.panel);
+                    if (backendPanelsLoader.current) updateEditorPanel(editorPanel.panel);
                 }).observe(systemBlock, { attributes: true, attributeFilter: ['class'] });
             }
             continue;
@@ -8611,8 +8596,8 @@ function deactivateSettingsPageRoot(shellKey) {
         characterListViewActionToken++;
         characterPanelPendingTab = null;
         // SillyBunny: upstream WI probes require layout in the closed page; aria-hidden still suspends adapter work
-        characterPanelController?.bumpListViewRevision();
-        characterPanelController?.hidePanelsOnClose();
+        characterPanelLoader.current?.bumpListViewRevision();
+        characterPanelLoader.current?.hidePanelsOnClose();
     }
 
     setRootClassState(root, {

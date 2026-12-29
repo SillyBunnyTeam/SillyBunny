@@ -338,7 +338,7 @@ describe('one failed module load is one report', () => {
         const loadBackendPanelsController = jest.fn(() => { attempts++; return Promise.reject(importError()); });
         const shell = compile(['buildEditorPanel'], {
             loadBackendPanelsController,
-            backendPanelsController: null,
+            backendPanelsLoader: { current: null },
             createElement: (tag, { className } = {}) => Object.assign(document.createElement(tag), { className }),
             createShellPanel: () => ({ panel, scroller }),
         });
@@ -370,7 +370,7 @@ describe('one failed module load is one report', () => {
         ['updateFormattingGroupVisibility', [document.createElement('div')]],
     ])('%s: a failed load of the backend panels module makes no toast, because the held page shows it', async (name, args) => {
         const loadBackendPanelsController = jest.fn(() => Promise.reject(importError()));
-        const shell = compile([name], { loadBackendPanelsController, backendPanelsController: null, getShellState: () => ({ tabs: new Map() }) });
+        const shell = compile([name], { loadBackendPanelsController, backendPanelsLoader: { current: null }, getShellState: () => ({ tabs: new Map() }) });
 
         shell[name](...args);
         await flush();
