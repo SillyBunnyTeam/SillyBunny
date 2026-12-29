@@ -39,6 +39,7 @@ export function createConversationQueueItem({
     personaId,
     replyTarget = null,
     round = null,
+    tail = '',
     text = '',
     conversationKey,
 } = {}) {
@@ -59,6 +60,7 @@ export function createConversationQueueItem({
         } : null,
         conversationKey: String(conversationKey || '').trim(),
         round: normalizeQueueRound(round),
+        tail: String(tail || ''),
         text: String(text || ''),
         attachmentContext: String(attachmentContext || ''),
         createdAt: Number.isFinite(Number(createdAt)) ? Number(createdAt) : Date.now(),

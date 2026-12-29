@@ -69,6 +69,9 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     getRoleplayCurrentCharacter: () => null,
     getRoleplayGroupById: () => null,
 }));
+await jest.unstable_mockModule('../../../public/script.js', () => ({ chat: [], online_status: 'Valid' }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-connection-notices.js', () => ({ notifyNotConnected: jest.fn() }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/notifications.js', () => ({ getActiveConversationKey: () => '', hasConversationChat: () => true, installConversationDataNotices: jest.fn(), openConversationById: async () => true, updateConversationNotificationIndicators: jest.fn(), updateModeToggleUnread: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/media.js', () => ({ getCharacterForAvatar: avatar => (avatar === 'Orion.png' ? { avatar } : null) }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/reply-finalizer-browser.js', () => ({
     acknowledgeGenerations,
@@ -233,7 +236,7 @@ describe('Regenerate', () => {
     test('queues a forced reply for the conversation of the lost reply, anchored on its first member with a card', async () => {
         const { regenerateLostReply } = await import('../../../public/scripts/sillybunny-conversation/reply-events-browser.js');
 
-        regenerateLostReply({ conversationId: 'conv_2', chatId: 'main' }, { remaining: ['Nova.png', 'Orion.png'], started: 9 });
+        regenerateLostReply({ conversationId: 'conv_2', chatId: 'main' }, { round: { remaining: ['Nova.png', 'Orion.png'], started: 9 } });
 
         expect(queueForcedConversationReply).toHaveBeenCalledWith('Orion.png', { chatId: 'main', groupId: 'conv_2', personaId: 'p.png', round: { remaining: ['Nova.png', 'Orion.png'], started: 9 } });
     });
@@ -242,7 +245,7 @@ describe('Regenerate', () => {
         data.get.mockReturnValueOnce(null);
         const { regenerateLostReply } = await import('../../../public/scripts/sillybunny-conversation/reply-events-browser.js');
 
-        regenerateLostReply({ conversationId: 'conv_gone', chatId: 'main' }, null);
+        regenerateLostReply({ conversationId: 'conv_gone', chatId: 'main' });
 
         expect(queueForcedConversationReply).not.toHaveBeenCalled();
     });

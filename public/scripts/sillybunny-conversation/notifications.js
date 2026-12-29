@@ -1,7 +1,7 @@
 import { t } from '../i18n.js';
 import { playMessageSound } from '../power-user.js';
-import { raiseNotice, withdrawNotice } from '../sillybunny-request-errors.js';
-import { CHROME_IDS, CONVERSATION_UNREAD_CHANGED_EVENT, CONVERSATION_UNREAD_DATASET, SAFE_TOAST_OPTIONS } from './constants.js';
+import { raiseNotice, settleNotices, withdrawNotice } from '../sillybunny-request-errors.js';
+import { CHROME_IDS, CONVERSATION_OPENED_EVENT, CONVERSATION_UNREAD_CHANGED_EVENT, CONVERSATION_UNREAD_DATASET, SAFE_TOAST_OPTIONS } from './constants.js';
 import {
     clearLegacyConversationUnreadStorage,
     getCharacterForAvatar,
@@ -234,42 +234,61 @@ export function isConversationActive(avatar, groupId = getConversationGroupIdFor
     );
 }
 
-export async function openConversationFromNotification(avatar, { chatId = '', groupId = null, personaId = getConversationPersonaId() } = {}) {
-    return selectConversation(avatar, { chatId, groupId, personaId, showToast: false });
+/**
+ * Opens a conversation, and one chat of it, by their ids. Its members, its chats and its persona can have changed since a message
+ * named it. An editor with changes asks first, before anything has changed.
+ * @param {string} conversationId
+ * @param {{ chatId?: string }} [options]
+ * @returns {Promise<boolean>} False when the user stays, or when the conversation, the chat or all its characters are gone.
+ */
+export async function openConversationById(conversationId, { chatId = '' } = {}) {
+    const find = () => {
+        const view = conversationData.get(conversationId);
+        const avatar = view?.characters.find(member => getCharacterForAvatar(member));
+        return avatar && (!chatId || hasConversationChat({ conversationId, chatId })) ? { view, avatar } : null;
+    };
+    const { confirmActiveEditorLeave } = await import('../sillybunny-editor/navigation.js');
+    if (!find() || !await confirmActiveEditorLeave()) {
+        return false;
+    }
+    const target = find();
+    if (!target) {
+        return false;
+    }
+    const { view, avatar } = target;
+    const isOpened = await selectConversation(avatar, { chatId, groupId: view.kind === 'group' ? view.id : null, personaId: view.personaId, showToast: false });
+    return Boolean(isOpened) && getActiveConversationKey() === conversationId;
 }
 
-const messageNoticeOf = conversationId => `conversation-message:${conversationId}`;
-/**
- * The conversations that have a notification of a new message, and whether the list has shown them as unread since. A chat
- * whose read marker names no message counts nothing as unread, so a count of 0 alone does not mean that the user has read it.
- * @type {Map<string, boolean>}
- */
-const announcedConversations = new Map();
+/** @param {{ conversationId: string, chatId: string }} address */
+export const hasConversationChat = ({ conversationId, chatId }) => Boolean(conversationData.get(conversationId)?.chats.some(({ id }) => id === chatId));
 
-/** One notification for each conversation, with its newest message, however many come. */
+const messageNoticeOf = conversationId => `conversation-message:${conversationId}`;
+
+/** One notification for each conversation, with its newest message, however many come. It goes once the user has read or opened the chat of that message. */
 function showMessageNotice(avatar, message, { chatId = '', groupId = null, personaId = getConversationPersonaId() } = {}) {
     const conversationId = getConversationKey(avatar, groupId || '', { personaId });
+    const target = { conversationId, chatId: chatId || conversationData.get(conversationId)?.activeChatId || '' };
     const name = message.name || getCharacterForAvatar(avatar)?.name || 'Character';
+    let wasUnread = false;
     raiseNotice(messageNoticeOf(conversationId), {
         type: 'info',
         title: t`New message from ${name}`,
         text: stripPreviewText(message.mes) || 'New Conversation message',
         timeOut: 6000,
-        onclick: () => openConversationFromNotification(avatar, { chatId, groupId, personaId }),
+        onclick: () => openConversationById(conversationId, { chatId: target.chatId }),
+        holds: () => {
+            const view = conversationData.get(conversationId);
+            const entry = view?.chats.find(({ id }) => id === target.chatId);
+            if (!entry || (getActiveConversationKey() === conversationId && view.activeChatId === target.chatId)) {
+                return false;
+            }
+            // A chat whose read marker names no message counts nothing as unread, so a count of 0 says only then that it was read.
+            const isRead = wasUnread && !(entry.unread > 0);
+            wasUnread ||= entry.unread > 0;
+            return !isRead;
+        },
     });
-    announcedConversations.set(conversationId, false);
-}
-
-function withdrawReadMessageNotices() {
-    for (const [conversationId, wasUnread] of announcedConversations) {
-        const view = conversationData.get(conversationId);
-        if (view?.unread > 0) {
-            announcedConversations.set(conversationId, true);
-        } else if (wasUnread || !view) {
-            announcedConversations.delete(conversationId);
-            withdrawNotice(messageNoticeOf(conversationId));
-        }
-    }
 }
 
 export function notifyNewConversationMessage(avatar, message, shouldNotify, { chatId = '', groupId = null, personaId = getConversationPersonaId() } = {}) {
@@ -292,41 +311,22 @@ export function notifyNewConversationMessage(avatar, message, shouldNotify, { ch
     showMessageNotice(avatar, message, { chatId, groupId, personaId });
 }
 
-const reminderNoticeOf = reminderId => `conversation-reminder:${reminderId}`;
-/** The reminders that were given up while this page was open, with their conversations. @type {Map<string, string>} */
-const missedReminders = new Map();
-
-async function openReminders({ id, kind, personaId, characters }) {
-    const isGroup = kind === 'group';
-    const avatar = characters.find(member => getCharacterForAvatar(member)) ?? '';
-    if (await openConversationFromNotification(avatar, { groupId: isGroup ? id : null, personaId })) {
-        const { openConversationDetails } = await import('./chrome.js');
-        await openConversationDetails(id, { page: 'behaviour' });
-    }
-}
-
-/** Tells the user about a reminder that no further try will deliver. */
-export function reportMissedReminder(view, reminder) {
-    const name = (reminder.avatar && getCharacterForAvatar(reminder.avatar)?.name) || getConversationName(view.id);
+/** Tells the user about a reminder that no further try will deliver, until a late reply delivers it or the user deletes it. */
+export function reportMissedReminder({ id: conversationId }, reminder) {
+    const name = (reminder.avatar && getCharacterForAvatar(reminder.avatar)?.name) || getConversationName(conversationId);
     const time = new Date(reminder.triggerAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-    raiseNotice(reminderNoticeOf(reminder.id), {
+    raiseNotice(`conversation-reminder:${conversationId}:${reminder.id}`, {
         type: 'error',
         title: t`Reminder from ${name} could not be delivered`,
         text: t`“${reminder.text}” was due at ${time}`,
-        onclick: () => openReminders(view),
+        onclick: async () => {
+            if (await openConversationById(conversationId)) {
+                const { openConversationDetails } = await import('./chrome.js');
+                await openConversationDetails(conversationId, { page: 'behaviour' });
+            }
+        },
+        holds: () => conversationData.get(conversationId)?.reminders.some(({ id, fired }) => id === reminder.id && !fired) === true,
     });
-    missedReminders.set(reminder.id, view.id);
-}
-
-/** A reply that the server wrote can still deliver a reminder after it was given up, and the user can delete the reminder. */
-function withdrawSettledReminderNotices() {
-    for (const [reminderId, conversationId] of missedReminders) {
-        const reminder = conversationData.get(conversationId)?.reminders.find(item => item.id === reminderId);
-        if (!reminder || reminder.fired) {
-            missedReminders.delete(reminderId);
-            withdrawNotice(reminderNoticeOf(reminderId));
-        }
-    }
 }
 
 /** The list is read again every few seconds while it fails, and the user is told once until it is back. */
@@ -352,6 +352,7 @@ function showDataError({ code, address, unsaved }) {
             title: t`Your conversation with ${getConversationName(address.conversationId)} could not be saved`,
             text: t`Check the server connection and keep this page open until the chat saves`,
             critical: true,
+            holds: () => hasConversationChat(address),
         });
     } else if (address && code === 'destructive') {
         withdrawNotice(saveNoticeOf(address));
@@ -368,23 +369,25 @@ function showDataEvent(event) {
         showDataError(event);
     } else if (event.type === 'saved') {
         withdrawNotice(saveNoticeOf(event.address));
-    } else if (event.type === 'list') {
-        withdrawReadMessageNotices();
-        withdrawSettledReminderNotices();
+    } else if (event.type === 'list' || event.type === 'chat') {
+        settleNotices();
     } else if (event.type === 'conflict') {
-        // The page has merged the server's chat with its own, and what is left to save is saved again.
-        withdrawNotice(saveNoticeOf(event.address));
+        // The page has merged the server's chat with its own. What it added itself is still to be saved, and that can fail again.
+        if (!event.unsaved) {
+            withdrawNotice(saveNoticeOf(event.address));
+        }
         if (event.lostEdits > 0 || event.lostDeletes > 0) {
             globalThis.toastr?.warning?.('Some edits or deletions made on this page were replaced by the version saved elsewhere.', 'The chat changed elsewhere', { ...SAFE_TOAST_OPTIONS, preventDuplicates: true });
         }
     }
 }
 
-/** Tells the user when the conversations of the page cannot be read or saved, and withdraws each message once it no longer holds. */
+/**
+ * Tells the user when the conversations of the page cannot be read or saved, and lets each message go once it no longer holds. A
+ * conversation or a chat that is deleted leaves the list only when the server has deleted it.
+ */
 export function installConversationDataNotices() {
     conversationData.subscribe(showDataEvent);
-    conversationData.onRemoval(({ conversationId, chatId }) => {
-        const chats = chatId ? [{ id: chatId }] : conversationData.get(conversationId)?.chats ?? [];
-        chats.forEach(chat => withdrawNotice(saveNoticeOf({ conversationId, chatId: chat.id })));
-    });
+    // The event comes before the chat is chosen, and the chat of an open workspace can change without it.
+    window.addEventListener(CONVERSATION_OPENED_EVENT, () => setTimeout(settleNotices));
 }

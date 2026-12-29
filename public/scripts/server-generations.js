@@ -338,7 +338,7 @@ function generateAgain(type) {
  * @param {ChatTarget} target
  * @returns {Promise<boolean>} Whether the chat is still there. A request without an answer throws.
  */
-export async function hasChat({ chat: { avatar, group }, file }) {
+async function hasChat({ chat: { avatar, group }, file }) {
     if (group) {
         return Boolean(groups.find(({ id }) => String(id) === group)?.chats.includes(file));
     }

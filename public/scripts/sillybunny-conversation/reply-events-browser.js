@@ -7,65 +7,75 @@ import { event_types, eventSource } from '../events.js';
 import { getActiveGenerationIds, onActiveGenerationsChange, onServerOwnedReplyMissing, pageId } from '../resumable-generation.js';
 import { queueForcedConversationReply } from './send-queue.js';
 import { t } from '../i18n.js';
-import { describeFailedReply, raiseNotice, withdrawNotice } from '../sillybunny-request-errors.js';
+import { online_status } from '../../script.js';
+import { notifyNotConnected } from '../sillybunny-connection-notices.js';
+import { describeFailedReply, hasNotice, raiseNotice, withdrawNotice } from '../sillybunny-request-errors.js';
 import { SAFE_TOAST_OPTIONS } from './constants.js';
 import { getConversationChatName } from './context.js';
 import { conversationData } from './conversation-data-browser.js';
 import { getCharacterForAvatar } from './media.js';
+import { getConversationMessageRevision } from './message-identity-utils.js';
+import { hasConversationChat, openConversationById } from './notifications.js';
 import { isPendingServerReply } from './pending-reply.js';
 import { acknowledgeGenerations, finalizePendingReplies, wasReplyLanded } from './reply-finalizer-browser.js';
 import { createReplyEvents } from './reply-events.js';
 import { hasAnyConversationModeUsage } from './settings-store.js';
+import { conversationState, sendQueue } from './state.js';
 
 /**
  * Queues the forced reply that a lost reply is asked for again with.
  * @param {{ conversationId: string, chatId: string }} address
- * @param {{ remaining: string[], started: number }|null} round For a group, the lost member and the members that were to follow it.
+ * @param {{ round?: { remaining: string[], started: number }|null, tail?: string }} [options] `round`: for a group, the lost member and the members that were to follow it.
+ * @returns {boolean} Whether it is queued.
  */
-export function regenerateLostReply(address, round) {
+export function regenerateLostReply(address, options) {
     const view = conversationData.get(address.conversationId);
     if (!view) {
-        return;
+        return false;
     }
     const anchor = view.characters.find(avatar => getCharacterForAvatar(avatar)) ?? view.characters[0] ?? '';
-    queueForcedConversationReply(anchor, { chatId: address.chatId, groupId: view.kind === 'group' ? view.id : '', personaId: view.personaId, round });
+    return queueForcedConversationReply(anchor, { chatId: address.chatId, groupId: view.kind === 'group' ? view.id : '', personaId: view.personaId, ...options });
 }
 
-/** The lost replies that the user can still ask for again: the chat of each, and the last message that it had. @type {Map<string, { conversationId: string, chatId: string, last: string }>} */
-const lostReplies = new Map();
-const lostNoticeOf = id => `lost-reply:${id}`;
-const lastMessageOf = address => conversationData.chat(address)?.messages.at(-1)?.id ?? '';
+/** Where a chat ends now, with the text of its last message. A chat that is not loaded has not changed on this page. */
+const describeEnd = address => getConversationMessageRevision(conversationData.chat(address)?.messages.at(-1));
 
 /**
- * @param {{ item: Record<string, any>, regenerate: (() => void)|null }} notice
+ * The message goes once its chat has moved on, was edited at its end or is gone. It stays through a press that cannot act.
+ * @param {{ item: Record<string, any>, regenerate: (() => Promise<boolean>)|null }} notice
  */
 export function showLostReplyNotice({ item, regenerate }) {
+    const address = { conversationId: item.conversation, chatId: item.chat };
     const name = getConversationChatName(item.conversation, item.chat);
-    raiseNotice(lostNoticeOf(item.id), {
+    const key = `lost-reply:${item.id}`;
+    const end = describeEnd(address);
+    const askAgain = async () => {
+        if (conversationState.conversationReplyBusy || sendQueue.length) {
+            globalThis.toastr?.warning?.(t`Wait for the current reply to finish, then regenerate`);
+        } else if (online_status === 'no_connection') {
+            notifyNotConnected();
+        } else if (await openConversationById(address.conversationId, { chatId: address.chatId }) && hasNotice(key)) {
+            await regenerate?.();
+            withdrawNotice(key);
+        }
+    };
+    raiseNotice(key, {
         type: 'warning',
         title: t`Reply in “${name}” was lost`,
         text: t`The server restarted before the reply was finished`,
-        button: regenerate ? { label: t`Regenerate`, run: regenerate } : undefined,
+        button: regenerate ? { label: t`Regenerate`, run: askAgain } : undefined,
+        staysAfterButton: Boolean(regenerate),
+        holds: () => hasConversationChat(address) && (!regenerate || !conversationData.chat(address) || describeEnd(address) === end),
     });
-    if (regenerate) {
-        const address = { conversationId: item.conversation, chatId: item.chat };
-        lostReplies.set(item.id, { ...address, last: lastMessageOf(address) });
-    }
-}
-
-/** A reply can no longer be asked for in its place once its chat has moved on or is gone, so its message goes. */
-function withdrawLostReplies(isOver) {
-    for (const [id, lost] of lostReplies) {
-        if (isOver(lost)) {
-            lostReplies.delete(id);
-            withdrawNotice(lostNoticeOf(id));
-        }
-    }
 }
 
 export function showFailedReplyNotice(item) {
-    const name = getConversationChatName(item.conversation, item.chat);
-    globalThis.toastr?.error?.(describeFailedReply(item.reason), t`Reply in “${name}” was not added`, { ...SAFE_TOAST_OPTIONS });
+    const title = t`Reply in “${getConversationChatName(item.conversation, item.chat)}” was not added`;
+    if (['trigger-changed', 'target-changed'].includes(item.reason)) {
+        globalThis.toastr?.warning?.(t`The chat changed in the meantime`, title, { ...SAFE_TOAST_OPTIONS });
+    } else {
+        globalThis.toastr?.error?.(describeFailedReply(item.reason), title, { ...SAFE_TOAST_OPTIONS });
+    }
 }
 
 const events = createReplyEvents({
@@ -130,12 +140,7 @@ export function installReplyEvents() {
     conversationData.subscribe((event) => {
         if (event.type === 'list' || event.type === 'status') {
             events.sync();
-        } else if (event.type === 'chat') {
-            withdrawLostReplies(lost => conversationData.chat(lost) && lastMessageOf(lost) !== lost.last);
         }
-    });
-    conversationData.onRemoval(({ conversationId, chatId }) => {
-        withdrawLostReplies(lost => lost.conversationId === conversationId && (!chatId || lost.chatId === chatId));
     });
     events.sync();
 }

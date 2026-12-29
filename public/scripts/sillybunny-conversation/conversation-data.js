@@ -1204,7 +1204,7 @@ export function createConversationData(adapter) {
             }
             const result = adoptServerRecords(session, answer.json.chat);
             if (result.lostEdits > 0 || result.lostDeletes > 0) {
-                emit('conflict', { address: session.address, appended: result.appended, lostEdits: result.lostEdits, lostDeletes: result.lostDeletes });
+                emit('conflict', { address: session.address, appended: result.appended, lostEdits: result.lostEdits, lostDeletes: result.lostDeletes, unsaved: session.dirty });
             }
             if (session.dirty) {
                 void saveSession(session);
@@ -1258,7 +1258,7 @@ export function createConversationData(adapter) {
             return 'failed';
         }
         const result = adoptServerRecords(session, answer.json.chat);
-        emit('conflict', { address: session.address, appended: result.appended, lostEdits: result.lostEdits, lostDeletes: result.lostDeletes });
+        emit('conflict', { address: session.address, appended: result.appended, lostEdits: result.lostEdits, lostDeletes: result.lostDeletes, unsaved: session.dirty });
         if (!session.dirty) {
             session.rebases = 0;
         }

@@ -23,6 +23,7 @@ await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/lazy-parts.js', () => ({ selectConversation: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/constants.js', () => ({
     CHROME_IDS: { listToggle: 'list-toggle' },
+    CONVERSATION_OPENED_EVENT: 'sb:conversation-opened',
     CONVERSATION_UNREAD_CHANGED_EVENT: UNREAD_CHANGED,
     CONVERSATION_UNREAD_DATASET: { text: TEXT, name: NAME },
     SAFE_TOAST_OPTIONS: {},

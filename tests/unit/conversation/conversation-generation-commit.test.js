@@ -194,10 +194,10 @@ describe('applyConversationReply', () => {
             expect(applied(records)).toEqual({ reason: 'reply-landed' });
         });
 
-        test('trigger-changed: a trigger message is gone', () => {
+        test('trigger-deleted: a trigger message is gone', () => {
             const records = chatRecords(chatMessages().filter(item => item.id !== 'm3'));
 
-            expect(applied(records)).toEqual({ reason: 'trigger-changed' });
+            expect(applied(records)).toEqual({ reason: 'trigger-deleted' });
         });
 
         test('trigger-changed: a trigger message was edited', () => {
@@ -214,11 +214,11 @@ describe('applyConversationReply', () => {
             expect(applied(chatRecords(messages))).toEqual({ reason: 'trigger-changed' });
         });
 
-        test('target-changed: the explicit target is gone', () => {
+        test('target-deleted: the explicit target is gone', () => {
             const target = stampOf(chatMessages()[0]);
             const records = chatRecords(chatMessages().filter(item => item.id !== 'm1'));
 
-            expect(applied(records, plan({ reply: { target } }))).toEqual({ reason: 'target-changed' });
+            expect(applied(records, plan({ reply: { target } }))).toEqual({ reason: 'target-deleted' });
         });
 
         test('target-changed: the explicit target was edited', () => {
@@ -255,8 +255,8 @@ describe('applyConversationReply', () => {
             const stale = plan({ reply: { target: { id: 'gone', rev: '00000000' }, needs_user: true } });
 
             expect(applied(chatRecords(landed), stale)).toEqual({ reason: 'reply-landed' });
-            expect(applied(chatRecords(messages), stale)).toEqual({ reason: 'trigger-changed' });
-            expect(applied(chatRecords(messages), plan({ reply: { target: { id: 'gone', rev: '00000000' }, needs_user: true, triggers: [] } }))).toEqual({ reason: 'target-changed' });
+            expect(applied(chatRecords(messages), stale)).toEqual({ reason: 'trigger-deleted' });
+            expect(applied(chatRecords(messages), plan({ reply: { target: { id: 'gone', rev: '00000000' }, needs_user: true, triggers: [] } }))).toEqual({ reason: 'target-deleted' });
             expect(applied(chatRecords(messages), plan({ reply: { needs_user: true, triggers: [] } }))).toEqual({ reason: 'no-user-message' });
         });
     });
