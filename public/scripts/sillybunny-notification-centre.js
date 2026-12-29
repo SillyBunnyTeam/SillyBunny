@@ -185,6 +185,11 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         stamp.textContent = formatTimeSpan(time);
     }
 
+    function reveal(record) {
+        dress(record);
+        record.entry.element.classList.remove(LATER_CLASS);
+    }
+
     function placeArrivals() {
         const arrived = new Set(arrivals.children);
         store.entries.filter(({ entry }) => arrived.has(entry.element)).forEach(store.placeInOrder);
@@ -197,10 +202,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         const arrived = placeArrivals();
         const later = store.entries.filter(({ entry }) => entry.element.classList.contains(LATER_CLASS));
         const revealed = later.slice(0, ENTRIES_PER_FRAME);
-        for (const record of revealed) {
-            dress(record);
-            record.entry.element.classList.remove(LATER_CLASS);
-        }
+        revealed.forEach(reveal);
         syncEmpty();
         if (arrived.size > 0 && arrived.size <= ANIMATED_ARRIVALS && !prefersReducedMotion()) {
             for (const card of revealed.map(({ entry }) => entry.element).filter(revealedCard => arrived.has(revealedCard) && isInView(revealedCard))) {
@@ -435,14 +437,16 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     function onEntryKey(event) {
         const target = /** @type {HTMLElement} */ (event.target);
         const card = cardOf(target);
+        const recordOf = node => store.entries.find(({ entry }) => entry.element === node);
         if (!card || target.matches('input, textarea, select, [contenteditable]')) return;
         const { firstElementChild: first, lastElementChild: last } = list;
         const next = { ArrowDown: entryBeside(card, 'nextElementSibling'), ArrowUp: entryBeside(card, 'previousElementSibling'), Home: first, End: last }[event.key];
         if (next instanceof HTMLElement) {
-            next.classList.remove(LATER_CLASS);
+            const record = recordOf(next);
+            if (record) reveal(record);
             next.focus();
         } else if (event.key === 'Delete' || event.key === 'Backspace') {
-            store.entries.find(({ entry }) => entry.element === card)?.entry.dismiss();
+            recordOf(card)?.entry.dismiss();
         } else if ((event.key === 'Enter' || event.key === ' ') && target === card) {
             card.click();
         } else {

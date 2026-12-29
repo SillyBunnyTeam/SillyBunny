@@ -301,11 +301,19 @@ inEngines(() => {
         await page.evaluate(() => {
             for (let index = 1; index <= 55; index++) window.toastr.error(`Text ${index}`, `Failure ${index}`);
         });
+        // End in the task in which the newest entry takes the focus, while most of the entries are not drawn yet.
+        await page.evaluate(() => {
+            document.getElementById('sb-notification-list').addEventListener('focusin', ({ target }) => {
+                target.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+            }, { once: true });
+        });
         await page.keyboard.press(await shortcut(page));
-        await expect(entry(page, 'Failure 55')).toBeFocused();
+        await expect(entry(page, 'Failure 6')).toBeFocused();
+        await expect(entries(page)).toHaveCount(50);
         const box = await boxOf(centre(page));
         expect(box.y + box.height).toBeLessThanOrEqual(DESKTOP.height - 8);
-        await expect(entries(page)).toHaveCount(50);
+        await page.keyboard.press('Home');
+        await expect(entry(page, 'Failure 55')).toBeFocused();
         await page.keyboard.press('End');
         await expect(entry(page, 'Failure 6')).toBeFocused();
         await expect(entry(page, 'Failure 6')).toBeInViewport();
