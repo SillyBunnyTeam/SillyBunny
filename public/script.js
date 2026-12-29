@@ -8380,7 +8380,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             if (dryRunChId !== undefined) {
                 if (menu_type != 'character_edit') {
                     await unshallowCharacter(dryRunChId);
-                    if (!isCurrent()) return; // SillyBunny: the chat can change while the card loads.
+                    if (!isCurrent() || is_group_generating) return; // SillyBunny: while the card loads, the chat can change, or a reply can start and own the speaker.
                     setCharacterId(dryRunChId);
                 }
                 setCharacterName('');
