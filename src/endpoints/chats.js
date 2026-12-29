@@ -13,7 +13,8 @@ import _ from 'lodash';
 // SillyBunny: serialize chat saves and renames through non-blocking async file locks.
 import { withChatFileLockAsync, withChatFileLocksAsync } from '../chat-file-lock.js';
 import validateAvatarUrlMiddleware from '../middleware/validateFileName.js';
-import { hasPathSeparator } from '../path-containment.js';
+// SillyBunny: a chat folder must be a direct child even after removal of .png.
+import { resolveCharacterChatsDirectory } from '../character-paths.js';
 import { renameChatFile } from '../chat-rename.js';
 import { resolveConversationChatTarget } from '../conversation-paths.js';
 // SillyBunny: fork-only backup bookkeeping, save comparison and search matching live in their own modules, so the upstream code stays in this file and a sync merges it without a hand port.
@@ -1075,34 +1076,6 @@ export function getGroupChatPath(groupChatsDirectory, chatId) {
 
     const chatFilePath = path.join(groupChatsDirectory, `${chatId}.jsonl`);
     return isPathUnderParent(groupChatsDirectory, chatFilePath) ? chatFilePath : null;
-}
-
-// SillyBunny: require a direct child directory of chatsRoot so dot segments and ..png or ...png cannot target chatsRoot or its parent.
-/**
- * Resolves a character avatar name to its strict direct child directory under the user chats directory.
- * @param {string} chatsRoot User chats directory
- * @param {unknown} avatarUrl Character avatar name from the request
- * @returns {{ characterName: string, directoryPath: string } | null} Resolved folder details, or null when invalid
- */
-function resolveCharacterChatsDirectory(chatsRoot, avatarUrl) {
-    // SillyBunny: a backslash is an ordinary name character off Windows, so a card file that holds one keeps its chats folder, as upstream's validator allows.
-    if (typeof avatarUrl !== 'string' || !avatarUrl || avatarUrl.includes('\0') || hasPathSeparator(avatarUrl)) {
-        return null;
-    }
-
-    // SillyBunny: strip the first lower-case .png occurrence, as upstream does, so dotted card names such as Dr.PNG Special.png keep their chat folder.
-    const characterName = avatarUrl.replace('.png', '');
-    if (!characterName || characterName === '.' || characterName === '..' || path.basename(characterName) !== characterName) {
-        return null;
-    }
-
-    const resolvedRoot = path.resolve(chatsRoot);
-    const directoryPath = path.resolve(resolvedRoot, characterName);
-    if (!isPathUnderParent(resolvedRoot, directoryPath) || directoryPath === resolvedRoot || path.dirname(directoryPath) !== resolvedRoot) {
-        return null;
-    }
-
-    return { characterName, directoryPath };
 }
 
 // SillyBunny: validate group chat IDs before appending .jsonl so Windows device names, dot segments, and non-strings answer 400.
