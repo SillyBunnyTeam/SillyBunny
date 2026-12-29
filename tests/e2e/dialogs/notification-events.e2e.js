@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { quietChatForSmoke, selectSampleCharacter } from '../../support/helpers/chat-scroll-regression-helpers.js';
-import { openDetailsApp, seedAndOpen } from '../../support/helpers/conversation-details.js';
+import { openDetailsApp } from '../../support/helpers/conversation-details.js';
 import { showToasts } from '../../support/helpers/maintainer-server.js';
 import { DESKTOP, PHONE } from '../../support/helpers/matrix.js';
 import { NOTIFICATION_FORM_SELECTOR } from '../../support/helpers/toasts.js';
@@ -80,16 +80,22 @@ for (const viewport of [DESKTOP, PHONE]) {
             await expect(message).toHaveCount(0);
         });
 
-        test('a message that was not sent in Conversation mode names its receiver', async ({ page }) => {
+        test('the first message to a character, when its conversation cannot be made, stays in the box and is reported', async ({ page }) => {
             const { avatars, names } = await openDetailsApp(page);
             await showToasts(page);
-            await seedAndOpen(page, { avatar: avatars[0] });
-            await page.evaluate(async avatar => (await import('/scripts/sillybunny-conversation/conversation-store.js')).ensureConversationChatLoaded(avatar), avatars[0]);
+            await page.evaluate(async (avatar) => {
+                const { openConversationWorkspaceForAvatar } = await import('/scripts/sillybunny-conversation.js');
+                const { stopConversationAutoWorker } = await import('/scripts/sillybunny-conversation/auto-engine.js');
+                await openConversationWorkspaceForAvatar(avatar, { showToast: false });
+                stopConversationAutoWorker();
+            }, avatars[0]);
             await connect(page);
             await page.route('**/api/sillybunny-conversation/**', route => (route.request().method() === 'POST' ? route.abort() : route.fallback()));
-            await page.locator('#sb_conversation_input').fill('Are you there?');
-            await page.locator('#sb_conversation_input').press('Enter');
-            await expect(banner(page, `Message to ${names[avatars[0]]} could not be sent`)).toHaveCount(1);
+            const input = page.locator('#sb_conversation_input');
+            await input.fill('Are you there?');
+            await input.press('Enter');
+            await expect(banner(page, `Message to ${names[avatars[0]]} could not be sent`)).toContainText('Your message remains saved');
+            await expect(input).toHaveValue('Are you there?');
         });
     });
 }
