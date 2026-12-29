@@ -13,10 +13,12 @@ const GITLAB_API = `${GITLAB}/api/v4/projects`;
 const LIBADWAITA_PROJECT = 'GNOME/libadwaita';
 const HIG_PROJECT = 'Teams/Design/hig-www';
 const SHELL_PROJECT = 'GNOME/gnome-shell';
-/** The sources of GNOME Shell's notification banner that the in-app notification follows. */
-const SHELL_BANNER_SOURCES = Object.freeze([
+/** The sources of GNOME Shell's notification banner and notification list that DESIGN.md follows. */
+const SHELL_NOTIFICATION_SOURCES = Object.freeze([
     'js/ui/messageTray.js',
     'js/ui/messageList.js',
+    'js/ui/calendar.js',
+    'js/ui/dateMenu.js',
     'data/theme/gnome-shell-sass/widgets/_notifications.scss',
     'data/theme/gnome-shell-sass/widgets/_message-list.scss',
 ]);
@@ -172,7 +174,7 @@ export function formatReport(recorded, remote, comparison) {
             lines.push(`The HIG has commits after ${recorded.higCommit}. Read the log of ${HIG_PROJECT.split('/').at(-1)} since that commit.`);
         }
         if (comparison.shellMoved) {
-            lines.push(`GNOME Shell has a newer stable release (${remote.shell}). Read the diff of ${SHELL_BANNER_SOURCES.join(', ')} since ${recorded.shell}.`);
+            lines.push(`GNOME Shell has a newer stable release (${remote.shell}). Read the diff of ${SHELL_NOTIFICATION_SOURCES.join(', ')} since ${recorded.shell}.`);
         }
         lines.push('Review the changed rules in DESIGN.md and DESIGN.json, then update the reference version line of both.');
     }
@@ -231,7 +233,7 @@ export function formatMarkdown(recorded, remote, comparison) {
     }
     if (comparison.shellMoved) {
         const shell = `${GITLAB}/${SHELL_PROJECT}`;
-        lines.push(`- GNOME Shell: [NEWS of ${remote.shell}](${shell}/-/blob/${remote.shell}/NEWS), [changes from ${recorded.shell} to ${remote.shell}](${shell}/-/compare/${recorded.shell}...${remote.shell}); read ${SHELL_BANNER_SOURCES.map(source => `\`${source}\``).join(', ')}`);
+        lines.push(`- GNOME Shell: [NEWS of ${remote.shell}](${shell}/-/blob/${remote.shell}/NEWS), [changes from ${recorded.shell} to ${remote.shell}](${shell}/-/compare/${recorded.shell}...${remote.shell}); read ${SHELL_NOTIFICATION_SOURCES.map(source => `\`${source}\``).join(', ')}`);
     }
     lines.push('', '### Review', '', ...REVIEW_CHECKLIST.map(step => `- [ ] ${step}`));
     return lines.join('\n');

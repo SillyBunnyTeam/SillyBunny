@@ -36,6 +36,8 @@ Patterns: [Chat Transcript](DESIGN.md#chat-transcript), [Pages and Sidebars](DES
 
 The layers and the order of the top bar are in [The Layered Shell](PRODUCT.md#the-layered-shell); the patterns are in [Shell](DESIGN.md#shell).
 
+- **Title:** The top bar's title opens the [notification centre](DESIGN.md#notification-centre) on every page and in every chat mode. Ctrl+Shift+M, or Command+Shift+M, does the same, also from the message box, because GNOME's Super+V and Super+M belong to the operating system.
+- **Do Not Disturb:** The notification centre's switch is separate from Conversation mode's mute and quiet hours.
 - **Settings pages:** The backend chosen in Connections decides which controls Sampling, Presets, and Formatting show. This is the case behind the deviation that the Settings pattern states: upstream SillyTavern behaviour depends on it.
 - **Optional bars:** The bottom chat bar starts on and the Guided Generations bar starts off. Each has a switch in Customize ▸ Bars & Panels ▸ Bottom Bar (Show Bottom Chat Bar, Show Guided Generations Bar) and a Show or Hide item in the composer's Chat Actions menu. The Input History buttons follow the Guided Generations bar, but Quick Replies do not. On a phone the Extension Actions tray appears only when it has controls to show.
 - **The Single Shell Rule:** There is no Shell Style picker, and stored legacy `sb-theme` values are ignored.

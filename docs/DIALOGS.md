@@ -301,6 +301,19 @@ application. It is not an Alert, a Dialog or a Window, and it does not use the f
 - **Focus:** when the page opens, focus goes to Close, or on a phone that shows the sidebar to the selected tab. When
   it closes, focus goes back to the top-bar button that opened it, provided focus was in the page.
 
+## The Notification Centre
+
+The list under the top bar's title is a surface of its own. What it looks like is in
+[Notification Centre](DESIGN.md#notification-centre).
+
+- **Not a menu:** it does not use `openPopover()`, because that turns into a bottom sheet in the mobile layout and this
+  list stays a panel under the top bar at every width. It is not modal: it has `role="dialog"` without `aria-modal`, and
+  the page behind it stays usable.
+- **One at a time:** opening it closes an open menu, picker or popover, and opening one of those closes it.
+- **Not in the dialog layer:** it is not a `<dialog>`, so `getTopmostDialog()` and the page chain do not list it. A modal
+  dialog makes the title inert, so the list cannot open under one.
+- **Escape and Back:** both close it before anything behind it.
+
 ## Selection Mode, Menus and Popovers
 
 Rules: [Selection Mode](DESIGN.md#selection-mode) and [Menus and Popovers](DESIGN.md#menus-and-popovers).
