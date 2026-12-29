@@ -114,7 +114,8 @@
     margin-inline: 6px;
 }
 
-#sb-toast-overlay > .sb-form-toast > .toast-message {
+/* The label. A routine message that has a title and no text shows its title, and a title beside a text is `hidden`. */
+#sb-toast-overlay > .sb-form-toast > :is(.toast-message, .toast-title:not([hidden])) {
     flex: 1 1 auto;
     min-width: 0;
     font-weight: 700;

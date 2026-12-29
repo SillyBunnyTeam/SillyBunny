@@ -1,10 +1,12 @@
 /*
- * SillyBunny in-app notification: what CSS cannot do for toastr's markup.
+ * SillyBunny in-app notification: what CSS cannot do for toastr's markup, and the store of the notifications that the
+ * user has not dismissed.
  * The card is drawn by CSS (sillybunny-theme.css). This module lays out the buttons of the message without moving
- * them, decides what a click on the card does, and plays GNOME Shell's banner motion (messageTray.js).
+ * them, decides what a click on the card does, and plays and times GNOME Shell's banner (messageTray.js). The store is
+ * the start-up half of the notification centre: it keeps the live cards in a hidden element until the list is opened.
  */
 
-import { BUTTON_SELECTOR } from './sillybunny-toast-form.js';
+import { BUTTON_SELECTOR, hasAction, messageOf } from './sillybunny-toast-form.js';
 import {
     MOTION_EASE_OUT_BACK,
     MOTION_EASE_OUT_QUAD,
@@ -121,7 +123,7 @@ export function watchButtons(element) {
 
 // The click
 
-function hasSelectedText(element) {
+export function hasSelectedText(element) {
     try {
         const selection = element.ownerDocument.defaultView?.getSelection?.();
         return Boolean(selection && !selection.isCollapsed && selection.toString().trim() !== ''
@@ -140,12 +142,29 @@ function hasSelectedText(element) {
 export const CARD_CLICK_DELAY = 250;
 
 /**
- * Whether a click on the card does anything: the message's `onclick` runs and the notification goes, or it just goes.
- * A message with `tapToDismiss: false` and no `onclick` is not clickable.
+ * Whether a click on the card does anything: the message's `onclick` runs and the notification goes, or its banner just
+ * goes. A message with `tapToDismiss: false` and no `onclick` is not clickable, and neither is one without an action in
+ * the notification centre, where a stray click would delete it.
  * @param {Record<string, any>} options The options object that toastr's closures read.
+ * @param {boolean} listed
  */
-function cardClickActs(options) {
-    return typeof options.onclick === 'function' || options.tapToDismiss !== false;
+function cardClickActs(options, listed) {
+    return typeof options.onclick === 'function' || (options.tapToDismiss !== false && !listed);
+}
+
+/**
+ * Shows on the card whether a click on it acts. The app's "Tap to close" hint is true for a banner only.
+ * @param {HTMLElement} element
+ * @param {Record<string, any>} options
+ * @param {{ listed?: boolean }} [place]
+ */
+export function markClickable(element, options, { listed = false } = {}) {
+    const acts = cardClickActs(options, listed);
+    element.classList.toggle('interactable', acts);
+    element.classList.toggle('toast-non-interactable', !acts);
+    if (!acts || listed) {
+        element.removeAttribute('title');
+    }
 }
 
 /**
@@ -154,16 +173,13 @@ function cardClickActs(options) {
  * `CARD_CLICK_DELAY`, so that a double click and a selection to copy the text do not count as a click. The action runs at
  * most once, and not on a card that is leaving.
  * @param {any} $toast
- * @param {{ options: Record<string, any>, dismiss: () => void, isLeaving: () => boolean }} parts
+ * @param {{ options: Record<string, any>, dismiss: () => void, isLeaving: () => boolean, isListed?: () => boolean }} parts
  */
-export function bindCardClick($toast, { options, dismiss, isLeaving }) {
+export function bindCardClick($toast, { options, dismiss, isLeaving, isListed = () => false }) {
     const element = $toast[0];
-    const acts = cardClickActs(options);
     $toast.off('click');
-    element.classList.toggle('interactable', acts);
-    element.classList.toggle('toast-non-interactable', !acts);
-    if (!acts) {
-        element.removeAttribute('title');
+    markClickable(element, options);
+    if (!cardClickActs(options, false)) {
         return;
     }
     let timer = 0;
@@ -171,7 +187,7 @@ export function bindCardClick($toast, { options, dismiss, isLeaving }) {
     let lastClick = null;
     const act = () => {
         timer = 0;
-        if (acted || isLeaving() || !element.isConnected || hasSelectedText(element)) {
+        if (acted || isLeaving() || !element.isConnected || hasSelectedText(element) || !cardClickActs(options, isListed())) {
             return;
         }
         acted = true;
@@ -194,6 +210,360 @@ export function bindCardClick($toast, { options, dismiss, isLeaving }) {
         lastClick = event;
         timer = setTimeout(act, CARD_CLICK_DELAY);
     });
+}
+
+// The time of a banner
+
+/** How long a banner stays (GNOME Shell's `NOTIFICATION_TIMEOUT`). */
+export const NOTIFICATION_TIMEOUT = 4000;
+/** How soon a banner follows a pointer that leaves it (Shell's `HIDE_TIMEOUT`). */
+const LEFT_TIMEOUT = 200;
+/** The same for a banner that appeared under a resting pointer, and once more for a pointer that stays near (`LONGER_HIDE_TIMEOUT`). */
+const LONGER_LEFT_TIMEOUT = 600;
+/** How near, in px (Shell's `MOUSE_LEFT_ACTOR_THRESHOLD`). */
+const NEAR_DISTANCE = 20;
+/** How long a banner waits before it looks again whether the user has let go of it. */
+const RECHECK_TIMEOUT = 1000;
+
+/** Where the pointer was last. A tap also sends mouse events, so the kind of the last pointer tells a hover from a tap. */
+const pointer = { type: '', x: NaN, y: NaN };
+
+/** @param {Document} document */
+export function trackPointer(document) {
+    const note = ({ pointerType, clientX, clientY }) => Object.assign(pointer, { type: pointerType, x: clientX, y: clientY });
+    document.addEventListener('pointermove', note, { capture: true, passive: true });
+    document.addEventListener('pointerdown', note, { capture: true, passive: true });
+}
+
+/**
+ * Times a banner as GNOME Shell does (messageTray.js), in place of toastr's own timers, which know one delay after a hover
+ * and stop for good when a field inside the card had the focus as the time ran out. The timer stands still while the
+ * pointer is over the card, a finger is on it, or the focus or a text selection is inside.
+ *
+ * A real hover sends jQuery's `mouseenter` and `mouseleave` with the browser's event. The app runs the same two handlers
+ * by hand, without an event, for a finger and for the focus; the banner then stays for its whole time once more.
+ * @param {any} $toast
+ * @param {object} options
+ * @param {number} options.timeOut
+ * @param {number} [options.releaseTimeOut] The call's own time after a hover, in place of Shell's.
+ * @param {boolean} [options.holdOnHover]
+ * @param {() => void} options.expire
+ * @param {(duration: number|null) => void} [options.onRun] The timer runs for this long, or stands still.
+ * @returns {{ start: () => void, stop: () => void }}
+ */
+export function createBannerTimer($toast, { timeOut, releaseTimeOut, holdOnHover = true, expire, onRun = () => {} }) {
+    /** @type {HTMLElement} */
+    const element = $toast[0];
+    let timer = 0;
+    /** The app and the browser report a hover for a card in the list too, which has no time. */
+    let active = false;
+    /** Where the pointer was when the banner showed, until the first hover. */
+    let atShow = null;
+    /** Where the pointer rested or last moved on a banner that appeared under it. */
+    let resting = null;
+    /** Where the pointer left the banner. */
+    let left = null;
+
+    const hold = () => {
+        clearTimeout(timer);
+        onRun(null);
+    };
+    const run = (duration) => {
+        clearTimeout(timer);
+        timer = window.setTimeout(end, duration);
+        onRun(duration);
+    };
+    const hasFocus = () => element.contains(element.ownerDocument.activeElement);
+
+    function end() {
+        const near = left !== null && Math.abs(pointer.x - left.x) < NEAR_DISTANCE && Math.abs(pointer.y - left.y) < NEAR_DISTANCE;
+        left = null;
+        if (near) {
+            run(LONGER_LEFT_TIMEOUT);
+        } else if (resting && (pointer.x !== resting.x || pointer.y !== resting.y)) {
+            resting = { ...pointer };
+            run(RECHECK_TIMEOUT);
+        } else if (hasFocus() || hasSelectedText(element)) {
+            run(RECHECK_TIMEOUT);
+        } else {
+            expire();
+        }
+    }
+
+    $toast.on('mouseenter', ({ originalEvent }) => {
+        if (!active || (originalEvent && (pointer.type === 'touch' || !holdOnHover))) {
+            return;
+        }
+        left = null;
+        const appearedUnder = originalEvent && atShow !== null
+            && element.contains(element.ownerDocument.elementFromPoint?.(atShow.x, atShow.y) ?? null);
+        atShow = null;
+        if (appearedUnder) {
+            // The browser reports a hover though the pointer has not moved, and such a banner still has to leave.
+            resting = { ...pointer };
+            return;
+        }
+        resting = null;
+        hold();
+    });
+    $toast.on('mouseleave', ({ originalEvent }) => {
+        if (!active || (originalEvent && (pointer.type === 'touch' || !holdOnHover))) {
+            return;
+        }
+        if (releaseTimeOut !== undefined) {
+            run(releaseTimeOut);
+        } else if (originalEvent) {
+            left = { x: pointer.x, y: pointer.y };
+            run(resting ? LONGER_LEFT_TIMEOUT : LEFT_TIMEOUT);
+        } else {
+            run(timeOut);
+        }
+        resting = null;
+    });
+
+    return {
+        start() {
+            atShow = Number.isFinite(pointer.x) && pointer.type !== 'touch' ? { x: pointer.x, y: pointer.y } : null;
+            left = null;
+            resting = null;
+            active = true;
+            run(timeOut);
+        },
+        stop() {
+            active = false;
+            hold();
+        },
+    };
+}
+
+// The store
+
+/** How many notifications the centre keeps. */
+export const NOTIFICATION_LIMIT = 50;
+const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
+
+/**
+ * @typedef {object} RaisedNotification What the store needs to know of a message.
+ * @property {HTMLElement} element The live card.
+ * @property {string} type
+ * @property {Record<string, any>} options
+ * @property {boolean} critical It stays until it is dismissed, and shows its banner under Do Not Disturb.
+ * @property {boolean} routine It goes with its banner, and enters the list only when it had none.
+ * @property {() => void} dismiss Takes the message away for good, wherever it is.
+ */
+
+/**
+ * @typedef {object} NotificationRecord
+ * @property {RaisedNotification} entry
+ * @property {string|null} words What a repeat of the message has in common with it, or null when no message is its repeat.
+ * @property {number} time When it was raised or last repeated.
+ * @property {boolean} seen The list has been open since then.
+ * @property {boolean} bannered Its banner has been on screen.
+ * @property {boolean} listed Its banner is over, or it had none, and its card is in the list.
+ */
+
+/**
+ * @typedef {object} NotificationView The open list.
+ * @property {(record: NotificationRecord) => void} arrive A card has come into the list.
+ * @property {(element: HTMLElement, remove: () => void) => void} leave A card goes; `remove` takes it out of the page.
+ * @property {() => void} close
+ */
+
+function readDoNotDisturb() {
+    try {
+        return localStorage.getItem(DO_NOT_DISTURB_KEY) === 'true';
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * The same failure again is the same message, whatever its buttons are: the newer card has the actions that still apply.
+ * An info or success message with an action is never a repeat, because each action can be about another thing.
+ */
+function wordsOf({ element, type, options }) {
+    if ((type === 'info' || type === 'success') && hasAction(element, options)) {
+        return null;
+    }
+    const title = [...element.children].find(child => child.classList.contains(options.titleClass ?? 'toast-title'));
+    return [type, title?.textContent.trim(), messageOf(element, options)?.textContent.trim()].join('\u0000');
+}
+
+/**
+ * The notifications that the user has not dismissed, newest first, for as long as the page lasts. The queue raises each
+ * message here and asks whether its banner may show; once the banner is over, the card goes into the list.
+ * @param {{ limit?: number, takeBanner?: (entry: any) => void }} [options] `takeBanner` ends a banner at once and puts its card into the list.
+ */
+export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner = () => {} } = {}) {
+    /** @type {NotificationRecord[]} */
+    let records = [];
+    /** @type {Set<() => void>} */
+    const listeners = new Set();
+    /** @type {NotificationView|null} */
+    let view = null;
+    let doNotDisturb = readDoNotDisturb();
+    /** The cards of the list. It stays in the page while the list is closed, so that a caller can still remove its card. */
+    let list = null;
+
+    const find = element => records.find(record => record.entry.element === element);
+    const listed = () => records.filter(record => record.listed);
+    const announce = () => listeners.forEach(listener => listener());
+
+    function getList() {
+        if (!list) {
+            list = document.createElement('div');
+            list.id = 'sb-notification-list';
+            list.hidden = true;
+            if (typeof MutationObserver === 'function') {
+                new MutationObserver(() => {
+                    listed().filter(({ entry }) => !entry.element.isConnected).forEach(({ entry }) => store.forget(entry.element));
+                }).observe(list, { childList: true });
+            }
+        }
+        if (!list.isConnected) {
+            document.body.append(list);
+        }
+        return list;
+    }
+
+    /** @param {NotificationRecord} record */
+    function placeInOrder(record) {
+        const parent = getList();
+        const next = records.slice(records.indexOf(record) + 1).find(other => other.entry.element.parentElement === parent);
+        parent.insertBefore(record.entry.element, next?.entry.element ?? null);
+    }
+
+    const store = {
+        /** Puts the list into the page and follows Do Not Disturb of the browser's other tabs. */
+        start() {
+            getList();
+            window.addEventListener('storage', ({ key }) => {
+                if (key === DO_NOT_DISTURB_KEY) {
+                    doNotDisturb = readDoNotDisturb();
+                    announce();
+                }
+            });
+        },
+        /** @param {RaisedNotification} entry */
+        raise(entry) {
+            records.unshift({ entry, words: wordsOf(entry), time: Date.now(), seen: false, bannered: false, listed: false });
+            announce();
+        },
+        /** The message was raised again while its banner shows or waits. */
+        renew(element) {
+            const record = find(element);
+            if (record) {
+                record.time = Date.now();
+                records = [record, ...records.filter(other => other !== record)];
+            }
+        },
+        /**
+         * @param {RaisedNotification} entry
+         * @returns {RaisedNotification|null} The older message that this one repeats.
+         */
+        repeatOf(entry) {
+            const words = find(entry.element)?.words ?? null;
+            return words === null ? null : records.find(record => record.entry !== entry && record.words === words)?.entry ?? null;
+        },
+        /** @param {RaisedNotification} entry */
+        allowsBanner: entry => view === null && (!doNotDisturb || entry.critical),
+        bannerShown(element) {
+            const record = find(element);
+            if (record) {
+                record.bannered = true;
+            }
+        },
+        /** Puts the card into the list, at its place in time. The oldest entry goes when the list is full. */
+        enter(element) {
+            const record = find(element);
+            if (!record) {
+                return;
+            }
+            record.listed = true;
+            record.seen = view !== null;
+            if (view) {
+                view.arrive(record);
+            } else {
+                placeInOrder(record);
+            }
+            listed().slice(limit).forEach(({ entry }) => entry.dismiss());
+            announce();
+        },
+        has: element => find(element) !== undefined,
+        isListed: element => find(element)?.listed === true,
+        /** The message is gone, or its caller has taken it away. */
+        forget(element) {
+            if (find(element)) {
+                records = records.filter(record => record.entry.element !== element);
+                announce();
+            }
+        },
+        /** Takes the card of a forgotten entry out of the list, with the motion of the open list. */
+        remove(element, remove) {
+            if (view) {
+                view.leave(element, remove);
+            } else {
+                remove();
+            }
+        },
+
+        // What the title and the list use
+
+        get list() {
+            return getList();
+        },
+        /** @returns {NotificationRecord[]} The entries of the list, newest first. */
+        get entries() {
+            return listed();
+        },
+        placeInOrder,
+        /** What stands beside the title: Do Not Disturb, or whether the list has an entry that it has not shown. */
+        get indicator() {
+            if (doNotDisturb) {
+                return 'dnd';
+            }
+            return records.some(record => record.listed && !record.seen) ? 'unseen' : 'none';
+        },
+        get doNotDisturb() {
+            return doNotDisturb;
+        },
+        setDoNotDisturb(value) {
+            doNotDisturb = value;
+            try {
+                localStorage.setItem(DO_NOT_DISTURB_KEY, String(value));
+            } catch {
+                // Without storage it holds until the page is reloaded.
+            }
+            announce();
+        },
+        /** Every banner on screen or waiting goes into the list, and no banner shows until `close()`. @param {NotificationView} openView */
+        open(openView) {
+            records.filter(record => !record.listed).reverse().forEach(({ entry }) => takeBanner(entry));
+            view = openView;
+            records.forEach((record) => { record.seen = true; });
+            announce();
+        },
+        /** A routine message whose banner had shown goes now, as it would have gone with its banner. */
+        close() {
+            view = null;
+            listed().filter(({ entry, bannered }) => entry.routine && bannered).forEach(({ entry }) => entry.dismiss());
+        },
+        /** An action of an entry shows something in the window, so the list gives way to it (GNOME Shell's `closeCalendar()`). */
+        closeView: () => view?.close(),
+        clear: () => listed().forEach(({ entry }) => entry.dismiss()),
+        /** @param {() => void} listener Runs when the entries, the indicator or Do Not Disturb change. @returns {() => void} */
+        subscribe(listener) {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
+        reset() {
+            records = [];
+            view = null;
+            doNotDisturb = readDoNotDisturb();
+            list?.replaceChildren();
+        },
+    };
+    return store;
 }
 
 // The motion

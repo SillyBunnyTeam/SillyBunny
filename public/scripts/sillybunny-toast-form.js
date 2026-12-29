@@ -12,10 +12,6 @@ export const NOTIFICATION_FORM_CLASS = 'sb-form-notification';
 export const TOAST_MEASURE_CLASS = 'sb-toast-measure';
 /** A toast is at most this wide in em, at its own font size, whatever the window. */
 export const TOAST_MAX_WIDTH_EM = 34;
-/** How many in-app notifications show at once. */
-export const NOTIFICATION_MAX_SHOWN = 3;
-/** How long an info or success in-app notification stays (GNOME Shell's `NOTIFICATION_TIMEOUT`). */
-export const NOTIFICATION_TIMEOUT = 4000;
 
 /** The container that holds the toasts. In-app notifications stay in toastr's own `#toast-container`. */
 export const TOAST_OVERLAY_ID = 'sb-toast-overlay';
@@ -70,6 +66,32 @@ export function countButtons(messageElement) {
         const outer = button.parentElement?.closest(BUTTON_SELECTOR);
         return !outer || outer === messageElement || !messageElement.contains(outer);
     }).length;
+}
+
+/** The part of the message that toastr built from `message`, or null when the call had none. */
+export function messageOf(element, options) {
+    return childWithClass(element, options?.messageClass ?? 'toast-message');
+}
+
+/**
+ * Whether the message offers something to do: a click action or a button. A link is part of the text.
+ * @param {Element} element
+ * @param {Record<string, any>} [options]
+ */
+export function hasAction(element, options) {
+    const message = messageOf(element, options);
+    return typeof options?.onclick === 'function' || (message !== null && countButtons(message) > 0);
+}
+
+/**
+ * A routine message confirms something and asks for nothing: an info or success message with no action that leaves by
+ * itself. Its title does not make it a notification, and the notification centre does not keep it.
+ * @param {string|undefined} type
+ * @param {Element} element
+ * @param {Record<string, any>} [options]
+ */
+export function isRoutine(type, element, options) {
+    return (type === 'info' || type === 'success') && !(Number(options?.timeOut) <= 0) && !hasAction(element, options);
 }
 
 /** Set on a toast whose message holds a button, so that the CSS lays the button out without a `:has()` rule. */
@@ -242,7 +264,7 @@ function layoutWidth(element, style) {
  * @param {HTMLElement} element
  * @returns {ToastMeasure}
  */
-function measureOnOneLine(element) {
+export function measureOnOneLine(element) {
     const clone = /** @type {HTMLElement} */ (element.cloneNode(true));
     // A clone repeats ids and would start media or load frames a second time.
     clone.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
@@ -273,42 +295,55 @@ function logFailureOnce(error) {
 }
 
 /**
- * Decides the form of a toast. The first rule that holds decides, in this order: a title with text, a click
- * action, more than one button, more than one block of text, a one-line width over `TOAST_MAX_WIDTH_EM`.
- * It never throws: when it fails, the message becomes a notification, which shows every part of it.
+ * Decides the form of a toast. The first rule that holds decides, in this order: a title with text on a message that is
+ * not routine, a click action, more than one button, more than one block of text, a one-line width over
+ * `TOAST_MAX_WIDTH_EM`. It never throws: when it fails, the message becomes a notification, which shows every part of it.
+ *
+ * A toast has one label. A routine message with a title and a text that becomes a toast shows its text alone, so its
+ * title gets the `hidden` attribute and stays in the element, where extensions read it.
  * @param {HTMLElement} element The element toastr returned.
  * @param {Record<string, any>} [options] The effective options of the call (`{ ...toastr.options, ...optionsOverride }`).
- * @param {{ measure?: (element: HTMLElement) => ToastMeasure }} [dependencies] Replaces the browser measurement.
+ * @param {{ type?: string, measure?: (element: HTMLElement) => ToastMeasure }} [call] The kind of the message, and what replaces the browser measurement.
  * @returns {ToastFormResult}
  */
-export function classifyToast(element, options, dependencies) {
+export function classifyToast(element, options, { type, measure = measureOnOneLine } = {}) {
+    /** @type {HTMLElement|null} */
+    let hiddenTitle = null;
+    const notification = (reason) => {
+        hiddenTitle?.removeAttribute('hidden');
+        return { form: NOTIFICATION_FORM, reason };
+    };
     try {
-        const title = childWithClass(element, options?.titleClass ?? 'toast-title');
-        if (title?.textContent.trim()) {
-            return { form: NOTIFICATION_FORM, reason: 'title' };
+        const title = /** @type {HTMLElement|null} */ (childWithClass(element, options?.titleClass ?? 'toast-title'));
+        const hasTitle = Boolean(title?.textContent.trim());
+        if (hasTitle && !isRoutine(type, element, options)) {
+            return notification('title');
         }
         if (typeof options?.onclick === 'function') {
-            return { form: NOTIFICATION_FORM, reason: 'onclick' };
+            return notification('onclick');
         }
 
-        const message = childWithClass(element, options?.messageClass ?? 'toast-message');
+        const message = messageOf(element, options);
         if (message && countButtons(message) > 1) {
-            return { form: NOTIFICATION_FORM, reason: 'buttons' };
+            return notification('buttons');
         }
 
         if (message && countBlocks(message) > 1) {
-            return { form: NOTIFICATION_FORM, reason: 'blocks' };
+            return notification('blocks');
         }
 
-        const measure = dependencies?.measure ?? measureOnOneLine;
+        if (hasTitle && message?.textContent.trim()) {
+            hiddenTitle = title;
+            title.hidden = true;
+        }
         const { width, em } = measure(element);
         // Without layout (no em) the comparison is false, so a toast that cannot be measured stays a toast.
         if (width > TOAST_MAX_WIDTH_EM * em + WIDTH_TOLERANCE_PX) {
-            return { form: NOTIFICATION_FORM, reason: 'width' };
+            return notification('width');
         }
         return { form: TOAST_FORM, reason: 'fits' };
     } catch (error) {
         logFailureOnce(error);
-        return { form: NOTIFICATION_FORM, reason: 'error' };
+        return notification('error');
     }
 }

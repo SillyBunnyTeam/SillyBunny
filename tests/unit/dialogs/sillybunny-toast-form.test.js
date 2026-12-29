@@ -94,8 +94,6 @@ describe('names', () => {
         expect(form.NOTIFICATION_FORM_CLASS).toBe('sb-form-notification');
         expect(form.TOAST_OVERLAY_ID).toBe('sb-toast-overlay');
         expect(form.TOAST_MAX_WIDTH_EM).toBe(34);
-        expect(form.NOTIFICATION_MAX_SHOWN).toBe(3);
-        expect(form.NOTIFICATION_TIMEOUT).toBe(4000);
     });
 });
 
@@ -126,6 +124,63 @@ describe('rule 1: title', () => {
 
     test('decides without a measurement', () => {
         expect(classified('Saved', 'Done', undefined, { measure: measureNothing }).result.reason).toBe('title');
+    });
+});
+
+describe('a routine message', () => {
+    const leaves = { timeOut: 5000 };
+    const classifyAs = (type, message, title, override) => {
+        const { element } = classified(message, title, { ...leaves, ...override });
+        const result = form.classifyToast(element, { ...toastr.options, ...leaves, ...override }, {
+            type,
+            measure: toast => ({ width: [...toast.children].filter(part => !part.hidden).map(part => part.textContent).join('').length * 8, em: 16 }),
+        });
+        return { result, title: element.querySelector('.toast-title') };
+    };
+
+    test.each(['info', 'success'])('an %s message with a title is a toast that shows its text alone', (type) => {
+        const { result, title } = classifyAs(type, 'The chat was saved', 'Chat saved');
+        expect(result).toEqual({ form: 'toast', reason: 'fits' });
+        expect(title.hidden).toBe(true);
+    });
+
+    test('its title does not count for the width, and shows again when the text alone is too long', () => {
+        const long = 'x'.repeat(60);
+        expect(classifyAs('info', long, long).result.form).toBe('toast');
+        const { result, title } = classifyAs('info', 'x'.repeat(69), 'Chat saved');
+        expect(result).toEqual({ form: 'notification', reason: 'width' });
+        expect(title.hidden).toBe(false);
+    });
+
+    test('its title shows when there is no text', () => {
+        const { result, title } = classifyAs('success', '', 'Chat saved');
+        expect(result.form).toBe('toast');
+        expect(title.hidden).toBe(false);
+    });
+
+    test.each([
+        ['an error', 'error', 'Not saved', {}],
+        ['a warning', 'warning', 'Not saved', {}],
+        ['a message that stays', 'info', 'Working', { timeOut: 0 }],
+        ['a message with a button', 'info', 'Saved <button>Show</button>', { escapeHtml: false }],
+        ['a message with a click action', 'info', 'Saved', { onclick: () => {} }],
+    ])('%s with a title is not routine', (name, type, message, override) => {
+        const { result, title } = classifyAs(type, message, 'Title', override);
+        expect(result).toEqual({ form: 'notification', reason: 'title' });
+        expect(title.hidden).toBe(false);
+    });
+
+    test('a link is part of the text, not an action', () => {
+        expect(classifyAs('info', 'Saved to <a href="#">the book</a>', 'Saved', { escapeHtml: false }).result.form).toBe('toast');
+    });
+
+    test('its title shows when the measure fails', () => {
+        const { element } = classified('Saved', 'Done', leaves);
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const result = form.classifyToast(element, { ...toastr.options, ...leaves }, { type: 'info', measure: measureNothing });
+        warn.mockRestore();
+        expect(result.form).toBe('notification');
+        expect(element.querySelector('.toast-title').hidden).toBe(false);
     });
 });
 
