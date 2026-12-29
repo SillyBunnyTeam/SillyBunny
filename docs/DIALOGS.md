@@ -304,7 +304,7 @@ application. It is not an Alert, a Dialog or a Window, and it does not use the f
 ## The Notification Centre
 
 The list under the top bar's title is a surface of its own. What it looks like is in
-[Notification Centre](DESIGN.md#notification-centre).
+[Notification Centre](FEATURE-DESIGN-RULES.md#notification-centre).
 
 - **Not a menu:** it does not use `openPopover()`, because that turns into a bottom sheet in the mobile layout and this
   list stays a panel under the top bar at every width. It is not modal: it has `role="dialog"` without `aria-modal`, and
