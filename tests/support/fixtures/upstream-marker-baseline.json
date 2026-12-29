@@ -425,7 +425,6 @@
             "87b8ac564500": "if (!this.#isCurrent(messageId)) return;",
             "2367355edc3b": "async generateBuffered() {",
             "9ca8ec764b71": "if (api === 'openai' && Array.isArray(message.content)) {",
-            "57579656b2d4": "* @prop {boolean} [preserveReasoningBudget=false] Keep the preset's to",
             "a034d57d18eb": "if (externalSignal) {",
             "5e19dab88b7e": "export async function generateRaw({ prompt = '', api = null, instructO",
             "0ee289e1503a": "* @property {boolean} [suppressUserMessage] Ignore composer input, inc",

@@ -87,7 +87,7 @@ const shownIds = new Set();
 /**
  * @returns {ChatTarget|null} The open chat
  */
-export function getOpenChatTarget() {
+function getOpenChatTarget() {
     // A temporary chat has no file, so the server has nothing to commit a reply to or to watch.
     if (isTemporaryChat()) {
         return null;
@@ -428,7 +428,7 @@ async function forgetDeletedChats(file) {
  * @param {ChatTarget} target
  * @returns {string}
  */
-export function getChatName({ chat: { avatar, group }, file }) {
+function getChatName({ chat: { avatar, group }, file }) {
     const owner = group ? groups.find(({ id }) => String(id) === group) : characters.find(character => character.avatar === avatar);
     return getKnownChatName(file, owner?.name);
 }

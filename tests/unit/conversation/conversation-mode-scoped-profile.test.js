@@ -3,6 +3,7 @@
 import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 import http from 'node:http';
+import vm from 'node:vm';
 import express from 'express';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +24,7 @@ import {
     createConversationQueueItem,
 } from '../../../public/scripts/sillybunny-conversation/send-queue-utils.js';
 import { buildConversationGroupReferenceContext } from '../../../public/scripts/sillybunny-conversation/shared-helpers.js';
+import { loadDeclarations } from '../../support/util/load-declarations.js';
 import { loadTtsModule } from '../../support/util/tts-module-harness.js';
 import { createPersonasSelectionMock } from '../../support/util/personas-selection-mock.js';
 
@@ -45,7 +47,10 @@ afterEach(() => {
 async function importGenerationAndPromptHarness({
     profiles = [{ id: 'prof-1', name: 'Scoped Profile' }],
     cmrsSendRequest = jest.fn(async () => ({ content: 'Scoped reply' })),
-    generateRaw = jest.fn(async () => 'Active reply'),
+    generateRaw = jest.fn(async ({ commit }) => {
+        commit?.onSent?.();
+        return 'Active reply';
+    }),
     getProfileResponseLength = jest.fn(async () => 420),
     getActiveApiResponseLength = jest.fn(async len => (len > 0 ? len : 250)),
     // The preset of the profile allows 420 tokens, and the preset of the active connection 250. A floor lifts the request
@@ -140,6 +145,7 @@ async function importGenerationAndPromptHarness({
         getAvailabilityCopy: jest.fn(() => ({ label: 'Online' })),
         getConnectionProfiles: jest.fn(() => profiles),
         getMainConnectionName: () => 'Main',
+        isMainConnectionProfile: name => name === 'Main',
         getConversationPersonaName: jest.fn(() => 'Alex'),
         getUserPersonaStatus: jest.fn(() => ''),
         getUserStatus: jest.fn(() => 'online'),
@@ -240,7 +246,7 @@ describe('conversation mode scoped connection profile', () => {
             event_types,
             eventSource: new EventEmitter(),
         }));
-        await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({ extension_settings: { connectionManager: { profiles: [{ id: 'main', name: 'Main' }, { id: 'scoped', name: 'Scoped Profile' }], selectedProfile: 'main' } } }));
+        await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({ extension_settings: {} }));
         await jest.unstable_mockModule(pub('scripts/personas.js'), () => createPersonasSelectionMock({
             getUserAvatar: jest.fn(() => ''),
             user_avatar: 'user.png',
@@ -404,19 +410,31 @@ describe('conversation mode scoped connection profile', () => {
         delete globalThis.toastr;
     });
 
+    test.each([
+        ['is the one that Roleplay uses', 'Story', 'a', true],
+        ['has the name of the one that Roleplay uses', 'Story', 'b', false],
+        ['is another one', 'Chat', 'a', false],
+        ['was deleted', 'Gone', undefined, false],
+    ])('a profile that %s', (_name, profile, selectedProfile, expected) => {
+        const context = vm.createContext({ extension_settings: { connectionManager: { selectedProfile, profiles: [{ id: 'a', name: 'Story' }, { id: 'b', name: 'Story' }, { id: 'c', name: 'Chat' }] } } });
+        loadDeclarations(context, 'scripts/sillybunny-conversation/personas.js', ['getConnectionProfiles', 'isMainConnectionProfile']);
+        expect(context.isMainConnectionProfile(profile)).toBe(expected);
+    });
+
     test('says nothing of a chat that never went to the main connection', async () => {
         const harness = await importGenerationAndPromptHarness();
         const toastr = globalThis.toastr = createToastrRecorder();
         jest.spyOn(console, 'warn').mockImplementation(() => {});
         const send = () => harness.generation.generateConversationRaw({ prompt: 'hello' }, { connection_profile: 'Deleted Profile' }).catch(() => null);
-        for (const failure of [new DOMException('Stopped', 'AbortError'), new Error('The request could not be made')]) {
-            harness.generateRaw.mockRejectedValueOnce(failure);
-            await send();
-        }
+        harness.generateRaw.mockRejectedValueOnce(new DOMException('Stopped', 'AbortError'));
+        await send();
         expect(toastr.live).toEqual([]);
 
-        // The provider refused it, so it was there.
-        harness.generateRaw.mockRejectedValueOnce({ error: { message: 'Too many requests' }, status: 429 });
+        // The provider refused this one, so the chat was there.
+        harness.generateRaw.mockImplementationOnce(async ({ commit }) => {
+            commit.onSent();
+            throw new Error('Too many requests');
+        });
         await send();
         expect(toastr.live).toHaveLength(1);
         delete globalThis.toastr;

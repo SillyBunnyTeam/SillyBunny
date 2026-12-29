@@ -86,6 +86,8 @@ export const pageId = createGenerationId();
 
 /** @type {WeakMap<AbortSignal, import('./generation-commit-plan.js').GenerationCommitPlan>} */
 const commitPlans = new WeakMap();
+/** @type {WeakMap<AbortSignal, () => void>} */
+const sentListeners = new WeakMap();
 /** @type {WeakMap<AbortSignal, ResumableRequest>} */
 const plannedRequests = new WeakMap();
 
@@ -93,10 +95,15 @@ const plannedRequests = new WeakMap();
  * Lets the server write the reply of the next generation request made with this signal.
  * @param {AbortSignal} signal Signal the request will be made with
  * @param {import('./generation-commit-plan.js').GenerationCommitPlan|null} plan Where the reply goes
+ * @param {(() => void)|null} [onSent] Called once when that request has left, also when it fails or is stopped later. A request
+ * that is never made, or that does not reach the server, does not call it.
  */
-export function registerGenerationCommitPlan(signal, plan) {
+export function registerGenerationCommitPlan(signal, plan, onSent = null) {
     if (signal && plan) {
         commitPlans.set(signal, plan);
+    }
+    if (signal && onSent) {
+        sentListeners.set(signal, onSent);
     }
 }
 
@@ -243,18 +250,22 @@ class ResumableRequest {
      * @returns {Promise<Response>} Response whose body reconnects on its own
      */
     async open() {
+        const onSent = this.aborted ? null : sentListeners.get(this.outerSignal);
+        sentListeners.delete(this.outerSignal);
         let response;
         try {
             response = await this.connect(this.url, { ...this.init, headers: this.requestHeaders });
         } catch (error) {
             if (this.aborted) {
                 this.finish();
+                onSent?.();
                 throw error;
             }
             // Nothing came back, but the server may well be working on it: a non-streaming reply
             // sends nothing until the whole answer is in. Ask for it rather than giving up.
             response = await this.resume(error);
         }
+        onSent?.();
         return this.wrap(response);
     }
 

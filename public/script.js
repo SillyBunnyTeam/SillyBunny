@@ -7710,7 +7710,8 @@ export function createRawPrompt(prompt, api, instructOverride, quietToLoud, syst
  * @prop {JsonSchema} [jsonSchema] JSON schema to use for the structured generation. Usually requires a special instruction.
  * @prop {AbortSignal} [signal] Optional signal to abort the request.
  * @prop {'main'|'auxiliary'|'none'} [cacheScope] Prompt cache lane for local backends.
- * @prop {{ plan: object|null, state: string|null }|null} [commit] SillyBunny: the commit plan of a conversation reply, and where the server's answer to the claim is put.
+ * @prop {{ plan: object|null, state: string|null, onSent?: () => void }|null} [commit]
+ * SillyBunny: the commit plan of a conversation reply, where the server's answer to the claim is put, and what to call when the request has left.
  */
 
 /**
@@ -7839,7 +7840,7 @@ export async function generateRawData({ prompt = '', api = null, instructOverrid
         let data = {};
 
         // SillyBunny: a conversation reply registers its commit plan on the signal that reaches fetchResumable()
-        registerGenerationCommitPlan(abortController.signal, commit?.plan ?? null);
+        registerGenerationCommitPlan(abortController.signal, commit?.plan ?? null, commit?.onSent);
         if (api === 'koboldhorde') {
             data = await generateHorde(prompt.toString(), generateData, abortController.signal, false);
         } else if (api === 'openai') {

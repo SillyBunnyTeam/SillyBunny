@@ -612,6 +612,7 @@ describe('regex preset match', () => {
             eventSource,
             event_types: { CHAT_CHANGED: 'chat', PRESET_CHANGED: 'preset', CHARACTER_EDITED: 'char', APP_READY: 'ready' },
             getCurrentChatId: jest.fn(() => 'chat-1'),
+            isGenerating: () => false,
             messageFormatting: jest.fn(v => v),
             reloadCurrentChat: jest.fn(async () => {}),
             saveSettingsDebounced: jest.fn(),

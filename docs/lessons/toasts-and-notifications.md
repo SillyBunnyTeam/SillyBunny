@@ -76,6 +76,12 @@
 
 ## An action that is pressed late
 
-- **Rule:** A button or a click action names what it acts on when the message is raised: the chat, the message and its text, the record. At the press it opens that chat first or compares again, and does nothing when the target has changed. Withdraw the message when the target goes.
-- **Why:** The notification centre keeps the message for hours, and an action on whatever is open then changes another chat.
-- **Guard:** partial: `tests/unit/chat/lost-reply-notice.test.js`, `tests/unit/conversation/sillybunny-conversation-lost-reply-notice.test.js`, `tests/unit/extensions/quick-image-gen-insert-undo.test.js`. A new action has no test.
+- **Rule:** A message names what it is about when it is raised: a chat with its owner, a message with its text, a preset. That is its key and the reason why it ends. At the press, compare again, and ask before you leave an editor.
+- **Why:** The message stays for hours. A name, an id or a file name alone also fits another chat, or an edited message.
+- **Guard:** partial: `tests/unit/chat/lost-reply-notice.test.js`, `tests/unit/conversation/sillybunny-conversation-notices.test.js`. A new action has no test.
+
+## A retry that presses a button of the app
+
+- **Rule:** An action that asks for a reply again calls `Generate()` or `resumeGroupRound()` with its own options, such as `suppressUserMessage`, never `.trigger('click')`. Its test runs a real generation and reads the chat file and the message box afterwards.
+- **Why:** Regenerate removes the last reply or a whole group round, and Continue sends or runs what is in the message box.
+- **Guard:** partial: `tests/e2e/chat/lost-reply-regenerate.e2e.js`. A new retry has no test.
