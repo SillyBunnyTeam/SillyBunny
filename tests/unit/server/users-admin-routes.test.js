@@ -317,6 +317,19 @@ describe('POST /api/users/delete', () => {
         expect((await harness.client().login(OPEN_MEMBER.handle)).status).toBe(403);
     });
 
+    test('leaves neither notifications nor the state of the backups to an account that takes the handle later', async () => {
+        const { openNotifications } = await import('../../../src/sillybunny-notifications.js');
+        const { reportAutomaticBackup } = await import('../../../src/sillybunny-backup-health.js');
+        reportAutomaticBackup(OPEN_MEMBER.handle, 'chat', false);
+        expect(openNotifications(OPEN_MEMBER)).toHaveLength(1);
+
+        expect((await admin.post('/api/users/delete', { handle: OPEN_MEMBER.handle })).status).toBe(204);
+        expect(openNotifications(OPEN_MEMBER)).toEqual([]);
+        reportAutomaticBackup(OPEN_MEMBER.handle, 'chat', false);
+        expect(openNotifications(OPEN_MEMBER)).toHaveLength(1);
+        reportAutomaticBackup(OPEN_MEMBER.handle, 'chat', true);
+    });
+
     test('with purge, also removes the data folder of that account only', async () => {
         const memberFile = writeUserFile(OPEN_MEMBER.handle);
         const otherFile = writeUserFile(MEMBER.handle);

@@ -9,6 +9,11 @@ import { raiseNotification, withdrawNotification } from './sillybunny-notificati
 /** The kinds whose last backup failed, for each account. @type {Map<string, Set<'chat'|'chat-recovery'|'settings'>>} */
 const failing = new Map();
 
+/** An account was deleted, and its handle can be used again. @param {string} handle */
+export function forgetAutomaticBackups(handle) {
+    failing.delete(handle);
+}
+
 /**
  * @param {string} handle
  * @param {'chat'|'chat-recovery'|'settings'} kind

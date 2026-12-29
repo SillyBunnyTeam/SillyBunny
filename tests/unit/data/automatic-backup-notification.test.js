@@ -4,14 +4,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import express from 'express';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { setConfigFilePath } from '../../../src/util.js';
 
 setConfigFilePath(fileURLToPath(new URL('../../../default/config.yaml', import.meta.url)));
 
-const { trySaveChat } = await import('../../../src/endpoints/chats.js');
+const { router: chatsRouter, trySaveChat } = await import('../../../src/endpoints/chats.js');
 const { triggerAutoSave } = await import('../../../src/endpoints/settings.js');
 const list = await import('../../../src/sillybunny-notifications.js');
+const { forgetAutomaticBackups, reportAutomaticBackup } = await import('../../../src/sillybunny-backup-health.js');
 
 const THROTTLE_MS = 10_000;
 const SETTINGS_WINDOW_MS = 10 * 60 * 1000;
@@ -88,6 +90,52 @@ describe('automatic backups that are not written', () => {
         expect(entries()).toHaveLength(1);
         saveSettings();
         expect(entries()).toEqual([]);
+    });
+
+    test.each([
+        ['a character', 'one.jsonl', () => ['/api/chats/get', { avatar_url: 'Rin.png', file_name: 'one' }], () => path.join(root, 'chats', 'Rin')],
+        ['a group', 'one.jsonl', () => ['/api/chats/group/get', { id: 'one' }], () => path.join(root, 'group chats')],
+        ['the information about a group', 'one.jsonl', () => ['/api/chats/group/info', { id: 'one' }], () => path.join(root, 'group chats')],
+    ])('are noticed when the chat of %s is opened, and so is the repair', async (_name, file, getRequest, getFolder) => {
+        jest.useRealTimers();
+        const app = express();
+        app.use(express.json());
+        app.use((request, _response, next) => {
+            request.user = { profile: { handle }, directories: { backups, chats: path.join(root, 'chats'), groupChats: path.join(root, 'group chats') } };
+            next();
+        });
+        app.use('/api/chats', chatsRouter);
+        const server = await new Promise((resolve) => {
+            const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+        });
+        const [route, body] = getRequest();
+        const open = async () => {
+            const response = await fetch(`http://127.0.0.1:${server.address().port}${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+            expect(response.status).toBe(200);
+        };
+        try {
+            fs.mkdirSync(getFolder(), { recursive: true });
+            fs.writeFileSync(path.join(getFolder(), file), '{"chat_metadata":{},"user_name":"unused","character_name":"unused"}\n{"name":"User","is_user":true,"mes":"one"}');
+            blockBackups();
+            await open();
+            await open();
+            expect(entries()).toEqual([expect.objectContaining({ kind: 'backups-failing' })]);
+
+            repairBackups();
+            await open();
+            expect(entries()).toEqual([]);
+        } finally {
+            server.closeAllConnections();
+            await new Promise(resolve => server.close(resolve));
+        }
+    });
+
+    test('are news again for an account that takes the name of a deleted one', async () => {
+        reportAutomaticBackup(handle, 'chat', false);
+        forgetAutomaticBackups(handle);
+        list.forgetAccountNotifications(handle);
+        reportAutomaticBackup(handle, 'chat', false);
+        expect(entries()).toHaveLength(1);
     });
 
     test('do not come back after a dismissal until a backup has worked', async () => {

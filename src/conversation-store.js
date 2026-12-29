@@ -39,6 +39,7 @@ import {
     readChatJsonlStrict,
     runChatRecoveryBestEffort,
 } from './chat-recovery.js';
+import { reportAutomaticBackup } from './sillybunny-backup-health.js';
 import { chooseChatId, nameChatAfterGroup } from './conversation-conversion-rules.js';
 import { conversationIndex } from './conversation-index.js';
 import {
@@ -1013,7 +1014,7 @@ export function loadChat(user, conversationId, chatId, { onRecovered } = {}) {
     if (!target) {
         throw new ConversationStoreError('invalid_id', 'Not a chat of this conversation.');
     }
-    const result = isBackupEnabled ? loadActiveChatWithRecovery(target.recoveryTarget) : readChatJsonlStrict(target.filePath);
+    const result = isBackupEnabled ? loadActiveChatWithRecovery(target.recoveryTarget, { onSnapshot: succeeded => reportAutomaticBackup(user.profile.handle, 'chat-recovery', succeeded) }) : readChatJsonlStrict(target.filePath);
     if (result.status === 'ok') {
         if (result.recovered) {
             onRecovered?.();

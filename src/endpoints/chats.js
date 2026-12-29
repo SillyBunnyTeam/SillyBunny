@@ -1208,10 +1208,13 @@ function createChatRecoveryTarget(request, isGroup, fileName) {
     });
 }
 
+/** SillyBunny: loads a chat, and tells the user when its recovery copy cannot be written. */
+const loadChatOf = (handle, target) => loadActiveChatWithRecoveryAsync(target, { onSnapshot: succeeded => reportAutomaticBackup(handle, 'chat-recovery', succeeded) });
+
 async function sendChatLoadResponse(response, target, { allowCreate = false, allowMissing = false } = {}) {
     // SillyBunny: serialize slow-path recovery with active writers through the async lock and never let malformed JSONL fall through.
     const result = isBackupEnabled
-        ? await loadActiveChatWithRecoveryAsync(target)
+        ? await loadChatOf(response.req.user.profile.handle, target)
         : readChatJsonlStrict(target.activePath);
 
     if (result.status === 'ok') {
@@ -2500,7 +2503,7 @@ router.post('/group/info', async (request, response) => {
         const { id, chatFileName, chatFilePath } = groupChat;
         const recoveryTarget = createChatRecoveryTarget(request, true, chatFileName);
         const loadResult = isBackupEnabled
-            ? await loadActiveChatWithRecoveryAsync(recoveryTarget)
+            ? await loadChatOf(request.user.profile.handle, recoveryTarget)
             : readChatJsonlStrict(chatFilePath);
 
         if (loadResult.status === 'missing') {
