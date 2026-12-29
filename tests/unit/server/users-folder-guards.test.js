@@ -83,6 +83,12 @@ describe('POST /api/users/backup', () => {
         await exportMember();
         expect(seen()).toEqual({ admin: [], member: [] });
 
+        // The archive holds what the first link names, and the second names nothing.
+        createDirectoryLink(path.dirname(memberFile), path.join(harness.userRoot(OPEN_MEMBER.handle), 'linked inside'));
+        createDirectoryLink(path.join(outsideFolder, 'gone'), path.join(path.dirname(memberFile), 'linked to nothing'));
+        await exportMember();
+        expect(seen()).toEqual({ admin: [], member: [] });
+
         createDirectoryLink(outsideFolder, path.join(path.dirname(memberFile), 'linked'));
         await exportMember();
         await exportMember();
