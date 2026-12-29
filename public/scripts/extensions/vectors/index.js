@@ -253,11 +253,12 @@ async function onVectorizeAllClick() {
             }
 
             const startTime = Date.now();
-            const remaining = await synchronizeChat(batchSize);
+            const isStillOpen = () => describeOpenChat().key === key && settings.enabled_chats; // SillyBunny: two characters can have chats with the same name.
+            const remaining = await synchronizeChat(batchSize, isStillOpen);
             const elapsed = Date.now() - startTime;
 
             // SillyBunny: the progress line goes the same way at the end, so a run that stops says so.
-            if (remaining === undefined || chatId !== getCurrentChatId()) {
+            if (remaining === undefined || !isStillOpen()) {
                 raiseNotice(notice, { type: 'warning', title: t`Vectorization of “${name}” stopped`, text: t`Open the chat and run Vectorize All again` });
                 throw new Error(remaining === undefined ? 'Another process blocked the vectorization' : 'Chat changed');
             }
@@ -462,7 +463,7 @@ async function summarize(hashedMessages, endpoint = 'main', { skipOnFailure = fa
     return hashedMessages;
 }
 
-async function synchronizeChat(batchSize = 5) {
+async function synchronizeChat(batchSize = 5, isStillWanted = () => true) { // SillyBunny: Vectorize All stops when its chat is no longer open.
     if (!settings.enabled_chats) {
         return -1;
     }
@@ -473,6 +474,7 @@ async function synchronizeChat(batchSize = 5) {
         console.log('Vectors: Synchronization blocked by another process');
         return undefined; // SillyBunny: -1 also means that nothing is left to do.
     }
+    if (!isStillWanted()) return undefined; // SillyBunny: another chat was opened during the wait.
 
     try {
         syncBlocked = true;

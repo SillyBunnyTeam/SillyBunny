@@ -10,6 +10,7 @@ import { raiseNotice, withdrawNotice } from './sillybunny-request-errors.js'; //
 
 const BACKUP_NOTICE = 'user-backup';
 const SNAPSHOT_NOTICE = 'settings-snapshot';
+const RESTORE_NOTICE = 'settings-restore';
 
 /**
  * @type {import('../../src/users.js').UserViewModel} Logged in user
@@ -271,8 +272,6 @@ async function createUser(form, callback) {
  * @returns {Promise<void>}
  */
 async function backupUserData(handle, callback) {
-    // SillyBunny: every failure shows one toast, whatever the server answered or whenever the download broke off.
-    let reported = false;
     try {
         toastr.info(t`Please wait for the download to start.`, 'Backup Requested');
         const response = await fetch('/api/users/backup', {
@@ -282,13 +281,7 @@ async function backupUserData(handle, callback) {
         });
 
         if (!response.ok) {
-            // SillyBunny: a body that is not JSON does not throw here, and the server's message, when there is one, is the one toast.
-            const data = await response.json().catch(() => ({}));
-            if (data.error) {
-                toastr.error(data.error, 'Failed to backup user data');
-                reported = true;
-            }
-            throw new Error('Failed to backup user data');
+            throw new Error(`Failed to backup user data: ${await response.text().catch(() => '')}`); // SillyBunny: the console has the server's reason.
         }
 
         const includesSecrets = await canViewSecrets();
@@ -310,11 +303,8 @@ async function backupUserData(handle, callback) {
         callback();
     } catch (error) {
         console.error('Error backing up user data:', error);
-        // SillyBunny: a failure without a server message, a broken download included, shows the general message.
-        if (!reported) {
-            // SillyBunny: an export can take minutes, so its failure is a notification, which stays in the notification centre.
-            raiseNotice(BACKUP_NOTICE, { type: 'error', title: t`Your backup could not be exported`, text: t`Check the server connection, then download the backup again` });
-        }
+        // SillyBunny: an export can take minutes, so its failure is a notification, which stays in the notification centre. A download that broke off fails here too.
+        raiseNotice(BACKUP_NOTICE, { type: 'error', title: t`Your backup could not be exported`, text: t`Check the server connection, then download the backup again` });
     }
 }
 
@@ -532,7 +522,6 @@ async function changeName(handle, name, callback) {
  * @param {function} callback Success callback
  */
 async function restoreSnapshot(name, callback) {
-    let reason = ''; // SillyBunny: the server answers most failures with plain text, and some requests get no answer.
     try {
         const confirm = await callGenericPopup(
             `Are you sure you want to restore the settings from "${escapeHtml(name)}"?`,
@@ -561,14 +550,14 @@ async function restoreSnapshot(name, callback) {
         });
 
         if (!response.ok) {
-            reason = (await response.json().catch(() => ({}))).error; // SillyBunny: as above.
-            throw new Error('Failed to restore snapshot');
+            throw new Error(`Failed to restore snapshot: ${await response.text().catch(() => '')}`); // SillyBunny: most failures are plain text, and the console has them.
         }
 
+        withdrawNotice(RESTORE_NOTICE); // SillyBunny: this restore worked.
         callback();
     } catch (error) {
         console.error('Error restoring snapshot:', error);
-        toastr.error(reason || t`Check the server connection, then try again`, t`Your settings snapshot could not be restored`);
+        raiseNotice(RESTORE_NOTICE, { type: 'error', title: t`Your settings snapshot could not be restored`, text: t`Check the server connection, then try again` }); // SillyBunny: one entry, which ends once a restore works.
     }
 }
 
@@ -632,7 +621,6 @@ async function getSnapshots() {
  * @returns {Promise<void>}
  */
 async function makeSnapshot(callback) {
-    let reason = ''; // SillyBunny: the server answers most failures with plain text, and some requests get no answer.
     try {
         const response = await fetch('/api/settings/make-snapshot', {
             method: 'POST',
@@ -640,8 +628,7 @@ async function makeSnapshot(callback) {
         });
 
         if (!response.ok) {
-            reason = (await response.json().catch(() => ({}))).error;
-            throw new Error('Failed to make snapshot');
+            throw new Error(`Failed to make snapshot: ${await response.text().catch(() => '')}`); // SillyBunny: as above.
         }
         withdrawNotice(SNAPSHOT_NOTICE);
 
@@ -649,7 +636,7 @@ async function makeSnapshot(callback) {
         callback();
     } catch (error) {
         console.error('Error making snapshot:', error);
-        raiseNotice(SNAPSHOT_NOTICE, { type: 'error', title: t`Your settings snapshot could not be created`, text: reason || t`Check the server connection, then try again` });
+        raiseNotice(SNAPSHOT_NOTICE, { type: 'error', title: t`Your settings snapshot could not be created`, text: t`Check the server connection, then try again` }); // SillyBunny: as above.
     }
 }
 

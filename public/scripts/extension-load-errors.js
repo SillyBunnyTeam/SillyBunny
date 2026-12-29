@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { raiseNotice } from './sillybunny-request-errors.js';
+import { hasNotice, raiseNotice, withdrawNotice } from './sillybunny-request-errors.js';
 
 const UNKNOWN_EXTENSION_LOAD_ERROR = 'Unknown extension load error';
 
@@ -103,20 +103,38 @@ export function createExtensionScriptLoadError(name, url, event) {
 }
 
 const REPORTED_KEY = 'sillybunny_failed_extensions_reported';
+const FAILED_NOTICE = 'failed-extensions';
+
+/** @returns {string[]} The names that the last start reported. A stored value that is no list counts as none. */
+function readReported(storage) {
+    try {
+        const names = JSON.parse(storage.getItem(REPORTED_KEY) || '[]');
+        return Array.isArray(names) ? names : [];
+    } catch {
+        return [];
+    }
+}
 
 /**
  * Tells the user which extensions that are switched on did not load. The same extensions are reported once, and not at each start.
+ * A later activation, such as the one that follows the connection to Extras, brings a message that is still there up to date.
  * @param {string[]} names Their display names.
  * @param {() => unknown} showDetails Opens the list of extensions, which has the reasons.
  * @param {Pick<Storage, 'getItem'|'setItem'>} storage Remembers what was reported, for the account.
  */
 export function reportFailedExtensions(names, showDetails, storage) {
-    const reported = new Set(JSON.parse(storage.getItem(REPORTED_KEY) || '[]'));
-    storage.setItem(REPORTED_KEY, JSON.stringify(names));
-    if (names.every(name => reported.has(name))) {
+    const reported = readReported(storage);
+    if (names.length !== reported.length || names.some(name => !reported.includes(name))) {
+        storage.setItem(REPORTED_KEY, JSON.stringify(names));
+    }
+    if (!names.length) {
+        withdrawNotice(FAILED_NOTICE);
         return;
     }
-    raiseNotice('failed-extensions', {
+    if (names.every(name => reported.includes(name)) && !hasNotice(FAILED_NOTICE)) {
+        return;
+    }
+    raiseNotice(FAILED_NOTICE, {
         type: 'warning',
         title: names.length === 1 ? t`1 extension could not be loaded` : t`${names.length} extensions could not be loaded`,
         text: names.join(', '),

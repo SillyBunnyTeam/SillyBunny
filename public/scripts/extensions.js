@@ -1301,7 +1301,7 @@ export async function getManifests(names, inlineManifests = null) {
  */
 async function activateExtensions() {
     extensionLoadErrors.clear();
-    failedExtensionNames.clear();
+    failedExtensionNames.clear(); // SillyBunny: for the message about the extensions that did not load.
     const clientVersion = CLIENT_VERSION.split(':')[1].replace(/^v/, '');
     const extensions = sortExtensionBootEntries(Object.entries(manifests));
     const extensionNames = extensions.map(x => x[0]);
@@ -1361,7 +1361,7 @@ async function activateExtensions() {
                     .catch(err => {
                         const loadError = formatExtensionLoadError(err);
                         console.error('Could not activate extension', name, loadError, err);
-                        failedExtensionNames.add(displayName);
+                        failedExtensionNames.add(displayName); // SillyBunny: as above.
                         extensionLoadErrors.add(t`Extension "${displayName}" failed to load: ${loadError}`);
                     })
                     .finally(() => {
@@ -1383,19 +1383,19 @@ async function activateExtensions() {
             }
         } else if (activationState.action === EXTENSION_BOOT_ACTIVATION_ACTION.MISSING_MODULES) {
             console.warn(t`Extension "${name}" did not load. Missing required Extras module(s): "${activationState.missingModules.join(', ')}"`);
-            failedExtensionNames.add(displayName);
+            failedExtensionNames.add(displayName); // SillyBunny: as above.
             extensionLoadErrors.add(t`Extension "${displayName}" did not load. Missing required Extras module(s): "${activationState.missingModules.join(', ')}"`);
         } else if (activationState.action === EXTENSION_BOOT_ACTIVATION_ACTION.DISABLED_DEPENDENCIES) {
             console.warn(t`Extension "${name}" did not load. Required extensions exist but are disabled: "${activationState.disabledDependencies.join(', ')}". Enable them first, then reload.`);
-            failedExtensionNames.add(displayName);
+            failedExtensionNames.add(displayName); // SillyBunny: as above.
             extensionLoadErrors.add(t`Extension "${displayName}" did not load. Required extensions exist but are disabled: "${activationState.disabledDependencies.join(', ')}". Enable them first, then reload.`);
         } else if (activationState.action === EXTENSION_BOOT_ACTIVATION_ACTION.MISSING_DEPENDENCIES) {
             console.warn(t`Extension "${name}" did not load. Missing required extensions: "${activationState.missingDependencies.join(', ')}"`);
-            failedExtensionNames.add(displayName);
+            failedExtensionNames.add(displayName); // SillyBunny: as above.
             extensionLoadErrors.add(t`Extension "${displayName}" did not load. Missing required extensions: "${activationState.missingDependencies.join(', ')}"`);
         } else if (activationState.action === EXTENSION_BOOT_ACTIVATION_ACTION.CLIENT_VERSION_UNSUPPORTED) {
             console.warn(t`Extension "${name}" did not load. Requires ST client version ${minClientVersion}, but current version is ${clientVersion}.`);
-            failedExtensionNames.add(displayName);
+            failedExtensionNames.add(displayName); // SillyBunny: as above.
             extensionLoadErrors.add(t`Extension "${displayName}" did not load. Requires ST client version ${minClientVersion}, but current version is ${clientVersion}.`);
         }
     }

@@ -25,21 +25,25 @@ describe('Vectorize All', () => {
     const STOPPED = 'warning | Vectorization of “Chat A” stopped | Open the chat and run Vectorize All again';
 
     /** @param {(number|undefined|null)[]} steps What each step of the synchronisation answers: what is left, or undefined when it was blocked. */
-    async function vectorize(steps, { leave = false, skipped = [] } = {}) {
+    async function vectorize(steps, { leave = false, leaveOwner = false, switchOff = false, skipped = [] } = {}) {
         let chatId = 'Chat A';
+        let owner = 'Nova';
+        const settings = { enabled_chats: true };
         const skippedHashes = new Set();
         const context = vm.createContext({
             ...shared(),
             $: inert,
             cachedSummaries: new Map(), skippedHashes,
-            describeOpenChat: () => ({ key: chatId, name: chatId }),
+            describeOpenChat: () => ({ key: `${owner} ${chatId}`, name: chatId }),
             getBatchSize: () => 5,
             getCurrentChatId: () => chatId,
             is_send_press: false,
-            settings: { enabled_chats: true },
+            settings,
             synchronizeChat: async () => {
                 skipped.forEach(hash => skippedHashes.add(hash));
                 chatId = leave ? 'Chat B' : chatId;
+                owner = leaveOwner ? 'Orion' : owner;
+                settings.enabled_chats = !switchOff;
                 return steps.shift();
             },
         });
@@ -55,7 +59,7 @@ describe('Vectorize All', () => {
         expect(openExtensionSettings).toHaveBeenCalledWith('.vectors_settings');
     });
 
-    test.each([['was blocked', [4, undefined], {}], ['lost its chat', [4], { leave: true }]])('that %s says that it stopped, until it is run again', async (name, steps, options) => {
+    test.each([['was blocked', [4, undefined], {}], ['lost its chat', [4], { leave: true }], ['lost its chat to one of another character with the same name', [4], { leaveOwner: true }], ['was switched off', [-1], { switchOff: true }]])('that %s says that it stopped, until it is run again', async (name, steps, options) => {
         await vectorize([...steps], options);
         await vectorize([...steps], options);
         expect(toastr.lines()).toEqual([STOPPED]);
@@ -83,14 +87,14 @@ describe('Summarize', () => {
             summarizeChatMain,
             summary_sources: { extras: 'extras', main: 'main' },
         });
-        loadDeclarations(context, 'scripts/extensions/memory/index.js', ['forceSummarizeChat']);
+        loadDeclarations(context, 'scripts/extensions/memory/index.js', ['EmptySummaryError', 'forceSummarizeChat']);
         return context.forceSummarizeChat;
     }
 
     test('that failed ends its progress and says so once, until a summary works, which is a toast', async () => {
         const fail = load(async () => { throw new Error('offline'); });
-        await expect(fail(false)).resolves.toBe('');
-        await fail(true);
+        await expect(fail(false)).rejects.toThrow('offline');
+        await expect(fail(false)).rejects.toThrow('offline');
         expect(toastr.lines()).toEqual([FAILED]);
 
         await expect(load(async () => 'A summary')(false)).resolves.toBe('A summary');
@@ -101,8 +105,9 @@ describe('Summarize', () => {
         ['had nothing to summarize', async () => null, false],
         ['was stopped by the user', async () => { throw new DOMException('Stopped', 'AbortError'); }, false],
         ['ran quietly', async () => 'A summary', true],
+        ['ran quietly and failed, which its script hears', async () => { throw new Error('offline'); }, true],
     ])('that %s shows nothing', async (name, summarize, quiet) => {
-        await load(summarize)(quiet);
+        await load(summarize)(quiet).catch(() => {});
         expect(toastr.live).toEqual([]);
     });
 

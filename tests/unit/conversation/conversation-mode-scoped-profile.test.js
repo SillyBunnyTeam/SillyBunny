@@ -240,7 +240,7 @@ describe('conversation mode scoped connection profile', () => {
             event_types,
             eventSource: new EventEmitter(),
         }));
-        await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({ extension_settings: {} }));
+        await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({ extension_settings: { connectionManager: { profiles: [{ id: 'main', name: 'Main' }, { id: 'scoped', name: 'Scoped Profile' }], selectedProfile: 'main' } } }));
         await jest.unstable_mockModule(pub('scripts/personas.js'), () => createPersonasSelectionMock({
             getUserAvatar: jest.fn(() => ''),
             user_avatar: 'user.png',
@@ -401,6 +401,24 @@ describe('conversation mode scoped connection profile', () => {
         // The main connection is this profile, so the chat went where the user wanted it.
         await send('Main');
         expect(toastr.live).toEqual([]);
+        delete globalThis.toastr;
+    });
+
+    test('says nothing of a chat that never went to the main connection', async () => {
+        const harness = await importGenerationAndPromptHarness();
+        const toastr = globalThis.toastr = createToastrRecorder();
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const send = () => harness.generation.generateConversationRaw({ prompt: 'hello' }, { connection_profile: 'Deleted Profile' }).catch(() => null);
+        for (const failure of [new DOMException('Stopped', 'AbortError'), new Error('The request could not be made')]) {
+            harness.generateRaw.mockRejectedValueOnce(failure);
+            await send();
+        }
+        expect(toastr.live).toEqual([]);
+
+        // The provider refused it, so it was there.
+        harness.generateRaw.mockRejectedValueOnce({ error: { message: 'Too many requests' }, status: 429 });
+        await send();
+        expect(toastr.live).toHaveLength(1);
         delete globalThis.toastr;
     });
 

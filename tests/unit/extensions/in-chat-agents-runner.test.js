@@ -321,6 +321,7 @@ describe('in-chat agent post-processing runner', () => {
             })),
         }));
 
+        await jest.unstable_mockModule('../../../public/scripts/server-generations.js', () => ({ describeOpenChat: () => ({ key: 'chat', name: 'Chat', chat: { chat: {}, file: 'Chat' } }) }));
         await jest.unstable_mockModule('../../../public/scripts/events.js', () => ({
             eventSource,
             event_types: eventTypes,
@@ -5045,6 +5046,22 @@ describe('in-chat agent post-processing runner', () => {
         generateQuietPrompt.mockResolvedValue('changed');
         await run();
         expect(problems()).toEqual([]);
+    });
+
+    test.each([
+        ['has nothing to ask', { prompt: '' }, async () => 'unused'],
+        ['was stopped by the user', {}, async () => { eventSource.emit(eventTypes.GENERATION_STOPPED); throw new DOMException('Stopped', 'AbortError'); }],
+    ])('an agent that %s is not named as one that did not finish', async (name, agent, answer) => {
+        enabledAgents = [createPreInterceptAgent({ preProcess: { interceptTiming: 'pre-generation' }, ...agent })];
+        const toastr = globalThis.toastr = createToastrRecorder();
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        globalSettings.promptTransformShowNotifications = true;
+        const { initAgentRunner } = await import('../../../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+        generateQuietPrompt.mockImplementation(answer);
+        await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+        await eventSource.emit(eventTypes.GENERATE_AFTER_COMBINE_PROMPTS, { prompt: 'original', dryRun: false });
+        expect(toastr.lines().filter(line => line.includes('could not finish'))).toEqual([]);
     });
 
     test('falls back to raw output when a post-main intercept fails', async () => {

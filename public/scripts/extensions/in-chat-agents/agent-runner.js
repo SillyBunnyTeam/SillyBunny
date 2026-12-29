@@ -22,6 +22,7 @@ import {
 import { getContext } from '../../extensions.js';
 import { eventSource, event_types } from '../../events.js';
 import { t } from '../../i18n.js';
+import { describeOpenChat } from '../../server-generations.js';
 import { raiseNotice, withdrawNotice } from '../../sillybunny-request-errors.js';
 import { is_group_generating } from '../../group-chats.js';
 import { POPUP_RESULT, POPUP_TYPE, callGenericPopup } from '../../popup.js';
@@ -4788,19 +4789,19 @@ async function runPreGenerationInterceptorsOnText(initialContextText, generation
 }
 
 /**
- * Keeps the runs of the agents that change a prompt or a reply, and names each one that did not finish, because the reply
- * looks normal without its change. It follows the switch of the agents' notifications.
+ * Names each agent that failed or returned nothing, because the reply looks normal without its change. An agent that was skipped or
+ * stopped did what the user wanted. It follows the switch of the agents' notifications.
  * @param {object[]} runs
  * @param {string} consequence
  */
-function finishInterceptRuns(runs, consequence) {
-    lifecycle.pushPreGenerationInterceptRuns(runs);
+function reportUnfinishedAgents(runs, consequence) {
+    const { key, chat } = describeOpenChat();
     for (const { agentId, agentName, status } of runs) {
-        const notice = `agent-run:${getCurrentSnapshotChatId()}:${agentId}`;
+        const notice = `agent-run:${key}:${agentId}`;
         if (status === 'changed' || status === 'unchanged') {
             withdrawNotice(notice);
-        } else if (status !== 'cancelled' && getGlobalSettings()?.promptTransformShowNotifications) {
-            raiseNotice(notice, { type: 'warning', title: t`${agentName} could not finish`, text: consequence });
+        } else if (['error', 'empty-response'].includes(status) && getGlobalSettings()?.promptTransformShowNotifications) {
+            raiseNotice(notice, { type: 'warning', title: t`${agentName} could not finish`, text: consequence, chat });
         }
     }
 }
@@ -5106,7 +5107,10 @@ async function onGenerateAfterCombinePrompts(eventData) {
         'text',
     );
     eventData.prompt = result.text;
-    finishInterceptRuns(result.runs, t`The prompt was sent without its changes`);
+    lifecycle.pushPreGenerationInterceptRuns(result.runs);
+    if (!lifecycle.isStopRequested()) {
+        reportUnfinishedAgents(result.runs, t`The prompt was sent without its changes`);
+    }
 }
 
 async function onChatCompletionPromptReady(eventData) {
@@ -5121,7 +5125,10 @@ async function onChatCompletionPromptReady(eventData) {
     const originalChat = eventData.chat;
     const result = await runPreGenerationInterceptorsOnChat(originalChat, lifecycle.getCurrentMainGenerationType());
     const nextChat = result.chat;
-    finishInterceptRuns(result.runs, t`The prompt was sent without its changes`);
+    lifecycle.pushPreGenerationInterceptRuns(result.runs);
+    if (!lifecycle.isStopRequested()) {
+        reportUnfinishedAgents(result.runs, t`The prompt was sent without its changes`);
+    }
     if (nextChat === originalChat || !result.runs.some(run => run.changed)) {
         return;
     }
@@ -5185,12 +5192,14 @@ async function onMainGenerationOutputReady(eventData) {
         activationSnapshot,
         skipChanges: false,
     });
-    finishInterceptRuns(result.runs, t`The reply was kept without its changes`);
+    lifecycle.pushPreGenerationInterceptRuns(result.runs);
 
     if (result.cancelled || lifecycle.isStopRequested()) {
         eventData.cancelled = true;
         return;
     }
+
+    reportUnfinishedAgents(result.runs, t`The reply was kept without its changes`);
 
     eventData.text = result.text;
 }

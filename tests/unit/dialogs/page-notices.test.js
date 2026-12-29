@@ -65,6 +65,10 @@ describe('a Continue that the user pressed', () => {
         expect(await run(() => ended(''))).toEqual([NOTHING]);
     });
 
+    test('says so for a message from before the reasoning, whose missing field the app fills in', async () => {
+        expect(await run((message) => { message.extra.reasoning = ''; return ended(''); })).toEqual([NOTHING]);
+    });
+
     test('says so when only the space that joins the parts was trimmed', async () => {
         expect(await run((message) => { message.mes = message.mes.trim(); return ended(''); })).toEqual([NOTHING]);
     });

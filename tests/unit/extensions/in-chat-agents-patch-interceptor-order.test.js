@@ -87,6 +87,7 @@ describe('In-Chat Agents patch interceptors run in sequence', () => {
         await jest.unstable_mockModule('../../../public/scripts/extensions.js', () => ({
             getContext: jest.fn(() => ({ chat: [] })),
         }));
+        await jest.unstable_mockModule('../../../public/scripts/server-generations.js', () => ({ describeOpenChat: () => ({ key: 'chat', name: 'Chat', chat: { chat: {}, file: 'Chat' } }) }));
         await jest.unstable_mockModule('../../../public/scripts/events.js', () => ({
             eventSource,
             event_types: eventTypes,

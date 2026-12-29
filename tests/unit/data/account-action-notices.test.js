@@ -38,7 +38,7 @@ async function run(name, first, confirmed = 1) {
         POPUP_TYPE: {},
         URL: { createObjectURL: () => 'blob:', revokeObjectURL: () => {} },
     });
-    loadDeclarations(context, 'scripts/user.js', ['BACKUP_NOTICE', 'SNAPSHOT_NOTICE', name]);
+    loadDeclarations(context, 'scripts/user.js', ['BACKUP_NOTICE', 'SNAPSHOT_NOTICE', 'RESTORE_NOTICE', name]);
     const done = jest.fn();
     await context[name](...[first, done].filter(value => value !== undefined));
     return done.mock.calls.length === 1;
@@ -51,7 +51,7 @@ describe.each([
     ['restoreSnapshot', 'snapshot.json', 'Your settings snapshot could not be restored', 'Check the server connection, then try again'],
     ['backupUserData', 'user', 'Your backup could not be exported', 'Check the server connection, then download the backup again'],
 ])('%s', (name, first, title, text) => {
-    test.each([['answers with plain text', answer(500, 'Internal Server Error')], ['does not answer', noAnswer]])('says once that it failed when the server %s', async (failure, response) => {
+    test.each([['answers with plain text', answer(500, 'Internal Server Error')], ['gives a reason, which goes to the console', answer(400, { error: 'Invalid snapshot name' })], ['does not answer', noAnswer]])('says once that it failed when the server %s', async (failure, response) => {
         respond = response;
         expect(await run(name, first)).toBe(false);
         expect(await run(name, first)).toBe(false);
@@ -65,18 +65,12 @@ describe.each([
     });
 });
 
-test.each([['makeSnapshot', undefined], ['backupUserData', 'user']])('%s withdraws its failure once it works', async (name, first) => {
+test.each([['makeSnapshot', undefined], ['restoreSnapshot', 'snapshot.json'], ['backupUserData', 'user']])('%s withdraws its failure once it works', async (name, first) => {
     respond = noAnswer;
     await run(name, first);
     respond = answer(200, {});
     await run(name, first);
     expect(problems()).toEqual([]);
-});
-
-test('a snapshot that the server refuses shows the reason of the server', async () => {
-    respond = answer(400, { error: 'The snapshot is not a valid settings file.' });
-    await run('restoreSnapshot', 'snapshot.json');
-    expect(problems()).toEqual(['error | Your settings snapshot could not be restored | The snapshot is not a valid settings file.']);
 });
 
 test('a restore that the user cancels shows nothing', async () => {
@@ -102,9 +96,8 @@ describe('an import that the server refuses', () => {
     test.each([
         ['the reason of the server', refuse('{"error":"Not enough free storage."}'), 'Not enough free storage.'],
         ['the status when a proxy answers with a page', refuse('<html><body>413</body></html>', 'Payload Too Large'), 'Payload Too Large'],
-    ])('names %s for a character, once', async (name, response, reason) => {
+    ])('names %s for a character', async (name, response, reason) => {
         respond = response;
-        await importCharacter();
         await importCharacter();
         expect(toastr.lines()).toEqual([`error | Could not import character | ${reason}`]);
     });

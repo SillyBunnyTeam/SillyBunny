@@ -14,6 +14,7 @@ describe('companion tracker panel', () => {
     let accountStorage;
     let hiddenAgentIds;
     let openTarget = null;
+    let isTemporary = false;
     const openRoleplayChat = jest.fn(async (target) => { openTarget = target; return true; });
 
     function createEventSource() {
@@ -38,7 +39,8 @@ describe('companion tracker panel', () => {
     async function importPanel({ registerSidePanel = jest.fn() } = {}) {
         jest.resetModules();
 
-        await jest.unstable_mockModule('../../../public/scripts/server-generations.js', () => ({ getChatName: ({ file }) => file, getOpenChatTarget: () => openTarget, openRoleplayChat }));
+        await jest.unstable_mockModule('../../../public/scripts/server-generations.js', () => ({ describeOpenChat: () => ({ key: JSON.stringify(openTarget), name: openTarget?.file ?? '', chat: openTarget }), openRoleplayChat }));
+        await jest.unstable_mockModule('../../../public/scripts/sillybunny-temporary-chat-state.js', () => ({ isTemporaryChat: () => isTemporary }));
         await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({ openActionMenu: jest.fn() }));
         await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/side-panel.js', () => ({
             registerSidePanel,
@@ -181,6 +183,42 @@ describe('companion tracker panel', () => {
         expect(toastr.live).toEqual([]);
         await settle('error');
         expect(toastr.live).toEqual([]);
+    });
+
+    test('opening the panel ends the notes of its own chat, and not those of another character with a chat of the same name', async () => {
+        const toastr = globalThis.toastr = createToastrRecorder();
+        const { initCompanionPanel, openCompanionPanel } = await importPanel();
+        initCompanionPanel();
+        const message = { mes: 'Hi', extra: {} };
+        chat.splice(0, chat.length, message);
+        companionResultsByMessage.set(message, { recap: { status: 'error', agentName: 'Recap' } });
+        const nova = { chat: { avatar: 'Nova.png' }, file: 'Main' };
+        const orion = { chat: { avatar: 'Orion.png' }, file: 'Main' };
+        for (openTarget of [nova, orion]) {
+            await eventSource.emit('companion_results_updated', { messageIndex: 0, agentId: 'recap' });
+        }
+        expect(toastr.live).toHaveLength(2);
+
+        await openCompanionPanel();
+        expect(toastr.live).toHaveLength(1);
+        openTarget = nova;
+        await toastr.live[0].options.onclick();
+        expect(openRoleplayChat).toHaveBeenLastCalledWith(nova);
+    });
+
+    test('a note of a temporary chat is named too, and its message opens no chat, because that chat cannot be opened again', async () => {
+        isTemporary = true;
+        openTarget = { chat: { avatar: 'Nova.png' }, file: 'Nova - now' };
+        const toastr = globalThis.toastr = createToastrRecorder();
+        const { initCompanionPanel } = await importPanel();
+        initCompanionPanel();
+        const message = { mes: 'Hi', extra: {} };
+        chat.splice(0, chat.length, message);
+        companionResultsByMessage.set(message, { recap: { status: 'error', agentName: 'Recap' } });
+        await eventSource.emit('companion_results_updated', { messageIndex: 0, agentId: 'recap' });
+        expect(toastr.live).toHaveLength(1);
+        expect(toastr.live[0].options.onclick).toBeUndefined();
+        isTemporary = false;
     });
 
     test('collects the latest state and a capped history per agent', async () => {

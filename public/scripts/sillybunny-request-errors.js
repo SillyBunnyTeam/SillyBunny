@@ -326,7 +326,7 @@ export function noteDraftWrite(storage, worked) {
  * @param {() => Promise<unknown>} generate Gives a `String` for a reply that came to its end, and nothing after an error or a stop.
  */
 export async function runContinue(chat, generate) {
-    const read = () => JSON.stringify([chat.length, chat.at(-1)?.mes?.trimEnd(), chat.at(-1)?.extra?.reasoning]);
+    const read = () => JSON.stringify([chat.length, chat.at(-1)?.mes?.trimEnd(), chat.at(-1)?.extra?.reasoning || '']);
     const before = read();
     const reply = await generate();
     if (reply instanceof String && read() === before) {

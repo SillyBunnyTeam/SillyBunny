@@ -4,7 +4,8 @@ import { onServerOwnedReplyMissing, registerGenerationCommitPlan, settleGenerati
 import { isAbortLikeError } from '../util/abort-error.js';
 import { t } from '../i18n.js';
 import { extractProviderMessage } from '../sillybunny-provider-message.js';
-import { raiseNotice, withdrawNotice } from '../sillybunny-request-errors.js';
+import { extension_settings } from '../extensions.js';
+import { getThrownResponseFailure, raiseNotice, withdrawNotice } from '../sillybunny-request-errors.js';
 import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from '../sillybunny-mobile-message-edit.js';
 import {
     CONVERSATION_ERROR_DETAIL_MAX_LENGTH,
@@ -95,16 +96,20 @@ function markServerOwnedReplyMissingError(error) {
 
 const profileNoticeOf = profileName => `conversation-profile:${profileName}`;
 
-/** The user chose who gets the chat of a conversation, so they have to hear it when the chat goes to another provider. */
+/**
+ * The user chose who gets the chat of a conversation, so they have to hear it when the chat went to another provider. Two
+ * connections can have the same name, so the profile that Roleplay uses is known by its id.
+ */
 function reportUnusedProfile(profileName) {
-    const connection = getMainConnectionName(main_api);
-    if (connection !== profileName) {
-        raiseNotice(profileNoticeOf(profileName), {
-            type: 'warning',
-            title: t`Connection profile “${profileName}” was not used`,
-            text: t`Conversation mode sent your chat to ${connection} instead`,
-        });
+    const { profiles, selectedProfile } = extension_settings.connectionManager ?? {};
+    if (profiles?.some(({ id, name }) => id === selectedProfile && name === profileName)) {
+        return;
     }
+    raiseNotice(profileNoticeOf(profileName), {
+        type: 'warning',
+        title: t`Connection profile “${profileName}” was not used`,
+        text: t`Conversation mode sent your chat to ${getMainConnectionName(main_api)} instead`,
+    });
 }
 
 async function getRequestedLength(options, profile) {
@@ -179,9 +184,6 @@ export async function generateConversationRaw(options, settings) {
             }
         }
 
-        if (profileName) {
-            reportUnusedProfile(profileName);
-        }
         const effectiveApi = options.api || main_api;
         const rawPlan = commit && effectiveApi !== 'koboldhorde' ? commit.createPlan('raw') : null;
         activePlan = rawPlan;
@@ -194,11 +196,18 @@ export async function generateConversationRaw(options, settings) {
 
         try {
             const reply = await generateRaw(options);
+            if (profileName) {
+                reportUnusedProfile(profileName);
+            }
             if (commit) {
                 commit.state = options.commit?.state ?? null;
             }
             return reply;
         } catch (error) {
+            // An answer of the provider shows that the chat went there. A request that was stopped or never left shows nothing.
+            if (profileName && getThrownResponseFailure(error)) {
+                reportUnusedProfile(profileName);
+            }
             if (missingServerReply && commit) {
                 commit.state = 'missing';
                 throw markServerOwnedReplyMissingError(error);

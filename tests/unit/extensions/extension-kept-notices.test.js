@@ -8,7 +8,7 @@ import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 
 const stored = new Map();
 const accountStorage = { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) };
-const { raiseNotice, withdrawNotice } = await import('../../../public/scripts/sillybunny-request-errors.js');
+const { followNotificationStore, raiseNotice, withdrawNotice, withdrawNotices } = await import('../../../public/scripts/sillybunny-request-errors.js');
 const reloadSafely = jest.fn(async () => false);
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-safe-reload.js', () => ({ reloadSafely }));
 const { raiseReloadNotice, reportFailedExtensions } = await import('../../../public/scripts/extension-load-errors.js');
@@ -18,6 +18,8 @@ let toastr;
 beforeEach(() => {
     stored.clear();
     toastr = globalThis.toastr = createToastrRecorder();
+    withdrawNotices(() => true);
+    followNotificationStore(toastr.store);
     jest.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -27,12 +29,30 @@ describe('extensions that are switched on and did not load', () => {
         reportFailedExtensions([], showDetails, accountStorage);
         expect(toastr.live).toEqual([]);
 
+        expect(stored.size).toBe(0);
+
         reportFailedExtensions(['Objective', 'Dice'], showDetails, accountStorage);
         reportFailedExtensions(['Objective', 'Dice'], showDetails, accountStorage);
-        reportFailedExtensions(['Dice'], showDetails, accountStorage);
         expect(toastr.lines()).toEqual(['warning | 2 extensions could not be loaded | Objective, Dice']);
         toastr.press(toastr.live[0]);
         expect(showDetails).toHaveBeenCalledTimes(1);
+
+        reportFailedExtensions(['Objective', 'Dice'], showDetails, accountStorage);
+        expect(toastr.live).toEqual([]);
+    });
+
+    test('are brought up to date when some of them load later in the same start, and go when all do', () => {
+        reportFailedExtensions(['Objective', 'Dice'], () => {}, accountStorage);
+        reportFailedExtensions(['Dice'], () => {}, accountStorage);
+        expect(toastr.lines()).toEqual(['warning | 1 extension could not be loaded | Dice']);
+        reportFailedExtensions([], () => {}, accountStorage);
+        expect(toastr.live).toEqual([]);
+    });
+
+    test.each(['{broken', '"Dice"', 'null'])('are named also when the stored list cannot be read (%s)', (value) => {
+        stored.set('sillybunny_failed_extensions_reported', value);
+        reportFailedExtensions(['Dice'], () => {}, accountStorage);
+        expect(toastr.live).toHaveLength(1);
     });
 
     test('have a singular', () => {

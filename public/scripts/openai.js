@@ -152,7 +152,7 @@ import { isProviderErrorPayload } from './sillybunny-provider-message.js';
 // SillyBunny: model details for the shared picker rows of the Connections select rows.
 import { registerOptionDetails } from './sillybunny-editor/option-details.js';
 import { describeAimlapiModel, describeChutesModel, describeElectronHubModel, describeOpenRouterModel } from './sillybunny-model-details.js';
-import { reportReplacedModel } from './sillybunny-model-options.js';
+import { reportReplacedModel, reportSavedPreset, reportUnsavedPreset } from './sillybunny-model-options.js';
 import { IN_CHAT_AGENT_PROMPT_KEY_PREFIX, RUNTIME_AGENTS_IDENTIFIER, collectInChatAgentInspectionRecords, getInChatAgentContributionKind, isInChatAgentPromptIdentifier, trimOldestRetainedContribution } from './in-chat-agent-inspection.js';
 
 export {
@@ -2032,6 +2032,11 @@ export async function prepareOpenAIMessages({
     // Without a character selected, there is no way to accurately calculate tokens
     if (!promptManager.activeCharacter && dryRun) return [null, false];
 
+    // SillyBunny: a message about a prompt that is too long is about the preset that made it, which can change during the request.
+    const isUserReply = !dryRun && type !== 'quiet';
+    const promptsNotice = `prompts-too-long:${oai_settings.preset_settings_openai}`;
+    const agentsNotice = `agents-too-long:${oai_settings.preset_settings_openai}`;
+
     const chatCompletion = new ChatCompletion();
     if (power_user.console_log_prompts) chatCompletion.enableLogging();
 
@@ -2059,11 +2064,11 @@ export async function prepareOpenAIMessages({
 
         // Fill the chat completion with as much context as the budget allows
         await populateChatCompletion(prompts, chatCompletion, { bias, quietPrompt, quietImage, type, cyclePrompt, messages, messageExamples });
-        if (!dryRun) withdrawNotice('prompts-too-long'); // SillyBunny: the prompts fit again.
+        if (isUserReply) withdrawNotice(promptsNotice); // SillyBunny: the prompts of this preset fit again.
     } catch (error) {
         if (error instanceof TokenBudgetExceededError) {
-            // SillyBunny: only a reply that was asked for tells the user; a token count keeps to the note in the Prompt Manager.
-            if (!dryRun) raiseNotice('prompts-too-long', { type: 'error', title: t`Prompts exceed the context size`, text: t`Raise the context size or turn off some prompts` });
+            // SillyBunny: only a reply that was asked for tells the user; a token count or a background request keeps to the note in the Prompt Manager.
+            if (isUserReply) raiseNotice(promptsNotice, { type: 'error', title: t`Prompts exceed the context size`, text: t`Raise the context size or turn off some prompts` });
             chatCompletion.log('Mandatory prompts exceed the context size.');
             promptManager.error = t`Not enough free tokens for mandatory prompts. Raise your token limit or disable custom prompts.`;
         } else if (error instanceof InvalidCharacterNameError) {
@@ -2131,7 +2136,7 @@ export async function prepareOpenAIMessages({
         const { promptTokens, promptTokenBudget, exceeded } = await checkPostInterceptChatBudget(chat, userSettings, countChatCompletionPayloadTokensOpenAIAsync);
         if (exceeded) {
             // SillyBunny: the message says that no reply is coming, and stays in the notification centre until a prompt fits.
-            raiseNotice('agents-too-long', { type: 'error', title: t`Agents exceed prompt length`, text: t`Your reply was not requested, because the prompt has ${promptTokens} tokens and the limit is ${promptTokenBudget}` });
+            if (isUserReply) raiseNotice(agentsNotice, { type: 'error', title: t`Agents exceed prompt length`, text: t`Your reply was not requested, because the prompt has ${promptTokens} tokens and the limit is ${promptTokenBudget}` });
             chatCompletion.log(`Pre-generation intercepts exceed the context size. Tokens: ${promptTokens}. Budget: ${promptTokenBudget}.`);
             promptManager.error = t`Pre-generation intercepts made the prompt too large. Reduce intercept output, raise your token limit, or disable the intercept agent.`;
             promptManager.render(false);
@@ -2139,7 +2144,7 @@ export async function prepareOpenAIMessages({
         }
     }
 
-    if (!dryRun) withdrawNotice('agents-too-long'); // SillyBunny: this prompt goes out.
+    if (isUserReply) withdrawNotice(agentsNotice); // SillyBunny: this prompt goes out.
 
     openai_messages_count = chat.filter(x => !x?.tool_calls && ['user', 'assistant', 'tool'].includes(x?.role)).length || 0;
 
@@ -6479,12 +6484,6 @@ function refreshLogitBiasPresetOptions() {
     select.val(oai_settings.bias_preset_selected);
 }
 
-// SillyBunny: a preset that was not saved is named, because the message stays in the notification centre.
-const presetNoticeOf = name => `chat-completion-preset:${name}`;
-function reportUnsavedPreset(name) {
-    raiseNotice(presetNoticeOf(name), { type: 'error', title: t`Your preset could not be saved`, text: t`Check the server connection, then save “${name}” again` });
-}
-
 /**
  * Persist a settings preset with the given name
  *
@@ -6506,7 +6505,7 @@ async function saveOpenAIPreset(name, settings, triggerUi = true) {
     }).catch(() => null); // SillyBunny: a request without an answer is a failed save too.
 
     if (savePresetSettings?.ok) {
-        withdrawNotice(presetNoticeOf(name)); // SillyBunny: the preset is saved now.
+        reportSavedPreset(name); // SillyBunny: ends the message of an earlier failure.
         const data = await savePresetSettings.json();
 
         if (Object.keys(openai_setting_names).includes(data.name)) {
@@ -6727,7 +6726,7 @@ async function onPresetImportFileChange(e) {
         reportUnsavedPreset(name); // SillyBunny: names the preset.
         return;
     }
-    withdrawNotice(presetNoticeOf(name)); // SillyBunny: the preset is saved now.
+    reportSavedPreset(name); // SillyBunny: ends the message of an earlier failure.
 
     const data = await savePresetSettings.json();
 

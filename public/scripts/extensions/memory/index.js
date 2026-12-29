@@ -509,6 +509,9 @@ async function onChatEvent() {
         });
 }
 
+/** SillyBunny: the request worked and there is no summary all the same. `/summarize` answers an empty text then, and rejects for a request that failed. */
+class EmptySummaryError extends Error {}
+
 /**
  * Forces a summary generation for the current chat.
  * @param {boolean} quiet If an informational toast should be displayed
@@ -526,7 +529,7 @@ async function forceSummarizeChat(quiet) {
 
     const context = getContext();
     const skipWIAN = extension_settings.memory.SkipWIAN;
-    const { key, name } = describeOpenChat(); // SillyBunny: another chat can be open when the summary ends.
+    const { key, name, chat } = describeOpenChat(); // SillyBunny: another chat can be open when the summary ends.
 
     const toast = quiet ? jQuery() : toastr.info(t`Summarizing chat...`, 'Please wait', { timeOut: 0, extendedTimeOut: 0 });
     // SillyBunny: a request that failed left the progress message on screen, and the failure was not named.
@@ -537,12 +540,15 @@ async function forceSummarizeChat(quiet) {
             : await summarizeChatWebLLM(context, true);
     } catch (error) {
         console.error('Failed to summarize chat', error);
-        if (error?.name !== 'AbortError') raiseNotice(summaryNoticeOf(key), {
+        // A quiet command tells its script alone.
+        if (!quiet && error?.name !== 'AbortError') raiseNotice(summaryNoticeOf(key), {
             type: 'error',
             title: t`Your chat could not be summarized`,
             text: t`Check the connection, then summarize “${name}” again`,
+            chat,
         });
-        return '';
+        if (error instanceof EmptySummaryError) return '';
+        throw error;
     } finally {
         toastr.clear(toast);
     }
@@ -716,12 +722,12 @@ async function summarizeChatWebLLM(context, force) {
         const summary = await generateWebLlmChatPrompt(messages, params);
 
         if (!summary) {
-            throw new Error('Empty summary received'); // SillyBunny: the callers tell a failure from a skip.
+            throw new EmptySummaryError('Empty summary received'); // SillyBunny: the callers tell a failure from a skip.
         }
 
         // something changed during summarization request
         if (isContextChanged(context)) {
-            if (force) throw new Error('The chat changed during the summary'); // SillyBunny: the user waits for this one.
+            if (force) throw new EmptySummaryError('The chat changed during the summary'); // SillyBunny: the user waits for this one.
             return;
         }
 
@@ -794,11 +800,11 @@ async function summarizeChatMain(context, force, skipWIAN) {
     }
 
     if (!summary) {
-        throw new Error('Empty summary received'); // SillyBunny: the callers tell a failure from a skip.
+        throw new EmptySummaryError('Empty summary received'); // SillyBunny: the callers tell a failure from a skip.
     }
 
     if (isContextChanged(context)) {
-        if (force) throw new Error('The chat changed during the summary'); // SillyBunny: the user waits for this one.
+        if (force) throw new EmptySummaryError('The chat changed during the summary'); // SillyBunny: the user waits for this one.
         return;
     }
 
@@ -926,7 +932,7 @@ async function summarizeChatExtras(context) {
         const summary = await callExtrasSummarizeAPI(resultingString);
 
         if (!summary) {
-            throw new Error('Empty summary received'); // SillyBunny: the callers tell a failure from a skip.
+            throw new EmptySummaryError('Empty summary received'); // SillyBunny: the callers tell a failure from a skip.
         }
 
         if (isContextChanged(context)) {
@@ -1100,7 +1106,7 @@ function setupListeners() {
     $('#memory_prompt_words').off('input').on('input', onMemoryPromptWordsInput);
     $('#memory_prompt_interval').off('input').on('input', onMemoryPromptIntervalInput);
     $('#memory_prompt').off('input').on('input', onMemoryPromptInput);
-    $('#memory_force_summarize').off('click').on('click', () => forceSummarizeChat(false));
+    $('#memory_force_summarize').off('click').on('click', () => forceSummarizeChat(false).catch(() => {})); // SillyBunny: the message has said it.
     $('#memory_template').off('input').on('input', onMemoryTemplateInput);
     $('#memory_depth').off('input').on('input', onMemoryDepthInput);
     $('#memory_role').off('input').on('input', onMemoryRoleInput);

@@ -515,8 +515,7 @@
             "4e0db4f04d11": "$(document).on('click', '.mes_delete', async function () {",
             "c990e415f503": "$('#clear_all_cache_button').on('click', handleClearAllCacheButtonClic",
             "131d7b41600b": "- '#character_cross',",
-            "8bd49473931f": "- console.log(valueBeforeManualInput);",
-            "541a7ba284b2": "$(document).on('touchstart', CHAT_HISTORY_WINDOW_CONTROL_SELECTOR, fun"
+            "8bd49473931f": "- console.log(valueBeforeManualInput);"
         },
         "public/scripts/BulkEditOverlay.js": {
             "19534ead06a2": "clearChat,",
@@ -1069,7 +1068,6 @@
             "ada6e93b3c7f": "if (type === 'impersonate' && !promptManager.isPromptDisabledForActive",
             "2fb6ace1441b": "const impersonationPrompt = getEffectiveImpersonationPrompt();",
             "ec65ac771279": "const promptName = typeof prompt.name === 'string' ? prompt.name.trim(",
-            "e23811fbd309": "responseLength = null,",
             "7fbc62ae2d47": "throw new Error(typeof data === 'string' ? data : JSON.stringify(data)",
             "27f3c677e638": "case chat_completion_sources.OPENAI_RESPONSES:",
             "a957a00ac2c0": "const chatModels = model_list.filter(m => m.type === 'chat-completion'",

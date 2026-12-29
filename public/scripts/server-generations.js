@@ -435,12 +435,12 @@ export function getChatName({ chat: { avatar, group }, file }) {
 
 /**
  * The open chat for a message about it, which the user can read after another chat was opened. A temporary chat has one too.
- * @returns {{ key: string, name: string }} `key` is its own for each chat. Two chats of one character can have the same name.
+ * @returns {{ key: string, name: string, chat: ChatTarget }} `key` is its own for each chat. Two chats of one character can have the same name.
  */
 export function describeOpenChat() {
     const chatOwner = selected_group ? { group: String(selected_group) } : { avatar: characters[this_chid]?.avatar };
     const target = { chat: chatOwner, file: String(getCurrentChatId() ?? '') };
-    return { key: getTargetKey(target), name: getChatName(target) };
+    return { key: getTargetKey(target), name: getChatName(target), chat: target };
 }
 
 /** @param {any} item Generation that ended without a reply in the chat @param {string} chatName */

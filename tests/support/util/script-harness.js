@@ -1147,6 +1147,7 @@ export async function importScriptModule(options = {}) {
             settleGenerationCommit: jest.fn(),
         },
         'scripts/server-generations.js': {
+            describeOpenChat: () => ({ key: 'chat', name: 'Chat', chat: { chat: {}, file: 'Chat' } }),
             createGenerationCommitPlan: jest.fn(() => null),
             initServerGenerations: jest.fn(),
             reloadServerCommittedReply: jest.fn(async () => false),

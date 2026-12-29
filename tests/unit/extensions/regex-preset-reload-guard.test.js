@@ -103,24 +103,55 @@ describe('every chat reload of the regex extension needs an open chat', () => {
         expect(await runReloadChatIfOpen(undefined)).not.toHaveBeenCalled();
     });
 
-    test('a click on the message that offers the reload does nothing once another chat is open, or none', () => {
-        const reloadCurrentChat = jest.fn();
-        const toastr = { info: jest.fn() };
-        const open = { selected_group: null, this_chid: 0, characters: [{ avatar: 'Nova.png' }, { avatar: 'Orion.png' }], chatId: 'Main' };
-        const context = vm.createContext({ ...open, escapeHtml: text => text, getCurrentChatId: () => context.chatId, reloadCurrentChat, t: strings => strings.join(''), toastr });
-        loadDeclarations(context, 'scripts/extensions/regex/index.js', ['notifyReloadCurrentChat']);
-        context.notifyReloadCurrentChat('Preset');
-        const click = toastr.info.mock.calls[0][2].onclick;
+    describe('a click on the message that offers the reload', () => {
+        const STATE = { selected_group: null, this_chid: 0, characters: [{ avatar: 'Nova.png' }, { avatar: 'Orion.png' }], chatId: 'Main', preset: 'Preset', generating: false };
 
-        for (const other of [{ chatId: 'Other' }, { this_chid: 1 }, { selected_group: 'crew' }, { this_chid: undefined, chatId: undefined }]) {
-            Object.assign(context, open, other);
-            click();
+        function offer() {
+            const reloadCurrentChat = jest.fn();
+            const toastr = { info: jest.fn() };
+            const context = vm.createContext({
+                ...STATE, reloadCurrentChat, toastr,
+                escapeHtml: text => text,
+                getCurrentChatId: () => context.chatId,
+                getCurrentPresetAPI: () => 'openai',
+                getCurrentPresetName: () => context.preset,
+                isGenerating: () => context.generating,
+                t: strings => strings.join(''),
+            });
+            loadDeclarations(context, 'scripts/extensions/regex/index.js', ['notifyReloadCurrentChat']);
+            context.notifyReloadCurrentChat('Preset');
+            return { reloadCurrentChat, toastr, click: () => toastr.info.mock.calls.at(-1)[2].onclick(), set: state => Object.assign(context, STATE, state) };
         }
-        expect(reloadCurrentChat).not.toHaveBeenCalled();
 
-        Object.assign(context, open);
-        click();
-        expect(reloadCurrentChat).toHaveBeenCalledTimes(1);
+        test('reloads the chat', () => {
+            const { click, reloadCurrentChat } = offer();
+            click();
+            expect(reloadCurrentChat).toHaveBeenCalledTimes(1);
+        });
+
+        test.each([
+            ['another chat is open', { chatId: 'Other' }],
+            ['a chat of another character with the same name is open', { this_chid: 1 }],
+            ['a group is open', { selected_group: 'crew' }],
+            ['no chat is open', { this_chid: undefined, chatId: undefined }],
+            ['another preset is chosen', { preset: 'Other preset' }],
+        ])('does nothing once %s', (name, state) => {
+            const { click, reloadCurrentChat, set } = offer();
+            set(state);
+            click();
+            expect(reloadCurrentChat).not.toHaveBeenCalled();
+        });
+
+        test('stops no reply that is being written, and offers the reload again', () => {
+            const { click, reloadCurrentChat, set, toastr } = offer();
+            set({ generating: true });
+            click();
+            expect(reloadCurrentChat).not.toHaveBeenCalled();
+            expect(toastr.info.mock.calls.map(([text]) => text)).toContain('Please stop the message generation first.');
+            set({});
+            click();
+            expect(reloadCurrentChat).toHaveBeenCalledTimes(1);
+        });
     });
 
     // The handlers are closures inside a large page script, so no unit test can reach them. A direct call must sit under its own check.

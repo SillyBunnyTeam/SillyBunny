@@ -5,11 +5,12 @@ import { eventSource, event_types } from '../../../events.js';
 import { t } from '../../../i18n.js';
 import { Popup, POPUP_RESULT, POPUP_TYPE } from '../../../popup.js';
 import { confirmVerb } from '../../../sillybunny-delete-confirm.js';
-import { getChatName, getOpenChatTarget, openRoleplayChat } from '../../../server-generations.js';
+import { describeOpenChat, openRoleplayChat } from '../../../server-generations.js';
+import { isTemporaryChat } from '../../../sillybunny-temporary-chat-state.js';
 import { openActionMenu } from '../../../sillybunny-action-menu.js';
 import { attachSortableKeys, reorderMenuItems } from '../../../sillybunny-editor/reorder-menu.js';
 import { registerSidePanel } from '../../../sillybunny-editor/side-panel.js';
-import { raiseNotice, withdrawNotice } from '../../../sillybunny-request-errors.js';
+import { raiseNotice, withdrawNotice, withdrawNotices } from '../../../sillybunny-request-errors.js';
 import { createStatusPage, spinnerMarkup } from '../../../sillybunny-editor/status-page.js';
 import { accountStorage } from '../../../util/AccountStorage.js';
 import { escapeHtml } from '../../../utils.js';
@@ -888,17 +889,16 @@ export function updateCompanionPanelHandleVisibility() {
     }
 }
 
-/** The notifications of notes that were not written, by the chat file that they belong to. @type {Map<string, Set<string>>} */
-const failedNotes = new Map();
+const companionNoticeOf = (chatKey, agentId) => `companion-note:${chatKey}:${agentId}`;
 
 /** The panel shows why a companion could not write its note. While it is closed nothing does, so a notification names the companion. */
 function reportCompanionResult({ messageIndex, agentId } = {}) {
-    const target = getOpenChatTarget();
+    const { key, name: chatName, chat: target } = describeOpenChat();
     const result = getCompanionResults(chat[messageIndex])[agentId];
-    if (!target || !result) {
+    if (!result) {
         return;
     }
-    const notice = `companion-note:${JSON.stringify(target)}:${agentId}`;
+    const notice = companionNoticeOf(key, agentId);
     if (result.status !== 'error') {
         if (result.status === 'done') {
             withdrawNotice(notice);
@@ -908,14 +908,14 @@ function reportCompanionResult({ messageIndex, agentId } = {}) {
     if (panelOpen) {
         return;
     }
-    failedNotes.set(target.file, (failedNotes.get(target.file) ?? new Set()).add(notice));
     const name = result.agentName || agentId;
     raiseNotice(notice, {
         type: 'warning',
         title: t`${name} could not write its note`,
-        text: t`Please check the companion panel in “${getChatName(target)}” for details`,
-        // Another chat can be open by the time of the click.
-        onclick: async () => {
+        text: t`Please check the companion panel in “${chatName}” for details`,
+        chat: target,
+        // Another chat can be open by the time of the click. A temporary chat cannot be opened again.
+        onclick: isTemporaryChat() ? undefined : async () => {
             if (await openRoleplayChat(target)) {
                 await openCompanionPanel();
             }
@@ -930,9 +930,8 @@ export function openCompanionPanel() {
         return;
     }
 
-    const file = getOpenChatTarget()?.file ?? '';
-    failedNotes.get(file)?.forEach(withdrawNotice);
-    failedNotes.delete(file);
+    const openChatNotices = companionNoticeOf(describeOpenChat().key, '');
+    withdrawNotices((_notice, key) => key.startsWith(openChatNotices));
 
     panelOpen = true;
     panelOpenedAt = Date.now();

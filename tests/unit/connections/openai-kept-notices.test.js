@@ -9,7 +9,7 @@ import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 const openShellTarget = jest.fn();
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-home/shell-targets.js', () => ({ openShellTarget }));
 const { raiseNotice, withdrawNotice } = await import('../../../public/scripts/sillybunny-request-errors.js');
-const { reportReplacedModel } = await import('../../../public/scripts/sillybunny-model-options.js');
+const { reportReplacedModel, reportSavedPreset, reportUnsavedPreset } = await import('../../../public/scripts/sillybunny-model-options.js');
 
 const { t } = createI18nMock();
 let toastr;
@@ -36,7 +36,7 @@ describe('a prompt that is too long', () => {
             console, document: {}, Promise, raiseNotice, t, toastr, withdrawNotice,
             ChatCompletion, TokenBudgetExceededError, InvalidCharacterNameError: class extends Error {},
             promptManager: { activeCharacter: {}, serviceSettings: {}, tokenHandler: {}, setChatCompletion() {}, render() {} },
-            power_user: {}, oai_settings: {}, openai_messages_count: 0,
+            power_user: {}, oai_settings: { preset_settings_openai: 'Preset A' }, openai_messages_count: 0,
             eventSource: { emit: async () => {} }, event_types: {},
             preparePromptsForChatCompletion: async () => [],
             populateChatCompletion: async () => {
@@ -49,7 +49,7 @@ describe('a prompt that is too long', () => {
             countChatCompletionPayloadTokensOpenAIAsync: async () => 0,
         });
         loadDeclarations(context, 'scripts/openai.js', ['prepareOpenAIMessages']);
-        return { state, prepare: dryRun => context.prepareOpenAIMessages({}, dryRun).catch(() => null) };
+        return { state, choose: (preset) => { context.oai_settings.preset_settings_openai = preset; }, prepare: (dryRun, type) => context.prepareOpenAIMessages({ type }, dryRun).catch(() => null) };
     }
 
     test('says so once when a reply is asked for, not for a token count, and goes when the prompts fit', async () => {
@@ -65,6 +65,23 @@ describe('a prompt that is too long', () => {
         state.fits = true;
         await prepare(true);
         expect(toastr.lines()).toEqual([PROMPTS]);
+        await prepare(false);
+        expect(toastr.live).toEqual([]);
+    });
+
+    test('is about its preset, and a background request neither raises nor ends the message', async () => {
+        const { choose, state, prepare } = loadPrepare();
+        state.fits = false;
+        await prepare(false, 'quiet');
+        expect(toastr.live).toEqual([]);
+        await prepare(false);
+
+        state.fits = true;
+        await prepare(false, 'quiet');
+        choose('Preset B');
+        await prepare(false);
+        expect(toastr.lines()).toEqual([PROMPTS]);
+        choose('Preset A');
         await prepare(false);
         expect(toastr.live).toEqual([]);
     });
@@ -96,13 +113,13 @@ describe('a Chat Completion preset that is not saved', () => {
         const fetch = jest.fn(fail);
         const context = vm.createContext({
             $: () => ({ append() { return this; }, prop() { return this; }, trigger() { return this; } }),
-            document, event_types: {}, fetch, raiseNotice, t, withdrawNotice,
+            document, event_types: {}, fetch, reportSavedPreset, reportUnsavedPreset, t,
             eventSource: { emit: async () => {} },
             getChatCompletionPreset: () => ({}),
             getRequestHeaders: () => ({}),
             openai_setting_names: {}, openai_settings: [], oai_settings: {},
         });
-        loadDeclarations(context, 'scripts/openai.js', ['presetNoticeOf', 'reportUnsavedPreset', 'saveOpenAIPreset']);
+        loadDeclarations(context, 'scripts/openai.js', ['saveOpenAIPreset']);
         const save = () => context.saveOpenAIPreset('Story', {}).catch(() => null);
 
         await save();

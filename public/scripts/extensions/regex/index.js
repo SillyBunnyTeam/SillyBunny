@@ -1,4 +1,4 @@
-import { characters, eventSource, event_types, getCurrentChatId, messageFormatting, reloadCurrentChat, saveSettingsDebounced, this_chid } from '../../../script.js';
+import { characters, eventSource, event_types, getCurrentChatId, isGenerating, messageFormatting, reloadCurrentChat, saveSettingsDebounced, this_chid } from '../../../script.js';
 import { extension_settings, renderExtensionTemplateAsync } from '../../extensions.js';
 import { selected_group } from '../../group-chats.js';
 import { callGenericPopup, Popup, POPUP_RESULT, POPUP_TYPE } from '../../popup.js';
@@ -1743,10 +1743,18 @@ async function reloadChatIfOpen() {
  * @param {string} presetName The name of the preset
  */
 function notifyReloadCurrentChat(presetName) {
-    // SillyBunny: the message can be clicked after another chat was opened, which has no use for this reload.
-    const readOpenChat = () => JSON.stringify([selected_group || characters[this_chid]?.avatar, getCurrentChatId()]);
-    const chat = readOpenChat();
-    const reload = () => readOpenChat() === chat && reloadCurrentChat();
+    // SillyBunny: the message can be clicked after another chat or preset was chosen, which has no use for this reload. A reload stops a reply that is being written.
+    const readState = () => JSON.stringify([getCurrentPresetAPI(), getCurrentPresetName(), selected_group || characters[this_chid]?.avatar, getCurrentChatId()]);
+    const state = readState();
+    const reload = () => {
+        if (readState() !== state) return;
+        if (isGenerating()) {
+            toastr.info(t`Please stop the message generation first.`);
+            notifyReloadCurrentChat(presetName);
+        } else if (getCurrentChatId()) {
+            reloadCurrentChat();
+        }
+    };
     toastr.info(
         t`Reload the chat for regex to take effect` + '<br><u>' + t`Click here to reload immediately` + '</u>',
         t`Preset '${escapeHtml(presetName)}' contains enabled regex scripts`,
