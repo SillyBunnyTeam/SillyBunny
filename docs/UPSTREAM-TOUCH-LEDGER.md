@@ -1069,6 +1069,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-22, PR #1195 server review |
 | Owner | Server and data compatibility integrator. |
 
+### `src/endpoints/chats.js` - a chat file whose metadata changed while its content stayed
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/chats.js` [`readChatFileSnapshot()`; `assertChatFileStatTupleCurrent()`; the check of an unchanged save in `trySaveChatLocked()`] |
+| Area | Chat saves and loads while another program changes the metadata of the file. |
+| Divergence reason | Upstream compares inode, size and modification time around its header read. SillyBunny's save replaces that code and also compared the change time, so antivirus software or file sync that changes only metadata refused saves, and a chat could fail to open. |
+| Target seam | `statTuplesEqualExceptCtime()`, `confirmFileContentSync()` and `writeChatFileInPlaceFast()` in `src/chat-io-fastpath.js`; `readRegularFile()` in `src/chat-recovery.js`. |
+| Adapter shape | `trySaveChatLocked()` keeps none of upstream's `checkChatIntegrity()` race check, so a change to it does not merge here and must be ported. When only the change time differs during a snapshot read or from the checked tuple, the content is compared by hash before proceeding, writing or reporting an unchanged chat. A load does the same when the change time moves during its read. Another inode, size, modification time or content still refuses. |
+| Protecting tests | `tests/unit/chat/chat-save-metadata-changes.test.js` (saves and loads with a new change time at every look; other content, an append and a repair by another program during the check are not overwritten). |
+| Validation | 2026-12-29: the unit test, also with each check changed; saves on Bun and Node.js with real metadata changes, which v2.0.0 refuses. |
+| Rollback path | Compare whole tuples with `statTuplesEqual()` again in the three places of `chats.js`, in `writeChatFileInPlaceFast()`, `confirmFileContentSync()` and `readRegularFile()`, and remove the test. Files that change only their metadata then refuse saves again. |
+| Last reviewed | 2026-12-29, SillyTavern 1.20.2 sync |
+| Owner | Server and data compatibility integrator. |
+
 ### `src/endpoints/chats.js`, `public/script.js`, `public/scripts/group-chats.js`, and `public/scripts/extensions.js` - chat save integrity
 
 | Field | Value |
@@ -1608,6 +1623,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Remove `isHiddenLastMessage` from the guard. Continue then appends to a hidden Companion host. No stored data changes. |
 | Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync review |
 | Owner | In-Chat Agents maintainer and generation owner. |
+
+### `public/script.js` and `public/scripts/group-chats.js` - group prompt and the options of a member generation
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`Generate()`: the options for `generateGroupWrapper()`, and the check after `unshallowCharacter()` in a dry run]; `public/scripts/group-chats.js` [`generateGroupWrapper()`: `mergedParams.quiet_prompt` and `mergedParams.quietToLoud`; `buildContextAwareGroupPrompt()`] |
+| Area | Generation in group chats. |
+| Divergence reason | SillyBunny adds a prompt that tells each member who speaks and who was addressed, and that prompt must be answered in the voice of the member. A run also carries options that upstream does not have. |
+| Target seam | none: permanent hook (the options are arguments of upstream functions). |
+| Adapter shape | `Generate()` passes upstream's options and also `cacheScope`, `preserveLastMessage`, `companionHistoryTarget` and the request controls. In a dry run it stops when the chat changed or a reply started while the forced member loaded. `generateGroupWrapper()` appends the group prompt to `quiet_prompt` and sets `quietToLoud` for non-quiet generations, leaving `quiet` generations with their caller's prompt and `quietToLoud` so upstream's `quietName` works. |
+| Protecting tests | `tests/frontend/GroupGenerateOptions.e2e.js` (upstream's cases; the `quietName` case fails when `quietToLoud` is forced); `tests/unit/lists/group-speaker-selection-api.test.js`; `tests/unit/chat/story-mode-request-controls.test.js`. |
+| Validation | 2026-12-28: the three cases of `GroupGenerateOptions.e2e.js`, also with `quietToLoud` forced. |
+| Rollback path | Remove `buildContextAwareGroupPrompt()` and the `if (type !== 'quiet')` block that uses it, and the SillyBunny options. Upstream's options stay. |
+| Last reviewed | 2026-12-28, SillyTavern 1.20.2 sync |
+| Owner | Group chat maintainer and generation lifecycle owner. |
 
 ### `public/scripts/group-chats.js`, `public/script.js`, `public/scripts/st-context.js`, and `public/scripts/events.js` - group speaker control and extension turn routing
 
@@ -4122,11 +4152,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Docker image build caching, prebuilt vendor and frontend asset baking, and container startup initialisation. |
 | Divergence reason | Upstream copies the whole repository before `bun install` (the dependency layer rebuilds on every commit), builds an unminified `/lib.js` with no prebuilt `dist/frontend/`, and starts `bun run init` through a package-manager wrapper on every container start. SillyBunny caches the dependency layer, bakes minified `dist/` assets and runs init directly. |
 | Target seam | `scripts/build-prebuilt-lib.js`, `scripts/build-frontend-assets.js` (`--require-terser`), `docker/build-lib.js` and `src/server-init.js`. |
-| Adapter shape | `Dockerfile`: multi-stage build with `ARG APP_HOME=/home/bun/app`. The `builder` stage (`FROM oven/bun:1.4.5-alpine AS builder`) has no `NODE_ENV=production`, copies `package.json`, `bun.lock` and `.npmrc` before `bun install --frozen-lockfile`, copies the source, then runs `node ./scripts/build-prebuilt-lib.js` (fallback `bun ./docker/build-lib.js`) and `node "./scripts/build-frontend-assets.js" --require-terser`. A failed library build fails the image; a failed frontend build removes `dist/frontend` and does not. The runtime stage keeps `ENV NODE_ENV=production` and `ENV SILLYBUNNY_DOCKER=1`, installs with `--production` after copying the manifests, and takes `dist` with `COPY --from=builder`. `docker-entrypoint.sh`: `bun src/server-init.js` replaces `bun run init`. |
+| Adapter shape | `Dockerfile`: multi-stage build with `ARG APP_HOME=/home/bun/app`. The `builder` stage (`FROM oven/bun:1.5.0-alpine AS builder`) has no `NODE_ENV=production`, copies `package.json`, `bun.lock` and `.npmrc` before `bun install --frozen-lockfile`, copies the source, then runs `node ./scripts/build-prebuilt-lib.js` (fallback `bun ./docker/build-lib.js`) and `node "./scripts/build-frontend-assets.js" --require-terser`. A failed library build fails the image; a failed frontend build removes `dist/frontend` and does not. The runtime stage keeps `ENV NODE_ENV=production` and `ENV SILLYBUNNY_DOCKER=1`, installs with `--production` after copying the manifests, and takes `dist` with `COPY --from=builder`. `docker-entrypoint.sh`: `bun src/server-init.js` replaces `bun run init`. |
 | Protecting tests | `tests/unit/server/sillybunny-launcher-smol.test.js`; `tests/unit/server/install-type.test.js`; `tests/unit/server/release-asset-seeder.test.js`; `tests/unit/server/self-update-release-asset-seeding.test.js`; `tests/unit/server/dockerfile-prebuilt-asset-build.test.js`; `tests/unit/ci/frontend-build-terser.test.js`; `tests/unit/ci/docker-smoke.test.js` (every command is installed). |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Validation | 2026-12-28: upstream's Alpine 3.23 pin is not needed. With `pwritev2` refused, as before Linux 6.9, this image's Bun 1.4.5 writes at a file position; Node.js does not. |
 | Rollback path | Restore the single-stage `Dockerfile` (`COPY --chown=bun:bun . ./` before `bun install`, and `bun "./docker/build-lib.js"`), remove `--require-terser` from `scripts/build-frontend-assets.js`, and restore `$PREFIX bun run init` in `docker/docker-entrypoint.sh`. No user volume or config format changes. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-28, SillyTavern 1.20.2 sync |
 | Owner | Runtime and release integrator. |
 
 ### `webpack.config.js`, `public/scripts/extensions.js`, `default/config.yaml`, and `src/server-main.js` - extension-safe ESM importmap, flattened CSS, and Bun pre-minified `/lib.js` vendors
@@ -4308,6 +4338,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Remove the four `typeof` blocks and the matching tests. Stored chats and `user/files` are untouched. Drop this entry if an upstream sync adds equivalent checks. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Core frontend and chat data integrator. |
+
+### `public/scripts/extensions/tts/index.js` - dialogue inside tags when only quotes are narrated
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/tts/index.js` [`prepareTtsText()`: the "Skip tags" step; `stripTtsTaggedBlocks()`; `processTtsQueue()`: the markup step before `joinQuotedBlocks()`] |
+| Area | TTS: the text that is narrated. |
+| Divergence reason | With "Only narrate quotes", upstream loses dialogue inside formatting tags when "Skip tags" is on, and otherwise also reads the quoted attributes of the tags. |
+| Target seam | none: permanent hook (the filters are steps inside an upstream function). |
+| Adapter shape | Upstream's functions and its order of the filters, with two marked additions. With "Only narrate quotes", "Skip tags" calls `stripTtsTaggedBlocks()`, which removes tagged blocks and keeps the content of formatting tags. Before the quotes are taken, the remaining markup is removed. |
+| Protecting tests | `tests/unit/extensions/tts-quoted-only-filtering.test.js` (formatting tags, attributes, asterisks); `tests/unit/extensions/tts-paragraph-filters.test.js` (each filter by paragraph and as one text); `tests/frontend/TtsParagraphs.e2e.js`. |
+| Validation | 2026-12-29: both unit tests. |
+| Rollback path | Take upstream's "Skip tags" and quote steps, and remove `stripTtsTaggedBlocks()`. No stored data changes. |
+| Last reviewed | 2026-12-29, SillyTavern 1.20.2 sync |
+| Owner | Built-in extensions and TTS integrator. |
 
 ### `public/scripts/extensions/tts/index.js` - auto narration holds a job while the voice map initialises
 
@@ -5149,6 +5194,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
 | Owner | Test and release integrator. |
 
+### `tests/frontend/PopupText.e2e.js` - Welcome, and the name in the lorebook popup
+
+| Field | Value |
+| --- | --- |
+| File | `tests/frontend/PopupText.e2e.js` [the settings route of `open()`; the last line of 'lore import popup shows the book name as text'] |
+| Area | Test infrastructure: upstream browser test of names in popups. |
+| Divergence reason | The spec serves its own settings, which bypasses `keepWelcomeClosed`, so Welcome could open. The popup names the lorebook that the import writes, so it leaves out the characters that a file name cannot hold. Upstream shows the raw name. |
+| Target seam | `applyWelcomeSettings()` in `tests/support/helpers/welcome-dialog.js`; `importEmbeddedWorldInfo()` in `public/scripts/world-info.js` (`persistedBookName`). |
+| Adapter shape | The settings route calls `applyWelcomeSettings()`. One marked line expects the name without those characters. The check that no script ran stays. |
+| Protecting tests | The spec itself; `tests/unit/ci/welcome-helper-coverage.test.js`. |
+| Validation | 2026-12-29: the spec passes in Chromium; the unit test. |
+| Rollback path | Remove the marked lines. The spec can then meet Welcome, and it needs a popup that shows the raw name. No app data changes. |
+| Last reviewed | 2026-12-28, SillyTavern 1.20.2 sync |
+| Owner | Test and release integrator. |
+
 ### `tests/frontend/DeleteToolCalls.e2e.js` - Delete messages through the selection mode
 
 | Field | Value |
@@ -5320,13 +5380,13 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `src/endpoints/stable-diffusion.js` [`downloadCustomImage()`, `downloadCustomImageFromOtherHost()`, `CUSTOM_IMAGE_MAX_BYTES`, `CUSTOM_IMAGE_TIMEOUT_MS`; imports of `fetchUntrustedUrl()`, `discardUntrustedResponseBody()` and `readResponseBufferBounded()` in place of `getUntrustedRequestAgent()`] |
 | Area | Image Generation backend: image links that a Custom OpenAI-compatible endpoint returns. |
-| Divergence reason | Upstream passes its untrusted agent to `node-fetch`, which Bun ignores, so on Bun a Custom endpoint's link reached loopback and private addresses, and the answer came back as the image. Upstream also reads any size, for any time, through unchecked redirects. |
+| Divergence reason | Upstream passes its untrusted agent to `node-fetch` for a link or a redirect to another host. Bun ignores that agent, so on Bun such a hop reached loopback and private addresses, and the answer came back as the image. Upstream also reads any size, for any time. |
 | Target seam | `fetchUntrustedUrl()` in `src/provider-url-validation.js`; `readResponseBufferBounded()` in `src/external-media-import.js`. |
-| Adapter shape | A link to the endpoint's own host keeps upstream's plain `fetch()`. A link to another host goes to `downloadCustomImageFromOtherHost()`: `fetchUntrustedUrl()` (strict agent, every redirect hop checked, `http:` still allowed as upstream allows it), then `readResponseBufferBounded()` with 25 MiB, and a timer that destroys the body when 30 s from the start have passed. |
-| Protecting tests | `tests/unit/connections/provider-image-url-downloads.test.js` (Custom: strict agent, manual redirects, no key; refuses more than 25 MiB). |
-| Validation | 2026-12-22: unit tests, also against upstream's call; Bun scratch server: a link to `127.0.0.2` answers 500 instead of the loopback service's bytes. |
-| Rollback path | Restore upstream's `fetch(imageUrl, isSameHost ? {} : { agent: getUntrustedRequestAgent() })` and its import, and remove the helper, the two constants and the two imports. |
-| Last reviewed | 2026-12-22, PR #1195 server review |
+| Adapter shape | `downloadCustomImage()` keeps upstream's loop over the redirects of the endpoint's own host, and discards the body of each redirect and non-OK response. The first hop to another host goes to `downloadCustomImageFromOtherHost()` with the redirects that are left, in place of upstream's fetch with the agent: `fetchUntrustedUrl()` (strict agent, every redirect hop checked, `http:` still allowed as upstream allows it), then `readResponseBufferBounded()` with 25 MiB, and a timer that destroys the body when 30 s from the start have passed. |
+| Protecting tests | `tests/unit/connections/provider-image-url-downloads.test.js` (Custom: strict agent, manual redirects, no key; refuses more than 25 MiB); `tests/unit/connections/stable-diffusion.test.js` (upstream's cases, one redirect limit for both hosts, error-body disposal). |
+| Validation | 2026-12-29: both unit test files; servers on Bun and Node.js: a redirect from the endpoint to another loopback port answers 500. |
+| Rollback path | Restore upstream's `fetch()` with `getUntrustedRequestAgent()` in the loop and its import, and remove the helper, both `discardUntrustedResponseBody()` calls, the two constants and the three helper imports. |
+| Last reviewed | 2026-12-29, SillyTavern 1.20.2 sync |
 | Owner | Server and image-generation provider integrator. |
 
 ### `src/endpoints/stable-diffusion.js` - failed backend answers, last Fal.ai page and job time-outs

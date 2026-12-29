@@ -550,8 +550,50 @@ function isTtsProcessing() {
 }
 
 /**
- * @typedef {ChatMessage & { id?: number, manual?: boolean, segmentText?: string, segmentType?: string }} TtsMessage
+ * @typedef {ChatMessage & { id?: number, manual?: boolean, paragraphText?: string, segmentText?: string, segmentType?: string }} TtsMessage
  */
+
+/**
+ * Apply filters that can match across paragraph boundaries.
+ * @param {TtsMessage} message Message to narrate.
+ * @param {boolean} [byParagraph] Preserve paragraph breaks for separate jobs.
+ * @returns {string} Filtered text.
+ */
+function prepareTtsText(message, byParagraph = false) {
+    let text = extension_settings.tts.narrate_translated_only ? (message?.extra?.display_text || message.mes) : message.mes;
+
+    // Substitute macros
+    text = substituteParams(text);
+
+    if (extension_settings.tts.skip_codeblocks) {
+        text = text.replace(/```.*?```/gs, '').trim();
+        text = text.replace(/~~~.*?~~~/gs, '').trim();
+    }
+
+    if (extension_settings.tts.skip_tags) {
+        // SillyBunny: with only quotes, a formatting tag keeps its content, so that the dialogue in it is narrated.
+        text = extension_settings.tts.narrate_quoted_only
+            ? stripTtsTaggedBlocks(text).trim()
+            : text.replace(/<.*?>[\s\S]*?<\/.*?>/g, '').trim();
+    }
+
+    if (!extension_settings.tts.pass_asterisks) {
+        text = extension_settings.tts.narrate_dialogues_only
+            ? text.replace(/\*[^*]*?(\*|$)/g, '').trim() // remove asterisks content
+            : text.replaceAll('*', '').trim(); // remove just the asterisks
+    }
+
+    if (extension_settings.tts.apply_regex && extension_settings.tts.regex_pattern) {
+        const regex = regexFromString(extension_settings.tts.regex_pattern);
+        if (regex) {
+            text = text.replace(regex, '').replace(byParagraph ? /[^\S\n]+/g : /\s+/g, ' ').trim();
+        } else {
+            console.warn('Invalid regex pattern:', extension_settings.tts.regex_pattern);
+        }
+    }
+
+    return text;
+}
 
 /**
  * Clones a message, attaches the given message ID, then splits by paragraphs
@@ -575,7 +617,7 @@ function processAndQueueTtsMessage(message, messageId = null, { manual = false }
         return;
     }
 
-    const lines = clone.mes.split('\n');
+    const lines = prepareTtsText(clone, true).split('\n');
 
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
@@ -586,7 +628,7 @@ function processAndQueueTtsMessage(message, messageId = null, { manual = false }
 
         ttsJobQueue.push(
             Object.assign({}, clone, {
-                mes: line,
+                paragraphText: line,
             }),
         );
     }
@@ -974,19 +1016,8 @@ function parseMessageSegments(text) {
     return segments;
 }
 
-// SillyBunny: filter action blocks before quote extraction so quoted actions remain excluded from dialogue-only narration.
-function filterTtsAsterisks(text, { narrateDialoguesOnly = false, passAsterisks = false } = {}) {
-    if (passAsterisks) {
-        return text;
-    }
-
-    return narrateDialoguesOnly
-        ? text.replace(/\*[^*]*?(\*|$)/g, '').trim()
-        : text.replaceAll('*', '').trim();
-}
-
 // SillyBunny: discard semantic blocks before quote extraction without dropping dialogue wrapped in presentation tags.
-function stripTtsTaggedBlocks(text, { preserveFormatting = false } = {}) {
+function stripTtsTaggedBlocks(text) {
     const formattingTags = new Set([
         'b', 'big', 'em', 'font', 'i', 'mark', 's', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'u',
     ]);
@@ -997,7 +1028,7 @@ function stripTtsTaggedBlocks(text, { preserveFormatting = false } = {}) {
         previousText = filteredText;
         filteredText = filteredText.replace(
             /<([a-z][\w:-]*)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi,
-            (_block, tagName, content) => preserveFormatting && formattingTags.has(tagName.toLowerCase()) ? content : '',
+            (_block, tagName, content) => formattingTags.has(tagName.toLowerCase()) ? content : '',
         );
     } while (filteredText !== previousText);
 
@@ -1097,44 +1128,13 @@ async function processTtsQueue() {
         return;
     }
 
-    // Process unsegmented job (first time processing)
-    let text = extension_settings.tts.narrate_translated_only ? (currentTtsJob?.extra?.display_text || currentTtsJob.mes) : currentTtsJob.mes;
+    let text = currentTtsJob.paragraphText ?? prepareTtsText(currentTtsJob);
 
-    // Substitute macros
-    text = substituteParams(text);
-
-    if (extension_settings.tts.skip_codeblocks) {
-        text = text.replace(/```.*?```/gs, '').trim();
-        text = text.replace(/~~~.*?~~~/gs, '').trim();
-    }
-
-    text = filterTtsAsterisks(text, {
-        narrateDialoguesOnly: extension_settings.tts.narrate_dialogues_only,
-        passAsterisks: extension_settings.tts.pass_asterisks,
-    });
-
-    // SillyBunny: Strip tag markup before quote extraction so wrappers preserve dialogue without narrating attributes.
     if (extension_settings.tts.narrate_quoted_only) {
         const partJoiner = (ttsProvider?.separator || ' ... ');
-        if (extension_settings.tts.skip_tags) {
-            text = stripTtsTaggedBlocks(text, { preserveFormatting: true });
-        }
+        // SillyBunny: Strip tag markup before quote extraction so wrappers preserve dialogue without narrating attributes.
         text = text.replace(/<.*?>/g, '').trim();
         text = joinQuotedBlocks(text, { separator: partJoiner, includeQuotes: true });
-    }
-
-    if (extension_settings.tts.skip_tags) {
-        text = text.replace(/<.*?>[\s\S]*?<\/.*?>/g, '').trim();
-    }
-
-    if (extension_settings.tts.apply_regex && extension_settings.tts.regex_pattern) {
-        const regex = regexFromString(extension_settings.tts.regex_pattern);
-        if (regex) {
-            // Clean up extra spaces that might be left after removal
-            text = text.replace(regex, '').replace(/\s+/g, ' ').trim();
-        } else {
-            console.warn('Invalid regex pattern:', extension_settings.tts.regex_pattern);
-        }
     }
 
     // Remove embedded images

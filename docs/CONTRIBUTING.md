@@ -48,7 +48,7 @@ Some work has its own document. You only need to read these when relevant:
 
 1. Install the required tools:
    - **git.**
-   - **Bun 1.4.5 or later.** Bun is the main runtime.
+   - **Bun 1.5.0 or later.** Bun is the main runtime.
    - **Node.js 22.13 or later, with npm.** You need it for the `npm` commands below and for Node.js tests. CI runs Node.js 24.
    - **A Chromium, a Firefox and a WebKit browser,** to check your change in each engine.
 2. Fork the repository on GitHub, and clone your fork. Create your branch from `staging`.

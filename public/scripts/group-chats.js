@@ -2115,12 +2115,15 @@ async function generateGroupWrapper(byAutoMode, type = null, params = {}) {
 
             // Wait for generation to finish
             const generateType = ['swipe', 'impersonate', 'quiet', 'continue'].includes(type) ? type : 'normal';
-            const contextPrompt = buildContextAwareGroupPrompt(characters[chId]?.name || 'the selected speaker', {
-                targetName: addressedMemberChid === chId ? getMessageSpeakerName(lastMessage) : '',
-            });
             const mergedParams = { ...(params || {}) };
-            mergedParams.quiet_prompt = [mergedParams.quiet_prompt, contextPrompt].filter(Boolean).join('\n');
-            mergedParams.quietToLoud = true;
+            // SillyBunny: non-quiet generations get the group prompt in the member's voice; a quiet generation keeps its caller's prompt and quietToLoud.
+            if (type !== 'quiet') {
+                const contextPrompt = buildContextAwareGroupPrompt(characters[chId]?.name || 'the selected speaker', {
+                    targetName: addressedMemberChid === chId ? getMessageSpeakerName(lastMessage) : '',
+                });
+                mergedParams.quiet_prompt = [mergedParams.quiet_prompt, contextPrompt].filter(Boolean).join('\n');
+                mergedParams.quietToLoud = true;
+            }
             mergedParams.suppressUserMessage = didRenderUserMessage || mergedParams.suppressUserMessage;
             if (routedTurn) {
                 // Each planned member writes one reply, which auto-continue or auto-swipe would add to or redo.

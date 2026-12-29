@@ -15,7 +15,7 @@
 #   --mirror-only              Read Termux debs, source tarballs and the pinned Bun only from the GHCR mirror.
 #   --with-sources [FILE]      Also assemble the corresponding-sources tarball (default:
 #                              android/runtime/cache/SillyBunny-android-sources.tar.zst).
-#   --with-bun [VERSION]       Stage this Bun release (default: 1.4.5) instead of the Bun that
+#   --with-bun [VERSION]       Stage this Bun release (default: 1.5.0) instead of the Bun that
 #                              android/runtime.lock pins.
 #   -h, --help                 Show this help message and exit.
 set -euo pipefail
@@ -34,7 +34,7 @@ Options:
                              cannot be combined with --abi).
   --mirror-only              Read Termux debs, sources and the pinned Bun only from the GHCR mirror.
   --with-sources [FILE]      Also build the corresponding-sources archive before npm.zip.
-  --with-bun [VERSION]       Stage this Bun release (default: 1.4.5) from Bun's GitHub release
+  --with-bun [VERSION]       Stage this Bun release (default: 1.5.0) from Bun's GitHub release
                              instead of the Bun that android/runtime.lock pins. Without this
                              option, a pinned Bun is staged from the lock, checked against its
                              pinned digests, and an unpinned one is not staged.
@@ -60,7 +60,7 @@ declare -a LOCAL_NODES=()
 MIRROR_ONLY=0
 WITH_SOURCES=0
 WITH_BUN=0
-BUN_VERSION="1.4.5"
+BUN_VERSION="1.5.0"
 SOURCES_OUTPUT="$SCRIPT_DIR/cache/SillyBunny-android-sources.tar.zst"
 
 while [ "$#" -gt 0 ]; do
