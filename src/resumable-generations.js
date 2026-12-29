@@ -466,7 +466,7 @@ export class ResumableGeneration {
      * @returns {import('./sillybunny-notifications.js').ServerNotification|null}
      */
     getNewNotification() {
-        return getNewNotification(this.commit.user.profile, this.commit.notificationId);
+        return this.commit && getNewNotification(this.commit.user.profile, this.commit.notificationId);
     }
 
     /**

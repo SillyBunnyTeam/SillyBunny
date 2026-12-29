@@ -278,14 +278,21 @@ const MAX_COUNTED_LEFT_ENTRIES = 20_000;
  * @returns {number} At most MAX_COUNTED_LEFT_ENTRIES. A folder that cannot be read counts as one file.
  */
 function countFilesLeft(oldPath, newPath) {
+    /** @type {[string, string][]} */
     const pending = [[oldPath, newPath]];
     let count = 0;
-    for (let looked = 0; pending.length && looked < MAX_COUNTED_LEFT_ENTRIES; looked++) {
-        const [source, target] = pending.pop();
+    let looked = 0;
+    // The list grows while it is walked.
+    for (const [source, target] of pending) {
+        if (looked++ >= MAX_COUNTED_LEFT_ENTRIES) {
+            break;
+        }
         try {
             const stat = fs.lstatSync(source, { throwIfNoEntry: false });
             if (stat?.isDirectory()) {
-                pending.push(...fs.readdirSync(source).map(name => [path.join(source, name), path.join(target, name)]));
+                for (const name of fs.readdirSync(source)) {
+                    pending.push([path.join(source, name), path.join(target, name)]);
+                }
             } else if (stat) {
                 count += Number(fs.lstatSync(target, { throwIfNoEntry: false })?.size !== stat.size);
             }

@@ -22,9 +22,15 @@
 
 ## A new CSRF token for an open page
 
-- **Rule:** Before code takes a new CSRF token after a 403, it checks that `/api/users/me` still names the account that opened the page, as `isSameAccount()` in `public/scripts/sillybunny-signed-out.js` does.
-- **Why:** The tabs of a browser share one session. When another account signs in, the stale token is all that keeps an old page from saving its chats and settings into that account.
-- **Guard:** partial: `tests/unit/dialogs/sillybunny-signed-out.test.js` (another account); `fetchWithCsrfRetry()` renews the token without this check.
+- **Rule:** Take a CSRF token only through `refreshCsrfToken()`, which gives null when another account is signed in. On the server, sign an account in only through `setSessionUser()`, which drops the earlier token.
+- **Why:** The tabs of a browser share one session, and the login page opens for a signed-in account, too. With a token that stays good, an old tab saves into the other account.
+- **Guard:** `tests/e2e/dialogs/signed-out-account.e2e.js` (two accounts and an old tab); `tests/unit/server/user-sessions.test.js`; `tests/unit/server/csrf-token-refresh.test.js`. With CSRF protection off there is no guard.
+
+## A save that the server refuses because of the account
+
+- **Rule:** Send a save that runs by itself, or that an editor holds, through `fetchSave()` (`public/scripts/csrf-token-refresh.js`), and build its request in the function that you pass.
+- **Why:** After a sign-out the server answers 403. A save that takes this as a failure drops what the user changed until the next edit.
+- **Guard:** partial: `tests/unit/server/csrf-token-refresh.test.js` (`fetchSave()`); nothing finds a new save that uses `fetch()`.
 
 ## Card script isolation
 

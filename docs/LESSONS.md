@@ -106,7 +106,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) (13): stat stamps, change times, file locks, derived indexes, thumbnails
 - [Chat saves, temporary chats and server-written replies](lessons/chat-saves-and-server-replies.md) (7): chat saves, runs over several chats, backup pruning, temporary chats, server-written replies
 - [Conversation storage on the server](lessons/conversation-server-storage.md) (9): conversation files, ids, migration and settings
-- [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) (10): addresses, passwords, CSRF tokens, sandbox, secrets
+- [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) (11): addresses, passwords, CSRF tokens, sandbox, secrets
 - [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) (11): migration markers, retired keys, boot-time state, saved arrays, lorebook card records, one normaliser per stored value, drafts kept for a reload, text that code puts in the composer, state stored under the name of a chat
 - [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) (9): seeding, managed versions, theme revisions, default config lists, Lexicon
 - [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) (8): golden prompts, cache markers, token estimates, macros, parser errors
