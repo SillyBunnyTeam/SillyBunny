@@ -421,13 +421,14 @@ function toggleNotificationCentre({ keyboard = false, returnFocusTo = null } = {
         return Promise.resolve();
     }
     closeAllDropdowns({ closeSurfaces: false });
+    // It loads beside the centre, which does not wait for it.
+    const server = importOrReport(import('./sillybunny-server-notifications.js'), 'the notifications of the server');
     return notificationCentreGate(
         'open',
         () => loadControllerOrReport(() => Promise.all([notificationCentreLoader.load(), loadPanelStylesheets('notification-centre')]).then(([centre]) => centre), 'Notifications'),
         (centre) => {
             centre.open({ keyboard, returnFocusTo });
-            void importOrReport(import('./sillybunny-server-notifications.js'), 'the notifications of the server')
-                .then(server => server?.syncServerNotifications())
+            void server.then(module => module?.syncServerNotifications())
                 .catch(error => console.warn('[SillyBunny] The notifications of the server did not load:', error));
         },
     );

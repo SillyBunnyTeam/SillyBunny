@@ -2,7 +2,9 @@ import http from 'node:http';
 import { expect, test } from '@playwright/test';
 import { dismissOpenDialogIfPresent, selectSampleCharacter } from '../../support/helpers/chat-scroll-regression-helpers.js';
 import { fetchBodyOrSkip } from '../../support/helpers/route-fetch.js';
-import { bootApp } from '../../support/app/boot.js';
+import { NOTIFICATION_FORM_SELECTOR } from '../../support/helpers/toasts.js';
+import { showToasts } from '../../support/helpers/maintainer-server.js';
+import { bootApp, reloadApp } from '../../support/app/boot.js';
 import { openPage } from '../../support/app/open.js';
 
 
@@ -151,6 +153,40 @@ test.describe('server-owned chat generations', () => {
                 return { outcome, mes: String(last?.mes ?? '').trim(), serverWritten: Boolean(last?.extra?.server_generation) };
             });
             expect(saved).toEqual({ outcome: 'saved', mes: FULL_REPLY, serverWritten: false });
+        } finally {
+            model.closeAllConnections?.();
+            model.close();
+        }
+    });
+
+    test('a reply that a reload left to the server shows its banner in the same tab, and a press opens its chat', async ({ page }) => {
+        test.setTimeout(120_000);
+        const model = await startFakeModel(250);
+        try {
+            await openChat(page);
+            await connectFakeModel(page, `http://127.0.0.1:${model.address().port}/v1`);
+            await page.locator('#sb-settings-close').click();
+            await send(page, `left test ${Date.now()}`);
+            await page.waitForFunction(() => (window.SillyTavern.getContext().streamingProcessor?.result ?? '').includes('word2'), null, { timeout: 30_000 });
+            const chat = await page.evaluate(() => window.SillyTavern.getContext().getCurrentChatId());
+
+            await reloadApp(page);
+            await showToasts(page);
+            expect(await page.evaluate(() => window.SillyTavern.getContext().getCurrentChatId()), 'the chat is not open after the reload').not.toBe(chat);
+            const banner = page.locator(NOTIFICATION_FORM_SELECTOR).filter({ hasText: `Reply in “${chat}” is ready` });
+            await expect(banner).toBeVisible({ timeout: 30_000 });
+            await expect(banner).toContainText('word0 word1 word2');
+
+            await banner.locator('.toast-title').click();
+            await expect.poll(() => page.evaluate(() => window.SillyTavern.getContext().getCurrentChatId()), { timeout: 30_000 }).toBe(chat);
+            await expect(page.locator('#chat .mes').last()).toContainText(FULL_REPLY);
+            // The chat is open, so the server's list has nothing left to tell.
+            const held = await page.evaluate(async () => {
+                const { getRequestHeaders } = window.SillyTavern.getContext();
+                const response = await fetch('/api/sillybunny/notifications/open', { method: 'POST', headers: getRequestHeaders(), body: '{}' });
+                return (await response.json()).notifications.filter(({ kind }) => kind === 'reply-ready').map(({ values }) => values.chat);
+            });
+            expect(held).not.toContain(chat);
         } finally {
             model.closeAllConnections?.();
             model.close();

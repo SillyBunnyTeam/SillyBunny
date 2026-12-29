@@ -262,6 +262,8 @@ export async function bootApp(page, options) {
     if (writes === 'stubbed') {
         await stubWrites(page, { titlePath: testTitlePath() });
     }
+    // Each boot is the first of its day for the account, and the daily check would then fetch the branch of the checkout from GitHub.
+    await page.context().route('**/api/server-admin/available-update', route => route.fulfill({ json: { update: null } }));
     await patchSettingsAnswer(page, { firstRun, writes, backend, settings });
     await page.goto(path, { waitUntil: 'domcontentloaded' });
     await signInIfAsked(page);

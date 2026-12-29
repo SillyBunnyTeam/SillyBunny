@@ -10,7 +10,6 @@ import { openGroupChat, selected_group } from './group-chats.js';
 import { t } from './i18n.js';
 import { openShellTarget } from './sillybunny-home/shell-targets.js';
 import { noteServerAnswer } from './sillybunny-request-errors.js';
-import { openItem } from './sillybunny-switcher/library.js';
 import { notificationStore } from './sillybunny-toast-motion.js';
 
 const API = '/api/sillybunny/notifications';
@@ -70,12 +69,17 @@ export function showServerNotification(notification, { banner = false } = {}) {
     const { type, title, text, onPress } = WORDS[notification.kind](notification.values);
     const card = toastr[type](text, title, {
         escapeHtml: true,
-        ...(onPress && { onclick: () => onPress(notification) }),
+        ...(onPress && { onclick: () => void Promise.resolve(onPress(notification)).catch(reportFailedPress) }),
         ...(!banner && { raisedAt: notification.time }),
     });
     if (card) {
         cards.set(notification.id, { card, notification });
     }
+}
+
+function reportFailedPress(error) {
+    console.error('[SillyBunny] The action of a notification failed:', error);
+    toastr.error(String(error?.message ?? error));
 }
 
 /** Takes cards away whose entry no longer holds. */
@@ -129,6 +133,7 @@ async function openReply(notification) {
         setTimeout(() => showServerNotification(notification));
         return;
     }
+    const { openItem } = await import('./sillybunny-switcher/library.js');
     await openItem({ kind: group ? 'groups' : 'characters', id: group || avatar, current: false }, () => globalThis.SillyBunnyShell?.showChat?.());
     if (getCurrentChatId() === chat) {
         return;
