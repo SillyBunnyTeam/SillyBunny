@@ -15,6 +15,7 @@ import { t } from './i18n.js';
 import { getChatCompletionPreset, oai_settings, openai_setting_names, openai_settings } from './openai.js';
 import { power_user } from './power-user.js';
 import { getPresetManager, refreshPresetDirtyGuards } from './preset-manager.js';
+import { fetchSave } from './csrf-token-refresh.js';
 
 const AUTOSAVE_DELAY_MS = 1000;
 const PRESET_KINDS = Object.freeze(['openai', 'textgenerationwebui', 'kobold', 'novel', 'instruct', 'context', 'sysprompt', 'reasoning']);
@@ -159,12 +160,12 @@ function getForkName(kind, name, bundled) {
  */
 async function postPreset(kind, name, preset, { keepalive = false } = {}) {
     const body = JSON.stringify({ apiId: kind, name, preset });
-    const response = await fetch('/api/presets/save', {
+    const response = await fetchSave('/api/presets/save', () => ({
         method: 'POST',
         headers: getRequestHeaders(),
         body,
         keepalive: keepalive && body.length < KEEPALIVE_BODY_LIMIT,
-    });
+    }));
     if (!response.ok) throw new Error(`Preset save failed with ${response.status}`);
     const data = await response.json();
     return data.name || name;

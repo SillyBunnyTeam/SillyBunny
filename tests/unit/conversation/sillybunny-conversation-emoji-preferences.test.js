@@ -12,6 +12,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/personas.js', () => ({
     getConnectionProfiles: () => [],
+    getMainConnectionName: () => 'Main',
     getUserPersonaStatus: () => '',
     getUserStatus: () => 'online',
     setUserPersonaStatus: () => {},

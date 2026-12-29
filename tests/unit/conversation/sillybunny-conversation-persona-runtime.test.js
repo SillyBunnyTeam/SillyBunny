@@ -87,6 +87,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     getRoleplayGroupById: () => null,
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/notifications.js', () => ({
+    installConversationDataNotices: jest.fn(),
     getActiveConversationKey: () => activeConversationKey,
     updateConversationNotificationIndicators: jest.fn(),
     updateModeToggleUnread,

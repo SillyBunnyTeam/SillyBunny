@@ -7,6 +7,7 @@ import v8 from 'node:v8';
 
 import { EventEmitter } from '../../../public/lib/eventemitter.js';
 import { event_types } from '../../../public/scripts/events.js';
+import * as csrfTokenRefresh from '../../../public/scripts/csrf-token-refresh.js';
 
 const pub = relative => fileURLToPath(new URL(`../../../public/${relative}`, import.meta.url));
 let cachedJQuerySource = null;
@@ -624,7 +625,7 @@ export async function importTabsModule(options = {}) {
             getTextSamplingParameterViewModel: jest.fn(() => null),
             showTGSamplerControls: jest.fn(),
         },
-        'scripts/csrf-token-refresh.js': { fetchWithCsrfRetry: jest.fn(async () => ({ ok: true, json: async () => ({}) })) },
+        'scripts/csrf-token-refresh.js': { ...csrfTokenRefresh, fetchWithCsrfRetry: jest.fn(async () => ({ ok: true, json: async () => ({}) })) },
         'scripts/sillybunny-install-notice.js': { initInstallNotice: jest.fn() },
         'scripts/mobile-send-button.js': {
             bindIOSFastTapSendButton: jest.fn(),

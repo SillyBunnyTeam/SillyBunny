@@ -6,58 +6,77 @@
 import { event_types, eventSource } from '../events.js';
 import { getActiveGenerationIds, onActiveGenerationsChange, onServerOwnedReplyMissing, pageId } from '../resumable-generation.js';
 import { queueForcedConversationReply } from './send-queue.js';
+import { t } from '../i18n.js';
+import { online_status } from '../../script.js';
+import { notifyNotConnected } from '../sillybunny-connection-notices.js';
+import { describeFailedReply, hasNotice, raiseNotice, withdrawNotice } from '../sillybunny-request-errors.js';
 import { SAFE_TOAST_OPTIONS } from './constants.js';
+import { getConversationChatName } from './context.js';
 import { conversationData } from './conversation-data-browser.js';
 import { getCharacterForAvatar } from './media.js';
+import { getConversationMessageRevision } from './message-identity-utils.js';
+import { hasConversationChat, openConversationById } from './notifications.js';
 import { isPendingServerReply } from './pending-reply.js';
 import { acknowledgeGenerations, finalizePendingReplies, wasReplyLanded } from './reply-finalizer-browser.js';
 import { createReplyEvents } from './reply-events.js';
 import { hasAnyConversationModeUsage } from './settings-store.js';
+import { conversationState, sendQueue } from './state.js';
 
 /**
  * Queues the forced reply that a lost reply is asked for again with.
  * @param {{ conversationId: string, chatId: string }} address
- * @param {{ remaining: string[], started: number }|null} round For a group, the lost member and the members that were to follow it.
+ * @param {{ round?: { remaining: string[], started: number }|null, tail?: string }} [options] `round`: for a group, the lost member and the members that were to follow it.
+ * @returns {boolean} Whether it is queued.
  */
-export function regenerateLostReply(address, round) {
+export function regenerateLostReply(address, options) {
     const view = conversationData.get(address.conversationId);
     if (!view) {
-        return;
+        return false;
     }
     const anchor = view.characters.find(avatar => getCharacterForAvatar(avatar)) ?? view.characters[0] ?? '';
-    queueForcedConversationReply(anchor, { chatId: address.chatId, groupId: view.kind === 'group' ? view.id : '', personaId: view.personaId, round });
+    return queueForcedConversationReply(anchor, { chatId: address.chatId, groupId: view.kind === 'group' ? view.id : '', personaId: view.personaId, ...options });
 }
+
+/** Where a chat ends now, with the text of its last message. A chat that is not loaded has not changed on this page. */
+const describeEnd = address => getConversationMessageRevision(conversationData.chat(address)?.messages.at(-1));
 
 /**
- * @param {{ item: Record<string, any>, regenerate: (() => void)|null }} notice
+ * The message goes once its chat has moved on, was edited at its end or is gone. It stays through a press that cannot act.
+ * @param {{ item: Record<string, any>, regenerate: (() => Promise<boolean>)|null }} notice
  */
-export function showLostReplyNotice({ regenerate }) {
-    const content = document.createElement('div');
-    const text = document.createElement('div');
-    text.textContent = 'The server restarted before the reply was finished.';
-    content.append(text);
-    /** @type {any} */
-    let toast = null;
-    if (regenerate) {
-        const link = document.createElement('a');
-        link.setAttribute('href', '#');
-        link.textContent = 'Regenerate';
-        link.addEventListener('click', (event) => {
-            event.stopPropagation();
-            event.preventDefault();
-            if (toast) {
-                // toastr keeps a toast that holds the focused element, and the link that was just clicked has the focus.
-                globalThis.toastr.clear(toast, { force: true });
-            }
-            regenerate();
-        });
-        content.append(link);
-    }
-    toast = globalThis.toastr?.warning?.(content, 'Reply lost', { escapeHtml: false, timeOut: 0, extendedTimeOut: 0, closeButton: true, tapToDismiss: !regenerate });
+export function showLostReplyNotice({ item, regenerate }) {
+    const address = { conversationId: item.conversation, chatId: item.chat };
+    const name = getConversationChatName(item.conversation, item.chat);
+    const key = `lost-reply:${item.id}`;
+    const end = describeEnd(address);
+    const askAgain = async () => {
+        if (conversationState.conversationReplyBusy || sendQueue.length) {
+            globalThis.toastr?.warning?.(t`Wait for the current reply to finish, then regenerate`);
+        } else if (online_status === 'no_connection') {
+            notifyNotConnected();
+        } else if (await openConversationById(address.conversationId, { chatId: address.chatId }) && hasNotice(key)) {
+            await regenerate?.();
+            withdrawNotice(key);
+        }
+    };
+    raiseNotice(key, {
+        type: 'warning',
+        title: t`Reply in “${name}” was lost`,
+        text: t`The server restarted before the reply was finished`,
+        button: regenerate ? { label: t`Regenerate`, run: askAgain } : undefined,
+        staysAfterButton: Boolean(regenerate),
+        holds: () => hasConversationChat(address) && (!regenerate || !conversationData.chat(address) || describeEnd(address) === end),
+    });
 }
 
-export function showFailedReplyNotice() {
-    globalThis.toastr?.error?.('The model did not return a reply.', 'Reply failed', { ...SAFE_TOAST_OPTIONS });
+export function showFailedReplyNotice(item) {
+    const title = t`Reply in “${getConversationChatName(item.conversation, item.chat)}” was not added`;
+    const options = { ...SAFE_TOAST_OPTIONS, about: `failed-reply:${item.conversation}:${item.chat}` };
+    if (['trigger-changed', 'target-changed'].includes(item.reason)) {
+        globalThis.toastr?.warning?.(t`The chat changed in the meantime`, title, options);
+    } else {
+        globalThis.toastr?.error?.(describeFailedReply(item.reason), title, options);
+    }
 }
 
 const events = createReplyEvents({

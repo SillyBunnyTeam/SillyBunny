@@ -24,6 +24,8 @@ import { dragElement } from '../../RossAscends-mods.js';
 import { getTextTokens, getTokenCountAsync, tokenizers } from '../../tokenizers.js';
 import { debounce_timeout } from '../../constants.js';
 import { t } from '../../i18n.js'; // SillyBunny: names the popout's Close button.
+import { describeOpenChat } from '../../server-generations.js'; // SillyBunny: names the chat in the messages about its summary.
+import { noteAutomaticSummary, raiseNotice, summaryNoticeOf } from '../../sillybunny-request-errors.js'; // SillyBunny: failed summaries stay in the notification centre.
 import { SlashCommandParser } from '../../slash-commands/SlashCommandParser.js';
 import { SlashCommand } from '../../slash-commands/SlashCommand.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from '../../slash-commands/SlashCommandArgument.js';
@@ -493,13 +495,22 @@ async function onChatEvent() {
         delete lastMessage.extra.memory;
     }
 
+    // SillyBunny: summaries that keep failing leave the memory of the chat old, so they are counted.
+    const { key, name } = describeOpenChat();
     summarizeChat(context)
-        .catch(console.error)
+        .then(summary => summary && noteAutomaticSummary(key, name, true))
+        .catch((error) => {
+            console.error(error);
+            if (error?.name !== 'AbortError') noteAutomaticSummary(key, name, false);
+        })
         .finally(() => {
             lastMessageId = context.chat?.length ?? null;
             lastMessageHash = getStringHash((context.chat.length && context.chat[context.chat.length - 1].mes) ?? '');
         });
 }
+
+/** SillyBunny: the request worked and there is no summary all the same. `/summarize` answers an empty text then, and rejects for a request that failed. */
+class EmptySummaryError extends Error {}
 
 /**
  * Forces a summary generation for the current chat.
@@ -518,19 +529,36 @@ async function forceSummarizeChat(quiet) {
 
     const context = getContext();
     const skipWIAN = extension_settings.memory.SkipWIAN;
+    const { key, name, chat } = describeOpenChat(); // SillyBunny: another chat can be open when the summary ends.
 
     const toast = quiet ? jQuery() : toastr.info(t`Summarizing chat...`, 'Please wait', { timeOut: 0, extendedTimeOut: 0 });
-    const value = extension_settings.memory.source === summary_sources.main
-        ? await summarizeChatMain(context, true, skipWIAN)
-        : await summarizeChatWebLLM(context, true);
-
-    toastr.clear(toast);
-
-    if (!value) {
-        toastr.warning(t`Failed to summarize chat`);
-        return '';
+    // SillyBunny: a request that failed left the progress message on screen, and the failure was not named.
+    let value;
+    try {
+        value = extension_settings.memory.source === summary_sources.main
+            ? await summarizeChatMain(context, true, skipWIAN)
+            : await summarizeChatWebLLM(context, true);
+    } catch (error) {
+        console.error('Failed to summarize chat', error);
+        // A quiet command tells its script alone.
+        if (!quiet && error?.name !== 'AbortError') raiseNotice(summaryNoticeOf(key), {
+            type: 'error',
+            title: t`Your chat could not be summarized`,
+            text: t`Check the connection, then summarize “${name}” again`,
+            chat,
+        });
+        if (error instanceof EmptySummaryError) return '';
+        throw error;
+    } finally {
+        toastr.clear(toast);
     }
 
+    if (!value) {
+        return ''; // SillyBunny: there was nothing to summarize.
+    }
+
+    noteAutomaticSummary(key, name, true);
+    if (!quiet) toastr.success(t`Your chat summary was updated`);
     return value;
 }
 
@@ -577,14 +605,11 @@ async function summarizeChat(context) {
     const skipWIAN = extension_settings.memory.SkipWIAN;
     switch (extension_settings.memory.source) {
         case summary_sources.extras:
-            await summarizeChatExtras(context);
-            break;
+            return await summarizeChatExtras(context); // SillyBunny: each source answers with its summary, so the caller knows whether there is one.
         case summary_sources.main:
-            await summarizeChatMain(context, false, skipWIAN);
-            break;
+            return await summarizeChatMain(context, false, skipWIAN);
         case summary_sources.webllm:
-            await summarizeChatWebLLM(context, false);
-            break;
+            return await summarizeChatWebLLM(context, false);
         default:
             break;
     }
@@ -697,12 +722,12 @@ async function summarizeChatWebLLM(context, force) {
         const summary = await generateWebLlmChatPrompt(messages, params);
 
         if (!summary) {
-            console.warn('Empty summary received');
-            return;
+            throw new EmptySummaryError('Empty summary received'); // SillyBunny: the callers tell a failure from a skip.
         }
 
         // something changed during summarization request
         if (isContextChanged(context)) {
+            if (force) throw new EmptySummaryError('The chat changed during the summary'); // SillyBunny: the user waits for this one.
             return;
         }
 
@@ -775,11 +800,11 @@ async function summarizeChatMain(context, force, skipWIAN) {
     }
 
     if (!summary) {
-        console.warn('Empty summary received');
-        return;
+        throw new EmptySummaryError('Empty summary received'); // SillyBunny: the callers tell a failure from a skip.
     }
 
     if (isContextChanged(context)) {
+        if (force) throw new EmptySummaryError('The chat changed during the summary'); // SillyBunny: the user waits for this one.
         return;
     }
 
@@ -907,8 +932,7 @@ async function summarizeChatExtras(context) {
         const summary = await callExtrasSummarizeAPI(resultingString);
 
         if (!summary) {
-            console.warn('Empty summary received');
-            return;
+            throw new EmptySummaryError('Empty summary received'); // SillyBunny: the callers tell a failure from a skip.
         }
 
         if (isContextChanged(context)) {
@@ -916,10 +940,9 @@ async function summarizeChatExtras(context) {
         }
 
         setMemoryContext(summary, true);
-    } catch (error) {
-        console.log(error);
+        return summary;
     } finally {
-        inApiCall = false;
+        inApiCall = false; // SillyBunny: the caller logs and counts a failure.
     }
 }
 
@@ -1083,7 +1106,7 @@ function setupListeners() {
     $('#memory_prompt_words').off('input').on('input', onMemoryPromptWordsInput);
     $('#memory_prompt_interval').off('input').on('input', onMemoryPromptIntervalInput);
     $('#memory_prompt').off('input').on('input', onMemoryPromptInput);
-    $('#memory_force_summarize').off('click').on('click', () => forceSummarizeChat(false));
+    $('#memory_force_summarize').off('click').on('click', () => forceSummarizeChat(false).catch(() => {})); // SillyBunny: the message has said it.
     $('#memory_template').off('input').on('input', onMemoryTemplateInput);
     $('#memory_depth').off('input').on('input', onMemoryDepthInput);
     $('#memory_role').off('input').on('input', onMemoryRoleInput);

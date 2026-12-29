@@ -493,12 +493,12 @@ describe('the notice', () => {
         credentials.notify(profile);
     }
 
-    test('shows the name of the profile as text, and stays', async () => {
+    test('shows the name of the profile as text', async () => {
         await switchWithoutKey({ id: 'pb', name: '<img src=x>' });
 
         const [, title, options] = toastr.warning.mock.calls[0];
         expect(title.childElementCount).toBe(0);
-        expect(options).toMatchObject({ timeOut: 0, extendedTimeOut: 0 });
+        expect(options).not.toHaveProperty('timeOut');
     });
 
     test('goes with an Update that records the choice, and not with a new name', async () => {

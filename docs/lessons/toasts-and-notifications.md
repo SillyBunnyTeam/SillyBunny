@@ -1,6 +1,6 @@
 # Toasts and in-app notifications
 
-**Read this when you change:** `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, `public/scripts/sillybunny-toast-notification.js`, `public/scripts/sillybunny-toast-placement.js`, `public/scripts/sillybunny-notification-centre.js`, `public/css/sillybunny-notification-centre.css`, `public/css/sillybunny-theme.css` (toast rules), `public/scripts/sillybunny-connection-notices.js`, `public/scripts/sillybunny-prompt-editor.js`, `public/scripts/chats.js`, `public/scripts/sillybunny-conversation/reply-events.js`, `tests/unit/dialogs/toast-sheet-css.test.js`, `tests/unit/dialogs/toast-theme-contrast.test.js`.
+**Read this when you change:** `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, `public/scripts/sillybunny-toast-notification.js`, `public/scripts/sillybunny-toast-placement.js`, `public/scripts/sillybunny-notification-centre.js`, `public/scripts/sillybunny-server-notifications.js`, `src/sillybunny-notifications.js`, `public/css/sillybunny-notification-centre.css`, `public/css/sillybunny-theme.css` (toast rules), `public/scripts/sillybunny-connection-notices.js`, `public/scripts/sillybunny-prompt-editor.js`, `public/scripts/sillybunny-request-errors.js`, `public/scripts/chats.js`, `public/scripts/sillybunny-conversation/reply-events.js`, `tests/unit/dialogs/toast-sheet-css.test.js`, `tests/unit/dialogs/toast-theme-contrast.test.js`.
 
 ## Toast rules keyed on the form marker
 
@@ -44,6 +44,12 @@
 - **Why:** The same live card moves from the container into the list, and every rule and selector that names the container stops matching.
 - **Guard:** partial: `tests/unit/dialogs/toast-sheet-css.test.js` (`no surface styles a toast…` names the two owners); no test compares their rules.
 
+## What the server puts into the list
+
+- **Rule:** Raise a server event with `raiseNotification()` (`src/sillybunny-notifications.js`): a kind and the values that its text needs. Add the kind to `KINDS` there and its words to `WORDS` in `public/scripts/sillybunny-server-notifications.js`. Send no text, path, address or error message, and raise nothing that a request without an account can cause.
+- **Why:** The page would show what an attacker or a file system wrote, and a stranger could push out the user's own entries.
+- **Guard:** partial: `tests/unit/server/sillybunny-notifications.test.js` (limits, allowed values, owners); no test judges who can cause a new event.
+
 ## Layout reads for each message
 
 - **Rule:** Code that runs for every message, a global `onHidden` too, reads no layout or style after it has changed the page. The open list takes the cards of a burst together (`placeArrivals()`), and the oldest entry of a full list leaves without motion.
@@ -85,3 +91,15 @@
 - **Rule:** Add the id of a composer that a new style or page draws at the foot of the window to `COMPOSER_IDS` in `public/scripts/sillybunny-toast-placement.js`. Do not import the mode's own constants there.
 - **Why:** A bottom toast sits above the composers on that list only, and covers any other one.
 - **Guard:** partial: `tests/e2e/conversation/toast-conversation-composer.e2e.js` (the Conversation composer at the six positions, both widths). A new composer has no test.
+
+## An action that is pressed late
+
+- **Rule:** A message names what it is about when it is raised: a chat with its owner, a message with its text, a preset. That is its key and the reason why it ends. At the press, compare again, and ask before you leave an editor.
+- **Why:** The message stays for hours. A name, an id or a file name alone also fits another chat, or an edited message.
+- **Guard:** partial: `tests/unit/chat/lost-reply-notice.test.js`, `tests/unit/conversation/sillybunny-conversation-notices.test.js`. A new action has no test.
+
+## A retry that presses a button of the app
+
+- **Rule:** An action that asks for a reply again calls `Generate()` or `resumeGroupRound()` with its own options, such as `suppressUserMessage`, never `.trigger('click')`. Its test runs a real generation and reads the chat file and the message box afterwards.
+- **Why:** Regenerate removes the last reply or a whole group round, and Continue sends or runs what is in the message box.
+- **Guard:** partial: `tests/e2e/chat/lost-reply-regenerate.e2e.js`. A new retry has no test.

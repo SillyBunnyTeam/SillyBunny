@@ -380,6 +380,7 @@ describe('Android avatar resource budget', () => {
                 createSelectRow: ({ select }) => ({ row: select, setDisabled: jest.fn(), sync: jest.fn() }),
             }));
             await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
+            await jest.unstable_mockModule(pub('scripts/sillybunny-install-notice.js'), () => ({ isUpdateCheckOn: () => true, setUpdateCheckOn: jest.fn() }));
 
             const { createServerTools } = await import('../../../public/scripts/sillybunny-server-tools.js');
             const tools = createServerTools({

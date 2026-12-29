@@ -1,4 +1,5 @@
 import { describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 const conversationRecord = {
     activeChatId: 'main',
@@ -9,15 +10,18 @@ const conversationRecord = {
     ],
 };
 
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ playMessageSound: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/lazy-parts.js', () => ({ selectConversation: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/constants.js', () => ({
     CHROME_IDS: { listToggle: 'list-toggle' },
+    CONVERSATION_OPENED_EVENT: 'sb:conversation-opened',
     CONVERSATION_UNREAD_CHANGED_EVENT: 'sb:conversation-unread-changed',
     CONVERSATION_UNREAD_DATASET: { text: 'sbConversationUnread', name: 'sbConversationUnreadName' },
     SAFE_TOAST_OPTIONS: {},
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
+    getConversationName: () => 'Nova',
     getCharacterForAvatar: () => ({ avatar: 'char.png' }),
     clearLegacyConversationUnreadStorage: () => 0,
     getConversationGroupIdForAvatar: () => '',

@@ -27,7 +27,9 @@ const {
     migrateUserData,
     toKey,
 } = await import('../../../src/users.js');
+const { openNotifications, resetNotificationsForTests } = await import('../../../src/sillybunny-notifications.js');
 
+const ADMINISTRATOR = { handle: 'admin', admin: true };
 const DEFAULT_HANDLE = 'default-user';
 const SECOND_HANDLE = 'second-user';
 const BACKUP_DATE = '2026-03-04';
@@ -132,6 +134,7 @@ afterAll(() => {
 
 describe('migrateUserData', () => {
     beforeEach(() => {
+        resetNotificationsForTests();
         jest.useFakeTimers({ now: new Date(`${BACKUP_DATE}T10:00:00Z`) });
     });
 
@@ -149,6 +152,7 @@ describe('migrateUserData', () => {
         expect(byLegacyPath(files, file => readHex(file.currentPath))).toEqual(byLegacyPath(files, file => file.content.toString('hex')));
         expect(files.filter(file => fs.existsSync(file.legacyPath)).map(file => file.legacyRelative)).toEqual([]);
         expect(console.error).not.toHaveBeenCalled();
+        expect(openNotifications(ADMINISTRATOR)).toEqual([]);
     });
 
     test('keeps a byte-identical backup of everything it moves', async () => {
@@ -205,6 +209,29 @@ describe('migrateUserData', () => {
         expect(byLegacyPath(moved, file => readHex(file.currentPath))).toEqual(byLegacyPath(moved, file => file.content.toString('hex')));
         expect(moved.some(file => fs.existsSync(file.legacyPath))).toBe(false);
         expect(console.error).toHaveBeenCalledWith(path.join(process.cwd(), 'public', 'themes'));
+        expect(openNotifications(ADMINISTRATOR)).toEqual([expect.objectContaining({ kind: 'migration-incomplete', values: { count: 1 } })]);
+        expect(openNotifications({ handle: 'member' })).toEqual([]);
+    });
+
+    test('counts the files of the user that were left behind, not the folders that failed', async () => {
+        const files = writeLegacyLayout();
+        const { themes, worlds } = getUserDirectories(DEFAULT_HANDLE);
+        writeFiles(path.join(process.cwd(), 'public', 'themes'), { 'Day.json': '{}', 'mine/Dusk.json': '{}' });
+        fs.rmSync(themes, { recursive: true, force: true });
+        fs.writeFileSync(themes, 'a file where the themes folder belongs');
+        // The lorebooks are copied, and only their old folder cannot be removed.
+        const oldWorlds = path.join(process.cwd(), 'public', 'worlds');
+        const remove = fs.rmSync;
+        jest.spyOn(fs, 'rmSync').mockImplementation((target, options) => {
+            if (target === oldWorlds) throw Object.assign(new Error('in use'), { code: 'EBUSY' });
+            return remove(target, options);
+        });
+
+        await runMigration();
+
+        expect(files.filter(({ legacyRelative }) => legacyRelative.startsWith('public/worlds/')).every(({ currentPath }) => fs.existsSync(currentPath))).toBe(true);
+        expect(fs.readdirSync(worlds).length).toBeGreaterThan(0);
+        expect(openNotifications(ADMINISTRATOR).map(({ values }) => values)).toEqual([{ count: 3 }]);
     });
 
     test('finishes a layout whose first folders were already moved', async () => {

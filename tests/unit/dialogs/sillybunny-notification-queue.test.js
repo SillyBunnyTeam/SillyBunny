@@ -700,3 +700,37 @@ describe('no banner shows', () => {
         expect(banner()).toBeNull();
     });
 });
+
+describe('a message that the server kept', () => {
+    const kept = (name, minutesAgo) => notice('error', name, { raisedAt: Date.now() - minutesAgo * 60_000 });
+
+    test('goes into the list without a banner, at the place of the time when it happened', async () => {
+        notice('error', 'Now');
+        await letGo();
+        kept('Older', 30);
+        kept('Oldest', 60);
+        kept('Newer', 10);
+        await flush();
+
+        expect(banner()).toBeNull();
+        expect(titles()).toEqual(['Now', 'Newer', 'Older', 'Oldest']);
+        expect(store.indicator).toBe('unseen');
+    });
+
+    test('lights the dot until it is loaded, which takes longer than the opening of the list', () => {
+        store.expectUnloaded()(true);
+        expect(store.indicator).toBe('unseen');
+        store.open(view());
+        expect(store.indicator).toBe('unseen');
+        store.expectUnloaded()(false);
+        expect(store.indicator).toBe('none');
+    });
+
+    test('lights no dot from an answer that a later one has overtaken', () => {
+        const settleFirst = store.expectUnloaded();
+        const settleSecond = store.expectUnloaded();
+        settleSecond(false);
+        settleFirst(true);
+        expect(store.indicator).toBe('none');
+    });
+});

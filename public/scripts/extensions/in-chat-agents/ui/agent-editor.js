@@ -15,7 +15,7 @@ import { createToggleRow } from '../../../sillybunny-editor/toggle-row.js';
 import { LAYOUT_MOBILE_QUERY } from '../../../sillybunny-editor/breakpoints.js';
 import { createSelectRow, createProfileRow } from '../../../sillybunny-editor/select-row.js';
 import { createChipEntry } from '../../../sillybunny-editor/chip-entry.js';
-import { mountEditorChrome, createDirtyMark, createTokenReadout, createSummaryRow, attachToLabelRow, showDraftRecoveryToast } from '../../../sillybunny-editor/chrome.js';
+import { mountEditorChrome, createDirtyMark, createTokenReadout, createSummaryRow, attachToLabelRow, dismissDraftRecoveryToast, showDraftRecoveryToast } from '../../../sillybunny-editor/chrome.js';
 import { getTokenCountAsync } from '../../../tokenizers.js';
 import { confirmEditorLeave } from '../../../sillybunny-editor/navigation.js';
 import { confirmDestructiveAction } from '../../../sillybunny-delete-confirm.js';
@@ -859,7 +859,7 @@ export function mountAgentDetail({
     });
     render(controller.getState());
     setPreview(false);
-    if (recovery) showDraftRecoveryToast(recovery.stored, recovery.actions);
+    if (recovery) showDraftRecoveryToast(recovery.stored, recovery.actions, id);
     return {
         ...controller,
         root,
@@ -868,6 +868,8 @@ export function mountAgentDetail({
         maker: () => run(async () => apply(await helpers.maker(fields()))),
         destroy() {
             destroyed = true;
+            // The offer to discard the stored draft would act on the newer one that this editor leaves behind.
+            dismissDraftRecoveryToast(id);
             clearTimeout(tokenTimer);
             tokenRequest++;
             cancelAnimationFrame(textareaViewportFrame);

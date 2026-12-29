@@ -2,7 +2,6 @@
  * @jest-environment jsdom
  */
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { readShare } from '../../../public/scripts/sillybunny-toast-notification.js';
 import { readCaller } from '../../../public/scripts/sillybunny-toast-form.js';
 import { asExtension } from '../../support/util/notification-model.js';
 import { useToastrHarness } from '../../support/util/toastr-harness.js';
@@ -296,10 +295,9 @@ describe('how far running work is', () => {
         ['', '3', 1],
         ['', '-1', 0],
     ])('is read from the text %p for a caller that says no number, and from %p for one that does: %p', (text, number, share) => {
-        const card = document.createElement('div');
-        card.innerHTML = '<div class="toast-title">1/2</div><div class="toast-message"></div>';
-        card.lastElementChild.textContent = text;
-        if (number !== undefined) card.dataset.sbProgress = number;
-        expect(readShare(card)).toBe(share);
+        // A title never says how far it is.
+        const $card = toastr.info(text || 'x', '1/2', runs);
+        if (number !== undefined) $card.attr('data-sb-progress', number);
+        expect(store.running).toEqual({ count: 1, share });
     });
 });

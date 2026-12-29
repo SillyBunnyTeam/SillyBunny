@@ -34,7 +34,7 @@ class Device {
         });
         for (const header of response.headers.getSetCookie()) {
             const [pair] = header.split(';');
-            const [name, value] = pair.split('=');
+            const [, name, value] = /^([^=]*)=(.*)$/.exec(pair); // SillyBunny: the value can end in `=`.
             if (value) {
                 this.cookies.set(name, value);
             } else {
@@ -131,6 +131,26 @@ describe('isSessionExpired', () => {
     test('treats a session without a refresh time as expired', () => {
         expect(users.isSessionExpired({}, 10000, now)).toBe(true);
         expect(users.isSessionExpired({ touch: null }, 10000, now)).toBe(true);
+    });
+});
+
+// SillyBunny: a session gets another CSRF token when its account changes.
+describe('setSessionUser', () => {
+    const user = handle => ({ handle, password: 'hash', salt: 'salt' });
+
+    test('gives the session another CSRF token with another account, because the open pages of the account before still hold the old one', () => {
+        const session = { csrfToken: 'token of nobody' };
+        users.setSessionUser(session, user('alice'));
+        const first = session.csrfToken;
+        expect(first).toMatch(/^[0-9a-f]{64}$/);
+
+        users.setSessionUser(session, user('alice'));
+        expect(session.csrfToken).toBe(first);
+
+        users.setSessionUser(session, user('bob'));
+        expect(session.handle).toBe('bob');
+        expect(session.csrfToken).toMatch(/^[0-9a-f]{64}$/);
+        expect(session.csrfToken).not.toBe(first);
     });
 });
 

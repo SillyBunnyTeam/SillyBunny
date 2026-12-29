@@ -97,7 +97,7 @@ import {
     watchChatLoads,
 } from '../script.js';
 // SillyBunny: enqueueChatSave bounds each queued group chat save by upstream's hard timeout.
-import { enqueueChatSave, getQueuedChatSaveAbortReason } from './chat-save-guard.js';
+import { enqueueChatSave, getQueuedChatSaveAbortReason, isChatHeldForSignIn, reportSavedChat, reportUnsavedChat } from './chat-save-guard.js';
 import { getChatBackupSaveOptions } from './chat-backup-sequence.js';
 import { printTagList, getTagsList, createTagMapFromList, applyTagsOnCharacterSelect, tag_map, applyTagsOnGroupSelect, printTagFilters, tag_filter_type } from './tags.js';
 import { FILTER_TYPES, FilterHelper } from './filters.js';
@@ -119,7 +119,8 @@ import { createStatusPage } from './sillybunny-editor/status-page.js'; // SillyB
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { compressRequest } from './request-compression.js';
-import { fetchWithCsrfRetry } from './csrf-token-refresh.js';
+import { fetchSave, fetchWithCsrfRetry } from './csrf-token-refresh.js';
+import { noteServerAnswer } from './sillybunny-request-errors.js'; // SillyBunny: what an answer says beside its body.
 import { chat_completion_sources, oai_settings } from './openai.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
 import { ToolManager } from './tool-calling.js';
@@ -700,11 +701,12 @@ let groupChatQueueOrder = new Map();
  * @param {boolean} reload Whether to reload characters after saving
  */
 async function _save(group, reload = true) {
-    const response = await fetch('/api/groups/edit', {
+    // SillyBunny: the save waits for the sign-in when the account was signed out.
+    const response = await fetchSave('/api/groups/edit', () => ({
         method: 'POST',
         headers: getRequestHeaders(),
         body: JSON.stringify(group),
-    });
+    }));
     // SillyBunny: surface metadata-save failures so chat rename can roll back consistently.
     if (!response.ok) {
         throw new Error(`Could not save group ${group.id}.`);
@@ -771,6 +773,9 @@ export async function resumeGroupRound(avatars) {
     return generateGroupWrapper(false, 'normal', { signal: abortController.signal, force_chids: chids, suppressUserMessage: true });
 }
 
+/** SillyBunny: a chat for a message about it. @param {string} chatId @returns {import('./chat-save-guard.js').SavedChat} */
+const getGroupChatTarget = chatId => ({ chat: { group: String(groups.find(({ chats }) => chats?.includes(chatId))?.id ?? selected_group) }, file: String(chatId) });
+
 /**
  * Loads group chat messages from the server.
  * @param {string} chatId Chat ID
@@ -790,6 +795,7 @@ async function loadGroupChat(chatId, throwOnError = false, allowCreate = false) 
         if (throwOnError) throw new Error(`Could not load group chat ${chatId}.`);
         return [];
     }
+    noteServerAnswer(response, getGroupChatTarget(chatId)); // SillyBunny: the server says when it restored the chat from its recovery copy.
 
     const data = await response.json();
     // SillyBunny: a malformed response must not seed a greeting over persisted chat data.
@@ -816,6 +822,7 @@ async function groupChatExists(chatId) {
             headers: getRequestHeaders(),
             body: JSON.stringify({ id: chatId }),
         }), { refreshCsrfToken });
+        noteServerAnswer(response, getGroupChatTarget(chatId)); // SillyBunny: this check restores a damaged chat before the group loads it.
 
         if (response.ok) {
             return 'present';
@@ -1482,14 +1489,19 @@ async function saveGroupChatImmediately({ groupId, shouldSaveGroup, force = fals
         signal,
     });
     // SillyBunny: rebuild compressed save requests after refreshing a stale CSRF token.
-    const response = await fetchWithCsrfRetry('/api/chats/group/save', buildSaveGroupChatRequest, { refreshCsrfToken });
+    const saveTarget = { chat: { group: String(groupId) }, file: String(chatId) }; // SillyBunny: names the chat in the message of a failure.
+    // SillyBunny: a request without an answer leaves the chat unsaved too, and its error is only logged by the callers.
+    const response = await fetchWithCsrfRetry('/api/chats/group/save', buildSaveGroupChatRequest, { refreshCsrfToken })
+        .catch(error => { reportUnsavedChat(saveTarget); throw error; });
+    const isHeldForSignIn = await isChatHeldForSignIn(saveTarget, response); // SillyBunny: an account that was signed out has one message for all its chats.
     if (signal?.aborted) throw signal.reason;
 
     if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         const isIntegrityError = errorData?.error === 'integrity' && !force;
         if (!isIntegrityError) {
-            toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group Chat could not be saved`);
+            // SillyBunny: this message stays until a save works and asks for no reload, which would lose the newest messages.
+            if (!isHeldForSignIn) reportUnsavedChat(saveTarget, { wouldShrink: errorData?.error === 'destructive' });
             console.error('Group chat could not be saved', response);
             if (throwOnError) {
                 throw new Error('Group chat could not be saved');
@@ -1532,6 +1544,7 @@ async function saveGroupChatImmediately({ groupId, shouldSaveGroup, force = fals
     const responseData = await response.json().catch(() => ({}));
     if (signal?.aborted) throw signal.reason;
     rememberQueuedGroupChatIntegrity(chatId, responseData?.integrity);
+    reportSavedChat(saveTarget); // SillyBunny: ends the message of an earlier failure.
     if (!isChatChanged() && typeof responseData?.integrity === 'string' && responseData.integrity) {
         chat_metadata.integrity = responseData.integrity;
     }
@@ -1652,12 +1665,12 @@ export async function renameGroupMember(oldAvatar, newAvatar, newName) {
                             if (messages[0] && Object.hasOwn(messages[0], 'chat_metadata') && messages[0].chat_metadata) {
                                 applyQueuedGroupChatIntegrity(messages[0].chat_metadata, chatId, isActiveGroupChat);
                             }
-                            const saveChatRequest = await compressRequest({
+                            // SillyBunny: the save waits for the sign-in when the account was signed out.
+                            const saveChatResponse = await fetchSave('/api/chats/group/save', () => compressRequest({
                                 method: 'POST',
                                 headers: getRequestHeaders(),
                                 body: JSON.stringify({ id: chatId, chat: [...messages] }),
-                            });
-                            const saveChatResponse = await fetch('/api/chats/group/save', saveChatRequest);
+                            }));
 
                             if (!saveChatResponse.ok) {
                                 throw new Error('Group member could not be renamed');
@@ -4482,6 +4495,7 @@ export async function getGroupPastChats(groupId) {
                 headers: getRequestHeaders(),
                 body: JSON.stringify({ id: chatId }),
             });
+            noteServerAnswer(response, getGroupChatTarget(chatId)); // SillyBunny: as in groupChatExists().
             if (response.ok) {
                 const data = await response.json();
                 chats.push(data);

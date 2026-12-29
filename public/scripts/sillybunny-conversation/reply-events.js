@@ -6,17 +6,19 @@
  * - `committed`: the reply is a pending message in the chat. A page that has the chat loaded reads it again, so that
  *   the finalizer lands it. For a chat that is not loaded the list is read again once, for the badge and the preview;
  *   the reply is landed when that chat is opened.
- * - `failed`: shown only for a failure of the model or the provider. The refusals of the server's validity rule are the
- *   queue's own silent drop, and any other reason is a text that the server worded and may hold a path, so it is
- *   never shown.
+ * - `failed`: shown, except when the user deleted what the reply was for or the reply is there already. The reason itself is
+ *   never shown, because the server can have worded it and it may hold a path.
  * - `lost`: a restart took the reply. A notice, with Regenerate when the chat still ends in the message that it answered.
  *
  * Whatever belongs to the page comes in through the arguments, so that a test drives it with a fake stream.
  */
 
+import { getPageHandle } from '../csrf-token-refresh.js';
+import { getConversationMessageRevision } from './message-identity-utils.js';
+
 const COMMITTED_REFRESH_DELAY_MS = 500;
-/** The reasons of a failed commit that say the model or the provider failed, and so are worth showing. */
-const FAILURE_REASON = /^(?:error-reply|empty-reply|no-reply|error|status-\d{3})$/;
+/** The refusals of `src/conversation-generation-commit.js` that need no message: the user deleted what the reply was for, or the reply is there already. */
+const SILENT_REASONS = new Set(['trigger-deleted', 'target-deleted', 'reply-landed', 'no-user-message', 'speaker-gone', 'missing', 'invalid-target']);
 
 const addressOf = item => ({ conversationId: item.conversation, chatId: item.chat });
 
@@ -32,9 +34,9 @@ const addressOf = item => ({ conversationId: item.conversation, chatId: item.cha
  * @param {(address: { conversationId: string, chatId: string }) => Promise<void>} parts.page.reloadChat Reads the chat again and lands the reply.
  * @param {(generationId: string) => boolean} parts.page.wasLanded
  * @param {(generationIds: string[]) => void} parts.page.acknowledge
- * @param {(notice: { item: Record<string, any>, regenerate: (() => void)|null }) => void} parts.page.showLost
+ * @param {(notice: { item: Record<string, any>, regenerate: (() => Promise<boolean>)|null }) => void} parts.page.showLost
  * @param {(item: Record<string, any>) => void} parts.page.showFailed
- * @param {(address: { conversationId: string, chatId: string }, round: { remaining: string[], started: number }|null) => void} parts.page.regenerate Queues a forced reply.
+ * @param {(address: { conversationId: string, chatId: string }, options: { round: { remaining: string[], started: number }|null, tail: string }) => boolean} parts.page.regenerate Queues a forced reply.
  * @param {() => number} [parts.now]
  */
 export function createReplyEvents({
@@ -69,7 +71,7 @@ export function createReplyEvents({
         if (source) {
             return;
         }
-        source = createSource(`/api/resumable-generations/events?${new URLSearchParams({ owner: 'conversations', page: pageId })}`);
+        source = createSource(`/api/resumable-generations/events?${new URLSearchParams({ owner: 'conversations', page: pageId, account: getPageHandle() })}`);
         const mine = source;
         source.addEventListener('message', (event) => {
             if (source !== mine) {
@@ -100,8 +102,12 @@ export function createReplyEvents({
         }, COMMITTED_REFRESH_DELAY_MS);
     }
 
-    /** Whether the user can ask again for a reply that a restart lost: the chat still ends in what it answered, and the reply did not land. */
-    async function getRegenerate(item) {
+    /**
+     * Where the chat of a lost reply ends, when the reply can be asked for again: the chat still has what it answered as its
+     * last message from the user, and the reply did not land.
+     * @returns {Promise<{ trigger: string, tail: string }|null>} The last message of the user and the last message of the chat, with their texts.
+     */
+    async function getRetryPoint(item) {
         const address = addressOf(item);
         let chat = data.chat(address);
         if (!chat) {
@@ -117,9 +123,28 @@ export function createReplyEvents({
         if (!lastUser || !triggers.includes(lastUser.id) || messages.some(message => message?.extra?.reply_token === item.token)) {
             return null;
         }
+        return { trigger: getConversationMessageRevision(lastUser), tail: getConversationMessageRevision(messages.at(-1)) };
+    }
+
+    /**
+     * The notice can be pressed long after it was raised, so the press looks at the chat again, and does nothing when it has moved on
+     * or when one of the two messages has another text.
+     * @returns {Promise<(() => Promise<boolean>)|null>} Whether the reply was asked for.
+     */
+    async function getRegenerate(item) {
+        const point = await getRetryPoint(item);
+        if (point === null) {
+            return null;
+        }
         const isGroup = data.get(item.conversation)?.kind === 'group';
         const remaining = [item.member, ...(Array.isArray(item.round) ? item.round : [])].filter(avatar => typeof avatar === 'string' && avatar);
-        return () => page.regenerate(address, isGroup && remaining.length ? { remaining, started: now() } : null);
+        return async () => {
+            const current = await getRetryPoint(item);
+            if (current?.trigger !== point.trigger || current?.tail !== point.tail) {
+                return false;
+            }
+            return page.regenerate(addressOf(item), { round: isGroup && remaining.length ? { remaining, started: now() } : null, tail: point.tail });
+        };
     }
 
     /** @returns {Promise<boolean>} Whether the reply is done with here. False for a chat that is not loaded: it is landed when it is opened. */
@@ -167,7 +192,7 @@ export function createReplyEvents({
             } else if (item.state === 'failed') {
                 if (!handled.has(item.id)) {
                     handled.add(item.id);
-                    if (item.page !== pageId && FAILURE_REASON.test(String(item.reason ?? ''))) {
+                    if (item.page !== pageId && !SILENT_REASONS.has(item.reason)) {
                         page.showFailed(item);
                     }
                 }

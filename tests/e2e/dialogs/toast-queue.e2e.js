@@ -151,17 +151,17 @@ test.describe('with a finger', () => {
             action.className = 'menu_button';
             action.textContent = 'Undo';
             body.append(action);
-            window.toastr.info(body, '', { timeOut: 700, extendedTimeOut: 700, escapeHtml: false });
+            window.toastr.info(body, '', { timeOut: 1500, extendedTimeOut: 700, escapeHtml: false });
         });
         const held = page.locator(TOAST_FORM_SELECTOR, { hasText: 'Removed' });
         await expect(held).toBeVisible();
         // The toast slides in over 300ms, and a box that is read during the slide is the one of the moving toast.
-        await expect.poll(() => held.evaluate(node => node.getAnimations().length)).toBe(0);
+        await held.evaluate(node => Promise.all(node.getAnimations().map(({ finished }) => finished)));
         const box = await held.locator('.toast-message button').boundingBox();
         const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
         const session = await page.context().newCDPSession(page);
         await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-        await page.waitForTimeout(2000);
+        await page.waitForTimeout(3000);
         await expect(held, 'the press holds the toast past its timeout').toBeVisible();
         await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await expect(held, 'it goes once the press ends').toHaveCount(0, { timeout: 4000 });

@@ -32,6 +32,8 @@ await jest.unstable_mockModule('../../../public/scripts/events.js', () => ({
 await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => ({ selected_group: null }));
 await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ power_user: powerUser }));
 await jest.unstable_mockModule('../../../public/scripts/RossAscends-mods.js', () => ({ autoFitSendTextAreaDebounced }));
+const reportClosedEdit = jest.fn();
+await jest.unstable_mockModule('../../../public/scripts/server-generations.js', () => ({ reportClosedEdit }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-temporary-chat-state.js', () => ({ isTemporaryChat: () => app.temporary }));
 await jest.unstable_mockModule('../../../public/scripts/user.js', () => ({ getCurrentUserHandle: () => app.account }));
 await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({
@@ -459,6 +461,19 @@ describe('an unsaved message edit', () => {
 
         expect(messageEdit).not.toHaveBeenCalled();
         expect(storedDrafts()).toEqual([]);
+        expect(reportClosedEdit).not.toHaveBeenCalled();
+    });
+
+    test('is reported with its text, once, when a reply has replaced its message', async () => {
+        await openChat('Chat A', { messages: [greeting, userNods, reisenNods] });
+        await editMessage(2, '*nods twice*');
+        await reload();
+
+        await openChat('Chat A', { messages: [greeting, userNods, { ...reisenNods, mes: '*a longer reply*' }] });
+        await openChat('Chat A', { messages: [greeting, userNods, { ...reisenNods, mes: '*a longer reply*' }] });
+
+        expect(reportClosedEdit.mock.calls).toEqual([[{ mesId: expect.any(Number), identity: expect.any(String), text: '*nods twice*' }]]);
+        expect(messageEdit).not.toHaveBeenCalled();
     });
 
     test('is dropped when the user deletes its message, and kept when another one goes', async () => {

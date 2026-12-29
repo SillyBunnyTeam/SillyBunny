@@ -136,6 +136,8 @@ let initialized = false;
  * @property {number} urgency The place of a notification that waits: critical, then `priority: 'high'`, then the rest.
  * @property {boolean} routine An info or success message that asks for nothing and leaves by itself.
  * @property {boolean} critical An error or a warning that the caller made stay with a timeOut of 0.
+ * @property {number|undefined} raisedAt When it happened, for a message that the server kept until now. It goes into the list at
+ *     that time and shows no banner.
  * @property {boolean} persistent The caller made it stay with a timeOut of 0.
  * @property {boolean} work It stands for work that runs, which only its caller ends.
  * @property {boolean} canDismiss Nobody knows whether its caller ends it, because an extension or a script of the user made it.
@@ -967,6 +969,7 @@ function toastEntry(type, message, said, effective, optionsOverride, high, { $to
         state: WAITING,
         high,
         urgency: critical ? 2 : Number(effective.priority === 'high'),
+        raisedAt: effective.raisedAt,
         // A caller can add a button to its card after the call.
         get routine() {
             return isRoutine(type, element, effective);
@@ -1050,7 +1053,10 @@ function present(entry) {
         return;
     }
     if ((entry.work || entry.form === NOTIFICATION_FORM) && !notificationStore.allowsBanner(entry)) {
-        announceMessage(entry.element);
+        // What the server kept is not news.
+        if (entry.raisedAt === undefined) {
+            announceMessage(entry.element);
+        }
         moveToCentre(entry);
         return;
     }
@@ -1083,7 +1089,7 @@ function present(entry) {
  */
 function presentNotification(entry) {
     const queue = queues[NOTIFICATION_FORM];
-    if (!entry.critical && placesIn(queue).length >= MAX_BANNERS_IN_QUEUE) {
+    if (entry.raisedAt !== undefined || (!entry.critical && placesIn(queue).length >= MAX_BANNERS_IN_QUEUE)) {
         moveToCentre(entry);
         return;
     }

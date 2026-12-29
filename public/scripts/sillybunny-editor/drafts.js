@@ -2,6 +2,8 @@
 // localStorage envelope ({ v: 1, ts, snapshot }) and its parsing; timing,
 // recovery UI, and key strategy belong to the session and each editor.
 
+import { noteDraftWrite } from '../sillybunny-request-errors.js';
+
 /**
  * @typedef {object} EditorDraft
  * @property {number} v  Envelope version
@@ -46,8 +48,10 @@ export function createEditorDraftStore(config) {
     function write(entityId, snapshot) {
         try {
             getStorage().setItem(keyFor(entityId), JSON.stringify({ v: 1, ts: now(), snapshot }));
+            noteDraftWrite('local', true);
         } catch (error) {
             console.warn('[sb-editor] Failed to write draft', error);
+            noteDraftWrite('local', false);
         }
     }
 

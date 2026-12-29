@@ -23,8 +23,8 @@ async function makeRuntime({ api = 'novel', settle = async () => 'claimed' } = {
         calls.push(['request', init.signal]);
         return { ok: true, json: async () => ({ output: 'New prose.' }) };
     });
-    const registerGenerationCommitPlan = jest.fn((signal, plan) => {
-        calls.push(['register', signal, plan]);
+    const registerGenerationCommitPlan = jest.fn((signal, plan, onSent) => {
+        calls.push(['register', signal, plan, onSent]);
     });
     const settleGenerationCommit = jest.fn(async (signal) => {
         calls.push(['settle', signal]);
@@ -112,6 +112,17 @@ describe('generateRawData() with the commit plan of a conversation reply', () =>
 
         expect(calls.filter(([step]) => step === 'settle')).toEqual([]);
         expect(calls.filter(([step]) => step === 'register').every(([, , plan]) => plan === null)).toBe(true);
+    });
+
+    test.each(['novel', 'openai', 'koboldhorde'])('gives the request of %s what to call when it has left, also without a plan', async (api) => {
+        const { script, calls } = await makeRuntime({ api });
+        const onSent = () => {};
+
+        await script.generateRawData({ prompt: 'hello', api, commit: { plan: null, state: null, onSent } });
+
+        const [[, registeredOn, , listener], [, requestedWith]] = calls;
+        expect(listener).toBe(onSent);
+        expect(registeredOn).toBe(requestedWith);
     });
 
     test('leaves the state empty for AI Horde, which has no server commit, where the claim answers nothing', async () => {

@@ -1,6 +1,6 @@
 import {
     createWorldInfoEntry, deleteWIOriginalDataValue, deleteWorldInfoEntry, duplicateWorldInfoEntry,
-    getWorldInfoDisplayEntries, getWorldInfoEditorState, moveWorldInfoEntry, refreshWorldInfoEditor,
+    getWorldInfoDisplayEntries, getWorldInfoEditorState, moveWorldInfoEntry, openWorldInfoEditor, refreshWorldInfoEditor,
     saveWorldInfo, setWIOriginalDataValue, setWorldInfoEditorAdapter, SORT_ORDER_KEY, worldInfoFilter, world_names, world_info,
 } from './world-info.js';
 import { characters } from '../script.js';
@@ -32,6 +32,7 @@ import { objectNavigation } from './sillybunny-editor/object-navigation.js';
 import {
     duplicate, move, remove, reorder, setEnabled, entryBadge, entryKeyPreview, entryStrategy, entryTitle,
 } from './sillybunny-world-info-model.js';
+import { raiseNotice, withdrawNotice } from './sillybunny-request-errors.js';
 import { mountWorldInfoSettings } from './sillybunny-world-info-settings.js';
 import { mountWorldInfoEntry, worldInfoDraftKey } from './sillybunny-world-info-entry.js';
 
@@ -190,7 +191,27 @@ export function createWorldInfoDeps() {
         duplicateEntry: duplicateWorldInfoEntry,
         deleteEntry: deleteWorldInfoEntry,
         moveEntry: moveWorldInfoEntry,
+        reportUnsaved: reportUnsavedLorebook,
     };
+}
+
+const saveNoticeOf = name => `world-info-save:${name}`;
+
+/** The user can have opened another lorebook by the time that a save fails, so the message names its own and opens it. */
+function reportUnsavedLorebook(name) {
+    if (!world_names.includes(name)) {
+        return;
+    }
+    raiseNotice(saveNoticeOf(name), {
+        type: 'error',
+        title: t`World Info could not be saved`,
+        text: t`Check the entries in “${name}”, then save again`,
+        onclick: () => openWorldInfoEditor(name),
+    });
+}
+
+for (const type of [event_types.WORLDINFO_UPDATED, event_types.WORLDINFO_RENAMED, event_types.WORLDINFO_DELETED]) {
+    eventSource.on(type, name => withdrawNotice(saveNoticeOf(name)));
 }
 
 function updateBookDrafts(oldName, newName) {
@@ -407,12 +428,6 @@ export function mountWorldInfoEditor(container) {
         menuTrigger = null;
     }
 
-    function committed(result) {
-        if (result.ok) return true;
-        globalThis.toastr?.error(t`World Info save failed`);
-        return false;
-    }
-
     function openBookMenu(trigger) {
         const action = (label, glyph, id, danger = false) => menuItem(label, glyph, () => clickTransport(id), danger, !state.data);
         menu(trigger, state.name ?? t`World Info`, [
@@ -490,7 +505,7 @@ export function mountWorldInfoEditor(container) {
 
     async function finishListMutation(data, result, navigation = navigation_option.previous) {
         if (state.data !== data || destroyed) return;
-        if (committed(result)) {
+        if (result.ok) {
             await refreshWorldInfoEditor(navigation, false);
             return;
         }

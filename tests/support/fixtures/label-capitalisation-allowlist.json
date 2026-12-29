@@ -51,5 +51,11 @@
         "text": "Set starting text for replies and adjust continuation prefill.",
         "role": "caption",
         "reason": "Existing wording that moved unchanged out of `openai.js`, where the rule skipped it as upstream-origin text. Rewording it is for the maintainers."
+    },
+    {
+        "file": "public/scripts/sillybunny-server-tools.js",
+        "text": "Check for updates",
+        "role": "row title",
+        "reason": "The maintainer's own wording for this switch, which they approved with its caption (notification centre, row 43)."
     }
 ]

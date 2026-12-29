@@ -98,6 +98,8 @@ const loaded = await importScriptModule({
         },
         'scripts/sillybunny-request-errors.js': base => ({
             ...base,
+            raiseNotice: jest.fn(),
+            withdrawNotice: jest.fn(),
             createFailedResponseError: jest.fn(async () => new Error('Request failed')),
             getFailureStatus: jest.fn(() => 500),
             getRequestErrorNotice: jest.fn(() => null),

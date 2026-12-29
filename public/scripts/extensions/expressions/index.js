@@ -20,6 +20,8 @@ import { Popup, POPUP_RESULT } from '../../popup.js';
 import { adoptExpressionsSettings } from '../../sillybunny-editor/adapters/utility-dialogs.js'; // SillyBunny: the page's loose controls are shared rows.
 import { confirmVerb } from '../../sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { t } from '../../i18n.js';
+import { openExtensionSettings } from '../../sillybunny-home/shell-targets.js'; // SillyBunny: the message of generated sprites opens the settings.
+import { raiseNotice } from '../../sillybunny-request-errors.js'; // SillyBunny: that message stays in the notification centre.
 import { removeReasoningFromString } from '../../reasoning.js';
 import {
     DEFAULT_EXPRESSION_SPRITE_PROMPT,
@@ -2029,7 +2031,8 @@ async function onClickGenerateMissingSprites(event) {
         }
 
         if (generatedCount > 0) {
-            toastr.success(t`Generated ${generatedCount} expression sprite(s)`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
+            // SillyBunny: a job can take many minutes, and a click opens the settings, so the notification centre keeps the result.
+            raiseNotice('generated-sprites', { type: 'success', title: t`Sprite generation`, text: t`Generated ${generatedCount} expression sprite(s)`, onclick: () => openExtensionSettings('.expression_settings') });
         }
 
         if (failedCount > 0) {
@@ -3249,6 +3252,8 @@ async function onClickExpressionUploadPackButton() {
         // Only show success message if at least one image was uploaded
         if (count) {
             toastr.success(`Uploaded ${count} image(s) for ${name}`);
+        } else if (count === 0) {
+            toastr.warning(t`No images were found in the sprite pack`); // SillyBunny: the server took the pack and used nothing of it.
         }
 
         // Reset the input

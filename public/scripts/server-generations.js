@@ -13,8 +13,10 @@ import {
     characters,
     chat,
     cleanUpMessage,
+    deleteLastMessage,
     event_types,
     eventSource,
+    Generate,
     getCurrentChatId,
     getGeneratingApi,
     getGeneratingModel,
@@ -24,26 +26,41 @@ import {
     main_api,
     messageEdit,
     name2,
+    online_status,
+    openCharacterChat,
     reloadCurrentChat,
     saveChatConditional,
+    selectCharacterById,
     setEditedMessageId,
+    setSendButtonState,
     swipe,
     this_chid,
     updateMessageBlock,
     updateMessageTokenAccounting,
 } from '../script.js';
 import { SWIPE_DIRECTION } from './constants.js';
-import { getGroupRoundRemaining, group_generation_id, resumeGroupRound, selected_group } from './group-chats.js';
-import { GENERATION_COMMIT_PLAN_VERSION, getMessageIdentity, hashCommitText } from './generation-commit-plan.js';
+import { getGroupRoundRemaining, group_generation_id, groups, openGroupById, openGroupChat, resumeGroupRound, selected_group } from './group-chats.js';
+import { getKnownChatName } from './chat-label.js';
+import { getPageHandle } from './csrf-token-refresh.js';
+import { GENERATION_COMMIT_PLAN_VERSION, GENERATION_PLACEHOLDER_KEY, getMessageIdentity, hashCommitText } from './generation-commit-plan.js';
 import { t } from './i18n.js';
 import { getCurrentReasoningEffort } from './openai.js';
 import { parseAutoReasoningFromString, parseReasoningInSwipes } from './reasoning.js';
+import { notifyNotConnected } from './sillybunny-connection-notices.js';
+import { confirmActiveEditorLeave } from './sillybunny-editor/navigation.js';
+import { describeFailedReply, followNotificationStore, hasNotice, raiseNotice, settleNotices, withdrawNotice, withdrawNotices } from './sillybunny-request-errors.js';
+import { leaveTemporaryChat } from './sillybunny-temporary-chat.js';
 import { isTemporaryChat } from './sillybunny-temporary-chat-state.js';
-import { getActiveGenerationIds, onActiveGenerationsChange, onServerOwnedReplyMissing, pageId } from './resumable-generation.js';
+import { notificationStore } from './sillybunny-toast-motion.js';
+import { forgetLeftReply, getActiveGenerationIds, getLeftReplies, onActiveGenerationsChange, onServerOwnedReplyMissing, pageId } from './resumable-generation.js';
+import { trimSpaces } from './utils.js';
 
 const EVENTS_URL = '/api/resumable-generations/events';
 const ACKNOWLEDGE_URL = '/api/resumable-generations/acknowledge';
 const CANCEL_URL = '/api/resumable-generations/cancel';
+const OUTCOME_URL = '/api/resumable-generations/outcome';
+/** How often the page asks about a reply that a reload left to the server. */
+const OUTCOME_INTERVAL_MS = 5000;
 /** How often a reply that arrived during a live generation checks whether it can load yet. */
 const IDLE_CHECK_INTERVAL_MS = 1000;
 /** Generation types whose reply becomes a chat message the server can place. */
@@ -57,7 +74,7 @@ let chatEvents = null;
 let idleTimer = null;
 /** Chat the watcher is following; a chat switch makes older events stale. */
 let watchedChatKey = '';
-/** @type {{ chat: { avatar?: string, group?: string }, file: string }|null} Open chat, once its server-written replies are finished */
+/** @type {ChatTarget|null} Open chat, once its server-written replies are finished */
 let watchedTarget = null;
 /** Ids of committed replies the scheduled reload is for. */
 const pendingReloadIds = new Set();
@@ -69,9 +86,10 @@ let runningToast = null;
 const loadedCommitIds = new Set();
 /** Ids whose outcome this page already showed; the server can repeat them until the acknowledgement lands. */
 const shownIds = new Set();
+/** @typedef {{ chat: { avatar?: string, group?: string }, file: string }} ChatTarget Where a chat lives on disk */
 
 /**
- * @returns {{ chat: { avatar?: string, group?: string }, file: string }|null} Where the open chat lives on disk
+ * @returns {ChatTarget|null} The open chat
  */
 function getOpenChatTarget() {
     // A temporary chat has no file, so the server has nothing to commit a reply to or to watch.
@@ -90,11 +108,17 @@ function getOpenChatTarget() {
 }
 
 /**
- * @param {{ chat: { avatar?: string, group?: string }, file: string }} target Open chat
+ * @param {ChatTarget} target
  * @returns {string}
  */
-function getTargetKey(target) {
+export function getTargetKey(target) {
     return JSON.stringify([target.chat.avatar ?? '', target.chat.group ?? '', target.file]);
+}
+
+/** Whether a chat is on screen. A temporary chat hides the saved one of its character. @param {ChatTarget} target */
+export function isOpenChat(target) {
+    const open = getOpenChatTarget();
+    return open !== null && getTargetKey(open) === getTargetKey(target);
 }
 
 /**
@@ -266,9 +290,16 @@ function showRunningToast(ids) {
     runningToast = toastr.info(content, t`Reply in progress`, { timeOut: 0, extendedTimeOut: 0, tapToDismiss: false, escapeHtml: false });
 }
 
+/** What a retry adds to or replaces: the end of the open chat, with the text and the swipes that an identity leaves out. */
+function describeChatEnd() {
+    const last = chat[chat.length - 1];
+    return JSON.stringify([chat.length, getMessageIdentity(last), last?.mes, last?.swipe_id, last?.swipes?.length]);
+}
+
 /**
- * The same action the user would take by hand to get a lost reply again, if the chat still ends
- * where that reply would have gone.
+ * What asks for a lost reply again in the open chat, which has to be the chat of the reply, while that chat still ends where the
+ * reply would have gone. It takes nothing from the message box and removes nothing that the user has read: only the unfinished
+ * reply itself, which a save during its stream can have put on disk, makes room for the new one.
  * @param {any} item Lost generation, as listed by the server
  * @returns {(() => unknown)|null}
  */
@@ -278,53 +309,274 @@ function getLostReplyRetry(item) {
     if (!last) {
         return null;
     }
-    // A save during the stream may have put the unfinished reply on disk.
-    const isOwnPlaceholder = !last.is_user && Boolean(item.started) && last.gen_started === item.started;
+    const isUnfinishedReply = !last.is_user && Boolean(item.started) && last.extra?.[GENERATION_PLACEHOLDER_KEY] === item.started;
     const identity = getMessageIdentity(last);
 
     if (item.kind === 'append') {
-        if (selected_group && item.member && chat.length === item.index && identity === item.anchor) {
-            return () => resumeGroupRound([item.member, ...(Array.isArray(item.round) ? item.round : [])]);
+        const isNext = chat.length === item.index && identity === item.anchor;
+        if (!isNext && !(isUnfinishedReply && lastIndex === item.index)) {
+            return null;
         }
-        if (isOwnPlaceholder || (chat.length === item.index && identity === item.anchor)) {
-            // Regenerating onto a user message generates a new reply instead.
-            return () => $('#option_regenerate').trigger('click');
+        if (selected_group) {
+            const speakers = [item.member, ...(Array.isArray(item.round) ? item.round : [])];
+            return item.member ? async () => {
+                if (isUnfinishedReply) {
+                    await deleteLastMessage();
+                }
+                return resumeGroupRound(speakers);
+            } : null;
         }
-        return null;
+        // Regenerate removes the last reply, so it is only for the unfinished one.
+        return () => generateAgain(isUnfinishedReply ? 'regenerate' : 'normal');
     }
-    if (lastIndex !== item.index || !(isOwnPlaceholder || identity === item.target)) {
+    if (lastIndex !== item.index || !(isUnfinishedReply || identity === item.target)) {
         return null;
     }
     if (item.kind === 'swipe') {
         return () => swipe(null, SWIPE_DIRECTION.RIGHT, { forceMesId: lastIndex, forceSwipeId: last.swipes?.length ?? 1, message: last });
     }
-    return () => $('#option_continue').trigger('click');
+    return () => generateAgain('continue');
+}
+
+/** @param {'normal'|'regenerate'|'continue'} type */
+function generateAgain(type) {
+    setSendButtonState(true);
+    return Generate(type, { suppressUserMessage: true });
 }
 
 /**
- * @param {any} item Generation a server restart lost
+ * @param {ChatTarget} target
+ * @returns {Promise<boolean>} Whether the chat is still there. A request without an answer throws.
  */
-function showLostToast(item) {
-    const retry = getLostReplyRetry(item);
-    const content = $('<div></div>').append($('<div></div>').text(retry
-        ? t`The server restarted while a reply for this chat was being written, so the reply was lost.`
-        : t`The server restarted while a reply for this chat was being written, so the reply was lost. The chat has changed since, so it cannot be regenerated in place.`));
-    /** @type {JQuery<HTMLElement>|null} */
-    let toast = null;
-    if (retry) {
-        content.append($('<a href="javascript:void(0)"></a>').text(t`Regenerate`).on('click', (event) => {
-            event.stopPropagation();
-            if (toast) {
-                toastr.clear(toast);
-            }
-            if (isGenerating()) {
-                toastr.warning(t`Wait for the current reply to finish, then regenerate`);
-                return;
-            }
-            retry();
-        }));
+async function hasChat({ chat: { avatar, group }, file }) {
+    if (group) {
+        return Boolean(groups.find(({ id }) => String(id) === group)?.chats.includes(file));
     }
-    toast = toastr.warning(content, t`Reply lost`, { timeOut: 0, extendedTimeOut: 0, tapToDismiss: !retry, closeButton: true, escapeHtml: false });
+    if (!characters.some(character => character.avatar === avatar)) {
+        return false;
+    }
+    const response = await post('/api/characters/chats', { avatar_url: avatar, file_name: file, simple: true });
+    if (!response.ok) {
+        throw new Error(`Could not look for the chat (${response.status})`);
+    }
+    return Object.values(await response.json()).some(entry => entry?.file_name === `${file}.jsonl`);
+}
+
+/**
+ * Opens a Roleplay chat and shows it, wherever the user is in the app. An open editor with changes and a temporary chat ask first,
+ * before anything has changed. The notices of a chat that is gone end here.
+ * @param {ChatTarget} target
+ * @returns {Promise<boolean|null>} Whether it is the open chat now. It is not when the user stays where they are or goes elsewhere
+ * meanwhile, while a reply is written, or when the chat does not load. Null when the chat is gone.
+ */
+export async function openRoleplayChat(target) {
+    const { chat: { avatar, group }, file } = target;
+    const isOpen = () => isOpenChat(target);
+    const getPlace = () => JSON.stringify([selected_group, characters[this_chid]?.avatar, getCurrentChatId()]);
+    const placeOfPress = getPlace();
+    const isThere = isOpen() || await hasChat(target).catch((error) => {
+        console.warn('Could not look for the chat of a notification:', error);
+    });
+    if (!isThere) {
+        if (isThere === false) {
+            console.warn('The chat of a notification is gone:', target);
+            forgetChat(target);
+        }
+        toastr.warning(t`Failed to open recent chat. See console for details.`);
+        return isThere === false ? null : false;
+    }
+    if (getPlace() !== placeOfPress) {
+        return false;
+    }
+    if (!await confirmActiveEditorLeave() || (!isOpen() && !await leaveTemporaryChat()) || isGenerating()) {
+        return false;
+    }
+    if (!isOpen()) {
+        const isOwnerOpen = group ? String(selected_group) === group : !selected_group && characters[this_chid]?.avatar === avatar;
+        if (!isOwnerOpen) {
+            const isSelected = group
+                ? await openGroupById(group, { switchMenu: false })
+                : await selectCharacterById(characters.findIndex(character => character.avatar === avatar), { switchMenu: false });
+            if (!isSelected) {
+                return false;
+            }
+        }
+        if (!isOpen()) {
+            await (group ? openGroupChat(group, file) : openCharacterChat(file));
+        }
+    }
+    if (!isOpen()) {
+        return false;
+    }
+    globalThis.SillyBunnyShell?.showChat?.();
+    return true;
+}
+
+/** Ends the notices of a chat that was renamed or deleted, because their actions name it. @param {ChatTarget} target */
+function forgetChat(target) {
+    const key = getTargetKey(target);
+    withdrawNotices(({ chat: owner }) => owner !== undefined && getTargetKey(owner) === key);
+}
+
+/** The event of a deleted chat gives only its file name, which chats of other characters can share. */
+async function forgetDeletedChats(file) {
+    const targets = new Map();
+    withdrawNotices(({ chat: owner }) => {
+        if (owner?.chat.avatar && owner.file === file) {
+            targets.set(getTargetKey(owner), owner);
+        }
+        return false;
+    });
+    for (const target of targets.values()) {
+        if (!await hasChat(target)) {
+            forgetChat(target);
+        }
+    }
+}
+
+/**
+ * What the user knows a Roleplay chat by, also while another one is open.
+ * @param {ChatTarget} target
+ * @returns {string}
+ */
+export function getChatName({ chat: { avatar, group }, file }) {
+    const owner = group ? groups.find(({ id }) => String(id) === group) : characters.find(character => character.avatar === avatar);
+    return getKnownChatName(file, owner?.name);
+}
+
+/**
+ * The open chat for a message about it, which the user can read after another chat was opened. A temporary chat has one too.
+ * @returns {{ key: string, name: string, chat: ChatTarget }} `key` is its own for each chat. Two chats of one character can have the same name.
+ */
+export function describeOpenChat() {
+    const chatOwner = selected_group ? { group: String(selected_group) } : { avatar: characters[this_chid]?.avatar };
+    const target = { chat: chatOwner, file: String(getCurrentChatId() ?? '') };
+    return { key: getTargetKey(target), name: getChatName(target), chat: target };
+}
+
+/** @param {any} item Generation that ended without a reply in the chat @param {ChatTarget} target Its chat */
+function showFailedNotice({ reason }, target) {
+    const title = t`Reply in “${getChatName(target)}” was not added`;
+    const options = { about: `failed-reply:${getTargetKey(target)}` };
+    if (CHAT_CHANGED_REASONS.has(reason)) {
+        toastr.warning(t`The chat changed in the meantime`, title, options);
+    } else {
+        toastr.error(describeFailedReply(reason), title, options);
+    }
+}
+
+/**
+ * The message can be pressed long after it was raised, with another chat open and the chat of the reply changed. It ends as soon
+ * as that chat no longer ends the way it did, and a press opens that chat and compares again.
+ * @param {any} item Generation a server restart lost
+ * @param {ChatTarget} target Its chat, which is open now
+ */
+function showLostNotice(item, target) {
+    const key = `lost-reply:${item.id}`;
+    const end = describeChatEnd();
+    const canRetry = getLostReplyRetry(item) !== null;
+    raiseNotice(key, {
+        type: 'warning',
+        title: t`Reply in “${getChatName(target)}” was lost`,
+        text: t`The server restarted before the reply was finished`,
+        button: canRetry ? { label: t`Regenerate`, run: () => regenerateLostReply(item, target, key) } : undefined,
+        staysAfterButton: canRetry,
+        chat: target,
+        holds: canRetry ? () => !isOpenChat(target) || describeChatEnd() === end : undefined,
+    });
+}
+
+/** The notice stays until the reply is asked for, so that a press at the wrong time costs nothing. */
+async function regenerateLostReply(item, target, key) {
+    if (isGenerating()) {
+        toastr.warning(t`Wait for the current reply to finish, then regenerate`);
+        return;
+    }
+    if (online_status === 'no_connection') {
+        notifyNotConnected();
+        return;
+    }
+    if (!await openRoleplayChat(target)) {
+        return;
+    }
+    settleNotices();
+    const retry = hasNotice(key) ? getLostReplyRetry(item) : null;
+    if (!retry || isGenerating()) {
+        return;
+    }
+    if (item.kind !== 'append' && document.getElementById('curEditTextarea')) {
+        toastr.warning(t`Finish the edit before starting a generation.`, t`You cannot regenerate the message you are editing.`);
+        return;
+    }
+    withdrawNotice(key);
+    await retry();
+}
+
+/**
+ * Tells the user that the text of a message edit was not saved and is no longer on screen. The page keeps it until the user has
+ * copied it or dismisses the message. The reload that closes an edit and the draft of that edit both report it, and each edit has
+ * a message of its own, because it holds the only copy of its text.
+ * @param {{ mesId: number, identity: string|null, text: string }} edit The message as it was when the edit was opened
+ */
+export function reportClosedEdit({ mesId, identity, text }) {
+    const { key: chatKey, name: chatName } = describeOpenChat();
+    const key = `closed-edit:${hashCommitText(JSON.stringify([chatKey, mesId, identity, text]))}`;
+    if (hasNotice(key)) {
+        return;
+    }
+    raiseNotice(key, {
+        type: 'warning',
+        title: t`Your message edit in “${chatName}” was closed`,
+        text: t`A new reply replaced the message before your edit was saved`,
+        critical: true,
+        button: { label: t`Show Text`, run: () => showClosedEdit(text, () => withdrawNotice(key)) },
+        staysAfterButton: true,
+    });
+}
+
+/** @param {HTMLTextAreaElement} input It holds the text, and the older way to copy takes what is selected. @returns {Promise<boolean>} Whether the clipboard has it. */
+async function copyFrom(input) {
+    try {
+        await navigator.clipboard.writeText(input.value);
+        return true;
+    } catch {
+        // No permission, or a page without HTTPS, where the browser has no clipboard API.
+        input.focus();
+        input.select();
+        return document.execCommand('copy');
+    }
+}
+
+async function showClosedEdit(text, onCopied) {
+    const [{ openDialog }, { createEntryRow, createPrefGroup }] = await Promise.all([
+        import('./sillybunny-editor/dialog.js'),
+        import('./sillybunny-editor/rows.js'),
+    ]);
+    const input = document.createElement('textarea');
+    input.readOnly = true;
+    input.rows = 8;
+    const row = createEntryRow({ label: t`Message`, field: 'closed-edit', input, value: text });
+    let isCopied = false;
+    await openDialog({
+        title: t`Unsaved Text`,
+        content: createPrefGroup({ field: 'closed-edit', rows: [row] }).section,
+        responses: { cancel: { label: t`Close` }, affirmative: { id: 'copy', label: t`Copy` } },
+        initialFocus: () => input,
+        // Copy closes the window only once the clipboard has the text. Until then the user can take it from the field.
+        canClose: async (reason) => {
+            if (reason !== 'affirmative') {
+                return true;
+            }
+            isCopied = await copyFrom(input);
+            if (!isCopied) {
+                toastr.warning(t`Could not copy message text`);
+            }
+            return isCopied;
+        },
+    }).closed;
+    if (isCopied) {
+        onCopied();
+    }
 }
 
 /**
@@ -357,7 +609,7 @@ function reloadWhenIdle(chatKey, ids = []) {
 }
 
 /**
- * @returns {{ mesId: number, identity: string|null, text: string }|null} The message edit open on
+ * @returns {{ mesId: number, identity: string|null, text: string, isChanged: boolean }|null} The message edit open on
  * this page, with its unsaved text
  */
 function captureOpenEdit() {
@@ -366,7 +618,7 @@ function captureOpenEdit() {
     if (typeof textarea?.value !== 'string' || !Number.isInteger(mesId) || !chat[mesId]) {
         return null;
     }
-    return { mesId, identity: getMessageIdentity(chat[mesId]), text: textarea.value };
+    return { mesId, identity: getMessageIdentity(chat[mesId]), text: textarea.value, isChanged: textarea.value !== trimSpaces(chat[mesId].mes ?? '') };
 }
 
 /**
@@ -381,7 +633,9 @@ async function restoreOpenEdit(edit) {
     // The reload removed the editor, but not the id of the message it was editing.
     setEditedMessageId(undefined);
     if (getMessageIdentity(chat[edit.mesId]) !== edit.identity) {
-        console.warn('A server-written reply changed the message being edited, so its edit was closed.');
+        if (edit.isChanged) {
+            reportClosedEdit(edit);
+        }
         return;
     }
     await messageEdit(edit.mesId);
@@ -430,11 +684,9 @@ function onPendingGenerations(chatKey, pending) {
     for (const item of outcomes) {
         shownIds.add(item.id);
         if (item.state === 'lost') {
-            showLostToast(item);
-        } else if (CHAT_CHANGED_REASONS.has(item.reason)) {
-            toastr.warning(t`A reply generated while this chat was closed was not added, because the chat changed in the meantime`, t`Reply discarded`);
+            showLostNotice(item, watchedTarget);
         } else {
-            toastr.error(t`A reply generated while this chat was closed failed and was not added`, t`Reply failed`);
+            showFailedNotice(item, watchedTarget);
         }
     }
     acknowledge(outcomes.map(item => item.id));
@@ -496,11 +748,11 @@ function syncChatEvents() {
 }
 
 /**
- * @param {{ chat: { avatar?: string, group?: string }, file: string }} target Open chat
+ * @param {ChatTarget} target Open chat
  * @param {string} chatKey Its key
  */
 function openChatEvents(target, chatKey) {
-    const query = new URLSearchParams({ ...target.chat, file: target.file, page: pageId });
+    const query = new URLSearchParams({ ...target.chat, file: target.file, page: pageId, account: getPageHandle() });
     chatEvents = new EventSource(`${EVENTS_URL}?${query}`);
     chatEvents.addEventListener('message', (event) => {
         try {
@@ -538,11 +790,55 @@ async function onChatChanged() {
     }
 }
 
+/**
+ * Shows a reply that the page before this one left to the server, once it is in its chat. The server sends no notification
+ * when a page has that chat open, because the reply then shows there.
+ * @param {{ id: string, until: number }} reply
+ */
+async function announceLeftReply({ id, until }) {
+    while (Date.now() < until) {
+        await new Promise(resolve => setTimeout(resolve, OUTCOME_INTERVAL_MS));
+        const response = await post(OUTCOME_URL, { id }).catch(() => null);
+        // Only the server's own answer about the reply ends this. It gives none while it cannot be reached or nobody is signed in.
+        const isKnown = response?.ok ?? false;
+        if (!isKnown && response?.status !== 404) {
+            continue;
+        }
+        const { isRunning, notification } = isKnown ? await response.json() : { isRunning: false, notification: null };
+        if (isRunning) {
+            continue;
+        }
+        forgetLeftReply(id);
+        if (notification) {
+            const { showServerNotification } = await import('./sillybunny-server-notifications.js');
+            showServerNotification(notification, { banner: true });
+        }
+        return;
+    }
+}
+
 export function initServerGenerations() {
     eventSource.on(event_types.CHAT_CHANGED, () => {
         onChatChanged().catch(error => console.warn('Could not check server-side generations:', error));
     });
+    followNotificationStore(notificationStore);
+    for (const type of [event_types.CHAT_CHANGED, event_types.MESSAGE_SENT, event_types.MESSAGE_RECEIVED, event_types.MESSAGE_DELETED, event_types.MESSAGE_EDITED, event_types.MESSAGE_UPDATED, event_types.MESSAGE_SWIPED, event_types.MESSAGE_SWIPE_DELETED]) {
+        eventSource.on(type, settleNotices);
+    }
+    eventSource.on(event_types.CHAT_DELETED, file => forgetDeletedChats(file).catch(error => console.warn('Could not settle the notifications of a deleted chat:', error)));
+    eventSource.on(event_types.GROUP_CHAT_DELETED, file => withdrawNotices(({ chat: owner }) => Boolean(owner?.chat.group) && owner?.file === file));
+    eventSource.on(event_types.CHAT_RENAMED, ({ avatarId, groupId, oldFileName }) => forgetChat({
+        chat: groupId ? { group: String(groupId) } : { avatar: avatarId },
+        file: oldFileName.replace(/\.jsonl$/, ''),
+    }));
+    eventSource.on(event_types.CHARACTER_DELETED, ({ character }) => withdrawNotices(({ chat: owner }) => Boolean(owner?.chat.avatar) && owner?.chat.avatar === character?.avatar));
+    eventSource.on(event_types.CHARACTER_RENAMED, oldAvatar => withdrawNotices(({ chat: owner }) => owner?.chat.avatar === oldAvatar));
     document.addEventListener('visibilitychange', syncChatEvents);
     onActiveGenerationsChange(syncChatEvents);
     onServerOwnedReplyMissing(onReplyMissing);
+    eventSource.once(event_types.APP_READY, () => {
+        for (const reply of getLeftReplies()) {
+            announceLeftReply(reply).catch(error => console.warn('Could not announce a server-written reply:', error));
+        }
+    });
 }

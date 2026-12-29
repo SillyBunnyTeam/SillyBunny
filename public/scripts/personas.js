@@ -67,6 +67,7 @@ import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: nam
 import { t } from './i18n.js';
 // SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
 import { importOrReport } from './deferred-module.js';
+import { noteServerAnswer } from './sillybunny-request-errors.js'; // SillyBunny: what an answer says beside its body.
 import { openWorldInfoEditor, world_info, world_names } from './world-info.js';
 import { renderTemplateAsync } from './templates.js';
 import { saveMetadataDebounced } from './extensions.js';
@@ -1681,6 +1682,7 @@ async function deletePersona(avatarId, { silent = false } = {}) {
 
     if (request.ok) {
         console.log(`Deleted avatar ${avatarId}`);
+        noteServerAnswer(request, { id: avatarId, name }); // SillyBunny: the server says when conversations are still there.
         delete power_user.personas[avatarId];
         delete power_user.persona_descriptions[avatarId];
         const appendixMetadata = getLegacyPersonaAppendicesMetadata();
@@ -2435,7 +2437,7 @@ async function onPersonasRestoreInput(e) {
     }
 
     if (warnings.length) {
-        toastr.success(t`Personas restored with warnings. Check console for details.`, t`Persona Management`);
+        toastr.warning(t`Personas restored with warnings. Check console for details.`, t`Persona Management`); // SillyBunny: a part was skipped, so the notification centre keeps it.
         console.warn(`PERSONA RESTORE REPORT\n====================\n${warnings.join('\n')}`);
     } else {
         toastr.success(t`Personas restored successfully.`, t`Persona Management`);
@@ -3588,9 +3590,10 @@ export function projectActivePersona() {
     $('#persona_lore_button').toggleClass('world_set', !!power_user.persona_description_lorebook);
 }
 
-export async function savePersonaSettingsNow() {
+/** @param {{ onFailureShown?: () => void }} [options] SillyBunny: runs when the save failed and a message has said so. */
+export async function savePersonaSettingsNow({ onFailureShown } = {}) {
     try {
-        return Boolean(await saveSettings(0, { returnResult: true }));
+        return Boolean(await saveSettings(0, { returnResult: true, onFailureShown }));
     } catch {
         return false;
     }

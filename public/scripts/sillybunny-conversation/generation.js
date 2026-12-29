@@ -2,7 +2,9 @@ import { characters, generateRaw, main_api } from '../../script.js';
 import { extractProfileResponseText } from '../extensions/in-chat-agents/llm-utils.js';
 import { onServerOwnedReplyMissing, registerGenerationCommitPlan, settleGenerationCommit } from '../resumable-generation.js';
 import { isAbortLikeError } from '../util/abort-error.js';
+import { t } from '../i18n.js';
 import { extractProviderMessage } from '../sillybunny-provider-message.js';
+import { raiseNotice, withdrawNotice } from '../sillybunny-request-errors.js';
 import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from '../sillybunny-mobile-message-edit.js';
 import {
     CONVERSATION_ERROR_DETAIL_MAX_LENGTH,
@@ -24,7 +26,7 @@ import { stripSpeakerPrefix } from './members.js';
 import { addCharacterReaction } from './reaction-model.js';
 import { buildReplySteps, collectReplyReactions } from './reply-steps.js';
 import { confirmConversationAction } from './dialogs.js';
-import { getConnectionProfiles } from './personas.js';
+import { getConnectionProfiles, getMainConnectionName, isMainConnectionProfile } from './personas.js';
 import { buildConversationPromptMessages, buildConversationSystemPrompt } from './prompt.js';
 import { capToPresetResponseLength, getActiveApiResponseLength, getProfileResponseLength } from './response-length.js';
 import { formatPromptText } from './shared-helpers.js';
@@ -91,6 +93,20 @@ function markServerOwnedReplyMissingError(error) {
     return wrapped;
 }
 
+const profileNoticeOf = profileName => `conversation-profile:${profileName}`;
+
+/** The user chose who gets the chat of a conversation, so they have to hear it when the chat went to another provider. Called when the request has left. */
+function reportUnusedProfile(profileName) {
+    if (isMainConnectionProfile(profileName)) {
+        return;
+    }
+    raiseNotice(profileNoticeOf(profileName), {
+        type: 'warning',
+        title: t`Connection profile “${profileName}” was not used`,
+        text: t`Conversation mode sent your chat to ${getMainConnectionName(main_api)} instead`,
+    });
+}
+
 async function getRequestedLength(options, profile) {
     return options.responseLengthCeiling > 0 ? capToPresetResponseLength(options.responseLengthCeiling, profile, options.responseLengthFloor) : options.responseLength;
 }
@@ -144,6 +160,7 @@ export async function generateConversationRaw(options, settings) {
                         stream: false,
                         signal: options.signal ?? null,
                     });
+                    withdrawNotice(profileNoticeOf(profileName));
                     if (commit) {
                         commit.state = await settleGenerationCommit(options.signal);
                     }
@@ -169,7 +186,7 @@ export async function generateConversationRaw(options, settings) {
         options = {
             ...options,
             responseLength: await getActiveApiResponseLength(await getRequestedLength(options)),
-            commit: rawPlan ? { plan: rawPlan, state: null } : null,
+            commit: rawPlan || profileName ? { plan: rawPlan, state: null, ...(profileName && { onSent: () => reportUnusedProfile(profileName) }) } : null,
         };
 
         try {

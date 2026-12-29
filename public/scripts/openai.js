@@ -147,11 +147,13 @@ import { getKoboldCppChatState, refreshKoboldCppModels } from './sillybunny-kobo
 // SillyBunny: the Chat Completion settings drawers are built by the settings content module to keep this file close to upstream.
 import { OPENAI_SETTINGS_GROUPS, groupSettingsIntoDrawers, syncGroupedSettingsVisibility } from './sillybunny-settings-content.js';
 // SillyBunny: failed requests show the provider's own message and a hint instead of only the HTTP reason.
-import { createFailedResponseError, showRequestError, getFailureStatus } from './sillybunny-request-errors.js';
+import { createFailedResponseError, raiseNotice, showRequestError, getFailureStatus, withdrawNotice } from './sillybunny-request-errors.js';
+import { fetchSave } from './csrf-token-refresh.js'; // SillyBunny: see saveOpenAIPreset().
 import { isProviderErrorPayload } from './sillybunny-provider-message.js';
 // SillyBunny: model details for the shared picker rows of the Connections select rows.
 import { registerOptionDetails } from './sillybunny-editor/option-details.js';
 import { describeAimlapiModel, describeChutesModel, describeElectronHubModel, describeOpenRouterModel } from './sillybunny-model-details.js';
+import { reportReplacedModel, reportSavedPreset, reportUnsavedPreset } from './sillybunny-model-options.js';
 import { IN_CHAT_AGENT_PROMPT_KEY_PREFIX, RUNTIME_AGENTS_IDENTIFIER, collectInChatAgentInspectionRecords, getInChatAgentContributionKind, isInChatAgentPromptIdentifier, trimOldestRetainedContribution } from './in-chat-agent-inspection.js';
 
 export {
@@ -2031,6 +2033,11 @@ export async function prepareOpenAIMessages({
     // Without a character selected, there is no way to accurately calculate tokens
     if (!promptManager.activeCharacter && dryRun) return [null, false];
 
+    // SillyBunny: a message about a prompt that is too long is about the preset that made it, which can change during the request.
+    const isUserReply = !dryRun && type !== 'quiet';
+    const promptsNotice = `prompts-too-long:${oai_settings.preset_settings_openai}`;
+    const agentsNotice = `agents-too-long:${oai_settings.preset_settings_openai}`;
+
     const chatCompletion = new ChatCompletion();
     if (power_user.console_log_prompts) chatCompletion.enableLogging();
 
@@ -2058,9 +2065,11 @@ export async function prepareOpenAIMessages({
 
         // Fill the chat completion with as much context as the budget allows
         await populateChatCompletion(prompts, chatCompletion, { bias, quietPrompt, quietImage, type, cyclePrompt, messages, messageExamples });
+        if (isUserReply) withdrawNotice(promptsNotice); // SillyBunny: the prompts of this preset fit again.
     } catch (error) {
         if (error instanceof TokenBudgetExceededError) {
-            toastr.error(t`Mandatory prompts exceed the context size.`);
+            // SillyBunny: only a reply that was asked for tells the user; a token count or a background request keeps to the note in the Prompt Manager.
+            if (isUserReply) raiseNotice(promptsNotice, { type: 'error', title: t`Prompts exceed the context size`, text: t`Raise the context size or turn off some prompts` });
             chatCompletion.log('Mandatory prompts exceed the context size.');
             promptManager.error = t`Not enough free tokens for mandatory prompts. Raise your token limit or disable custom prompts.`;
         } else if (error instanceof InvalidCharacterNameError) {
@@ -2127,13 +2136,16 @@ export async function prepareOpenAIMessages({
     if (!dryRun && shouldCheckPostInterceptChatBudget(eventData)) {
         const { promptTokens, promptTokenBudget, exceeded } = await checkPostInterceptChatBudget(chat, userSettings, countChatCompletionPayloadTokensOpenAIAsync);
         if (exceeded) {
-            toastr.error(t`Pre-generation intercepts exceed the context size`); // SillyBunny: no trailing period, by DESIGN.md
+            // SillyBunny: the message says that no reply is coming, and stays in the notification centre until a prompt fits.
+            if (isUserReply) raiseNotice(agentsNotice, { type: 'error', title: t`Agents exceed prompt length`, text: t`Your reply was not requested, because the prompt has ${promptTokens} tokens and the limit is ${promptTokenBudget}` });
             chatCompletion.log(`Pre-generation intercepts exceed the context size. Tokens: ${promptTokens}. Budget: ${promptTokenBudget}.`);
             promptManager.error = t`Pre-generation intercepts made the prompt too large. Reduce intercept output, raise your token limit, or disable the intercept agent.`;
             promptManager.render(false);
             throw new TokenBudgetExceededError('pre-generation intercepts');
         }
     }
+
+    if (isUserReply) withdrawNotice(agentsNotice); // SillyBunny: this prompt goes out.
 
     openai_messages_count = chat.filter(x => !x?.tool_calls && ['user', 'assistant', 'tool'].includes(x?.role)).length || 0;
 
@@ -6333,7 +6345,15 @@ async function getStatusOpen() {
         if (!response.ok) throw new Error(response.statusText);
 
         if ('data' in responseData && Array.isArray(responseData.data)) {
+            const previousModel = getChatCompletionModel();
             saveModelList(responseData.data);
+            // SillyBunny: a list without the chosen model selects another one, which can cost more.
+            reportReplacedModel({
+                source: oai_settings.chat_completion_source,
+                previous: previousModel,
+                builtIn: getChatCompletionModel({ ...default_settings, chat_completion_source: oai_settings.chat_completion_source }),
+                current: getChatCompletionModel(),
+            });
         }
         if (!('error' in responseData)) {
             setOnlineStatus(t`Valid`);
@@ -6475,7 +6495,8 @@ function refreshLogitBiasPresetOptions() {
  */
 async function saveOpenAIPreset(name, settings, triggerUi = true) {
     const presetBody = getChatCompletionPreset(settings);
-    const savePresetSettings = await fetch('/api/presets/save', {
+    // SillyBunny: the save waits for the sign-in when the account was signed out.
+    const savePresetSettings = await fetchSave('/api/presets/save', () => ({
         method: 'POST',
         headers: getRequestHeaders(),
         body: JSON.stringify({
@@ -6483,9 +6504,10 @@ async function saveOpenAIPreset(name, settings, triggerUi = true) {
             name: name,
             preset: presetBody,
         }),
-    });
+    })).catch(() => null); // SillyBunny: a request without an answer is a failed save too.
 
-    if (savePresetSettings.ok) {
+    if (savePresetSettings?.ok) {
+        reportSavedPreset(name); // SillyBunny: ends the message of an earlier failure.
         const data = await savePresetSettings.json();
 
         if (Object.keys(openai_setting_names).includes(data.name)) {
@@ -6510,7 +6532,7 @@ async function saveOpenAIPreset(name, settings, triggerUi = true) {
         }
         eventSource.emit(event_types.OAI_PRESET_SAVED, { data: presetBody, presetName: data.name });
     } else {
-        toastr.error(t`Failed to save preset`);
+        reportUnsavedPreset(name); // SillyBunny: names the preset.
         throw new Error('Failed to save preset');
     }
 }
@@ -6692,7 +6714,8 @@ async function onPresetImportFileChange(e) {
     // SillyBunny: migrate before merging an import with an existing preset's provider lists.
     migrateNanoGptProviderSettings(presetBody);
 
-    const savePresetSettings = await fetch('/api/presets/save', {
+    // SillyBunny: the save waits for the sign-in when the account was signed out.
+    const savePresetSettings = await fetchSave('/api/presets/save', () => ({
         method: 'POST',
         headers: getRequestHeaders(),
         body: JSON.stringify({
@@ -6700,12 +6723,13 @@ async function onPresetImportFileChange(e) {
             name: name,
             preset: presetBody,
         }),
-    });
+    })).catch(() => null); // SillyBunny: a request without an answer is a failed save too.
 
-    if (!savePresetSettings.ok) {
-        toastr.error(t`Failed to save preset`);
+    if (!savePresetSettings?.ok) {
+        reportUnsavedPreset(name); // SillyBunny: names the preset.
         return;
     }
+    reportSavedPreset(name); // SillyBunny: ends the message of an earlier failure.
 
     const data = await savePresetSettings.json();
 

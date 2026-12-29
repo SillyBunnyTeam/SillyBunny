@@ -57,6 +57,8 @@ function randomCall(random) {
         if (chance(0.2)) call.stays = true;
         else if (chance(0.4)) call.isForeign = true;
     }
+    // The server kept it until now. Work that goes on is never such a message.
+    if (call.timeOut !== 0 && chance(0.1)) call.ago = pick([0, 1000, 5000, LONG]);
     return call;
 }
 
@@ -242,7 +244,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
     function raise(spec, { from = 'step' } = {}) {
         const { toastr } = harness;
         const heard = [];
-        const call = { spec, heard, published: [], ended: null, starved: 0, number: world.calls.length + 1, from };
+        const call = { spec, heard, published: [], ended: null, starved: 0, number: world.calls.length + 1, from, time: Date.now() - (spec.ago ?? 0) };
         const { about, callbacks } = spec;
         call.fromDialog = Boolean(dialog());
         call.isQuiet = !call.fromDialog && (centre.isOpen || store().doNotDisturb);
@@ -262,6 +264,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
             ...(callbacks && { ...(callbacks !== 'hidden' && { onShown: hear('shown') }), onHidden: hear('hidden') }),
             ...(spec.onclick && { onclick: () => { call.acted = true; } }),
             ...(spec.silenced && { toastClass: 'silenced' }),
+            ...(spec.ago !== undefined && { raisedAt: call.time }),
         };
         const words = spec.blocks ? `<div>${spec.text}</div><div>More</div>` : spec.text;
         const message = spec.control ? `<div>${words} ${CONTROLS[spec.control]}</div>` : words;
@@ -288,6 +291,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         if (older) {
             if (!mayAnswerWith(call, older)) world.broken ??= `call ${call.number} returned the element of call ${older.number}`;
             if (spec.late) older.spec = { ...older.spec, late: spec.late };
+            older.time = Date.now();
             addLate(older.$toast, spec.late);
             return;
         }
@@ -618,6 +622,15 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         'a notification with an action goes into the list': () => {
             const lost = world.calls.find(call => offersPress(call) && isNotification(call) && takesPlace(call) && !call.ended && !call.mayEnd && call.place === 'gone' && !call.wasListed);
             return lost && `call ${lost.number} went with its banner`;
+        },
+        'a message that the server kept shows no banner': () => {
+            const shown = world.calls.find(call => call.spec.ago !== undefined && isNotification(call) && !call.spec.silenced && ['screen', 'waiting'].includes(call.place));
+            return shown && `call ${shown.number} is ${shown.place}`;
+        },
+        'the list is in the order of time': () => {
+            const listed = [...store().list.querySelectorAll('.toast')].map(card => world.calls.find(({ element }) => element === card)).filter(call => call?.place === 'list');
+            const wrong = listed.find((call, index) => index > 0 && call.time > listed[index - 1].time);
+            return wrong && `call ${wrong.number} stands below an older one`;
         },
         'a banner that the user holds stays': () => {
             const { heldBefore } = world;

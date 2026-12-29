@@ -15,6 +15,8 @@ import { withChatFileLockAsync, withChatFileLocksAsync } from '../chat-file-lock
 import validateAvatarUrlMiddleware from '../middleware/validateFileName.js';
 import { hasPathSeparator } from '../path-containment.js';
 import { renameChatFile } from '../chat-rename.js';
+import { CHAT_RECOVERED_HEADER } from '../middleware/sillybunny-page-headers.js'; // SillyBunny: a chat that comes from its recovery copy says so.
+import { reportAutomaticBackup } from '../sillybunny-backup-health.js'; // SillyBunny: backups that fail reach the user in the app.
 import { resolveConversationChatTarget } from '../conversation-paths.js';
 // SillyBunny: fork-only backup bookkeeping, save comparison and search matching live in their own modules, so the upstream code stays in this file and a sync merges it without a hand port.
 import {
@@ -163,6 +165,7 @@ function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX, h
         }
         if (!fs.existsSync(directory)) {
             console.error(`The chat couldn't be backed up because no directory exists at ${directory}!`);
+            reportAutomaticBackup(handle, 'chat', false); // SillyBunny: tell the user.
             logBackupEvent('chat-backup-skipped', { type: backupType, handle, chat: originalName, reason: 'missing-directory' });
             return;
         }
@@ -181,6 +184,7 @@ function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX, h
             const dedupeResult = checkDuplicateChatBackup(directory, prefix, normalizedHash);
             latestInfo = dedupeResult.latestInfo;
             if (dedupeResult.isDuplicate) {
+                reportAutomaticBackup(handle, 'chat', true);
                 logBackupEvent('chat-backup-skipped', {
                     type: backupType,
                     handle,
@@ -214,6 +218,7 @@ function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX, h
             });
         }
 
+        reportAutomaticBackup(handle, 'chat', true); // SillyBunny: end the notification of an earlier failure.
         logBackupEvent('chat-backup-written', {
             type: backupType,
             handle,
@@ -237,6 +242,7 @@ function backupChat(directory, name, data, backupPrefix = CHAT_BACKUPS_PREFIX, h
     } catch (err) {
         // SillyBunny: keep the console format string static so chat names cannot inject format specifiers.
         console.error('Could not backup chat for %s', name, err);
+        reportAutomaticBackup(handle, 'chat', false); // SillyBunny: tell the user.
     }
 }
 
@@ -1202,15 +1208,19 @@ function createChatRecoveryTarget(request, isGroup, fileName) {
     });
 }
 
+/** SillyBunny: loads a chat, and tells the user when its recovery copy cannot be written. */
+const loadChatOf = (handle, target) => loadActiveChatWithRecoveryAsync(target, { onSnapshot: succeeded => reportAutomaticBackup(handle, 'chat-recovery', succeeded) });
+
 async function sendChatLoadResponse(response, target, { allowCreate = false, allowMissing = false } = {}) {
     // SillyBunny: serialize slow-path recovery with active writers through the async lock and never let malformed JSONL fall through.
     const result = isBackupEnabled
-        ? await loadActiveChatWithRecoveryAsync(target)
+        ? await loadChatOf(response.req.user.profile.handle, target)
         : readChatJsonlStrict(target.activePath);
 
     if (result.status === 'ok') {
         if (result.recovered) {
             console.warn(`Recovered chat file from its latest valid snapshot: ${target.activePath}`);
+            response.set(CHAT_RECOVERED_HEADER, 'true'); // SillyBunny: the page that asked tells the user.
         }
         // SillyBunny: stream validated raw JSONL rows directly as a JSON array when no header fixup is needed.
         const rawRows = result[CHAT_RAW_ROWS_SYMBOL];
@@ -1626,8 +1636,10 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
                 snapshot = writeLatestChatSnapshot(recoveryTarget, persistedChatData);
             }
             hasRecoverySnapshot = snapshot.stored === true;
+            reportAutomaticBackup(handle, 'chat-recovery', true);
             maybeInjectChatIoFault('after_latest_snapshot');
         } catch (error) {
+            reportAutomaticBackup(handle, 'chat-recovery', false);
             // Recovery storage is supplementary and must not prevent the active chat save.
             console.warn('Failed to write the exact chat recovery snapshot; continuing with the active chat save.', error);
         }
@@ -2491,7 +2503,7 @@ router.post('/group/info', async (request, response) => {
         const { id, chatFileName, chatFilePath } = groupChat;
         const recoveryTarget = createChatRecoveryTarget(request, true, chatFileName);
         const loadResult = isBackupEnabled
-            ? await loadActiveChatWithRecoveryAsync(recoveryTarget)
+            ? await loadChatOf(request.user.profile.handle, recoveryTarget)
             : readChatJsonlStrict(chatFilePath);
 
         if (loadResult.status === 'missing') {
@@ -2499,6 +2511,10 @@ router.post('/group/info', async (request, response) => {
         }
         if (loadResult.status === 'corrupt' && loadResult.data === null) {
             return response.status(422).send({ error: 'unsafe_chat_file' });
+        }
+        // SillyBunny: this read restored the file, so the load that follows has nothing left to say.
+        if (loadResult.status === 'ok' && loadResult.recovered) {
+            response.set(CHAT_RECOVERED_HEADER, 'true');
         }
 
         const chatInfo = await getListableGroupChatInfo(chatFilePath, id);

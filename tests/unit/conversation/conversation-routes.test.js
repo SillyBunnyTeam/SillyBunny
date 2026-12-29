@@ -345,6 +345,18 @@ describe('the chats of a conversation', () => {
         expect(json).toEqual({ chat: records });
     });
 
+    test('load says once that the chat came from its recovery copy', async () => {
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        await post('/chat/save', { id: conversation.id, chatId: 'main', chat: chat(2) });
+        expect((await post('/chat/get', { id: conversation.id, chatId: 'main' })).headers.get('X-Chat-Recovered')).toBeNull();
+
+        fs.writeFileSync(path.join(user.directories.conversations, conversation.id, 'chats', 'main.jsonl'), 'half a li');
+        const recovered = await post('/chat/get', { id: conversation.id, chatId: 'main' });
+        expect(recovered.headers.get('X-Chat-Recovered')).toBe('true');
+        expect(recovered.json.chat).toHaveLength(3);
+        expect((await post('/chat/get', { id: conversation.id, chatId: 'main' })).headers.get('X-Chat-Recovered')).toBeNull();
+    });
+
     test('save writes the chat, and the next save needs the slug that this one returned', async () => {
         const first = await post('/chat/save', { id: conversation.id, chatId: 'main', chat: chat(3) });
         expect(first.status).toBe(200);

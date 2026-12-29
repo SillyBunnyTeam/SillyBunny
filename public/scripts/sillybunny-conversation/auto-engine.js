@@ -33,6 +33,7 @@ import {
     getGroupAsideKey,
 } from './conversation-list.js';
 import { isCharacterMentionedInText } from './members.js';
+import { reportMissedReminder } from './notifications.js';
 import { getConversationPersonaName, getUserStatus } from './personas.js';
 import { claimReminderAttempt, getReminderState, getReminderToken, isReminderDue, markReminderDelivered, MAX_REMINDER_ATTEMPTS, settleFailedReminderAttempt } from './reminders.js';
 import { createAutomaticReplyPlan, createAutomaticSlotToken } from './reply-commit-plan.js';
@@ -665,6 +666,7 @@ function giveUpExhaustedReminders(now) {
         for (const reminder of view.reminders) {
             if (getReminderState(reminder) === 'scheduled' && (reminder.attempts ?? 0) >= MAX_REMINDER_ATTEMPTS && now >= (reminder.retryAfter ?? 0)) {
                 conversationData.patchReminder(view.id, reminder.id, { skippedAt: now });
+                reportMissedReminder(view, reminder);
             }
         }
     }
@@ -722,7 +724,11 @@ export async function checkConversationReminders(now) {
         if (outcome === 'failed') {
             const current = stored();
             if (current) {
-                conversationData.patchReminder(view.id, reminder.id, settleFailedReminderAttempt(current, Date.now()));
+                const change = settleFailedReminderAttempt(current, Date.now());
+                conversationData.patchReminder(view.id, reminder.id, change);
+                if (change.skippedAt) {
+                    reportMissedReminder(view, reminder);
+                }
             }
             return false;
         }

@@ -180,6 +180,8 @@ await jest.unstable_mockModule(resolvePublic('scripts/tokenizers.js'), () => ({
 }));
 await jest.unstable_mockModule(resolvePublic('scripts/util/AbortReason.js'), () => ({ AbortReason: class AbortReason extends Error {} }));
 await jest.unstable_mockModule(resolvePublic('scripts/sillybunny-request-errors.js'), () => ({
+    raiseNotice: jest.fn(),
+    withdrawNotice: jest.fn(),
     createFailedResponseError: () => new Error('failed'),
     extractProviderMessage: () => '',
     showRequestError: noop,

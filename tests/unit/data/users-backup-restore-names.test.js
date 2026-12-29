@@ -179,9 +179,12 @@ describeWhereNamesAllowed('a backup of a user folder with file names that the re
         ['ZIP64 fallback', { zip64Thresholds: { maxTotalBytes: 1 } }],
     ])('is written with yauzl-safe normalized names and restores: %s', async (_label, options) => {
         writeSourceFolder();
+        const onIncomplete = jest.fn();
 
-        const zipBuffer = await backupSourceFolder(options);
+        const zipBuffer = await backupSourceFolder({ ...options, onIncomplete });
 
+        // Two names clean to nothing. The secrets are left out on purpose.
+        expect(onIncomplete.mock.calls).toEqual([[2]]);
         expect(await listEntryNames(zipBuffer)).toEqual([
             'characters/hero.json',
             'chats/back/slash.json',
@@ -222,8 +225,10 @@ describeWhereNamesAllowed('a backup of a user folder with file names that the re
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => { });
 
         try {
-            const zipBuffer = await backupSourceFolder(options);
+            const onIncomplete = jest.fn();
+            const zipBuffer = await backupSourceFolder({ ...options, onIncomplete });
 
+            expect(onIncomplete.mock.calls).toEqual([[2]]);
             expect(await listEntryNames(zipBuffer)).toEqual(['chats/bar.json', 'chats/x/y.json']);
             const unzipped = unzipSync(new Uint8Array(zipBuffer));
             expect(JSON.parse(Buffer.from(unzipped['chats/bar.json']).toString('utf8'))).toEqual({ odd: 'real-file' });

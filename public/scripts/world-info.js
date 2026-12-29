@@ -23,6 +23,7 @@ import { getWorldInfoExportText } from './sillybunny-world-info-export.js'; // S
 import { StructuredCloneMap } from './util/StructuredCloneMap.js';
 import { renderTemplateAsync } from './templates.js';
 import { t } from './i18n.js';
+import { fetchSave } from './csrf-token-refresh.js'; // SillyBunny: see _save().
 // SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
 import { importOrReport } from './deferred-module.js';
 import { accountStorage } from './util/AccountStorage.js';
@@ -5173,11 +5174,12 @@ async function _save(name, data, { snapshot, notify = true } = {}) {
     const save = previousSave.catch(() => undefined).then(async () => {
         let savedName;
         try {
-            const response = await fetch('/api/worldinfo/edit', {
+            // SillyBunny: the save waits for the sign-in when the account was signed out.
+            const response = await fetchSave('/api/worldinfo/edit', () => ({
                 method: 'POST',
                 headers: getRequestHeaders(),
                 body: JSON.stringify({ name: name, data: data }),
-            });
+            }));
             if (!response.ok) {
                 throw new Error(`World Info save failed with status ${response.status}`);
             }

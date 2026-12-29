@@ -1530,11 +1530,13 @@ export async function runBootSecurityChecks({
                 const mePayload = await authedMe.json();
                 assert.equal(mePayload.handle, 'default-user');
 
+                // The sign-in ended the token from before it. The session has its new one already, so this answer sets no cookie.
+                const authedSession = await (await fetch(`${server.baseUrl}/csrf-token`, { headers: { Cookie: authedCookie } })).json();
                 const authedPing = await fetch(`${server.baseUrl}/api/ping`, {
                     method: 'POST',
                     headers: {
                         Cookie: authedCookie,
-                        'X-CSRF-Token': csrfSession.token,
+                        'X-CSRF-Token': authedSession.token,
                     },
                 });
                 assert.equal(authedPing.status, 204, `Authenticated POST /api/ping returned ${authedPing.status}`);

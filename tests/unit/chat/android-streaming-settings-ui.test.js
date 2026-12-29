@@ -11,7 +11,10 @@ import { EventEmitter } from '../../../public/lib/eventemitter.js';
 import { event_types } from '../../../public/scripts/events.js';
 import { ANDROID_STREAMING_SETTING_DEFAULTS } from '../../../public/scripts/mobile-streaming.js';
 import { splitUserSettingsContent } from '../../../public/scripts/sillybunny-settings-content.js';
+import { installBroadcastChannel } from '../../support/util/broadcast-channel.js';
 import { importPowerUserModule } from '../../support/util/power-user-harness.js';
+
+installBroadcastChannel();
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const pub = relative => fileURLToPath(new URL(`../../../public/${relative}`, import.meta.url));
@@ -600,7 +603,7 @@ async function bootRealScriptAndPowerUser({
             normalizeFoldersData: jest.fn(data => data ?? {}),
         },
         'scripts/sillybunny-first-run-defaults.js': { seedQuickImageGenFirstRun: jest.fn(), showFirstRunWelcome: jest.fn() },
-        'scripts/sillybunny-request-errors.js': { extractProviderMessage: jest.fn(() => ''), getThrownResponseFailure: jest.fn(() => null), showRequestError: jest.fn() },
+        'scripts/sillybunny-request-errors.js': { noteRefusedSave: jest.fn(async () => false), noteServerAnswer: jest.fn(), noteSignedOut: jest.fn(), followNotificationStore: jest.fn(), isWorkHeld: () => false, raiseNotice: jest.fn(), runContinue: jest.fn((_chat, generate) => generate()), withdrawNotice: jest.fn(), extractProviderMessage: jest.fn(() => ''), getThrownResponseFailure: jest.fn(() => null), showRequestError: jest.fn() },
         'scripts/secrets.js': { checkOpenRouterAuth: jest.fn(), initSecrets: jest.fn(), readSecretState: jest.fn(async () => {}) },
         'scripts/showdown-exclusion.js': { markdownExclusionExt: jest.fn(() => []) },
         'scripts/showdown-underscore.js': { markdownUnderscoreExt: jest.fn(() => []) },

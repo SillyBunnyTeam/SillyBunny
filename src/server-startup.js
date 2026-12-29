@@ -167,6 +167,8 @@ export function setupPrivateEndpoints(app) {
     app.use('/api/sillybunny/themes', lazyRouter(() => import('./endpoints/sillybunny-bundled-themes.js')));
     // SillyBunny: managed bundled content has its own route, behind the same login and CSRF checks; the router is fork-owned.
     app.use('/api/sillybunny/managed-content', lazyRouter(() => import('./endpoints/sillybunny-managed-content.js')));
+    // SillyBunny: the server's part of the notification centre, behind the same login and CSRF checks; the router is fork-owned.
+    app.use('/api/sillybunny/notifications', lazyRouter(() => import('./endpoints/sillybunny-notifications.js')));
 }
 
 /**

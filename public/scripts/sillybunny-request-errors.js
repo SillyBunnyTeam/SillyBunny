@@ -1,3 +1,6 @@
+import { getSentToken, hasHeldSaves, isAccountRefusal } from './csrf-token-refresh.js';
+import { importOrReport } from './deferred-module.js';
+import { MODEL_FAILURE_REASON } from './generation-commit-plan.js';
 import { t } from './i18n.js';
 import { extractProviderMessage } from './sillybunny-provider-message.js';
 
@@ -138,4 +141,278 @@ export function showRequestError({ title, status = 0, statusText = '', body = ''
     // escapeHtml covers the title as well as the message, so callers must pass a title that they trust.
     toast.error(content, title, { ...toastOptions, escapeHtml: false });
     return description;
+}
+
+/** What the server adds to an answer that the page asked for anyway, and the function that tells the user. */
+const ANSWER_REPORTS = Object.freeze({
+    'X-Chat-Recovered': 'reportRecoveredChat',
+    'X-Conversations-Not-Renamed': 'reportIncompleteRename',
+    'X-Conversations-Not-Deleted': 'reportKeptConversations',
+});
+
+const loadSignedOut = () => importOrReport(import('./sillybunny-signed-out.js'), 'the sign-in check');
+
+/** Tells the user that the account of this page is not signed in. */
+export function noteSignedOut() {
+    void loadSignedOut().then(module => module?.showSignedOut());
+}
+
+/**
+ * Notes that the server refused to save the settings or a chat because of the account of this page. One message about the account
+ * stands for all of them, and the page saves them again after the sign-in.
+ * @param {Response} response
+ * @param {RequestInit} [request] The request, when its token can be older than the one of this page.
+ * @returns {Promise<boolean>} Whether that was the reason, so that the caller has no message of its own.
+ */
+export async function noteRefusedSave(response, request) {
+    if (!await isAccountRefusal(response)) {
+        return false;
+    }
+    const signedOut = await loadSignedOut();
+    return Boolean(await signedOut?.holdRefusedSave({ hasNoAccount: Boolean(response.headers.get('X-Signed-Out')), usedToken: getSentToken(request) }));
+}
+
+/**
+ * Tells the user what the headers of an answer say beside its body. The code that does it loads only when there is something
+ * to tell, which is rare.
+ * @param {Response} response
+ * @param {import('./sillybunny-server-notifications.js').Subject} [subject] What the request was about. Not needed for a request whose
+ *     answer can say only that the account was signed out.
+ */
+export function noteServerAnswer(response, subject) {
+    const header = key => response?.headers?.get?.(key) ?? null;
+    if (response?.status === 403 && header('X-Signed-Out') !== null) {
+        noteSignedOut();
+    } else if (response?.status === 403) {
+        void loadSignedOut().then(module => module?.checkSignIn());
+    }
+    for (const [key, report] of Object.entries(ANSWER_REPORTS)) {
+        if (header(key) !== null) {
+            void importOrReport(import('./sillybunny-server-notifications.js'), 'the notifications of the server').then(module => module?.[report](subject));
+        }
+    }
+}
+
+// Notices of a state: a failure that repeats, or that can end
+
+/**
+ * @typedef {object} Notice
+ * @property {any} toast
+ * @property {string} words
+ * @property {boolean} critical
+ * @property {boolean} holdsWork This page alone holds what it is about.
+ * @property {boolean} isStored Whether the notification centre knows it, so that its end is heard.
+ * @property {{ chat: { avatar?: string, group?: string }, file: string }} [chat] The Roleplay chat that it is about.
+ * @property {() => boolean} [holds]
+ */
+
+/** @type {Map<string, Notice>} */
+const notices = new Map();
+/** @type {{ has: (element: Element) => boolean }|null} */
+let store = null;
+
+/** The user has dismissed the notice, or the list has dropped it. */
+function isLetGo(key) {
+    const { toast, isStored } = notices.get(key);
+    return isStored && !store.has(toast[0]);
+}
+
+/**
+ * Lets go of a notice, and of all that its actions hold, once the user has dismissed it or the list has dropped it.
+ * @param {{ has: (element: Element) => boolean, subscribe: (listener: () => void) => unknown }} notificationStore
+ */
+export function followNotificationStore(notificationStore) {
+    store = notificationStore;
+    notificationStore.subscribe(() => {
+        for (const key of [...notices.keys()].filter(isLetGo)) {
+            notices.delete(key);
+        }
+    });
+}
+
+/**
+ * Raises a notification about one thing, such as "this chat is not saved". The key names that thing: a notice with the same key
+ * takes the place of the earlier one, whatever its words are, and two chats with the same name keep a notice each. A notice ends
+ * when its caller withdraws it, when `holds()` says that its state is over, or when its chat is renamed or deleted. Every text is
+ * shown as text.
+ * @param {string} key What it is about, and whose. The name of a thing is not enough, because two things can share it.
+ * @param {object} notice
+ * @param {'error'|'warning'|'info'|'success'} notice.type An info or success message has a button or a click action, or nothing keeps it.
+ * @param {string} notice.title
+ * @param {string} notice.text
+ * @param {{ label: string, run: () => unknown }} [notice.button] A press on it also ends the notice.
+ * @param {() => unknown} [notice.onclick] What a click on the notice does.
+ * @param {boolean} [notice.staysAfterButton] A press on the button leaves the notice, for the caller to withdraw.
+ * @param {boolean} [notice.critical] It stays on screen until it is dismissed or withdrawn. Only for work that this page alone holds, or when the user cannot go on.
+ * @param {boolean} [notice.holdsWork] Whether leaving the page would lose something. A critical notice says so, unless it is told otherwise.
+ * @param {number} [notice.timeOut]
+ * @param {number} [notice.raisedAt] When it happened, if that is not now. Such a notice goes into the notification centre without a banner.
+ * @param {Notice['chat']} [notice.chat]
+ * @param {() => boolean} [notice.holds] Asked again by `settleNotices()`. An action that would no longer do what the notice says is over.
+ */
+export function raiseNotice(key, { type, title, text, button, staysAfterButton = false, onclick, critical = false, holdsWork = critical, timeOut, raisedAt, chat, holds }) {
+    const { toastr } = globalThis;
+    if (!toastr) {
+        return;
+    }
+    const words = `${title}\u0000${text}`;
+    const earlier = notices.get(key);
+    if (critical && !button && earlier?.words === words && earlier.toast[0]?.closest('#toast-container')) {
+        // It is on screen already. A chat that cannot be saved fails again at each message, and the banner would come and go each time.
+        return;
+    }
+    const options = {
+        about: key, // The notification centre takes away the earlier message about the same thing.
+        ...(onclick && { onclick: () => void onclick() }),
+        ...(critical ? { timeOut: 0, extendedTimeOut: 0 } : timeOut && { timeOut }),
+        ...(staysAfterButton && { tapToDismiss: false }),
+        ...(raisedAt !== undefined && { raisedAt }),
+    };
+    const toast = button
+        ? toastr[type](...withButton(title, text, button), { ...options, escapeHtml: false })
+        : toastr[type](text, title, { ...options, escapeHtml: true });
+    notices.set(key, { toast, words, critical, holdsWork, isStored: Boolean(store?.has(toast[0])), chat, holds });
+}
+
+export const hasNotice = key => notices.has(key) && !isLetGo(key);
+
+/** Whether this page alone holds work of the user, as a notice says or because it waits for a sign-in, so that leaving would lose it. */
+export const isWorkHeld = () => hasHeldSaves() || [...notices.values()].some(({ holdsWork }) => holdsWork);
+
+/** Ends every notice that a rule picks. @param {(notice: Notice, key: string) => boolean} isOver */
+export function withdrawNotices(isOver) {
+    for (const [key, notice] of [...notices]) {
+        if (isOver(notice, key)) {
+            withdrawNotice(key);
+        }
+    }
+}
+
+/** Ends every notice whose state is over. Call it when something that a notice can depend on has changed. */
+export const settleNotices = () => withdrawNotices(({ holds }) => holds?.() === false);
+
+/** @returns {[HTMLElement, HTMLElement]} The message and the title. `escapeHtml` is off for a node, so both hold their texts as text. */
+function withButton(title, text, button) {
+    const heading = document.createElement('span');
+    heading.textContent = title;
+    const content = document.createElement('div');
+    content.textContent = text;
+    const control = document.createElement('button');
+    control.type = 'button';
+    control.className = 'menu_button';
+    control.textContent = button.label;
+    control.addEventListener('click', () => void button.run());
+    const message = document.createElement('div');
+    message.append(content, control);
+    return [message, heading];
+}
+
+/** Ends the notice with this key, on screen or in the notification centre, because its state is over. */
+export function withdrawNotice(key) {
+    const toast = notices.get(key)?.toast;
+    notices.delete(key);
+    // A card that the user dismissed has no parent any more.
+    if (toast?.[0]?.parentElement) {
+        globalThis.toastr.clear(toast, { force: true });
+    }
+}
+
+/**
+ * Why a reply that the server finished alone is not in its chat. A reason that only the server knows can hold a path, so it is not
+ * shown, and the server has written it to its console.
+ * @param {string} [reason] Of the failed commit
+ */
+export function describeFailedReply(reason = '') {
+    return MODEL_FAILURE_REASON.test(reason)
+        ? t`The model did not return a reply`
+        : t`Please check SillyBunny’s server console for details`;
+}
+
+/** How many automatic summaries of each chat have failed one after the other. @type {Map<string, number>} */
+const failedSummaries = new Map();
+export const summaryNoticeOf = chat => `chat-summary:${chat}`;
+
+/**
+ * Notes the end of an automatic summary. One failure is repaired by the next summary, and the memory of the chat grows old only
+ * when they keep failing, so the user is told from the second one on.
+ * @param {string} chat The chat file or conversation.
+ * @param {string} name What the user calls it.
+ * @param {boolean} worked
+ */
+export function noteAutomaticSummary(chat, name, worked) {
+    if (worked) {
+        failedSummaries.delete(chat);
+        withdrawNotice(summaryNoticeOf(chat));
+        return;
+    }
+    const count = (failedSummaries.get(chat) ?? 0) + 1;
+    failedSummaries.set(chat, count);
+    if (count > 1) {
+        raiseNotice(summaryNoticeOf(chat), {
+            type: 'warning',
+            title: t`Your chat could not be summarized`,
+            text: t`The last ${count} automatic summaries for “${name}” failed`,
+        });
+    }
+}
+
+/** The storages of this browser that refused a draft since the page loaded. @type {Set<string>} */
+const refusedStorages = new Set();
+
+/**
+ * Notes whether the browser kept a draft. Nothing is lost at the moment that it does not, so the user is told once for each load
+ * of the page, and the message goes when a later draft is kept.
+ * @param {'local'|'session'} storage
+ * @param {boolean} worked
+ */
+export function noteDraftWrite(storage, worked) {
+    const notice = `drafts:${storage}`;
+    if (worked) {
+        withdrawNotice(notice);
+    } else if (!refusedStorages.has(storage)) {
+        refusedStorages.add(storage);
+        raiseNotice(notice, {
+            type: 'warning',
+            title: t`Drafts could not be saved in this browser`,
+            text: t`Your browser’s storage for SillyBunny is full or blocked`,
+        });
+    }
+}
+
+/**
+ * Runs the Continue that the user pressed, and says so when the model added nothing, because the reply then stays as it was.
+ * @param {{ mes: string, extra?: Record<string, any> }[]} chat The messages of the open chat, which the reply changes in place.
+ * @param {() => Promise<unknown>} generate Gives a `String` for a reply that came to its end, and nothing after an error or a stop.
+ */
+export async function runContinue(chat, generate) {
+    const read = () => JSON.stringify([chat.length, chat.at(-1)?.mes?.trimEnd(), chat.at(-1)?.extra?.reasoning || '']);
+    const before = read();
+    const reply = await generate();
+    if (reply instanceof String && read() === before) {
+        toastr.info(t`The model added nothing to the reply`);
+    }
+}
+
+const SERVER_UPDATE_KEY = 'sb_server_updated_to';
+
+/** Notes the version of an update that this page started, for the page that the reload brings. @param {string} version */
+export function markServerUpdate(version) {
+    try {
+        sessionStorage.setItem(SERVER_UPDATE_KEY, version);
+    } catch {
+        // Without storage the update has no message.
+    }
+}
+
+/** Says once that the server runs the version that the user updated to. */
+export function announceServerUpdate() {
+    try {
+        const version = sessionStorage.getItem(SERVER_UPDATE_KEY);
+        sessionStorage.removeItem(SERVER_UPDATE_KEY);
+        if (version) {
+            toastr.success(t`SillyBunny was updated to ${version}`);
+        }
+    } catch {
+        // Blocked storage held no version either.
+    }
 }

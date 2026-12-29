@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
+import { isTokenForThisPage } from '../../../public/scripts/csrf-token-refresh.js';
 import { createReplyEvents } from '../../../public/scripts/sillybunny-conversation/reply-events.js';
+
+isTokenForThisPage({ handle: 'alice' });
 
 const PAGE = 'page-a';
 const CONVERSATION = 'conv_2_group001';
@@ -91,7 +94,7 @@ describe('the event stream of the mode', () => {
         makeEvents().sync();
 
         expect(open()).toHaveLength(1);
-        expect(open()[0].url).toBe(`/api/resumable-generations/events?owner=conversations&page=${PAGE}`);
+        expect(open()[0].url).toBe(`/api/resumable-generations/events?owner=conversations&page=${PAGE}&account=alice`);
     });
 
     test('is not opened for a user who has never used the mode, so that roleplay-only users keep their connections', () => {
@@ -256,8 +259,8 @@ describe('a reply that failed', () => {
         expect([...new Set(page.acknowledge.mock.calls.flatMap(([ids]) => ids))].sort()).toEqual(['gen-empty-reply', 'gen-error', 'gen-error-reply', 'gen-no-reply', 'gen-status-429']);
     });
 
-    test('is silent when the queue would have dropped the reply, and acknowledged', async () => {
-        const reasons = ['trigger-changed', 'target-changed', 'reply-landed', 'no-user-message', 'speaker-gone', 'missing', 'invalid-target'];
+    test('is silent when the user deleted what it was for or it is there already, and acknowledged', async () => {
+        const reasons = ['trigger-deleted', 'target-deleted', 'reply-landed', 'no-user-message', 'speaker-gone', 'missing', 'invalid-target'];
 
         stream().send(reasons.map(failed));
         await jest.advanceTimersByTimeAsync(0);
@@ -266,11 +269,13 @@ describe('a reply that failed', () => {
         expect(page.acknowledge.mock.calls.flatMap(([ids]) => ids)).toHaveLength(reasons.length);
     });
 
-    test('never shows a reason that the server worded itself, such as a conflict that names a path', async () => {
-        stream().send([failed('conflict: /home/user/SillyBunny/data/default-user/conversations/x.jsonl changed'), failed('something new')]);
+    test('is shown when the chat was edited or only the server knows the reason, because the reply is missing all the same', async () => {
+        const reasons = ['trigger-changed', 'target-changed', 'conflict: /home/user/SillyBunny/data/default-user/conversations/x.jsonl changed', 'corrupt'];
+
+        stream().send(reasons.map(failed));
         await jest.advanceTimersByTimeAsync(0);
 
-        expect(page.showFailed).not.toHaveBeenCalled();
+        expect(page.showFailed).toHaveBeenCalledTimes(4);
         expect(page.acknowledge).toHaveBeenCalledTimes(1);
     });
 
@@ -308,9 +313,31 @@ describe('a reply that a restart lost', () => {
         stream().send([lost()]);
         await jest.advanceTimersByTimeAsync(0);
 
-        page.showLost.mock.calls[0][0].regenerate();
+        await page.showLost.mock.calls[0][0].regenerate();
 
-        expect(page.regenerate).toHaveBeenCalledWith(ADDRESS, { remaining: ['Nova.png', 'Orion.png'], started: 1_000_000 });
+        expect(page.regenerate).toHaveBeenCalledWith(ADDRESS, { round: { remaining: ['Nova.png', 'Orion.png'], started: 1_000_000 }, tail: expect.stringContaining('u1') });
+    });
+
+    test.each([
+        ['has a later message', () => messagesOf(['u1', 'user'], ['c1', 'character'])],
+        ['has another message from the user', () => messagesOf(['u1', 'user'], ['u2', 'user'])],
+        ['has another text in the message that it answered', () => messagesOf(['g1', 'character'], ['u1', 'user']).map(message => (message.id === 'u1' ? { ...message, mes: 'Edited' } : message))],
+        ['is gone', () => null],
+    ])('asks for nothing when it is pressed once the chat %s', async (name, later) => {
+        stream().send([lost()]);
+        await jest.advanceTimersByTimeAsync(0);
+        const [{ regenerate }] = page.showLost.mock.calls[0];
+
+        const messages = later();
+        if (messages) {
+            chats.set(`${CONVERSATION}/main`, { messages });
+        } else {
+            chats.delete(`${CONVERSATION}/main`);
+            data.loadChat.mockResolvedValue(null);
+        }
+        await regenerate();
+
+        expect(page.regenerate).not.toHaveBeenCalled();
     });
 
     test('regenerates with no round for a direct conversation', async () => {
@@ -318,9 +345,9 @@ describe('a reply that a restart lost', () => {
         stream().send([lost({ round: [] })]);
         await jest.advanceTimersByTimeAsync(0);
 
-        page.showLost.mock.calls[0][0].regenerate();
+        await page.showLost.mock.calls[0][0].regenerate();
 
-        expect(page.regenerate).toHaveBeenCalledWith(ADDRESS, null);
+        expect(page.regenerate).toHaveBeenCalledWith(ADDRESS, { round: null, tail: expect.any(String) });
     });
 
     test('has no way to regenerate when the reply landed after all, which a message with its token shows', async () => {

@@ -438,6 +438,7 @@ const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
  * @property {string} [goesTo] Where it is when it has left: in the list, or gone.
  * @property {boolean} critical It stays until it is dismissed, and shows its banner under Do Not Disturb.
  * @property {boolean} routine It goes with its banner, and enters the list only when it had none.
+ * @property {number} [raisedAt] When it happened, if that is not now.
  * @property {boolean} [bannered] Its banner has been on screen.
  * @property {boolean} [work] It stands for work that runs until its caller ends it.
  * @property {boolean} [isSilent] The ring at the title does not show it.
@@ -469,7 +470,7 @@ const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
  * @param {HTMLElement} element
  * @returns {number|null} Null when it does not say.
  */
-export function readShare(element) {
+function readShare(element) {
     const { sbProgress } = element.dataset;
     if (sbProgress !== undefined) {
         const share = Number.parseFloat(sbProgress);
@@ -583,6 +584,9 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
     let list = null;
     let workshop = null;
     let isTrimming = false;
+    let hasUnloaded = false;
+    let askedTurn = 0;
+    let answeredTurn = 0;
     const cardObserver = typeof MutationObserver === 'function' ? new MutationObserver(() => findLost()) : null;
 
     const find = element => records.find(record => record.entry.element === element);
@@ -657,7 +661,9 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         },
         /** @param {RaisedNotification} entry */
         raise(entry) {
-            records.unshift({ entry, time: Date.now() });
+            const time = entry.raisedAt ?? Date.now();
+            const place = records.findIndex(record => record.time <= time);
+            records.splice(place === -1 ? records.length : place, 0, { entry, time });
             announce();
         },
         /** The message was raised again while its banner shows or waits. */
@@ -757,7 +763,23 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
             if (doNotDisturb) {
                 return 'dnd';
             }
-            return view === null && records.some(record => isListed(record) && !record.seen) ? 'unseen' : 'none';
+            return hasUnloaded || (view === null && records.some(record => isListed(record) && !record.seen)) ? 'unseen' : 'none';
+        },
+        /**
+         * Hears whether the server has entries that the user has not seen, which load when the list opens. Call it before the request
+         * that asks the server: an answer that a later one has overtaken changes nothing.
+         * @returns {(value: boolean) => void}
+         */
+        expectUnloaded() {
+            const turn = ++askedTurn;
+            return (value) => {
+                if (turn < answeredTurn) {
+                    return;
+                }
+                answeredTurn = turn;
+                hasUnloaded = value;
+                announce();
+            };
         },
         get doNotDisturb() {
             return doNotDisturb;
@@ -793,6 +815,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         reset() {
             records = [];
             view = null;
+            hasUnloaded = false;
             doNotDisturb = readDoNotDisturb();
             list?.replaceChildren();
             workshop?.replaceChildren();

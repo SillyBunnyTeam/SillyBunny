@@ -4,7 +4,9 @@ import { loadListEditorStyles } from './sillybunny-editor/list-shell.js';
 import { createButtonRow, createPropertyRow, createRow, createSpinRow, createSwitchRow, createTextAreaField } from './sillybunny-editor/rows.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { createDataSecurityGroup } from './sillybunny-data-security.js';
+import { isUpdateCheckOn, setUpdateCheckOn } from './sillybunny-install-notice.js';
 import { t } from './i18n.js';
+import { markServerUpdate } from './sillybunny-request-errors.js';
 
 const SB_CONSOLE_LOG_LIMIT = 260;
 const SB_CONSOLE_LOG_REFRESH_MS = 2500;
@@ -643,6 +645,31 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
         refs.statusRows.push(stat);
     }
 
+    /** The switch is for copies that update through Git. The server knows that without Git and the network, which the status needs. */
+    async function refreshUpdateCheckRow() {
+        const { installType } = await requestServerAdmin('/api/server-admin/install-type');
+        getServerAdminRefs().updateCheckRow.row.hidden = installType !== 'git';
+    }
+
+    /** Puts a note at the top of the page for each risk that the administrator's settings leave open. */
+    async function refreshSecurityNotes() {
+        const refs = getServerAdminRefs();
+        const { networkOpen, csrfDisabled, accountsWithoutPassword: count } = await requestServerAdmin('/api/server-admin/security-risks');
+        const notes = [
+            networkOpen && [t`Network protection is off`, t`Anyone on the network can currently open SillyBunny!`],
+            csrfDisabled && [t`CSRF protection is off`, t`Other websites can send requests to this server!`],
+            count > 0 && [count === 1 ? t`1 account has no password` : t`${count} accounts have no password`, t`Anyone can sign into unprotected accounts without password authentication!`],
+        ].filter(Boolean);
+        refs.securityNotes.splice(0).forEach(note => note.destroy());
+        for (const [label, subtitle] of notes) {
+            const icon = createElement('i', { className: 'fa-solid fa-triangle-exclamation', attrs: { 'aria-hidden': 'true' } });
+            const note = createRow({ label, subtitle, field: 'security-note', prefix: icon });
+            note.row.classList.add('sb-server-risk');
+            refs.securityNotes.push(note);
+        }
+        refs.statusGrid.prepend(...refs.securityNotes.map(note => note.row));
+    }
+
     function updateServerConfigDirtyState() {
         const state = getServerAdminState();
         const refs = getServerAdminRefs();
@@ -965,12 +992,16 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
         await refreshThumbnailDraft(requestServerAdmin('/api/server-admin/config/thumbnail-settings/get'), state.lastModifiedMs);
     }
 
-    async function waitForServerReturn(expectedRevision = '', { clearCacheBeforeReload = false, previousServerBootId = '' } = {}) {
+    async function waitForServerReturn(expectedRevision = '', { clearCacheBeforeReload = false, previousServerBootId = '', isUpdate = false } = {}) {
         let sawOffline = false;
 
-        async function reloadAfterOptionalCacheClear() {
+        async function reloadAfterOptionalCacheClear(version) {
             if (clearCacheBeforeReload && typeof window.SillyBunnyClearFrontendCache === 'function') {
                 await window.SillyBunnyClearFrontendCache({ skipConfirmation: true, saveBeforeClear: false });
+            }
+            // The clear above empties the storage of the session too.
+            if (isUpdate && version.pkgVersion) {
+                markServerUpdate(version.pkgVersion);
             }
             location.reload();
         }
@@ -986,7 +1017,7 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
 
                 const version = await response.json().catch(() => ({}));
                 if (hasServerReturnedAfterRestart(version, { expectedRevision, previousServerBootId, sawOffline })) {
-                    await reloadAfterOptionalCacheClear();
+                    await reloadAfterOptionalCacheClear(version);
                     return true;
                 }
             } catch {
@@ -1028,6 +1059,10 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
             refs.configState.dataset.state = 'loading';
         }
 
+        if (!thumbnailsOnly) {
+            void refreshSecurityNotes().catch(error => console.warn('Could not read the security risks of the server:', error));
+            void refreshUpdateCheckRow().catch(error => console.warn('Could not read how this copy was installed:', error));
+        }
         const statusPromise = thumbnailsOnly ? null : requestServerAdmin('/api/server-admin/status');
         const configPromise = shouldLoadConfig ? requestServerAdmin('/api/server-admin/config/get') : null;
         const thumbnailPromise = shouldLoadThumbnails
@@ -1431,7 +1466,7 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
 
             const expectedRevision = String(result?.version?.gitRevision ?? result?.repository?.currentCommit ?? '').trim();
             const autoClearCacheEnabled = Boolean(getSillyTavernContext()?.powerUserSettings?.auto_clear_cache_on_update);
-            const restarted = await waitForServerReturn(expectedRevision, { clearCacheBeforeReload: autoClearCacheEnabled });
+            const restarted = await waitForServerReturn(expectedRevision, { clearCacheBeforeReload: autoClearCacheEnabled, isUpdate: true });
 
             if (!restarted) {
                 state.restarting = false;
@@ -1614,13 +1649,22 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
         const updateSection = createServerSection('Updates & Restart', t`Updates use Git and only run when the repository can fast-forward cleanly.`, 'updates-restart');
         const autoStashCheckbox = createElement('input', { attrs: { type: 'checkbox', id: 'auto_stash_before_pull', 'aria-label': 'Auto-Stash Local Changes Before Pulling' } });
         const autoStashRow = createSwitchRow({ label: 'Auto-Stash Local Changes Before Pulling', field: 'auto-stash', input: autoStashCheckbox });
+        const updateCheckRow = createSwitchRow({
+            label: t`Check for updates`,
+            subtitle: t`Checks for new updates from SillyBunny’s GitHub once per day`,
+            field: 'update-check',
+            id: 'sb-update-check',
+            checked: isUpdateCheckOn(),
+            onChange: setUpdateCheckOn,
+        });
+        updateCheckRow.row.hidden = true;
         const refreshButton = createServerButtonRow('Check for Updates', 'check-for-updates', () => refreshServerAdminPanel());
         const updateButton = createServerButtonRow('Update & Restart', 'update-restart', handleServerAdminUpdate);
         const restartButton = createServerButtonRow('Restart Server', 'restart-server', handleServerAdminRestart);
         const updateNote = createServerStatusRow('Git fast-forward updates restart automatically once they finish.');
         const updateOutput = createElement('pre', { className: 'sb-server-output' });
         updateOutput.hidden = true;
-        updateSection.append(autoStashRow, refreshButton, updateButton, restartButton, updateNote, updateOutput);
+        updateSection.append(updateCheckRow, autoStashRow, refreshButton, updateButton, restartButton, updateNote, updateOutput);
 
         const thumbnailSection = createServerSection(t`Quality`, 'Set thumbnail format, quality, and generated sizes without hand-editing config.yaml.', 'thumbnail-quality', undefined, ['Thumbnail Quality']);
         const thumbnailEnabled = createElement('input', { attrs: { type: 'checkbox', 'aria-label': 'Generate Thumbnails' } });
@@ -1684,6 +1728,8 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
             statusPill,
             statusGrid: statusSection.group,
             statusRows: [],
+            /** @type {{ row: HTMLElement, destroy: () => void }[]} */
+            securityNotes: [],
             statusNote,
             installLink,
             refreshButton,
@@ -1693,6 +1739,7 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
             updateOutput,
             autoStashCheckbox,
             autoStashRow,
+            updateCheckRow,
             thumbnailEnabled,
             thumbnailEnabledRow,
             thumbnailFormat,

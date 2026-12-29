@@ -1,7 +1,7 @@
 import { DEFAULT_SCROLL_EDGE_SETTLE_DELAYS, jumpScrollElementToEdge } from './chat-scroll-edges.js';
 import { clearPanelPage, createDeferredPanel, holdPanel, releasePanel, showPanelPage } from './deferred-panel.js';
 import { createMessageAvatarSync } from './chat-render-lifecycle/index.js';
-import { createDeferredModule, createLazyController, createLoadGate } from './deferred-module.js';
+import { createDeferredModule, createLazyController, createLoadGate, importOrReport } from './deferred-module.js';
 import { hasServerReturnedAfterRestart } from './server-restart-monitor.js';
 import { initInstallNotice } from './sillybunny-install-notice.js';
 import {
@@ -55,6 +55,7 @@ import {
 } from './sillybunny-motion.js';
 import { createPresetApiSyncLifecycle } from './preset-api-sync-lifecycle/index.js';
 import { fetchWithCsrfRetry } from './csrf-token-refresh.js';
+import { noteServerAnswer } from './sillybunny-request-errors.js';
 import {
     CONVERSATION_UNREAD_CHANGED_EVENT,
     CONVERSATION_UNREAD_DATASET,
@@ -437,12 +438,17 @@ function toggleNotificationCentre({ keyboard = false, returnFocusTo = null } = {
     closeModeDropdown();
     closeShownMenus();
     const request = ++notificationCentreRequest;
+    // It loads beside the centre, which does not wait for it.
+    const server = importOrReport(import('./sillybunny-server-notifications.js'), 'the notifications of the server');
     return notificationCentreGate(
         'open',
         () => loadControllerOrReport(() => Promise.all([notificationCentreLoader.load(), loadPanelStylesheets('notification-centre')]).then(([centre]) => centre), 'Notifications'),
         (centre, latest) => {
             // A window that a key has opened meanwhile would cover it.
-            if (latest.request === notificationCentreRequest && !getTopmostDialog()) centre.open(latest.how);
+            if (latest.request !== notificationCentreRequest || getTopmostDialog()) return;
+            centre.open(latest.how);
+            void server.then(module => module?.syncServerNotifications())
+                .catch(error => console.warn('[SillyBunny] The notifications of the server did not load:', error));
         },
         { arg: { request, how: { keyboard, returnFocusTo } }, hold: () => holdUntilGivenUp(forgetNotificationCentreRequest) },
     );
@@ -4000,6 +4006,7 @@ async function fetchGroupChatFiles(chatContext) {
                     headers: getRequestHeadersFromContext(chatContext.context),
                     body: JSON.stringify({ id: chatId }),
                 }), { refreshCsrfToken });
+                noteServerAnswer(response, { chat: { group: String(chatContext.group.id) }, file: String(chatId) });
 
                 if (!response.ok) {
                     if (response.status === 404) {
@@ -8053,6 +8060,8 @@ function initAll() {
             return characterPanelRevealPromise;
         },
         toggleSwitcher,
+        /** Closes every page over the Roleplay chat. */
+        showChat: returnToChatSurface,
         /** The persona page closed, so the Editor tab belongs to the open character or group again. */
         releasePersonaEditor() {
             personaEditorRequested = false;

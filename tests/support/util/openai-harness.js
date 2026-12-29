@@ -504,7 +504,10 @@ export async function importOpenAiModule({
     }));
     const requestErrorsMock = {
         createFailedResponseError: jest.fn(async () => new Error('Request failed')),
+        noteDraftWrite: jest.fn(),
+        raiseNotice: jest.fn(),
         showRequestError: jest.fn(),
+        withdrawNotice: jest.fn(),
         getFailureStatus: jest.fn(() => 500),
     };
     await jest.unstable_mockModule(pub('scripts/sillybunny-request-errors.js'), () => requestErrorsMock);

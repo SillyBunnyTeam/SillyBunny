@@ -366,7 +366,6 @@ const {
     buildConversationSystemPrompt,
 } = await import(pub('scripts/sillybunny-conversation/prompt.js'));
 const { scheduleConversationMemorySummary } = await import(pub('scripts/sillybunny-conversation/memory-summary.js'));
-const { showLostReplyNotice } = await import(pub('scripts/sillybunny-conversation/reply-events-browser.js'));
 const { bindReactionChips } = await import(pub('scripts/sillybunny-conversation/reactions-ui.js'));
 const detailsWindow = await import(pub('scripts/sillybunny-conversation/details/window.js'));
 const { buildPreferences } = await import(pub('scripts/sillybunny-conversation/details/pages/preferences.js'));
@@ -634,23 +633,6 @@ describe('secondary leaks and missing guards', () => {
         expect(jest.getTimerCount()).toBe(1);
         window.dispatchEvent(new Event('pagehide'));
         expect(jest.getTimerCount()).toBe(0);
-    });
-
-    test('reply-events-browser avoids javascript:void(0) while preserving Regenerate link behavior', () => {
-        const regenerate = jest.fn();
-        showLostReplyNotice({ item: {}, regenerate });
-
-        const [content] = globalThis.toastr.warning.mock.calls[0];
-        const link = content.querySelector('a');
-        expect(link).not.toBeNull();
-        expect(link.getAttribute('href')).toBe('#');
-        expect(link.getAttribute('href')).not.toMatch(/javascript:/i);
-
-        const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
-        link.dispatchEvent(clickEvent);
-        expect(clickEvent.defaultPrevented).toBe(true);
-        expect(globalThis.toastr.clear).toHaveBeenCalledWith({ id: 'toast-1' }, { force: true });
-        expect(regenerate).toHaveBeenCalledTimes(1);
     });
 
     test('reactions-ui bindReactionChips is idempotent and teardown unbinds listeners cleanly', async () => {

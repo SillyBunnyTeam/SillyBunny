@@ -157,7 +157,7 @@ test('Roleplay and Conversation mode each come back with their own persona', asy
 
     await selectSampleCharacter(page);
     await expect.poll(() => activePersona(page)).toBe(personas.ann);
-    await page.evaluate(async ({ avatar, personaId }) => (await import('/scripts/sillybunny-conversation/notifications.js')).openConversationFromNotification(avatar, { personaId }), { avatar: seraphina, personaId: personas.cat });
+    await page.evaluate(async ({ avatar, personaId }) => (await import('/scripts/sillybunny-conversation/lazy-parts.js')).selectConversation(avatar, { personaId }), { avatar: seraphina, personaId: personas.cat });
     await expect(page.locator('#sb_conversation_timeline')).toContainText('Cat, is that you?');
     expect(await activePersona(page)).toBe(personas.cat);
     await chooseMode(page, 'Roleplay');
