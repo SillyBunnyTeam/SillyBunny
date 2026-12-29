@@ -527,6 +527,26 @@ describe('what takes a message out of the list', () => {
         expect(isListed($toast)).toBe(true);
     });
 
+    test('a click that will act is shown on the card until it does, and one that will not act is not', async () => {
+        const acting = $toast => $toast[0].hasAttribute('data-sb-acting');
+        const $toast = notice('error', 'Failed');
+        $toast.trigger('click');
+        expect(acting($toast)).toBe(true);
+        await advance(249);
+        expect(acting($toast)).toBe(true);
+        await advance(1);
+        expect(acting($toast)).toBe(false);
+        await finishAnimations();
+
+        const $double = notice('error', 'Again');
+        $double.trigger('click');
+        $double.trigger($.Event('click', { detail: 2 }));
+        expect(acting($double)).toBe(false);
+        harness.toastQueue.notificationStore.open(view());
+        $double.trigger('click');
+        expect(acting($double)).toBe(false);
+    });
+
     test('a click on a banner without an action still dismisses it', async () => {
         const $toast = notice('error', 'Failed');
         $toast.trigger('click');
@@ -552,10 +572,12 @@ describe('what takes a message out of the list', () => {
 });
 
 describe('a repeated message', () => {
-    test('keeps its one banner for its whole time again', async () => {
+    test('keeps its one banner for its whole time again, and lights it once', async () => {
         const $first = notice('error', 'Failed');
         await advance(3000);
+        harness.animations = [];
         expect(notice('error', 'Failed')[0]).toBe($first[0]);
+        expect(harness.animations.map(({ element, duration }) => [element, duration])).toEqual([[$first[0], 900]]);
         await advance(3999);
         expect(leavingOrGone($first)).toBe(false);
         await advance(1);

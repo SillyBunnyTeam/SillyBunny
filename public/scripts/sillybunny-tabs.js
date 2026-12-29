@@ -3259,6 +3259,9 @@ function syncTopBarTitleState(title, brand) {
     const name = [title.textContent, names[indicator], ...(count > 0 ? [translate('In Progress')] : [])].join(', ');
     const work = count === 0 ? 'none' : share === null ? 'runs' : 'counts';
 
+    // Only a change of the switch moves the strike of the bell, not the start of the app.
+    const wasStruck = brand.dataset.sbNotifications === 'dnd';
+    if (brand.dataset.sbNotifications !== undefined && wasStruck !== (indicator === 'dnd')) brand.dataset.sbBell = wasStruck ? 'freed' : 'struck';
     if (brand.dataset.sbNotifications !== indicator) brand.dataset.sbNotifications = indicator;
     if (brand.dataset.sbWork !== work) brand.dataset.sbWork = work;
     if (work === 'counts') brand.style.setProperty('--sb-work-share', `${Math.round(share * 100)}%`);

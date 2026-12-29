@@ -22,9 +22,10 @@ import {
 } from './sillybunny-motion.js';
 import { blockUpstreamDrawerClose } from './sillybunny-sheet.js';
 import { notificationStore as store } from './sillybunny-toast-motion.js';
+import { flash } from './sillybunny-toast-notification.js';
 
-/** Shell's `MESSAGE_ANIMATION_TIME`. */
-const MESSAGE_TIME = 100;
+/** How long an entry takes to come or go. Shell's `MESSAGE_ANIMATION_TIME` is 100, at which an entry of this size reads as a cut. */
+const MESSAGE_TIME = MOTION_FAST;
 /** The gap between the top bar and the panel. */
 const BAR_GAP = 6;
 /** Shell's `-st-vfade-offset`: how high the fade is at an edge that hides more. */
@@ -230,9 +231,10 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         const revealed = later.slice(0, ENTRIES_PER_FRAME);
         revealed.forEach(reveal);
         syncEmpty();
-        if (arrived.size > 0 && arrived.size <= ANIMATED_ARRIVALS && isFirst && !prefersReducedMotion()) {
+        if (arrived.size > 0 && arrived.size <= ANIMATED_ARRIVALS && isFirst) {
             for (const card of revealed.map(({ entry }) => entry.element).filter(revealedCard => arrived.has(revealedCard) && isInView(revealedCard))) {
-                card.animate(placeKeyframes(card).reverse(), { duration: MESSAGE_TIME, easing: MOTION_EASE_OUT_QUAD });
+                flash(card);
+                if (!prefersReducedMotion()) card.animate(placeKeyframes(card).reverse(), { duration: MESSAGE_TIME, easing: MOTION_EASE_OUT_QUAD });
             }
         }
         if (later.length > revealed.length) scheduleReveal();
@@ -304,10 +306,12 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         },
         start: ({ entry }) => nameItem(entry.element),
         leave(card, remove, { animate, next }) {
+            const isListed = !workshop.contains(card);
             passFocusFrom(card, next);
             const finish = () => {
+                const height = panel.offsetHeight;
                 remove();
-                syncEmpty();
+                syncEmpty({ from: height });
             };
             // The repeats of a burst take their entries away one by one, and each look at a place lays out the whole list.
             const isBurst = performance.now() - lastArrivalAt < BURST_PAUSE;
@@ -316,7 +320,9 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
                 return;
             }
             card.style.pointerEvents = 'none';
-            card.animate(placeKeyframes(card), { duration: MESSAGE_TIME, easing: MOTION_EASE_OUT_QUAD, fill: 'forwards' })
+            // The last entry keeps its place as it goes, so that the panel takes the height of the empty page in one move.
+            const keyframes = placeKeyframes(card).map(({ transform, marginBlockEnd }) => (isListed && store.entries.length === 0 ? { transform } : { transform, marginBlockEnd }));
+            card.animate(keyframes, { duration: MESSAGE_TIME, easing: MOTION_EASE_OUT_QUAD, fill: 'forwards' })
                 .finished.catch(() => {}).then(finish);
         },
         close: () => close({ restoreFocus: true }),
@@ -353,11 +359,19 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
 
     // The panel
 
-    function syncEmpty() {
-        const isEmpty = store.entries.length === 0;
+    /** @param {{ from?: number }} [change] The height of the panel before the change, when the user sees it. */
+    function syncEmpty({ from = 0 } = {}) {
+        // The page comes once the last entry is out of sight.
+        const isEmpty = store.entries.length === 0 && ![...list.children].some(card => card.style.pointerEvents === 'none');
+        const isNew = isEmpty && !panel.hasAttribute('data-empty');
         panel.toggleAttribute('data-empty', isEmpty);
         clearButton.hidden = isEmpty;
         clearButton.disabled = isEmpty;
+        if (!isNew || from === 0) return;
+        empty.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST, easing: MOTION_EASE_OUT_QUAD });
+        if (!prefersReducedMotion()) {
+            panel.animate([{ height: `${from}px`, overflow: 'hidden' }, { height: `${panel.offsetHeight}px`, overflow: 'hidden' }], { duration: MOTION_FAST, easing: MOTION_EASE_OUT_QUAD });
+        }
     }
 
     /** The mask is written on the view itself, because a custom property would restyle every entry at each step of a scroll. */
@@ -394,6 +408,9 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         place();
         store.open(view);
         open = { returnFocusTo };
+        // The dot stood for these. When all of them are new, that tells nothing.
+        const unseen = store.entries.filter(({ seen }) => !seen);
+        const lit = unseen.length < store.entries.length ? unseen.slice(0, FIRST_ENTRIES) : [];
         store.entries.forEach((record, index) => {
             if (index < FIRST_ENTRIES) reveal(record);
             else record.entry.element.classList.add(LATER_CLASS);
@@ -416,6 +433,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             if (!open) return;
             if (keyboard && current) focusEntry(current);
             else (keyboard ? dndSwitch : panel).focus({ preventScroll: true });
+            lit.forEach(({ entry }) => flash(entry.element));
             scheduleReveal();
         });
     }

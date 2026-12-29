@@ -379,6 +379,62 @@ body #toast-container[class] > .sb-form-notification.interactable {
     cursor: pointer;
 }
 
+/* What a card answers, as a banner and as an entry of the notification centre. One layer of the ink over the card carries every state:
+   the pointer, a press, a press that is about to act, and once that the card came or changed (`flash()`). It works over any fill and
+   costs only an opacity. A card that no press acts on answers the pointer at half the strength, and has no pressed state. */
+.sb-form-notification::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--SmartThemeBodyColor);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--sb-transition-fast);
+}
+
+@media (hover: hover) {
+    .sb-form-notification:hover::after {
+        opacity: 0.03;
+    }
+
+    .sb-form-notification.interactable:hover::after {
+        opacity: 0.06;
+    }
+}
+
+.sb-form-notification.interactable:active:not(:has(:is(button, a, .menu_button):active))::after,
+.sb-form-notification.interactable.interactable[data-sb-acting]::after {
+    opacity: 0.12;
+}
+
+/* Every card can be dismissed, so Dismiss comes forward from a quiet glyph when the pointer or the focus reaches the card. On a banner
+   that is also the sign that its time stands still. */
+@media (hover: hover) {
+    body #toast-container[class] > .sb-form-notification > .toast-close-button {
+        background: transparent;
+        color: color-mix(in srgb, var(--SmartThemeBodyColor) 74%, transparent);
+        transition: background-color var(--sb-transition-fast), color var(--sb-transition-fast);
+    }
+
+    body #toast-container[class] > .sb-form-notification:is(:hover, :focus, :focus-within) > .toast-close-button {
+        background: color-mix(in srgb, var(--SmartThemeBodyColor) 15%, transparent);
+        color: var(--SmartThemeBodyColor);
+    }
+
+    body #toast-container[class] > .sb-form-notification > .toast-close-button.toast-close-button:hover {
+        background: color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
+    }
+}
+
+body #toast-container[class] > .sb-form-notification > .toast-close-button.toast-close-button.toast-close-button:active {
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 35%, transparent);
+}
+
+#toast-container > .sb-form-notification .sb-toast-actions > :is(button, [role="button"], .menu_button) {
+    transition: background-color var(--sb-transition-fast);
+}
+
 body #toast-container[class] > .sb-form-notification:is(.toast-error, .toast-warning, .toast-success) {
     --sb-n-start: 60px;
 }

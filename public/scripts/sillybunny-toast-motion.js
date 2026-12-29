@@ -57,6 +57,7 @@ import {
     bindPresses,
     createBannerTimer,
     createNotificationStore,
+    flash,
     markClickable,
     playNotificationEnter,
     playNotificationLeave,
@@ -698,6 +699,9 @@ function keepRepeat(entry) {
         entry.shownAt = Date.now();
         entry.hurried = false;
         entry.timer?.start();
+    }
+    if (entry.state === SHOWN && entry.form === NOTIFICATION_FORM) {
+        flash(entry.element);
     }
     notificationStore.renew(entry.element);
     return entry.$toast;

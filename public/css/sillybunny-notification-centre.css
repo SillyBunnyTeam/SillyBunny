@@ -184,6 +184,7 @@
     font: inherit;
     font-weight: 700;
     cursor: pointer;
+    transition: background-color var(--sb-transition-fast);
 }
 
 .sb-notification-centre__clear[hidden] {
@@ -299,12 +300,6 @@
     cursor: pointer;
 }
 
-@media (hover: hover) {
-    #sb-notification-list > .sb-form-notification.interactable:hover {
-        background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, var(--sb-entry-fill));
-    }
-}
-
 #sb-notification-list > .sb-form-notification:focus {
     outline: none;
 }
@@ -380,14 +375,30 @@
     pointer-events: none;
 }
 
+/* Dismiss comes forward when the pointer or the focus reaches the entry, as on a banner. Without a hover its circle always shows. */
 @media (hover: hover) {
-    #sb-notification-list > .sb-form-notification > .toast-close-button:hover {
-        background: color-mix(in srgb, var(--SmartThemeBodyColor) 30%, transparent);
+    #sb-notification-list > .sb-form-notification > .toast-close-button {
+        background: transparent;
+        color: color-mix(in srgb, var(--SmartThemeBodyColor) 74%, transparent);
+        transition: background-color var(--sb-transition-fast), color var(--sb-transition-fast);
+    }
+
+    #sb-notification-list > .sb-form-notification:is(:hover, :focus, :focus-within) > .toast-close-button {
+        background: color-mix(in srgb, var(--SmartThemeBodyColor) 15%, transparent);
+        color: var(--SmartThemeBodyColor);
+    }
+
+    #sb-notification-list > .sb-form-notification > .toast-close-button.toast-close-button:hover {
+        background: color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
     }
 }
 
-#sb-notification-list > .sb-form-notification > .toast-close-button:active {
-    background: color-mix(in srgb, var(--SmartThemeBodyColor) 20%, transparent);
+#sb-notification-list > .sb-form-notification > .toast-close-button.toast-close-button.toast-close-button:active {
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 35%, transparent);
+}
+
+#sb-notification-list > .sb-form-notification .sb-toast-actions > :is(button, [role="button"], .menu_button) {
+    transition: background-color var(--sb-transition-fast);
 }
 
 /* The ink at 74%, because the 50 to 55% of GNOME Shell and of libadwaita's dim text is under 4.5:1 on an entry. */

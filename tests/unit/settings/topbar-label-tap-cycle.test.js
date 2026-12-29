@@ -202,8 +202,12 @@ describe('topbar label title', () => {
         const label = title.textContent;
         expect(title.getAttribute('aria-label')).toBe(`${label}, Notifications`);
         expect(change('unseen')).toEqual(['unseen', `${label}, New Notifications`, `${label}, New Notifications`]);
+        // The strike moves only with the switch.
+        expect(brand.dataset.sbBell).toBeUndefined();
         expect(change('dnd')).toEqual(['dnd', `${label}, Notifications, Do Not Disturb`, `${label}, Notifications, Do Not Disturb`]);
+        expect(brand.dataset.sbBell).toBe('struck');
         expect(change('none')).toEqual(['none', `${label}, Notifications`, `${label}, Notifications`]);
+        expect(brand.dataset.sbBell).toBe('freed');
     });
 
     test('the ring around the mark says that work runs and how far it is, and the name of the title says that it runs', async () => {

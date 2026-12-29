@@ -67,11 +67,49 @@
 
 .sb-topbar-brand[data-sb-notifications='unseen']::after {
     content: '\f111';
+    /* It comes with a small overshoot, as the banner that brings it does. */
+    animation: sb-mark-in var(--sb-duration-normal) var(--sb-ease-out-back) backwards;
+}
+
+@keyframes sb-mark-in {
+    from { scale: 0; }
 }
 
 .sb-topbar-brand[data-sb-notifications='dnd']::after {
     content: '\f1f6';
     font-size: 11px;
+}
+
+/* The strike crosses the bell as Do Not Disturb comes on. */
+.sb-topbar-brand[data-sb-bell='struck'][data-sb-notifications='dnd']::after,
+:root[data-sb-topbar-title='icon'] .sb-topbar-brand[data-sb-bell='struck'] .sb-brand-title::before {
+    animation: sb-bell-strike var(--sb-duration-slow) var(--sb-ease-out-quad) backwards;
+}
+
+@keyframes sb-bell-strike {
+    from { clip-path: polygon(0 0, 0 0, 0 0); }
+    to { clip-path: polygon(0 0, 200% 0, 0 200%); }
+}
+
+/* Where the bell is the title itself, the one before the change fades under it. */
+:root[data-sb-topbar-title='icon'] .sb-topbar-brand[data-sb-bell] .sb-brand-title::after {
+    content: '\f0f3';
+    font: 900 var(--sb-proxy-icon-size)/1 "Font Awesome 6 Free";
+    opacity: 0;
+    animation: sb-bell-out var(--sb-duration-slow) var(--sb-ease-out-quad) backwards;
+}
+
+:root[data-sb-topbar-title='icon'] .sb-topbar-brand[data-sb-bell='freed'] .sb-brand-title::after {
+    content: '\f1f6';
+}
+
+:root[data-sb-topbar-title='icon'] .sb-topbar-brand[data-sb-bell] .sb-brand-title::before,
+:root[data-sb-topbar-title='icon'] .sb-topbar-brand[data-sb-bell] .sb-brand-title::after {
+    grid-area: 1 / 1;
+}
+
+@keyframes sb-bell-out {
+    from { opacity: 0.82; }
 }
 
 /* Work that runs: a ring around the place of the mark, as Nautilus has it for its file operations (nautilus-progress-paintable.c).

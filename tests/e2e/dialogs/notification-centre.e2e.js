@@ -203,6 +203,29 @@ inEngines(() => {
         await expect(mark(page)).toHaveAttribute('data-sb-notifications', 'none');
     });
 
+    test('a card answers the pointer and a press by what a press does, and Dismiss comes forward', async ({ page }) => {
+        await start(page);
+        await list(page, [{ name: 'Import failed' }, { name: 'Reply failed', opens: 'the settings' }]);
+        await page.keyboard.press(await shortcut(page));
+        const ink = name => entry(page, name).evaluate(card => Number(getComputedStyle(card, '::after').opacity));
+        const circle = name => entry(page, name).getByRole('button', { name: 'Dismiss' }).evaluate(button => getComputedStyle(button).backgroundColor);
+        await expect.poll(() => ink('Import failed')).toBe(0);
+        const atRest = await circle('Import failed');
+        await entry(page, 'Import failed').hover();
+        await expect.poll(() => ink('Import failed')).toBeCloseTo(0.03, 3);
+        await expect.poll(() => circle('Import failed')).not.toBe(atRest);
+        await page.mouse.down();
+        await expect.poll(() => ink('Import failed'), 'no press acts on it').toBeCloseTo(0.03, 3);
+        await page.mouse.up();
+        await entry(page, 'Reply failed').hover();
+        await expect.poll(() => ink('Reply failed')).toBeCloseTo(0.06, 3);
+        await page.mouse.down();
+        await expect.poll(() => ink('Reply failed')).toBeCloseTo(0.12, 3);
+        await page.mouse.move(5, 5);
+        await page.mouse.up();
+        expect(await pressed(page)).toEqual([]);
+    });
+
     test('running work leaves its banner for a place apart from the list, and stays there with its Stop until its caller ends it', async ({ page }) => {
         await start(page);
         await list(page, [{ name: 'Import failed' }]);

@@ -188,6 +188,7 @@ function bindCardClick($toast, { options, dismiss, isLeaving, isListed }) {
     let lastClick = null;
     const act = () => {
         timer = 0;
+        element.removeAttribute('data-sb-acting');
         if (acted || isLeaving() || !element.isConnected || hasSelectedText(element) || !cardClickActs(options, isListed())) {
             return;
         }
@@ -203,11 +204,12 @@ function bindCardClick($toast, { options, dismiss, isLeaving, isListed }) {
         clearTimeout(timer);
         timer = 0;
         const isLaterClickOfMany = (event.originalEvent?.detail ?? event.detail ?? 0) > 1;
-        if (isLaterClickOfMany || hasSelectedText(element)) {
-            return;
+        const willAct = !isLaterClickOfMany && !hasSelectedText(element) && !acted && cardClickActs(options, isListed());
+        element.toggleAttribute('data-sb-acting', willAct);
+        if (willAct) {
+            lastClick = event;
+            timer = setTimeout(act, CARD_CLICK_DELAY);
         }
-        lastClick = event;
-        timer = setTimeout(act, CARD_CLICK_DELAY);
     });
 }
 
@@ -934,6 +936,16 @@ export function playNotificationLeave(element, edge, { onFinish = null, onEnd = 
         effects.push({ keyframes: [{ transform: 'none' }, { transform: `translateY(${slideOffset(element, edge)}px)` }], easing: MOTION_EASE_OUT_BACK, fill: 'forwards' });
     }
     playTogether(element, effects, { onFinish, onEnd });
+}
+
+/** How long a card is lit that came or changed where the user can see it. */
+const FLASH_TIME = 900;
+
+/** Lights a card once (`.sb-form-notification::after`). @param {HTMLElement} element */
+export function flash(element) {
+    if (typeof element.animate === 'function') {
+        element.animate([{ opacity: 0.16 }, { opacity: 0 }], { duration: prefersReducedMotion() ? MOTION_NOTIFICATION : FLASH_TIME, easing: 'ease-in-out', pseudoElement: '::after' });
+    }
 }
 
 /** The top of a child in layout px from the window: a transform that is running does not move it. */
