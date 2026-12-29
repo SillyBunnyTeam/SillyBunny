@@ -221,13 +221,13 @@ describe('launcher parity', () => {
 
     test('pins runtimes that support supervised Windows shutdown', () => {
         expect(packageJson.engines).toEqual({
-            bun: '>= 1.4.5',
+            bun: '>= 1.5.0',
             node: '>= 22.13',
         });
-        expect(packageJson.packageManager).toBe('bun@1.4.5');
-        expect(dockerfileSource).toMatch(/^FROM oven\/bun:1\.4\.5-alpine AS builder$/m);
-        expect(dockerfileSource).toMatch(/^FROM oven\/bun:1\.4\.5-alpine$/m);
-        expect(prChecksSource).toContain('bun-version: 1.4.5');
+        expect(packageJson.packageManager).toBe('bun@1.5.0');
+        expect(dockerfileSource).toMatch(/^FROM oven\/bun:1\.5\.0-alpine AS builder$/m);
+        expect(dockerfileSource).toMatch(/^FROM oven\/bun:1\.5\.0-alpine$/m);
+        expect(prChecksSource).toContain('bun-version: 1.5.0');
         expect(chromiumShardsSource).toContain('bun-version-file: package.json');
         expect(packageJson.scripts['debug:node']).toBe('node --inspect server.js');
         expect(packageJson.scripts['start:global:node']).toBe('node --no-warnings server.js --global');
