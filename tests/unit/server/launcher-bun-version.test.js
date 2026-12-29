@@ -152,7 +152,7 @@ describePosix('start.sh warns when the Bun it runs is older than the required on
         expect(result.calls).toEqual(['server']);
     });
 
-    test.each([PINNED, '1.4.10', '1.5.0', '2.0.0', '10.0.0', `${PINNED}-canary.20261201`, `${PINNED}+abc123`])('Bun %s gets no warning', (found) => {
+    test.each([PINNED, '1.5.10', '1.10.0', '2.0.0', '10.0.0', `${PINNED}-canary.20261201`, `${PINNED}+abc123`])('Bun %s gets no warning', (found) => {
         const result = startIn(createBunApp('current'), found);
         expect(result.output).not.toMatch(OLDER_WARNING);
         expect(result.status).toBe(0);
@@ -477,7 +477,7 @@ describeWin32('Start.bat warns when the Bun it runs is older than the required o
         expect(result.calls).toContain('server.js');
     });
 
-    test.each([PINNED, '1.4.10', '2.0.0', `${PINNED}-canary.20261201`, `${PINNED}+abc123`])('stays quiet for Bun %s and starts server.js', (found) => {
+    test.each([PINNED, '1.10.0', '2.0.0', `${PINNED}-canary.20261201`, `${PINNED}+abc123`])('stays quiet for Bun %s and starts server.js', (found) => {
         const result = runStartBat({ bunVersion: found });
         expect(result.error).toBeUndefined();
         expect(result.status).toBe(0);
