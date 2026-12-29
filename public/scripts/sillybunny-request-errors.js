@@ -151,7 +151,7 @@ const notices = new Map();
  * over. Every text is shown as text.
  * @param {string} key The state, and what it belongs to.
  * @param {object} notice
- * @param {'error'|'warning'|'info'} notice.type
+ * @param {'error'|'warning'|'info'|'success'} notice.type An info or success message has a button or a click action, or nothing keeps it.
  * @param {string} notice.title
  * @param {string} notice.text
  * @param {{ label: string, run: () => unknown }} [notice.button] A press on it also ends the notice.

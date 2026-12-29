@@ -4,7 +4,7 @@ import { TOAST_SELECTOR } from '../../support/helpers/toasts.js';
 import { bootApp } from '../../support/app/boot.js';
 import { openPage } from '../../support/app/open.js';
 
-const FAILED = 'Backup export failed. Please try again.';
+const FAILED = 'Your backup could not be exported';
 
 async function openBackupButton(page) {
     await bootApp(page, { writes: 'stubbed' });

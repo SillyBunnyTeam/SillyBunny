@@ -1,3 +1,7 @@
+import { t } from './i18n.js';
+import { raiseNotice } from './sillybunny-request-errors.js';
+import { accountStorage } from './util/AccountStorage.js';
+
 const UNKNOWN_EXTENSION_LOAD_ERROR = 'Unknown extension load error';
 
 function isNonEmptyString(value) {
@@ -97,4 +101,25 @@ export function createExtensionScriptLoadError(name, url, event) {
     error.extensionScriptUrl = targetUrl;
 
     return error;
+}
+
+const REPORTED_KEY = 'sillybunny_failed_extensions_reported';
+
+/**
+ * Tells the user which extensions that are switched on did not load. The same extensions are reported once, and not at each start.
+ * @param {string[]} names Their display names.
+ * @param {() => unknown} showDetails Opens the list of extensions, which has the reasons.
+ */
+export function reportFailedExtensions(names, showDetails) {
+    const reported = new Set(JSON.parse(accountStorage.getItem(REPORTED_KEY) || '[]'));
+    accountStorage.setItem(REPORTED_KEY, JSON.stringify(names));
+    if (names.every(name => reported.has(name))) {
+        return;
+    }
+    raiseNotice('failed-extensions', {
+        type: 'warning',
+        title: t`${names.length} extensions could not be loaded`,
+        text: names.join(', '),
+        button: { label: t`Show Details`, run: showDetails },
+    });
 }
