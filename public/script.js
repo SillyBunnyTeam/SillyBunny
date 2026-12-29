@@ -18142,7 +18142,7 @@ async function importCharacter(file, { preserveFileName = '', importTags = false
             const message = await result.text();
             let detail;
             try { detail = JSON.parse(message).error; } catch { /* Error responses may be plain text. */ }
-            throw new Error(String(detail || message || result.statusText));
+            throw new Error(String(detail || (message.trimStart().startsWith('<') ? '' : message) || result.statusText)); // A proxy answers with a page.
         }
 
         const data = await result.json();
@@ -18175,7 +18175,8 @@ async function importCharacter(file, { preserveFileName = '', importTags = false
         }
     } catch (error) {
         console.error('Error importing character', error);
-        toastr.error(t`The file is likely invalid or corrupted.`, t`Could not import character`);
+        // SillyBunny: the server names the reason, such as a full disk, which is not always the file.
+        toastr.error(String(error?.message || error), t`Could not import character`);
         // SillyBunny: legacy callers still swallow failures; the operation returns a failed item.
         if (throwOnError) throw error;
     }

@@ -84,3 +84,53 @@ test('a restore that the user cancels shows nothing', async () => {
     await run('restoreSnapshot', 'snapshot.json', 0);
     expect(toastr.live).toEqual([]);
 });
+
+describe('an import that the server refuses', () => {
+    async function importCharacter() {
+        const context = vm.createContext({
+            $: () => ({ val: () => ({ trigger: () => {} }) }),
+            characters: [], console, FormData, getRequestHeaders: () => ({}), is_group_generating: false, is_send_press: false, name1: 'You',
+            power_user: {}, t: createI18nMock().t, toastr,
+            fetch: (...args) => respond(...args),
+        });
+        loadDeclarations(context, 'script.js', ['importCharacter']);
+        await context.importCharacter(new File(['{}'], 'nova.json'));
+    }
+
+    const refuse = (body, statusText = '') => async () => ({ ok: false, statusText, text: async () => body });
+
+    test.each([
+        ['the reason of the server', refuse('{"error":"Not enough free storage."}'), 'Not enough free storage.'],
+        ['the status when a proxy answers with a page', refuse('<html><body>413</body></html>', 'Payload Too Large'), 'Payload Too Large'],
+    ])('names %s for a character, once', async (name, response, reason) => {
+        respond = response;
+        await importCharacter();
+        await importCharacter();
+        expect(toastr.lines()).toEqual([`error | Could not import character | ${reason}`]);
+    });
+
+    test('is an error for a link, so that it stays in the notification centre', async () => {
+        const context = vm.createContext({ console, fetch: refuse('Host not allowed'), getRequestHeaders: () => ({}), isValidUrl: () => true, toastr });
+        loadDeclarations(context, 'scripts/utils.js', ['importFromExternalUrl']);
+        await context.importFromExternalUrl('https://example.com/card');
+        expect(toastr.lines()).toEqual(['error | Custom content import failed | Host not allowed']);
+    });
+});
+
+test.each([
+    [{ 'nova.png': 'Nova' }, 'warning | Persona Management | Personas restored with warnings. Check console for details.'],
+    [{}, 'success | Persona Management | Personas restored successfully.'],
+])('a restore of personas with %j there already', async (personas, line) => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const context = vm.createContext({
+        $: () => ({ val: () => {} }),
+        console, t: createI18nMock().t, toastr,
+        getUserAvatars: async () => ['nova.png'],
+        parseJsonFile: async () => ({ personas: { 'nova.png': 'Nova' }, persona_descriptions: {} }),
+        power_user: { personas, persona_descriptions: {} },
+        saveSettingsDebounced: () => {}, setPersonaDescription: () => {},
+    });
+    loadDeclarations(context, 'scripts/personas.js', ['onPersonasRestoreInput']);
+    await context.onPersonasRestoreInput({ target: { files: [{}] } });
+    expect(toastr.lines()).toEqual([line]);
+});

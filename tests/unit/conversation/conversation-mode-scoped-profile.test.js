@@ -92,6 +92,7 @@ async function importGenerationAndPromptHarness({
         extractProviderMessage: err => String(err?.message ?? err ?? ''),
     }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/context.js'), () => ({
+        getConversationName: () => 'Nova',
         getActiveConversationChat: jest.fn(() => memoryChat),
         getConversationGroupById: jest.fn(() => group),
         getConversationGroupIdForAvatar: jest.fn(() => group?.id || ''),
@@ -245,6 +246,7 @@ describe('conversation mode scoped connection profile', () => {
         }));
         await jest.unstable_mockModule(pub('scripts/power-user.js'), () => ({ power_user: {} }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/context.js'), () => ({
+            getConversationName: () => 'Nova',
             getConversationGroupIdForAvatar: jest.fn(() => ''),
             getConversationKey: jest.fn(() => 'conv-1'),
             getConversationPersonaId: jest.fn(() => 'user.png'),
@@ -296,6 +298,7 @@ describe('conversation mode scoped connection profile', () => {
             getThumbnailUrl: jest.fn(() => ''),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/context.js'), () => ({
+            getConversationName: () => 'Nova',
             getActiveConversationChat: jest.fn(() => null),
             getConversationAddress: jest.fn(() => null),
             getConversationGroupAnchor: jest.fn(() => null),
@@ -395,6 +398,28 @@ describe('conversation mode scoped connection profile', () => {
         // The main connection is this profile, so the chat went where the user wanted it.
         await send('Main');
         expect(toastr.live).toEqual([]);
+        delete globalThis.toastr;
+    });
+
+    test('a memory that no automatic summary can refresh is reported from the second failure on', async () => {
+        const messages = Array.from({ length: 40 }, (_, index) => ({ id: `u${index}`, role: 'user', name: 'Alex', mes: 'Remember my tea order.' }));
+        const harness = await importGenerationAndPromptHarness({ messages, memoryChat: { messages } });
+        const toastr = globalThis.toastr = createToastrRecorder();
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const summarize = () => harness.memorySummaryMod.updateConversationMemorySummary('alice.png', { chatId: 'main', groupId: 'crew' });
+        const problems = () => toastr.lines().filter(line => line.includes('summarized'));
+
+        harness.cmrsSendRequest.mockRejectedValue(new Error('offline'));
+        harness.generateRaw.mockRejectedValue(new Error('offline'));
+        await summarize();
+        expect(problems()).toEqual([]);
+        await summarize();
+        await summarize();
+        expect(problems()).toEqual(['warning | Your chat could not be summarized | The last 3 automatic summaries for “Nova” failed']);
+
+        harness.cmrsSendRequest.mockResolvedValue('A summary');
+        await summarize();
+        expect(problems()).toEqual([]);
         delete globalThis.toastr;
     });
 
@@ -585,9 +610,7 @@ describe('conversation mode scoped connection profile', () => {
 
     test('renders streamlined composer chrome, clamps narrow popovers, and uses reply metadata instead of quoted text', async () => {
         jest.resetModules();
-        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-            translate: s => String(s ?? ''),
-        }));
+        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
         const { positionPopover } = await import(pub('scripts/sillybunny-action-menu.js'));
         const boundsEl = document.createElement('div');
         const trigger = document.createElement('button');
@@ -668,6 +691,7 @@ describe('conversation mode scoped connection profile', () => {
             saveConversationMemorySummary: jest.fn(),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/context.js'), () => ({
+            getConversationName: () => 'Nova',
             getActiveConversationChat: jest.fn(() => ({ id: 'main', messages: storedMessages })),
             getConversationChats: jest.fn(() => [{ id: 'main', name: 'Main' }]),
             getConversationGroupById: jest.fn(() => null),
@@ -728,6 +752,7 @@ describe('conversation mode scoped connection profile', () => {
             getParticipantNamesForDisplay: participants => participants.map(participant => participant.name),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/context.js'), () => ({
+            getConversationName: () => 'Nova',
             getActiveConversationChat: jest.fn(() => ({ id: 'main', messages: storedMessages })),
             getConversationChats: jest.fn(() => [{ id: 'main', name: 'Main' }]),
             getConversationGroupAnchor: jest.fn(() => null),
@@ -841,6 +866,7 @@ describe('conversation mode scoped connection profile', () => {
             hasAnyConversationModeUsage: jest.fn(() => true),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/context.js'), () => ({
+            getConversationName: () => 'Nova',
             getConversationGroupById: jest.fn(() => null),
             getConversationGroupAnchor: jest.fn(() => null),
             getConversationGroupIdForAvatar: jest.fn(() => ''),

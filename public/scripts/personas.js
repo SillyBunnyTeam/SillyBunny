@@ -2435,7 +2435,7 @@ async function onPersonasRestoreInput(e) {
     }
 
     if (warnings.length) {
-        toastr.success(t`Personas restored with warnings. Check console for details.`, t`Persona Management`);
+        toastr.warning(t`Personas restored with warnings. Check console for details.`, t`Persona Management`); // SillyBunny: a part was skipped, so the notification centre keeps it.
         console.warn(`PERSONA RESTORE REPORT\n====================\n${warnings.join('\n')}`);
     } else {
         toastr.success(t`Personas restored successfully.`, t`Persona Management`);

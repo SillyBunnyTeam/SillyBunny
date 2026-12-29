@@ -1,5 +1,6 @@
 /* global globalThis */
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 const chat = {
     id: 'branch-a',
@@ -26,11 +27,13 @@ const saveConversationMemorySummary = jest.fn();
 // The real function: the mock of the store below would hide what the prompt does with a message that is still pending.
 const { hasConversationMessageContent } = await import('../../../public/scripts/sillybunny-conversation/conversation-store-utils.js');
 
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/script.js', () => ({ name1: 'User' }));
 await jest.unstable_mockModule('../../../public/scripts/constants.js', () => ({ MEDIA_DISPLAY: { GALLERY: 'gallery', LIST: 'list' } }));
 await jest.unstable_mockModule('../../../public/scripts/personas.js', () => ({ user_avatar: 'persona-b.png' }));
 await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ power_user: { persona_description: 'active persona fallback' } }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
+    getConversationName: () => 'Nova',
     getActiveConversationChat: () => chat,
     getConversationGroupIdForAvatar: () => '',
     getConversationPersonaId: value => String(typeof value === 'undefined' ? 'persona-b.png' : value || ''),

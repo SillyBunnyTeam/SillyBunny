@@ -218,3 +218,31 @@ export function withdrawNotice(key) {
         globalThis.toastr.clear(toast, { force: true });
     }
 }
+
+/** How many automatic summaries of each chat have failed one after the other. @type {Map<string, number>} */
+const failedSummaries = new Map();
+export const summaryNoticeOf = chat => `chat-summary:${chat}`;
+
+/**
+ * Notes the end of an automatic summary. One failure is repaired by the next summary, and the memory of the chat grows old only
+ * when they keep failing, so the user is told from the second one on.
+ * @param {string} chat The chat file or conversation.
+ * @param {string} name What the user calls it.
+ * @param {boolean} worked
+ */
+export function noteAutomaticSummary(chat, name, worked) {
+    if (worked) {
+        failedSummaries.delete(chat);
+        withdrawNotice(summaryNoticeOf(chat));
+        return;
+    }
+    const count = (failedSummaries.get(chat) ?? 0) + 1;
+    failedSummaries.set(chat, count);
+    if (count > 1) {
+        raiseNotice(summaryNoticeOf(chat), {
+            type: 'warning',
+            title: t`Your chat could not be summarized`,
+            text: t`The last ${count} automatic summaries for “${name}” failed`,
+        });
+    }
+}
