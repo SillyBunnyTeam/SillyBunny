@@ -157,7 +157,8 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         if (card) syncTabStops(card);
     }
 
-    const firstCard = () => /** @type {HTMLElement|null} */ (list.firstElementChild);
+    /** The entries from the top, without the ones that are on their way out. */
+    const cards = () => store.entries.map(({ entry }) => entry.element);
 
     /** Gives a card what an entry has and a banner has not: its time, its role and its name. */
     function dress({ entry, time }) {
@@ -194,13 +195,15 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     function reveal(record) {
         dress(record);
         record.entry.element.classList.remove(LATER_CLASS);
+        record.seen = true;
     }
 
     /** An entry can wait for its frame, or for its place in the list, and the focus needs it drawn. @param {HTMLElement} card */
-    function showEntry(card) {
+    function focusEntry(card) {
         if (arrivals.contains(card)) placeArrivals();
         const record = store.entries.find(({ entry }) => entry.element === card);
         if (record) reveal(record);
+        card.focus();
     }
 
     function placeArrivals() {
@@ -260,13 +263,6 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         return box.height > 0 && box.bottom > view.top && box.top < view.bottom;
     }
 
-    /** The entry beside a card, past the ones that are on their way out. @param {'nextElementSibling'|'previousElementSibling'} side */
-    function entryBeside(card, side) {
-        let beside = card[side];
-        while (beside && !store.has(beside)) beside = beside[side];
-        return /** @type {HTMLElement|null} */ (beside);
-    }
-
     /**
      * An entry that goes gives the focus to the next one, or to the one before it, as Shell's `_removeMessage()` does.
      * @param {HTMLElement} card
@@ -278,8 +274,8 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         const hadFocus = card.contains(active) || (!card.isConnected && current === card && (active === null || active === document.body));
         if (current === card) setCurrent(next);
         if (!hadFocus) return;
-        if (next) showEntry(next);
-        (next ?? dndSwitch).focus({ preventScroll: next === null });
+        if (next) focusEntry(next);
+        else dndSwitch.focus({ preventScroll: true });
     }
 
     /** What the store tells the open list. @type {import('./sillybunny-toast-notification.js').NotificationView} */
@@ -320,9 +316,9 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
 
     /** Shell's `clear()`: a single entry scales away, and several slide out one after the other. */
     function clearAll() {
-        const cards = [...list.children].filter(card => !card.classList.contains(LATER_CLASS));
+        const drawn = cards().filter(card => !card.classList.contains(LATER_CLASS));
         dndSwitch.focus({ preventScroll: true });
-        if (cards.length < 2) {
+        if (drawn.length < 2) {
             store.clear();
             return;
         }
@@ -338,9 +334,9 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             return;
         }
         clearButton.disabled = true;
-        const delay = MESSAGE_TIME / Math.max(cards.length, 5);
+        const delay = MESSAGE_TIME / Math.max(drawn.length, 5);
         const distance = getComputedStyle(panel).direction === 'rtl' ? -list.offsetWidth : list.offsetWidth;
-        const slides = cards.filter(isInView).map((card, index) => card.animate(
+        const slides = drawn.filter(isInView).map((card, index) => card.animate(
             [{ transform: 'none', opacity: 1 }, { transform: `translateX(${distance}px)`, opacity: 0 }],
             { duration: MESSAGE_TIME, delay: index * delay, easing: MOTION_EASE_OUT_QUAD, fill: 'forwards' },
         ));
@@ -391,10 +387,10 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         store.open(view);
         open = { returnFocusTo };
         store.entries.forEach((record, index) => {
-            record.entry.element.classList.toggle(LATER_CLASS, index >= FIRST_ENTRIES);
-            if (index < FIRST_ENTRIES) dress(record);
+            if (index < FIRST_ENTRIES) reveal(record);
+            else record.entry.element.classList.add(LATER_CLASS);
         });
-        setCurrent(firstCard());
+        setCurrent(cards()[0] ?? null);
         dndSwitch.checked = store.doNotDisturb;
         stopMotion(panel);
         panel.hidden = false;
@@ -409,7 +405,8 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         // focus() needs the style of the page, so it waits for the frame that has it, and the other entries wait for the next.
         requestAnimationFrame(() => {
             if (!open) return;
-            if (!panel.contains(document.activeElement)) (keyboard ? current ?? dndSwitch : panel).focus({ preventScroll: true });
+            if (keyboard && current) focusEntry(current);
+            else (keyboard ? dndSwitch : panel).focus({ preventScroll: true });
             scheduleReveal();
         });
     }
@@ -480,11 +477,11 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         const target = /** @type {HTMLElement} */ (event.target);
         const card = cardOf(target);
         if (!card || target.matches('input, textarea, select, [contenteditable]')) return;
-        const { firstElementChild: first, lastElementChild: last } = list;
-        const next = { ArrowDown: entryBeside(card, 'nextElementSibling'), ArrowUp: entryBeside(card, 'previousElementSibling'), Home: first, End: last }[event.key];
+        const entries = cards();
+        const index = entries.indexOf(card);
+        const next = { ArrowDown: entries[index + 1], ArrowUp: entries[index - 1], Home: entries[0], End: entries.at(-1) }[event.key];
         if (next instanceof HTMLElement) {
-            showEntry(next);
-            next.focus();
+            focusEntry(next);
         } else if (event.key === 'Delete' || event.key === 'Backspace') {
             store.entries.find(({ entry }) => entry.element === card)?.entry.dismiss();
         } else if ((event.key === 'Enter' || event.key === ' ') && target === card) {
