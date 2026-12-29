@@ -28,8 +28,8 @@
 
 ## A message says what it is about
 
-- **Rule:** A notification that can come again, with a button, with other words, or for several chats, passes the option `about`: a string that names the one thing it is about (`showNotice()` in `sillybunny-connection-notices.js`). The newest message about a thing takes the place of the older one, also of a critical one.
-- **Why:** Without it, type, title and text decide: two chats with the same words become one entry, and a repeated failure with a button fills the list.
+- **Rule:** A notification that can come again, with a button, with other words, or for several chats, passes the option `about`: a string that names the one thing it is about (`showNotice()` in `sillybunny-connection-notices.js`). The newest message about a thing replaces the older one.
+- **Why:** Without it the words decide: two chats become one entry, and a repeated failure with a button fills the list.
 - **Guard:** partial: `tests/unit/dialogs/sillybunny-notification-lifecycle.test.js` (`a message whose call says what it is about`). A new caller has no test.
 
 ## One record holds the state of a message
