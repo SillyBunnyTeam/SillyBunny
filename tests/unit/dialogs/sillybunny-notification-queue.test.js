@@ -146,8 +146,10 @@ describe('the banner queue', () => {
     test('a banner that is leaving still holds its place', async () => {
         notice('error', 'A');
         await advance(4000);
-        const next = notice('error', 'B');
+        const [next, third, fourth] = ['B', 'C', 'D'].map(name => notice('error', name));
         expect(shown(next)).toBe(false);
+        expect(waiting()).toEqual([next[0], third[0]]);
+        expect(isListed(fourth)).toBe(true);
         await finishAnimations();
         expect(banner()).toBe(next[0]);
     });
@@ -495,6 +497,14 @@ describe('a repeated message', () => {
         expect(leavingOrGone($first)).toBe(true);
         await finishAnimations();
         expect(titles()).toEqual(['Failed']);
+    });
+
+    test('of the banner on screen is newer than a message that came between', () => {
+        notice('error', 'Failed');
+        notice('error', 'Other');
+        notice('error', 'Failed');
+        store.open(view());
+        expect(titles()).toEqual(['Failed', 'Other']);
     });
 
     test('takes the place of its entry, at the top, and shows its banner again', async () => {
