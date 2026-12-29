@@ -117,6 +117,8 @@ let initialized = false;
  * @property {number} urgency The place of a notification that waits: critical, then `priority: 'high'`, then the rest.
  * @property {boolean} routine An info or success message that asks for nothing and leaves by itself.
  * @property {boolean} critical An error or a warning that the caller made stay with a timeOut of 0.
+ * @property {number|undefined} raisedAt When it happened, for a message that the server kept until now. It goes into the list at
+ *     that time and shows no banner.
  * @property {boolean} persistent The caller made it stay with a timeOut of 0. Unless it is critical, it shows at once and is not in a queue.
  * @property {boolean} resumed True once the toast was shown and pushed back by a high-priority toast.
  * @property {string} showMethod
@@ -1028,6 +1030,7 @@ function toastEntry(type, key, effective, optionsOverride, high, { $toast, optio
         urgency: critical ? 2 : Number(effective.priority === 'high'),
         routine: isRoutine(type, element, effective),
         critical,
+        raisedAt: effective.raisedAt,
         persistent,
         resumed: false,
         showMethod: effective.showMethod ?? TOAST_SHOW_METHOD,
@@ -1126,7 +1129,7 @@ function presentNotification(entry) {
     }
 
     const inQueue = queue.shown.length + queue.waiting.length + queue.hiding;
-    if (!notificationStore.allowsBanner(entry) || (!entry.critical && inQueue >= MAX_BANNERS_IN_QUEUE)) {
+    if (entry.raisedAt !== undefined || !notificationStore.allowsBanner(entry) || (!entry.critical && inQueue >= MAX_BANNERS_IN_QUEUE)) {
         moveToList(entry);
         return;
     }

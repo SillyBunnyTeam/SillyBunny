@@ -32,8 +32,8 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
     characters: script.characters,
     chat: script.chat,
     cleanUpMessage: ({ getMessage }) => getMessage,
-    event_types: { CHAT_CHANGED, MESSAGE_RECEIVED: 'message_received', CHARACTER_MESSAGE_RENDERED: 'character_message_rendered' },
-    eventSource: { on: (name, handler) => scriptEvents.on(name, handler), emit: jest.fn(async () => {}) },
+    event_types: { CHAT_CHANGED, APP_READY: 'app_ready', MESSAGE_RECEIVED: 'message_received', CHARACTER_MESSAGE_RENDERED: 'character_message_rendered' },
+    eventSource: { on: (name, handler) => scriptEvents.on(name, handler), once: (name, handler) => scriptEvents.once(name, handler), emit: jest.fn(async () => {}) },
     getCurrentChatId: () => 'Seraphina - chat',
     getGeneratingApi: () => 'openai',
     getGeneratingModel: () => 'gpt-test',
@@ -66,6 +66,8 @@ await jest.unstable_mockModule('../../../public/scripts/reasoning.js', () => ({
 
 const resumable = {
     activeIds: [],
+    /** @type {string[]} */
+    leftReplies: [],
     /** @type {(() => void)|null} */
     onActiveChange: null,
     /** @type {((plan: any) => void)|null} */
@@ -82,7 +84,10 @@ await jest.unstable_mockModule('../../../public/scripts/resumable-generation.js'
         return () => undefined;
     },
     pageId: PAGE_ID,
+    takeLeftReplies: () => resumable.leftReplies.splice(0),
 }));
+const showServerNotification = jest.fn();
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-server-notifications.js', () => ({ showServerNotification }));
 
 class FakeEventSource {
     /** @type {FakeEventSource[]} */
@@ -317,5 +322,64 @@ describe('server-generations event stream', () => {
         expect(script.reloadCurrentChat).toHaveBeenCalledTimes(1);
         expect(script.setEditedMessageId).toHaveBeenCalledWith(undefined);
         expect(script.messageEdit).not.toHaveBeenCalled();
+    });
+});
+
+describe('a reply that the page before this one left to the server', () => {
+    const answers = [];
+    const asked = () => globalThis.fetch.mock.calls.filter(([url]) => url.endsWith('/outcome')).map(([, init]) => JSON.parse(init.body).id);
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        answers.length = 0;
+        showServerNotification.mockClear();
+        globalThis.fetch.mockClear();
+        globalThis.fetch.mockImplementation(async (url) => {
+            const answer = url.endsWith('/outcome') ? answers.shift() : new Response(null, { status: 204 });
+            if (answer instanceof Error) throw answer;
+            return answer;
+        });
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        globalThis.fetch.mockImplementation(async () => new Response(null, { status: 204 }));
+    });
+
+    /** Starts the app again, as a reload does. The listeners of the first start stay, so the ready event runs once here. */
+    async function start(ids) {
+        scriptEvents.removeAllListeners('app_ready');
+        const { initServerGenerations: init } = await import('../../../public/scripts/server-generations.js');
+        init();
+        resumable.leftReplies = ids;
+        scriptEvents.emit('app_ready');
+    }
+
+    test('shows its banner when it is done, and the page then stops asking', async () => {
+        const notification = { id: 'n1', kind: 'reply-ready', values: {} };
+        answers.push(Response.json({ isRunning: true, notification: null }), new Error('offline'), new Response(null, { status: 502 }), Response.json({ isRunning: false, notification }));
+        await start(['left-reply']);
+        await jest.advanceTimersByTimeAsync(60_000);
+
+        expect(asked()).toEqual(Array(4).fill('left-reply'));
+        expect(showServerNotification.mock.calls).toEqual([[notification, { banner: true }]]);
+    });
+
+    test.each([
+        ['was written into a chat that is open', () => Response.json({ isRunning: false, notification: null })],
+        ['is not known to the server any more', () => new Response(null, { status: 404 })],
+    ])('shows nothing when it %s', async (_name, answer) => {
+        answers.push(answer());
+        await start(['left-reply']);
+        await jest.advanceTimersByTimeAsync(60_000);
+
+        expect(asked()).toHaveLength(1);
+        expect(showServerNotification).not.toHaveBeenCalled();
+    });
+
+    test('is asked about by nobody when the page left none', async () => {
+        await start([]);
+        await jest.advanceTimersByTimeAsync(60_000);
+        expect(asked()).toEqual([]);
     });
 });

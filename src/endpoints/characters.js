@@ -31,6 +31,7 @@ import { getSuspiciousEmptyCharacterDefinitionFields } from '../character-save-g
 import { readChatLastMessageDate } from '../chat-last-message-date.js';
 // SillyBunny: a deleted or renamed card changes the conversations that name it.
 import { deleteConversationsOfCharacter, renameCharacterInConversations } from '../conversation-cleanup.js';
+import { CONVERSATIONS_NOT_DELETED_HEADER, CONVERSATIONS_NOT_RENAMED_HEADER, setFailedConversations } from '../middleware/page-state-headers.js';
 import { ensureMigrated } from '../conversation-migration.js';
 import { CharacterIndex } from '../character-index.js';
 // SillyBunny: serialize character sidecar writes through non-blocking async locks so concurrent routes do not stall the event loop.
@@ -2255,7 +2256,8 @@ router.post('/rename', validateAvatarUrlMiddleware, async function (request, res
                     console.error('Could not remove stale thumbnail after character rename.', thumbnailError);
                 }
                 // SillyBunny: the card is renamed for good here, and the call answers a count and never throws, so it cannot undo the rename.
-                await renameCharacterInConversations(request.user, oldAvatarName, outcome.newAvatarName);
+                // SillyBunny: the page tells the user when some conversations kept the old name.
+                setFailedConversations(response, CONVERSATIONS_NOT_RENAMED_HEADER, await renameCharacterInConversations(request.user, oldAvatarName, outcome.newAvatarName));
 
                 // Return new avatar name to ST
                 return response.send({ avatar: outcome.newAvatarName });
@@ -2815,7 +2817,8 @@ router.post('/delete', validateAvatarUrlMiddleware, async function (request, res
     }
     // SillyBunny: the card is deleted for good, so the call that follows answers a count and never throws, like the thumbnail above.
     if (deleteChats) {
-        deleteConversationsOfCharacter(request.user, avatar);
+        // SillyBunny: the page tells the user when some of them are still on the server.
+        setFailedConversations(response, CONVERSATIONS_NOT_DELETED_HEADER, deleteConversationsOfCharacter(request.user, avatar));
     }
 
     return response.sendStatus(200);

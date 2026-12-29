@@ -1162,7 +1162,6 @@
             "757987eb0e04": "syncPersonaDescriptionFromDescriptor();",
             "8473c7f78f93": "appendices: [],",
             "ccd57d7b7480~2": "appendices: [],",
-            "8996476f9d2a": "const appendixMetadata = getLegacyPersonaAppendicesMetadata();",
             "d5f660aee31c": "if (avatarId === user_avatar) {",
             "221a0780e2aa": "appendices: [],",
             "88fb5b817d4c": "await refreshPersonaAvatar(avatarId);",
@@ -1902,7 +1901,6 @@
         },
         "src/endpoints/settings.js": {
             "a65457d93b4b": "const isBackupLoggingEnabled = !!getConfigValue('backups.chat.logging'",
-            "06750b8ce50c": "/**",
             "ec3d49b7524a": "logBackupEvent('settings-backup-skipped', { handle, reason: 'missing-u",
             "c0ba75b827b9": "}, signature);",
             "3f802e86514d": "inChatAgents,",
@@ -1979,9 +1977,6 @@
         },
         "src/plugin-loader.js": {
             "1a6142867098": "warnAboutDisabledServerPlugins(pluginsPath);",
-            "04780575b66e": "await loadFromFile(app, pluginFilePath, exitHooks, path.dirname(plugin",
-            "e211156b9902": "if (await loadFromFile(app, filePath, exitHooks, pluginDirectoryPath))",
-            "376e7894e32f": "return await loadFromFile(app, pluginFilePath, exitHooks, path.dirname",
             "892a6f6c518e": "* @param {string} pluginDirectoryPath Path to the plugin directory",
             "ce0ed61de2f3": "async function initPlugin(app, plugin, exitHooks, pluginDirectoryPath)"
         },

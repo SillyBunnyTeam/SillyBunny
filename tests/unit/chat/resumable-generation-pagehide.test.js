@@ -166,5 +166,11 @@ describe('page unload handling of resumable generations', () => {
         expect(stopSpy).toHaveBeenCalledTimes(1);
         expect(fetchCalls.some(c => c.url === '/api/resumable-generations/detach')).toBe(true);
         expect(fetchCalls.some(c => c.url === '/api/resumable-generations/cancel')).toBe(false);
+
+        // The next page of this tab asks about the reply, and only that one.
+        const { takeLeftReplies } = await import('../../../public/scripts/resumable-generation.js');
+        const { id } = JSON.parse(fetchCalls.find(c => c.url === '/api/resumable-generations/detach').init.body);
+        expect(takeLeftReplies()).toEqual([id]);
+        expect(takeLeftReplies()).toEqual([]);
     });
 });

@@ -6,6 +6,10 @@ import { ensureImageFormatSupported, escapeHtml, getBase64Async, humanFileSize }
 // SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
 import { importOrReport } from './deferred-module.js';
 import { t } from './i18n.js';
+// SillyBunny: what the ping says about the account and about the server's notifications.
+import { eventSource, event_types } from './events.js';
+import { noteServerAnswer } from './sillybunny-request-errors.js';
+import { notificationStore } from './sillybunny-toast-motion.js';
 
 /**
  * @type {import('../../src/users.js').UserViewModel} Logged in user
@@ -1039,9 +1043,14 @@ async function extendUserSession() {
             headers: getRequestHeaders({ omitContentType: true }),
         });
 
+        noteServerAnswer(response); // SillyBunny: an account that was signed out is told so.
+
         if (!response.ok) {
             throw new Error('Ping did not succeed', { cause: response.status });
         }
+
+        // SillyBunny: only the number comes with the ping. The entries load when the notification centre opens.
+        notificationStore.setUnloaded(Number(response.headers.get('X-Unseen-Notifications')) > 0);
     } catch (error) {
         console.error('Failed to extend user session', error);
     }
@@ -1068,9 +1077,12 @@ jQuery(() => {
     $('#settings_snapshots_button').on('click', () => {
         viewSettingsSnapshots();
     });
-    setInterval(async () => {
-        if (currentUser) {
+    // SillyBunny: the ping also brings the number of the server's notifications, so it runs without accounts too, and once when the app is ready.
+    const ping = async () => {
+        if (currentUser || !accountsEnabled) {
             await extendUserSession();
         }
-    }, SESSION_EXTEND_INTERVAL);
+    };
+    eventSource.once(event_types.APP_READY, ping);
+    setInterval(ping, SESSION_EXTEND_INTERVAL);
 });

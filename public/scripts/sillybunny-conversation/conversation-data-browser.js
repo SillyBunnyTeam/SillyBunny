@@ -17,10 +17,11 @@ export async function fetchJson(path, body, { keepalive = false } = {}) {
     // Snapshot the body before awaiting dynamic imports so in-place mutations cannot alter the request payload.
     const text = JSON.stringify(body ?? {});
     // Loaded when the first request goes out, so that this module can be imported before the page's own modules are.
-    const [{ getRequestHeaders }, { compressRequest }] = await Promise.all([import('../../script.js'), import('../request-compression.js')]);
+    const [{ getRequestHeaders }, { compressRequest }, { noteServerAnswer }] = await Promise.all([import('../../script.js'), import('../request-compression.js'), import('../sillybunny-request-errors.js')]);
     const init = { method: 'POST', headers: getRequestHeaders(), body: text, cache: 'no-cache' };
     const request = keepalive && text.length < KEEPALIVE_MAX_CHARACTERS ? { ...init, keepalive: true } : await compressRequest(init);
     const response = await fetch(`${API_PREFIX}${path}`, request);
+    noteServerAnswer(response);
     const json = await response.json().catch(() => null);
     return { status: response.status, json };
 }

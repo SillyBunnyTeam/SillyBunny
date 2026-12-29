@@ -5,6 +5,8 @@ import { CONVERSATION_CHAT_KEY_PREFIX, parseConversationChatKey } from '../publi
 import { GENERATION_COMMIT_HEADER, decodeCommitPlan, getCommitChatKey } from '../public/scripts/generation-commit-plan.js';
 import { acknowledgeLostGenerations, forgetGeneration, getLostGenerations, getLostGenerationsByPrefix, recordGeneration } from './generation-journal.js';
 import { parseGenerationReply } from './generation-reply-parser.js';
+import { stripPreviewText } from '../public/scripts/sillybunny-conversation/conversation-summary.js';
+import { raiseNotification, withdrawNotification } from './sillybunny-notifications.js';
 
 // Loaded on first commit: generation-commit.js reaches chats.js, which imports util.js, which imports this module.
 const loadGenerationCommit = () => import('./generation-commit.js');
@@ -59,6 +61,9 @@ const IN_FLIGHT_COMMIT_STATES = new Set(['running', 'waiting', 'committing']);
 const EVENTS_KEEPALIVE_MS = 25 * 1000;
 /** Value of the `owner` query of GET /events that follows every conversation chat of the user. */
 const CONVERSATIONS_EVENTS_OWNER = 'conversations';
+/** The reasoning that some models write into the reply itself. The page takes it out when it opens the chat. */
+const LEADING_REASONING = /^\s*<think(?:ing)?>[\s\S]*?(?:<\/think(?:ing)?>|$)/i;
+const PREVIEW_SOURCE_LENGTH = 4000;
 
 /** @type {Map<string, ResumableGeneration>} */
 const generations = new Map();
@@ -130,6 +135,7 @@ function runCancelHook(hook) {
  * @property {Promise<void>|null} work The commit, once started
  * @property {import('./generation-commit.js').GenerationCommitUndo|null} undo How to take the commit back
  * @property {boolean} journaled Listed in the owner's generation journal
+ * @property {import('./sillybunny-notifications.js').ServerNotification|null} notification Tells the owner that the reply is in its chat
  */
 
 export class ResumableGeneration {
@@ -304,6 +310,7 @@ export class ResumableGeneration {
             work: null,
             undo: null,
             journaled: true,
+            notification: null,
         };
         recordGeneration(user, this.id, plan);
         notifyChatWatchers(this.commit.handle, this.commit.chatKey);
@@ -380,6 +387,7 @@ export class ResumableGeneration {
                 });
                 if (result.committed) {
                     commit.undo = result.undo;
+                    commit.notification = notifyReplyReady(commit, reply.text);
                     this.setCommitState('committed');
                 } else {
                     this.setCommitState('failed', result.reason);
@@ -445,6 +453,8 @@ export class ResumableGeneration {
                     return false;
                 });
             if (reverted) {
+                withdrawNotification(commit.handle, 'reply-ready', commit.chatKey);
+                commit.notification = null;
                 console.info(`Took back the commit of generation ${this.id}; its page ${outcome === 'claimed' ? 'saves the reply itself' : 'stopped it'}`);
                 this.setCommitState(outcome);
             }
@@ -574,6 +584,21 @@ export class ResumableGeneration {
         this.subscribers.add(subscriber);
         return () => this.subscribers.delete(subscriber);
     }
+}
+
+/**
+ * Tells the user of a Roleplay reply in a chat that no page has open. A Conversation reply shows as unread in its own list,
+ * and a reply that the user stopped is no news.
+ * @param {GenerationCommit} commit
+ * @param {string} text
+ */
+function notifyReplyReady({ plan, handle, chatKey, commitPartial }, text) {
+    if (plan.chat.conversation || commitPartial || isChatOpen(handle, chatKey)) {
+        return null;
+    }
+    const { avatar = '', group = '' } = plan.chat;
+    const preview = stripPreviewText(text.replace(LEADING_REASONING, '').slice(0, PREVIEW_SOURCE_LENGTH));
+    return raiseNotification(handle, 'reply-ready', { chat: plan.file, preview, avatar, group }, chatKey);
 }
 
 /**
@@ -928,6 +953,18 @@ router.post('/claim', async (request, response) => {
 });
 
 /**
+ * What became of one reply, for the page load that took the place of the one that asked for it. The page asks again while the
+ * reply runs. It does not follow the chat by that, so the reply is still written as soon as it is done.
+ */
+router.post('/outcome', (request, response) => {
+    const commit = findGeneration(request)?.commit;
+    if (!commit) {
+        return response.sendStatus(404);
+    }
+    return response.send({ isRunning: IN_FLIGHT_COMMIT_STATES.has(commit.state), notification: commit.notification });
+});
+
+/**
  * @param {ChatWatcher} watcher Page following chats
  * @param {string} chatKey Chat of a generation
  * @returns {boolean} Whether the watcher follows that chat: its own chat, or any chat under its prefix
@@ -1015,6 +1052,15 @@ function isPageWatching(handle, chatKey, page) {
 }
 
 /**
+ * @param {string} handle Profile handle
+ * @param {string} chatKey Chat
+ * @returns {boolean} Whether any page has the chat on screen
+ */
+function isChatOpen(handle, chatKey) {
+    return [...chatWatchers].some(watcher => watcher.handle === handle && watcher.chatKey === chatKey);
+}
+
+/**
  * Tells every page following a chat that its generations changed. Changes in one tick share a push.
  * @param {string} handle Profile handle
  * @param {string} chatKey Chat
@@ -1077,6 +1123,9 @@ router.get('/events', (request, response) => {
     });
     response.flushHeaders();
     chatWatchers.add(watcher);
+    if (watcher.chatKey) {
+        withdrawNotification(watcher.handle, 'reply-ready', watcher.chatKey);
+    }
     watcher.push();
     const keepAlive = setInterval(() => response.write(': keep-alive\n\n'), EVENTS_KEEPALIVE_MS);
     keepAlive.unref?.();

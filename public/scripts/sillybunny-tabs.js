@@ -1,7 +1,7 @@
 import { DEFAULT_SCROLL_EDGE_SETTLE_DELAYS, jumpScrollElementToEdge } from './chat-scroll-edges.js';
 import { clearPanelPage, createDeferredPanel, holdPanel, releasePanel, showPanelPage } from './deferred-panel.js';
 import { createMessageAvatarSync } from './chat-render-lifecycle/index.js';
-import { createDeferredModule, createLazyController, createLoadGate } from './deferred-module.js';
+import { createDeferredModule, createLazyController, createLoadGate, importOrReport } from './deferred-module.js';
 import { hasServerReturnedAfterRestart } from './server-restart-monitor.js';
 import { initInstallNotice } from './sillybunny-install-notice.js';
 import {
@@ -424,7 +424,12 @@ function toggleNotificationCentre({ keyboard = false, returnFocusTo = null } = {
     return notificationCentreGate(
         'open',
         () => loadControllerOrReport(() => Promise.all([notificationCentreLoader.load(), loadPanelStylesheets('notification-centre')]).then(([centre]) => centre), 'Notifications'),
-        centre => centre.open({ keyboard, returnFocusTo }),
+        (centre) => {
+            centre.open({ keyboard, returnFocusTo });
+            void importOrReport(import('./sillybunny-server-notifications.js'), 'the notifications of the server')
+                .then(server => server?.syncServerNotifications())
+                .catch(error => console.warn('[SillyBunny] The notifications of the server did not load:', error));
+        },
     );
 }
 
@@ -8012,6 +8017,8 @@ function initAll() {
             return characterPanelRevealPromise;
         },
         toggleSwitcher,
+        /** Closes every page over the Roleplay chat. */
+        showChat: returnToChatSurface,
         /** The persona page closed, so the Editor tab belongs to the open character or group again. */
         releasePersonaEditor() {
             personaEditorRequested = false;

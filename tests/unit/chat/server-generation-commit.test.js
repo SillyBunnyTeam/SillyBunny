@@ -11,6 +11,7 @@ import { setConfigFilePath } from '../../../src/util.js';
 import { encodeCommitPlan, getMessageIdentity, hashCommitText, normalizeCommitPlan } from '../../../public/scripts/generation-commit-plan.js';
 import { parseGenerationReply } from '../../../src/generation-reply-parser.js';
 import * as journal from '../../../src/generation-journal.js';
+import { openNotifications, resetNotificationsForTests } from '../../../src/sillybunny-notifications.js';
 import { removeTempDir } from '../../support/util/remove-temp-dir.js';
 
 setConfigFilePath(fileURLToPath(new URL('../../../default/config.yaml', import.meta.url)));
@@ -328,10 +329,10 @@ describe('server-owned generation lifecycle', () => {
         return fs.readFileSync(chatFile, 'utf8').trim().split('\n').map(line => JSON.parse(line));
     }
 
-    function startGeneration(id) {
+    function startGeneration(id, overrides = {}) {
         const headers = {
             'x-generation-id': id,
-            'x-generation-commit': encodeCommitPlan(plan()),
+            'x-generation-commit': encodeCommitPlan(plan(overrides)),
         };
         const request = {
             method: 'POST',
@@ -354,8 +355,8 @@ describe('server-owned generation lifecycle', () => {
         return {
             generation,
             response,
-            finish() {
-                response.write('data: {"choices":[{"delta":{"content":"The forest stirs."}}]}\n\n');
+            finish(text = 'The forest stirs.') {
+                response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`);
                 response.end('data: [DONE]\n\n');
             },
         };
@@ -387,6 +388,7 @@ describe('server-owned generation lifecycle', () => {
 
     afterEach(() => {
         jest.useRealTimers();
+        resetNotificationsForTests();
         registry.testExports.generations.clear();
         registry.testExports.setTotalBufferedBytes(0);
         journal.testExports.forgetLoadedJournals();
@@ -546,6 +548,105 @@ describe('server-owned generation lifecycle', () => {
         expect(records).toHaveLength(4);
         expect(records[3]).toMatchObject({ mes: 'The forest stirs.', extra: { server_generation: { pending: true } } });
         expect(records[0].chat_metadata.integrity).not.toBe('slug-1');
+    });
+
+    describe('the notification of a reply that nobody saw', () => {
+        const entries = () => openNotifications(user.profile).map(({ kind, values }) => ({ kind, ...values }));
+
+        async function writeAlone(id, { overrides, text } = {}) {
+            const started = startGeneration(id, overrides);
+            started.generation.detach();
+            started.finish(text);
+            await settled(started.generation);
+            return started.generation;
+        }
+
+        test('has the start of the reply, without its markup and its reasoning, and names the chat', async () => {
+            const { commit } = await writeAlone('a'.repeat(32), { text: `<think>Plan a <b>storm</b>.</think>\n<i>The forest</i>  stirs. ${'x'.repeat(5000)}` });
+
+            expect(commit.state).toBe('committed');
+            const [entry, ...others] = entries();
+            expect(others).toEqual([]);
+            expect(entry).toMatchObject({ kind: 'reply-ready', chat: 'Seraphina - chat', avatar: 'Seraphina.png', group: '' });
+            expect(entry.preview).toMatch(/^The forest stirs\. x+$/);
+            expect(entry.preview.length).toBeLessThanOrEqual(130);
+        });
+
+        test('is one for each chat', async () => {
+            await writeAlone('a'.repeat(32));
+            const next = chatRecords().length;
+            await writeAlone('b'.repeat(32), { overrides: { index: next, anchor: getMessageIdentity(readChat()[next]) }, text: 'It rains.' });
+
+            expect(readChat()).toHaveLength(5);
+            expect(entries().map(({ preview }) => preview)).toEqual(['It rains.']);
+        });
+
+        test('is not sent while a page has the chat open, and goes when a page opens the chat', async () => {
+            const events = await followChatEvents();
+            try {
+                await writeAlone('a'.repeat(32));
+                expect(entries()).toEqual([]);
+            } finally {
+                await events.close();
+            }
+            fs.writeFileSync(chatFile, chatRecords().map(record => JSON.stringify(record)).join('\n'));
+            await writeAlone('b'.repeat(32));
+            expect(entries()).toHaveLength(1);
+            const reader = await followChatEvents();
+            await reader.close();
+            expect(entries()).toEqual([]);
+        });
+
+        test('is not sent for a reply that failed, that its page claimed, or that the user stopped', async () => {
+            await writeAlone('a'.repeat(32), { text: ' ' });
+            const claimed = startGeneration('b'.repeat(32));
+            claimed.finish();
+            await claimed.generation.claim();
+            const stopped = startGeneration('c'.repeat(32));
+            stopped.response.write('data: {"choices":[{"delta":{"content":"The forest"}}]}\n\n');
+            stopped.generation.stopAndCommit();
+            stopped.response.end();
+            await settled(stopped.generation);
+
+            expect(stopped.generation.commit.state).toBe('committed');
+            expect(entries()).toEqual([]);
+        });
+
+        test('goes when the page comes back and saves the reply itself', async () => {
+            const generation = await writeAlone('a'.repeat(32));
+            await expect(generation.claim()).resolves.toBe('claimed');
+            expect(entries()).toEqual([]);
+        });
+
+        test('POST /outcome tells the next page of the tab, and holds the reply back for nobody', async () => {
+            const app = express();
+            app.use(express.json());
+            app.use((request, _response, next) => {
+                request.user = request.headers['x-user'] === 'other' ? { ...user, profile: { handle: 'other' } } : user;
+                next();
+            });
+            app.use('/', registry.router);
+            const server = await new Promise(resolve => {
+                const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
+            });
+            const id = 'a'.repeat(32);
+            const ask = async (headers = {}) => {
+                const response = await fetch(`http://127.0.0.1:${server.address().port}/outcome`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ id }) });
+                return response.ok ? await response.json() : response.status;
+            };
+            try {
+                const { generation, finish } = startGeneration(id);
+                generation.detach();
+                expect(await ask()).toEqual({ isRunning: true, notification: null });
+                finish();
+                await settled(generation);
+                expect(await ask()).toEqual({ isRunning: false, notification: openNotifications(user.profile)[0] });
+                expect(await ask({ 'x-user': 'other' })).toBe(404);
+            } finally {
+                server.closeAllConnections();
+                await new Promise(resolve => server.close(resolve));
+            }
+        });
     });
 
     test('a page that claims the finished reply keeps the chat to itself', async () => {

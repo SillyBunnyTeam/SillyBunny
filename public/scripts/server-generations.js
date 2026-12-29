@@ -39,11 +39,15 @@ import { t } from './i18n.js';
 import { getCurrentReasoningEffort } from './openai.js';
 import { parseAutoReasoningFromString, parseReasoningInSwipes } from './reasoning.js';
 import { isTemporaryChat } from './sillybunny-temporary-chat-state.js';
-import { getActiveGenerationIds, onActiveGenerationsChange, onServerOwnedReplyMissing, pageId } from './resumable-generation.js';
+import { getActiveGenerationIds, onActiveGenerationsChange, onServerOwnedReplyMissing, pageId, takeLeftReplies } from './resumable-generation.js';
 
 const EVENTS_URL = '/api/resumable-generations/events';
 const ACKNOWLEDGE_URL = '/api/resumable-generations/acknowledge';
 const CANCEL_URL = '/api/resumable-generations/cancel';
+const OUTCOME_URL = '/api/resumable-generations/outcome';
+/** How often the page asks about a reply that a reload left to the server, and for how long: a reply runs no longer than an hour. */
+const OUTCOME_INTERVAL_MS = 5000;
+const OUTCOME_LIMIT_MS = 60 * 60 * 1000;
 /** How often a reply that arrived during a live generation checks whether it can load yet. */
 const IDLE_CHECK_INTERVAL_MS = 1000;
 /** Generation types whose reply becomes a chat message the server can place. */
@@ -538,6 +542,29 @@ async function onChatChanged() {
     }
 }
 
+/**
+ * Shows a reply that the page before this one left to the server, once it is in its chat. The server sends no notification
+ * when a page has that chat open, because the reply then shows there.
+ * @param {string} id Generation id
+ */
+async function announceLeftReply(id) {
+    for (const endsAt = Date.now() + OUTCOME_LIMIT_MS; Date.now() < endsAt;) {
+        await new Promise(resolve => setTimeout(resolve, OUTCOME_INTERVAL_MS));
+        const response = await post(OUTCOME_URL, { id }).catch(() => null);
+        if (!response || response.status >= 500) {
+            continue;
+        }
+        const { isRunning = false, notification = null } = response.ok ? await response.json() : {};
+        if (notification) {
+            const { showServerNotification } = await import('./sillybunny-server-notifications.js');
+            showServerNotification(notification, { banner: true });
+        }
+        if (!isRunning) {
+            return;
+        }
+    }
+}
+
 export function initServerGenerations() {
     eventSource.on(event_types.CHAT_CHANGED, () => {
         onChatChanged().catch(error => console.warn('Could not check server-side generations:', error));
@@ -545,4 +572,9 @@ export function initServerGenerations() {
     document.addEventListener('visibilitychange', syncChatEvents);
     onActiveGenerationsChange(syncChatEvents);
     onServerOwnedReplyMissing(onReplyMissing);
+    eventSource.once(event_types.APP_READY, () => {
+        for (const id of takeLeftReplies()) {
+            announceLeftReply(id).catch(error => console.warn('Could not announce a server-written reply:', error));
+        }
+    });
 }

@@ -6,9 +6,11 @@ const compressRequest = jest.fn(async init => init);
 const requests = [];
 const answers = new Map();
 
+const noteServerAnswer = jest.fn();
 await jest.unstable_mockModule('../../../public/script.js', () => ({ getRequestHeaders: () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': 'token' }) }));
 await jest.unstable_mockModule('../../../public/scripts/request-compression.js', () => ({ compressRequest }));
 await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({ download }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-request-errors.js', () => ({ noteServerAnswer }));
 
 const { conversationData, downloadConversationChat, fetchJson, installConversationDataHooks, reloadPageOnce } = await import('../../../public/scripts/sillybunny-conversation/conversation-data-browser.js');
 

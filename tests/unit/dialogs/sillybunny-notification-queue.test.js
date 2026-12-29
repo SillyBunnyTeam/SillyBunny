@@ -675,3 +675,31 @@ describe('no banner shows', () => {
         expect(banner()).toBeNull();
     });
 });
+
+describe('a message that the server kept', () => {
+    const kept = (name, minutesAgo) => notice('error', name, { raisedAt: Date.now() - minutesAgo * 60_000 });
+
+    test('goes into the list without a banner, at the place of the time when it happened', async () => {
+        notice('error', 'Now');
+        await letGo();
+        kept('Older', 30);
+        kept('Oldest', 60);
+        kept('Newer', 10);
+        await flush();
+
+        expect(banner()).toBeNull();
+        expect(titles()).toEqual(['Now', 'Newer', 'Older', 'Oldest']);
+        expect(store.indicator).toBe('unseen');
+    });
+
+    test('lights the dot before it is loaded, until the list opens', () => {
+        store.setUnloaded(true);
+        expect(store.indicator).toBe('unseen');
+        store.open(view());
+        expect(store.indicator).toBe('none');
+        store.close();
+        store.setUnloaded(true);
+        store.setUnloaded(false);
+        expect(store.indicator).toBe('none');
+    });
+});

@@ -74,6 +74,7 @@ describe('the character routes call the conversation store', () => {
             const answer = await post('delete', { avatar_url: 'Probe.png', delete_chats: true });
 
             expect(answer.status).toBe(200);
+            expect(harness.lastHeaders.get('X-Conversations-Not-Deleted')).toBeNull();
             expect(fs.existsSync(path.join(harness.directories.characters, 'Probe.png'))).toBe(false);
             expect(conversationFolders().sort()).toEqual(['conv_2_other', 'conv_3_trio']);
             expect(readConversation(user, 'conv_3_trio').characters).toEqual(['Other.png', 'Third.png']);
@@ -125,6 +126,7 @@ describe('the character routes call the conversation store', () => {
             const answer = await post('delete', { avatar_url: 'Probe.png', delete_chats: true });
 
             expect(answer.status).toBe(200);
+            expect(harness.lastHeaders.get('X-Conversations-Not-Deleted')).toBe('1');
             expect(fs.existsSync(path.join(harness.directories.characters, 'Probe.png'))).toBe(false);
         });
 
@@ -153,6 +155,7 @@ describe('the character routes call the conversation store', () => {
             const answer = await post('rename', { avatar_url: 'Probe.png', new_name: 'Renamed' });
 
             expect(answer).toEqual({ status: 200, body: { avatar: 'Renamed.png' } });
+            expect(harness.lastHeaders.get('X-Conversations-Not-Renamed')).toBeNull();
             expect(readConversation(user, 'conv_1_direct').characters).toEqual(['Renamed.png']);
             expect(readConversation(user, 'conv_3_trio').characters).toEqual(['Renamed.png', 'Other.png']);
             expect(loadChat(user, 'conv_3_trio', 'main')[2].extra.member_avatar).toBe('Renamed.png');
@@ -192,6 +195,7 @@ describe('the character routes call the conversation store', () => {
             const answer = await post('rename', { avatar_url: 'Probe.png', new_name: 'Renamed' });
 
             expect(answer).toEqual({ status: 200, body: { avatar: 'Renamed.png' } });
+            expect(harness.lastHeaders.get('X-Conversations-Not-Renamed')).toBe('1');
             expect(fs.existsSync(path.join(harness.directories.characters, 'Renamed.png'))).toBe(true);
         });
 

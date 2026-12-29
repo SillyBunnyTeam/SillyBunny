@@ -143,7 +143,7 @@ async function loadFromDirectory(app, pluginDirectoryPath, exitHooks) {
         return null;
     }
 
-    let loaded = null;
+    let loaded = null; // SillyBunny: what the last entry point answered.
 
     // Plugin is an npm package.
     const packageJsonFilePath = path.join(pluginDirectoryPath, 'package.json');
@@ -160,7 +160,7 @@ async function loadFromDirectory(app, pluginDirectoryPath, exitHooks) {
     for (const fileType of fileTypes) {
         const filePath = path.join(pluginDirectoryPath, fileType);
         if (fs.existsSync(filePath)) {
-            loaded = await loadFromFile(app, filePath, exitHooks, pluginDirectoryPath);
+            loaded = await loadFromFile(app, filePath, exitHooks, pluginDirectoryPath); // SillyBunny: kept for the report.
             if (loaded) {
                 return true;
             }

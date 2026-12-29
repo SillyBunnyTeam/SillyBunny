@@ -67,6 +67,7 @@ import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: nam
 import { t } from './i18n.js';
 // SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
 import { importOrReport } from './deferred-module.js';
+import { noteServerAnswer } from './sillybunny-request-errors.js'; // SillyBunny: what an answer says beside its body.
 import { openWorldInfoEditor, world_info, world_names } from './world-info.js';
 import { renderTemplateAsync } from './templates.js';
 import { saveMetadataDebounced } from './extensions.js';
@@ -1681,6 +1682,7 @@ async function deletePersona(avatarId, { silent = false } = {}) {
 
     if (request.ok) {
         console.log(`Deleted avatar ${avatarId}`);
+        noteServerAnswer(request, name); // SillyBunny: the server says when conversations are still there.
         delete power_user.personas[avatarId];
         delete power_user.persona_descriptions[avatarId];
         const appendixMetadata = getLegacyPersonaAppendicesMetadata();

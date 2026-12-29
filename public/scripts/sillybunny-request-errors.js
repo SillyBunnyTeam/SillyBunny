@@ -1,3 +1,4 @@
+import { importOrReport } from './deferred-module.js';
 import { t } from './i18n.js';
 import { extractProviderMessage } from './sillybunny-provider-message.js';
 
@@ -138,4 +139,30 @@ export function showRequestError({ title, status = 0, statusText = '', body = ''
     // escapeHtml covers the title as well as the message, so callers must pass a title that they trust.
     toast.error(content, title, { ...toastOptions, escapeHtml: false });
     return description;
+}
+
+/** What the server adds to an answer that the page asked for anyway, and the function that tells the user. */
+const ANSWER_REPORTS = Object.freeze({
+    'X-Chat-Recovered': 'reportRecoveredChat',
+    'X-Conversations-Not-Renamed': 'reportIncompleteRename',
+    'X-Conversations-Not-Deleted': 'reportKeptConversations',
+});
+
+/**
+ * Tells the user what the headers of an answer say beside its body. The code that does it loads only when there is something
+ * to tell, which is rare.
+ * @param {Response} response
+ * @param {string} [name] The chat, character or persona that the request was about.
+ */
+export function noteServerAnswer(response, name = '') {
+    const header = key => response?.headers?.get?.(key) ?? null;
+    if (response?.status === 403) {
+        const isSignedOut = header('X-Signed-Out') !== null;
+        void importOrReport(import('./sillybunny-signed-out.js'), 'the sign-in check').then(module => module?.checkRefusal(isSignedOut));
+    }
+    for (const [key, report] of Object.entries(ANSWER_REPORTS)) {
+        if (header(key) !== null) {
+            void importOrReport(import('./sillybunny-server-notifications.js'), 'the notifications of the server').then(module => module?.[report](name));
+        }
+    }
 }

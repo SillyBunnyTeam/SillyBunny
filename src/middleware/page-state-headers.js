@@ -1,12 +1,27 @@
 /**
- * SillyBunny: facts about the account that a page reads from the answers it gets anyway, so that it asks for nothing more.
- * public/scripts/sillybunny-server-answers.js reads them.
+ * SillyBunny: facts that a page reads from the answers it gets anyway, so that it asks for nothing more. They are headers,
+ * because the bodies are the ones that SillyTavern's code and its extensions expect.
  */
 
 import { countUnseenNotifications } from '../sillybunny-notifications.js';
 
 export const UNSEEN_NOTIFICATIONS_HEADER = 'X-Unseen-Notifications';
 export const SIGNED_OUT_HEADER = 'X-Signed-Out';
+export const CHAT_RECOVERED_HEADER = 'X-Chat-Recovered';
+export const CONVERSATIONS_NOT_RENAMED_HEADER = 'X-Conversations-Not-Renamed';
+export const CONVERSATIONS_NOT_DELETED_HEADER = 'X-Conversations-Not-Deleted';
+
+/**
+ * Says how many conversations a finished rename or deletion could not change.
+ * @param {import('express').Response} response
+ * @param {string} header
+ * @param {{ failed: number }} result
+ */
+export function setFailedConversations(response, header, { failed }) {
+    if (failed > 0) {
+        response.set(header, String(failed));
+    }
+}
 
 /**
  * Marks the answer to a request that no account made, so that a page can tell the end of its session from a stale CSRF token:

@@ -417,6 +417,7 @@ const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
  * @property {Record<string, any>} options
  * @property {boolean} critical It stays until it is dismissed, and shows its banner under Do Not Disturb.
  * @property {boolean} routine It goes with its banner, and enters the list only when it had none.
+ * @property {number} [raisedAt] When it happened, if that is not now.
  * @property {() => void} dismiss Takes the message away for good, wherever it is.
  */
 
@@ -479,6 +480,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
     let panel = null;
     let list = null;
     let isTrimming = false;
+    let hasUnloaded = false;
 
     const find = element => records.find(record => record.entry.element === element);
     const listed = () => records.filter(record => record.listed);
@@ -524,7 +526,9 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         },
         /** @param {RaisedNotification} entry */
         raise(entry) {
-            records.unshift({ entry, words: wordsOf(entry), time: Date.now(), seen: false, bannered: false, listed: false });
+            const time = entry.raisedAt ?? Date.now();
+            const place = records.findIndex(record => record.time <= time);
+            records.splice(place === -1 ? records.length : place, 0, { entry, words: wordsOf(entry), time, seen: false, bannered: false, listed: false });
             announce();
         },
         /** The message was raised again while its banner shows or waits. */
@@ -607,7 +611,12 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
             if (doNotDisturb) {
                 return 'dnd';
             }
-            return records.some(record => record.listed && !record.seen) ? 'unseen' : 'none';
+            return hasUnloaded || records.some(record => record.listed && !record.seen) ? 'unseen' : 'none';
+        },
+        /** Whether the server has entries that the user has not seen. They load when the list opens. @param {boolean} value */
+        setUnloaded(value) {
+            hasUnloaded = value;
+            announce();
         },
         get doNotDisturb() {
             return doNotDisturb;
@@ -625,6 +634,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         open(openView) {
             records.filter(record => !record.listed).reverse().forEach(({ entry }) => takeBanner(entry));
             view = openView;
+            hasUnloaded = false;
             records.forEach((record) => { record.seen = true; });
             announce();
         },
@@ -644,6 +654,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         reset() {
             records = [];
             view = null;
+            hasUnloaded = false;
             doNotDisturb = readDoNotDisturb();
             list?.replaceChildren();
         },

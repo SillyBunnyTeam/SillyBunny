@@ -275,7 +275,7 @@ import {
 // SillyBunny: migrate the opt-in legacy tag folders after both settings stores load.
 import { convertLegacyTagFolders } from './scripts/sillybunny-folders.js';
 import { seedQuickImageGenFirstRun, showFirstRunWelcome } from './scripts/sillybunny-first-run-defaults.js'; // SillyBunny: first-run extension defaults and the first-run Welcome dialog.
-import { extractProviderMessage, getThrownResponseFailure, showRequestError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: failed generation requests say what went wrong and what to do.
+import { extractProviderMessage, getThrownResponseFailure, noteServerAnswer, showRequestError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: failed generation requests say what went wrong and what to do.
 import { checkOpenRouterAuth, initSecrets, readSecretState } from './scripts/secrets.js';
 import { markdownExclusionExt } from './scripts/showdown-exclusion.js';
 import { markdownUnderscoreExt } from './scripts/showdown-underscore.js';
@@ -11993,6 +11993,7 @@ export async function renameCharacter(name = null, { silent = false, renameChats
 
     try {
         if (response.ok) {
+            noteServerAnswer(response, newValue); // SillyBunny: the server says when conversations kept the old name.
             const data = await response.json();
             const newAvatar = data.avatar;
 
@@ -12485,6 +12486,7 @@ async function saveChatImmediately(...args) {
             signal,
         });
         const result = await fetch('/api/chats/save', saveChatRequest);
+        noteServerAnswer(result); // SillyBunny: an account that was signed out is told so.
         // SillyBunny: once the queue abandons this save, a newer save may already hold a newer integrity slug.
         if (signal?.aborted) throw signal.reason;
 
@@ -12937,6 +12939,7 @@ export async function getChat({ allowMissingPersisted = false, switchMenu = true
         if (!response.ok) {
             throw new Error('Chat could not be loaded');
         }
+        noteServerAnswer(response, resolvedChat.chatName); // SillyBunny: the server says when it restored the chat from its recovery copy.
 
         data = await response.json();
     } catch (error) {
@@ -13749,6 +13752,7 @@ async function saveSettingsInner(loopCounter = 0) {
             cache: 'no-cache',
         });
         const result = await fetch('/api/settings/save', saveSettingsRequest);
+        noteServerAnswer(result); // SillyBunny: an account that was signed out is told so.
 
         if (result.status === 409) {
             const conflict = await result.json().catch(() => ({}));
@@ -18536,6 +18540,7 @@ export async function deleteCharacter(characterKey, { deleteChats = true } = {})
             toastr.error(`${response.status} ${response.statusText}`, t`Failed to delete character`);
             continue;
         }
+        noteServerAnswer(response, character.name); // SillyBunny: the server says when conversations are still there.
 
         accountStorage.removeItem(`AlertWI_${character.avatar}`);
         accountStorage.removeItem(`AlertRegex_${character.avatar}`);

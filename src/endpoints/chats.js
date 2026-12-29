@@ -15,6 +15,7 @@ import { withChatFileLockAsync, withChatFileLocksAsync } from '../chat-file-lock
 import validateAvatarUrlMiddleware from '../middleware/validateFileName.js';
 import { hasPathSeparator } from '../path-containment.js';
 import { renameChatFile } from '../chat-rename.js';
+import { CHAT_RECOVERED_HEADER } from '../middleware/page-state-headers.js'; // SillyBunny: a chat that comes from its recovery copy says so.
 import { reportAutomaticBackup } from '../sillybunny-backup-health.js'; // SillyBunny: backups that fail reach the user in the app.
 import { resolveConversationChatTarget } from '../conversation-paths.js';
 // SillyBunny: fork-only backup bookkeeping, save comparison and search matching live in their own modules, so the upstream code stays in this file and a sync merges it without a hand port.
@@ -1216,6 +1217,7 @@ async function sendChatLoadResponse(response, target, { allowCreate = false, all
     if (result.status === 'ok') {
         if (result.recovered) {
             console.warn(`Recovered chat file from its latest valid snapshot: ${target.activePath}`);
+            response.set(CHAT_RECOVERED_HEADER, 'true'); // SillyBunny: the page that asked tells the user.
         }
         // SillyBunny: stream validated raw JSONL rows directly as a JSON array when no header fixup is needed.
         const rawRows = result[CHAT_RAW_ROWS_SYMBOL];

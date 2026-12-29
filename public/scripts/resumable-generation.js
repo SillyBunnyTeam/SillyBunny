@@ -29,6 +29,8 @@ const CLAIM_RETRY_DELAYS_MS = Object.freeze([250, 1000, 2000]);
 const CLAIM_TIMEOUT_MS = 4000;
 /** A stream with no bytes for this long when the page becomes visible again gets reconnected. */
 const STALE_STREAM_MS = 5000;
+/** In the storage of the tab, so that only the page load that follows this one asks about these replies. */
+const LEFT_REPLIES_KEY = 'sb_left_replies';
 const SKIPPED_RESPONSE_HEADERS = new Set(['content-encoding', 'content-length', 'transfer-encoding']);
 
 /** @type {Map<string, ResumableRequest>} */
@@ -490,10 +492,34 @@ export function reconnectStaleGenerations(now = Date.now()) {
  * The page is unloading: chat replies go to the server, everything else is cancelled.
  */
 export function releaseActiveGenerations() {
+    const roleplayReplies = [];
     for (const request of [...activeRequests.values()]) {
         if (!request.detach()) {
             request.cancel();
+        } else if (!request.commitPlan.chat.conversation) {
+            roleplayReplies.push(request.id);
         }
+    }
+    if (roleplayReplies.length) {
+        try {
+            sessionStorage.setItem(LEFT_REPLIES_KEY, JSON.stringify(roleplayReplies));
+        } catch {
+            // The notification centre still shows the reply.
+        }
+    }
+}
+
+/**
+ * Takes the Roleplay replies that the page before this one, in the same tab, left to the server.
+ * @returns {string[]} Generation ids
+ */
+export function takeLeftReplies() {
+    try {
+        const ids = JSON.parse(sessionStorage.getItem(LEFT_REPLIES_KEY) ?? '[]');
+        sessionStorage.removeItem(LEFT_REPLIES_KEY);
+        return Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : [];
+    } catch {
+        return [];
     }
 }
 
@@ -509,6 +535,7 @@ export function getActiveGenerationIds() {
  * cancels them on the server instead of leaving them to be written into the chat.
  */
 export function reattachActiveGenerations() {
+    takeLeftReplies();
     for (const request of activeRequests.values()) {
         request.detached = false;
     }

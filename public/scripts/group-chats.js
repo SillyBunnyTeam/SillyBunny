@@ -120,6 +120,7 @@ import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { compressRequest } from './request-compression.js';
 import { fetchWithCsrfRetry } from './csrf-token-refresh.js';
+import { noteServerAnswer } from './sillybunny-request-errors.js'; // SillyBunny: what an answer says beside its body.
 import { chat_completion_sources, oai_settings } from './openai.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
 import { ToolManager } from './tool-calling.js';
@@ -790,6 +791,7 @@ async function loadGroupChat(chatId, throwOnError = false, allowCreate = false) 
         if (throwOnError) throw new Error(`Could not load group chat ${chatId}.`);
         return [];
     }
+    noteServerAnswer(response, chatId); // SillyBunny: the server says when it restored the chat from its recovery copy.
 
     const data = await response.json();
     // SillyBunny: a malformed response must not seed a greeting over persisted chat data.
@@ -1483,6 +1485,7 @@ async function saveGroupChatImmediately({ groupId, shouldSaveGroup, force = fals
     });
     // SillyBunny: rebuild compressed save requests after refreshing a stale CSRF token.
     const response = await fetchWithCsrfRetry('/api/chats/group/save', buildSaveGroupChatRequest, { refreshCsrfToken });
+    noteServerAnswer(response); // SillyBunny: an account that was signed out is told so.
     if (signal?.aborted) throw signal.reason;
 
     if (!response.ok) {
