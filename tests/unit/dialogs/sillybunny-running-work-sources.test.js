@@ -17,6 +17,8 @@ const app = {
     eventSource: { on: (event, listener) => listeners.set(event, listener) },
 };
 jest.unstable_mockModule('../../../public/script.js', () => app);
+jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => ({ groups: [], selected_group: null }));
+jest.unstable_mockModule('../../../public/scripts/sillybunny-home-state.js', () => ({ isHomeActive: () => false }));
 jest.unstable_mockModule('../../../public/scripts/personas.js', () => ({ user_avatar: 'ada.png' }));
 jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 

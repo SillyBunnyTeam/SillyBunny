@@ -287,6 +287,41 @@ inEngines(() => {
         await expect(mark(page)).toHaveAttribute('data-sb-work', 'none');
     });
 
+    test('while a page covers the chat, a button returns to it, and the ring shows the reply that is being written', async ({ page }) => {
+        await start(page);
+        await selectSampleCharacter(page);
+        const back = centre(page).locator('#sb-return-to-chat');
+        await title(page).click();
+        await expect(centre(page)).toBeVisible();
+        await expect(back).toBeHidden();
+
+        // What Generate() does at its start and at its end.
+        await page.evaluate(async () => {
+            const { eventSource, event_types } = await import('/script.js');
+            await eventSource.emit(event_types.GENERATION_STARTED, 'normal', {}, false);
+            document.body.dataset.generating = 'true';
+        });
+        await expect(works(page)).toContainText('Writing a reply');
+        await expect(works(page).getByRole('button')).toHaveText(['Stop']);
+        await expect(mark(page), 'the chat shows its reply itself').toHaveAttribute('data-sb-work', 'none');
+        await page.keyboard.press('Escape');
+
+        await openPage(page, 'right:extensions');
+        await expect(mark(page)).toHaveAttribute('data-sb-work', 'runs');
+        await title(page).click();
+        const name = await page.evaluate(async () => (await import('/script.js')).name2);
+        await expect(back).toHaveText(name);
+        await back.focus();
+        await page.keyboard.press('Enter');
+        await expect(centre(page)).toBeHidden();
+        await expect(page.locator('#sb-settings-page')).toBeHidden();
+        await expect(mark(page)).toHaveAttribute('data-sb-work', 'none');
+
+        await page.evaluate(() => { delete document.body.dataset.generating; });
+        await title(page).click();
+        await expect(works(page)).toHaveCount(0);
+    });
+
     test('a press outside, the title, a window and a menu close it, and it opens over a page', async ({ page }) => {
         await start(page);
         await list(page, [{ name: 'Import failed' }]);
@@ -441,7 +476,8 @@ inEngines(() => {
                 window.sbMoved = [];
                 const animate = Element.prototype.animate;
                 Element.prototype.animate = function (...args) {
-                    if (this.parentElement?.id === 'sb-notification-list') window.sbMoved.push(this.querySelector('.toast-title').textContent);
+                    // The light of a new entry moves nothing, and it is drawn on a pseudo-element.
+                    if (this.parentElement?.id === 'sb-notification-list' && !args[1]?.pseudoElement) window.sbMoved.push(this.querySelector('.toast-title').textContent);
                     return animate.apply(this, args);
                 };
                 window.toastr.error('It waits.', 'First');

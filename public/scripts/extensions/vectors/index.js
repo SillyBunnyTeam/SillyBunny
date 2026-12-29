@@ -292,7 +292,7 @@ async function onVectorizeAllClick() {
 
             $('#vectorize_progress_percent').text(processedPercent);
             $('#vectorize_progress_eta').text(remainingTime);
-            syncVectorizingWork({ title: t`Vectorizing “${name}”`, progress: processedPercent / 100 }); // SillyBunny: see there.
+            syncVectorizingWork({ title: t`Vectorizing “${name}”`, text: `${processedPercent}%`, progress: processedPercent / 100 }); // SillyBunny: see there.
         }
         if (skippedHashes.size > 0) {
             toastr.warning(`${skippedHashes.size} message(s) skipped due to errors. Click Vectorize All again to retry.`, 'Vectorization partial');

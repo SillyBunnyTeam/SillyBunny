@@ -8,6 +8,7 @@
 import { characters, eventSource, event_types, name1, name2, stopGeneration, this_chid } from '../script.js';
 import { t } from './i18n.js';
 import { user_avatar } from './personas.js';
+import { followChatCover, isChatCovered } from './sillybunny-open-chat.js';
 import { addWork } from './sillybunny-toast-motion.js';
 
 /**
@@ -108,13 +109,6 @@ export function findPerson(name) {
 /** The type of the generation that writes it, from its start to its end. @type {string|null} */
 let replyType = null;
 
-/** A page of the shell, Conversation mode or the open character drawer lies over the chat. */
-function isChatCovered() {
-    return document.documentElement.dataset.sbSettingsOpen === 'true'
-        || document.getElementById('sheld')?.dataset.sbConversationMode === 'on'
-        || Boolean(document.querySelector('#right-nav-panel.openDrawer'));
-}
-
 function syncReply() {
     // The app marks the page for as long as a generation holds the chat, whatever ends it.
     if (replyType === null || document.body.dataset.generating !== 'true') {
@@ -140,17 +134,10 @@ export function followReplies(type) {
         replyType = startedType === 'quiet' || options?.isAuxiliaryGeneration ? null : startedType ?? 'normal';
         syncReply();
     });
-    const observer = new MutationObserver((changes) => {
-        if (changes.some(({ target }) => target === document.body) && document.body.dataset.generating !== 'true') replyType = null;
+    new MutationObserver(() => {
+        if (document.body.dataset.generating !== 'true') replyType = null;
         syncReply();
-    });
-    for (const [node, attribute] of [
-        [document.body, 'data-generating'],
-        [document.documentElement, 'data-sb-settings-open'],
-        [document.getElementById('sheld'), 'data-sb-conversation-mode'],
-        [document.getElementById('right-nav-panel'), 'class'],
-    ]) {
-        if (node instanceof HTMLElement) observer.observe(node, { attributes: true, attributeFilter: [String(attribute)] });
-    }
+    }).observe(document.body, { attributes: true, attributeFilter: ['data-generating'] });
+    followChatCover(syncReply);
     syncReply();
 }

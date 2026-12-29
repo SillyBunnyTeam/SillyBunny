@@ -69,6 +69,57 @@
     gap: 12px;
 }
 
+/* The way back to the open chat, while a page lies over it. */
+.sb-notification-centre__chat {
+    -webkit-appearance: none;
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-block-size: var(--sb-density-floor);
+    margin: 0;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--sb-radius-control);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    text-align: start;
+    cursor: pointer;
+    transition: background-color var(--sb-transition-fast);
+}
+
+.sb-notification-centre__chat[hidden] {
+    display: none;
+}
+
+.sb-notification-centre__chat > span {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sb-notification-centre__chat:dir(rtl) > i {
+    scale: -1 1;
+}
+
+@media (hover: hover) {
+    .sb-notification-centre__chat:hover {
+        background: var(--sb-raised-bg);
+    }
+}
+
+.sb-notification-centre__chat:active {
+    background: var(--sb-raised-active-bg);
+}
+
+.sb-notification-centre__chat:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
 /* Running work: the live cards of its callers, apart from the list. */
 #sb-running-work {
     display: flex;
@@ -120,7 +171,48 @@
     display: none;
 }
 
-#sb-running-work > .toast :is(button, a, i):focus-visible {
+#sb-running-work .sb-toast-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-block-start: 6px;
+}
+
+#sb-running-work .sb-toast-actions > :is(button, [role="button"], .menu_button) {
+    -webkit-appearance: none;
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    inline-size: auto;
+    min-inline-size: var(--sb-density-floor);
+    min-block-size: var(--sb-density-floor);
+    margin: 0;
+    padding: 3px 12px;
+    border: 0;
+    border-radius: var(--sb-radius-control);
+    background: var(--sb-raised-bg);
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    text-shadow: none;
+    box-shadow: none;
+    cursor: pointer;
+    transition: background-color var(--sb-transition-fast);
+}
+
+@media (hover: hover) {
+    #sb-running-work .sb-toast-actions > :is(button, [role="button"], .menu_button):hover {
+        background: var(--sb-raised-hover-bg);
+    }
+}
+
+#sb-running-work .sb-toast-actions > :is(button, [role="button"], .menu_button):active {
+    background: var(--sb-raised-active-bg);
+}
+
+#sb-running-work > .toast :is(button, a, i, .menu_button):focus-visible {
     outline: none;
     box-shadow: var(--sb-focus-ring-inset);
 }
@@ -549,6 +641,8 @@
     #sb-notification-list > .sb-form-notification,
     #sb-notification-list > .sb-form-notification > .toast-close-button,
     #sb-notification-list .sb-toast-actions > *,
+    #sb-running-work .sb-toast-actions > *,
+    .sb-notification-centre__chat,
     .sb-notification-centre__clear {
         outline: 1px solid ButtonBorder;
         outline-offset: -1px;

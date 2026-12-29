@@ -12,6 +12,7 @@ import { useToastrHarness } from '../../support/util/toastr-harness.js';
 // A failure prints its seed and the shortest sequence that breaks the rule. Put that sequence into FOUND with the fix. The variables
 // SB_NOTIFICATION_STEPS, SB_NOTIFICATION_STOP and SB_NOTIFICATION_IGNORE set the length, how many failures it shows, and the rules it leaves out.
 jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
+jest.unstable_mockModule('../../../public/scripts/sillybunny-open-chat.js', () => ({ createReturnToChat: () => document.createElement('button') }));
 
 const [FIRST, LAST] = (process.env.SB_NOTIFICATION_SEEDS ?? '1:120').split(':').map(Number);
 const LENGTH = Number(process.env.SB_NOTIFICATION_STEPS ?? 25);

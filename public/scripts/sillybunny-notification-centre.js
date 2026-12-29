@@ -20,6 +20,7 @@ import {
     prefersReducedMotion,
     stopMotion,
 } from './sillybunny-motion.js';
+import { createReturnToChat } from './sillybunny-open-chat.js';
 import { blockUpstreamDrawerClose } from './sillybunny-sheet.js';
 import { notificationStore as store } from './sillybunny-toast-motion.js';
 import { flash } from './sillybunny-toast-notification.js';
@@ -107,25 +108,25 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     const timeStamps = new WeakMap();
     const isPanelLayout = window.matchMedia(MENU_SHEET_QUERY);
 
+    // The parts of the centre. Each is an element of its own that no other one looks for, so this place and the stylesheet alone arrange them.
     const { list, panel, workshop } = store;
+    const returnToChat = createReturnToChat(() => close({ restoreFocus: true }));
+    returnToChat.className = 'sb-notification-centre__chat';
     const empty = element('div', 'sb-notification-centre__empty', {}, [
         element('i', 'fa-solid fa-bell', { 'aria-hidden': 'true' }),
         element('span', '', {}, [t`No Notifications`]),
     ]);
-    // The view is a column of sections. Running work is one, and the entries are another, with a status page in their place while there are
-    // none.
-    const sections = element('div', 'sb-notification-centre__sections', {}, [workshop, element('div', 'sb-notification-centre__entries', {}, [list, empty])]);
-    const viewport = element('div', 'sb-notification-centre__view', {}, [sections]);
+    // A status page stands in the place of the entries while there are none.
+    const entriesPart = element('div', 'sb-notification-centre__entries', {}, [list, empty]);
     const dndSwitch = /** @type {HTMLInputElement} */ (element('input', 'sb-switch', { type: 'checkbox', role: 'switch' }));
+    const dndPart = element('label', 'sb-notification-centre__switch', {}, [element('span', '', {}, [t`Do Not Disturb`]), dndSwitch]);
     const clearButton = /** @type {HTMLButtonElement} */ (element('button', 'sb-notification-centre__clear', { type: 'button', 'aria-label': t`Clear All Notifications` }, [t`Clear`]));
-    const footer = element('div', 'sb-notification-centre__footer', {}, [
-        element('label', 'sb-notification-centre__switch', {}, [element('span', '', {}, [t`Do Not Disturb`]), dndSwitch]),
-        clearButton,
-    ]);
     const handle = createSheetHandle();
     handle.classList.add('sb-notification-centre__handle');
+    const sections = element('div', 'sb-notification-centre__sections', {}, [returnToChat, workshop, entriesPart]);
+    const viewport = element('div', 'sb-notification-centre__view', {}, [sections]);
     /** What stays below the view. A swipe up on it pushes the panel away. */
-    const base = element('div', 'sb-notification-centre__base', {}, [footer, handle]);
+    const base = element('div', 'sb-notification-centre__base', {}, [element('div', 'sb-notification-centre__footer', {}, [dndPart, clearButton]), handle]);
     // A card that comes into the list restyles every entry below it, so the cards of one frame wait here and come together.
     const arrivals = element('div', '', { hidden: '' });
     panel.className = 'sb-notification-centre';
@@ -269,7 +270,8 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
 
     function isInView(card) {
         const box = card.getBoundingClientRect();
-        const view = viewport.getBoundingClientRect();
+        // Running work can stand outside the part that scrolls.
+        const view = (viewport.contains(card) ? viewport : panel).getBoundingClientRect();
         return box.height > 0 && box.bottom > view.top && box.top < view.bottom;
     }
 
@@ -522,7 +524,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
 
     /** Tab stays in the panel, as in every popover of the app. */
     function onTab(event) {
-        const stops = /** @type {HTMLElement[]} */ ([...workshop.querySelectorAll(CONTROLS), current, ...(current?.querySelectorAll(CONTROLS) ?? []), dndSwitch, clearButton]
+        const stops = /** @type {HTMLElement[]} */ ([returnToChat, ...workshop.querySelectorAll(CONTROLS), current, ...(current?.querySelectorAll(CONTROLS) ?? []), dndSwitch, clearButton]
             .filter(node => node instanceof HTMLElement && !node.hidden && !node.matches(':disabled') && node.getClientRects().length > 0));
         const index = stops.indexOf(/** @type {HTMLElement} */ (document.activeElement));
         const step = event.shiftKey ? -1 : 1;

@@ -310,9 +310,9 @@ The list under the top bar's title is a surface of its own. What it looks like i
   loads at start: it keeps the live cards in a hidden element of the page and tells the title what to show.
   `sillybunny-notification-centre.js` and its stylesheet load on the first open and draw the panel around those cards.
   `toggleNotificationCentre()` in `sillybunny-tabs.js` opens and closes it.
-- **A column of sections:** the entries are one section of the view, and the footer stays below it. The picture of an
-  entry comes from `pictureOf()`.
-
+- **Parts:** the way back to the chat (`createReturnToChat()`), running work, the entries, Do Not Disturb and Clear are elements that do
+  not look for each other. `createNotificationCentre()` puts them together in one place, and the stylesheet arranges them. The picture
+  of an entry comes from `pictureOf()`.
 - **What a message is about:** a `toastr` call takes the option `about`, which toastr ignores. It is a string that names the one
   thing the message is about, such as `chat:Maren.png/2026-12-29`. The newest message about a thing takes the place of the
   older one, whatever its type, words and buttons are, and two messages with the same words about two things stay two. Without
