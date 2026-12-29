@@ -1743,13 +1743,17 @@ async function reloadChatIfOpen() {
  * @param {string} presetName The name of the preset
  */
 function notifyReloadCurrentChat(presetName) {
+    // SillyBunny: the message can be clicked after another chat was opened, which has no use for this reload.
+    const readOpenChat = () => JSON.stringify([selected_group || characters[this_chid]?.avatar, getCurrentChatId()]);
+    const chat = readOpenChat();
+    const reload = () => readOpenChat() === chat && reloadCurrentChat();
     toastr.info(
         t`Reload the chat for regex to take effect` + '<br><u>' + t`Click here to reload immediately` + '</u>',
         t`Preset '${escapeHtml(presetName)}' contains enabled regex scripts`,
         {
             timeOut: 5000,
             escapeHtml: false,
-            onclick: reloadCurrentChat,
+            onclick: reload, // SillyBunny: as above.
         });
 }
 
