@@ -211,9 +211,10 @@ export async function commit(deps, avatarId, baseline, draft) {
     }
 
     let saved = false;
+    let isReported = false;
     let saveError;
     try {
-        saved = await deps.save();
+        saved = await deps.save({ onFailureShown: () => { isReported = true; } });
     } catch (error) {
         saveError = error;
     }
@@ -223,7 +224,7 @@ export async function commit(deps, avatarId, baseline, draft) {
             deps.project();
             if (applied.renamed) deps.setUserName(applied.renamed.oldName);
         }
-        return { ok: false, reason: 'save', ...(saved === null && { isReported: true }), ...(saveError === undefined ? {} : { error: saveError }) };
+        return { ok: false, reason: 'save', ...(isReported && { isReported }), ...(saveError === undefined ? {} : { error: saveError }) };
     }
 
     appliedSnapshots.delete(applied);

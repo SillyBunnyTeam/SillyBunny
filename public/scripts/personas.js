@@ -3588,10 +3588,10 @@ export function projectActivePersona() {
     $('#persona_lore_button').toggleClass('world_set', !!power_user.persona_description_lorebook);
 }
 
-/** @returns {Promise<boolean|null>} Whether the personas are saved, null when they are not and the user has been told why. */
-export async function savePersonaSettingsNow() {
+/** @param {{ onFailureShown?: () => void }} [options] SillyBunny: runs when the save failed and a message has said so. */
+export async function savePersonaSettingsNow({ onFailureShown } = {}) {
     try {
-        return await saveSettings(0, { returnResult: true });
+        return Boolean(await saveSettings(0, { returnResult: true, onFailureShown }));
     } catch {
         return false;
     }

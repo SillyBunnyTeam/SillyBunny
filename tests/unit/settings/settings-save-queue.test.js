@@ -129,7 +129,7 @@ describe('Queued settings save acknowledgement', () => {
         ]),
         ['invalid JSON', runtime => runtime.setSaveHandler(async () => ({ ok: true, status: 200, json: async () => { throw new Error('Invalid JSON'); } }))],
         ['409', runtime => runtime.setSaveHandler(async () => ({ ok: false, status: 409, json: async () => ({ version: 5 }) }))],
-    ])('returns null only when opted in on %s, because the user has been told', async (_label, fail) => {
+    ])('returns false only when opted in on %s, and tells a caller that the user has been told', async (_label, fail) => {
         for (const returnResult of [false, true]) {
             const runtime = await createSettingsRuntime();
             runtime.clearSaveTracking();
@@ -137,7 +137,9 @@ describe('Queued settings save acknowledgement', () => {
             runtime.eventSource.on(runtime.script.event_types.SETTINGS_UPDATED, () => updates.push(true));
             fail(runtime);
 
-            expect(await runtime.script.saveSettings(0, { returnResult })).toBe(returnResult ? null : undefined);
+            const onFailureShown = jest.fn();
+            expect(await runtime.script.saveSettings(0, { returnResult, onFailureShown })).toBe(returnResult ? false : undefined);
+            expect(onFailureShown).toHaveBeenCalledTimes(1);
             expect(updates).toEqual([]);
             runtime.cleanup();
             loaded = null;
@@ -165,7 +167,7 @@ describe('Queued settings save acknowledgement', () => {
         runtime.clearSaveTracking();
         jest.spyOn(runtime.eventSource, 'emit').mockRejectedValueOnce(new Error('Update failed'));
 
-        expect(await runtime.script.saveSettings(0, { returnResult: true })).toBeNull();
+        expect(await runtime.script.saveSettings(0, { returnResult: true })).toBe(false);
         expect(runtime.toastr.error).toHaveBeenCalledTimes(1);
         expect(await runtime.script.saveSettings(0, { returnResult: true })).toBe(true);
     });
@@ -192,7 +194,7 @@ describe('Queued settings save acknowledgement', () => {
 
         expect(runtime.getSaveCalls()).toHaveLength(1);
         failSave(new Error('Network failure'));
-        expect(await Promise.all([first, second, third])).toEqual([null, true, true]);
+        expect(await Promise.all([first, second, third])).toEqual([false, true, true]);
         expect(runtime.getSaveCalls().map(([, request]) => JSON.parse(request.body)._version)).toEqual([
             startVersion,
             startVersion,
@@ -215,7 +217,7 @@ describe('Queued settings save acknowledgement', () => {
         const updates = [];
         runtime.eventSource.on(runtime.script.event_types.SETTINGS_UPDATED, () => updates.push(true));
         runtime.setSaveHandler(async () => ({ ok: true, status: 200, json: async () => ({ version: currentVersion, unchanged: true }) }));
-        expect(await runtime.script.saveSettings(0, { returnResult: true })).toBeNull();
+        expect(await runtime.script.saveSettings(0, { returnResult: true })).toBe(false);
         expect(updates).toEqual([]);
     });
 
@@ -248,13 +250,13 @@ describe('Queued settings save acknowledgement', () => {
             const body = JSON.parse(req.body);
             return { ok: true, status: 200, json: async () => ({ version: body._version + 1 }) };
         });
-        expect(await runtime.script.saveSettings(0, { returnResult: true })).toBeNull();
+        expect(await runtime.script.saveSettings(0, { returnResult: true })).toBe(false);
         expect(await runtime.script.saveSettings(0, { returnResult: true })).toBe(true);
         expect(runtime.getSaveCalls()).toHaveLength(afterFirst + 3);
 
         runtime.state.oai_settings.openai_max_tokens = 2222;
         runtime.setSaveHandler(async () => ({ ok: false, status: 409, json: async () => ({ version: 5 }) }));
-        expect(await runtime.script.saveSettings(0, { returnResult: true })).toBeNull();
+        expect(await runtime.script.saveSettings(0, { returnResult: true })).toBe(false);
         const refusedBody = runtime.getSaveCalls().at(-1)[1].body;
         expect(sync.isSynced(await sync.getFingerprint(refusedBody))).toBe(false);
     });
@@ -295,8 +297,8 @@ describe('Queued settings save acknowledgement', () => {
         runtime.clearSaveTracking();
         runtime.setSaveHandler(async () => ({ ok: false, status: 409, json: async () => ({ version: 5 }) }));
 
-        expect(await runtime.script.saveSettings(0, { returnResult: true })).toBeNull();
-        expect(await runtime.script.saveSettings(0, { returnResult: true })).toBeNull();
+        expect(await runtime.script.saveSettings(0, { returnResult: true })).toBe(false);
+        expect(await runtime.script.saveSettings(0, { returnResult: true })).toBe(false);
         expect(runtime.getSaveCalls()).toHaveLength(1);
         expect(runtime.promptConfirm).toHaveBeenCalledTimes(1);
         expect(runtime.toastr.error).not.toHaveBeenCalled();

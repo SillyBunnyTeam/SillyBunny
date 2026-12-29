@@ -860,8 +860,8 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         const result = await model.commit(deps, provisionalId, model.personaToDraft(record), receipt.snapshot);
         if (!result.ok) return result.isReported ? null : false;
         // The default creation path can leave no remaining changed keys; it still needs an acknowledged save.
-        const saved = result.keys.length ? true : await deps.save();
-        if (!saved) return saved;
+        let isReported = false;
+        if (!result.keys.length && !await deps.save({ onFailureShown: () => { isReported = true; } })) return isReported ? null : false;
         acceptSave(receipt, provisionalId, true);
         return true;
     }

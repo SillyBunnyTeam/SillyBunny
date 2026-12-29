@@ -13666,15 +13666,17 @@ export async function getSettings() {
 }
 
 //MARK: saveSettings()
-export async function saveSettings(loopCounter = 0, { returnResult = false } = {}) {
+export async function saveSettings(loopCounter = 0, { returnResult = false, onFailureShown } = {}) {
     const saveTask = settingsSaveQueue.then(() => saveSettingsInner(loopCounter));
     settingsSaveQueue = saveTask.catch(() => {});
     const saved = await saveTask;
-    // SillyBunny: acknowledgement is opt-in; extensions rely on the default undefined result. It is true for a save, null for one
-    // that failed and that the user has been told of, and false for one that did not run.
-    return returnResult ? saved : undefined;
+    // SillyBunny: a caller with a message of its own can leave it out when the user has been told of the failure.
+    if (saved === null) onFailureShown?.();
+    // SillyBunny: acknowledgement is opt-in; extensions rely on the default undefined result.
+    return returnResult ? saved === true : undefined;
 }
 
+// SillyBunny: true for a save, false for one that did not run, and null for one that failed and that the user has been told of.
 async function saveSettingsInner(loopCounter = 0) {
     if (deferSettingsSaveForCustomConnection()) return false;
     if (!settingsReady) {

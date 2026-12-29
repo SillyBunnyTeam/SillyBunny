@@ -1066,7 +1066,7 @@ describe('Save receipts, creation, backups and concurrency', () => {
 
     test('adds nothing to the message that the save of the settings has shown', async () => {
         const { host, controller } = mount();
-        deps.save.mockResolvedValueOnce(null);
+        deps.save.mockImplementationOnce(async ({ onFailureShown }) => { onFailureShown(); return false; });
         edit(host, 'description', 'Mine');
         expect(await controller.save()).toBe(false);
         expect(controller.isDirty()).toBe(true);
