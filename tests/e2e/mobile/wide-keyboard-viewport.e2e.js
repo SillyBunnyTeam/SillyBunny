@@ -288,10 +288,12 @@ inEngines(() => {
 
             await setSimulatedKeyboard(page, KEYBOARD);
             await expect.poll(() => bottomOf(panel)).toBeLessThanOrEqual(KEYBOARD_TOP);
+            const unpanned = await boxOf(shell);
 
             await setSimulatedKeyboard(page, KEYBOARD, { pan: 120 });
-            await expect.poll(async () => (await boxOf(panel)).top).toBeCloseTo((await boxOf(shell)).top, 0);
-            await expect.poll(() => bottomOf(panel)).toBeCloseTo(await bottomOf(shell), 0);
+            await expect.poll(async () => (await boxOf(shell)).top).toBeCloseTo(unpanned.top + 120, 0);
+            await expect.poll(async () => (await boxOf(panel)).top - (await boxOf(shell)).top).toBeCloseTo(0, 0);
+            await expect.poll(async () => (await bottomOf(panel)) - (await bottomOf(shell))).toBeCloseTo(0, 0);
         });
 
         test('narrow Conversation pages above 768px ignore pinch-zoom and shrink for a keyboard', async ({ page }) => {
@@ -316,7 +318,9 @@ inEngines(() => {
             await expect(shell).toHaveAttribute('data-sb-conversation-layout', 'pages');
             const composer = page.locator('#sb_conversation_input');
             await expect(composer).toBeVisible();
+            await expect(composer).toBeEnabled();
             await composer.focus();
+            await expect(composer).toBeFocused();
             const closed = await boxOf(shell);
 
             await setSimulatedZoom(page, 2);
