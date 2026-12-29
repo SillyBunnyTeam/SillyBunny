@@ -228,7 +228,7 @@ describe('launcher parity', () => {
         expect(dockerfileSource).toMatch(/^FROM oven\/bun:1\.4\.5-alpine AS builder$/m);
         expect(dockerfileSource).toMatch(/^FROM oven\/bun:1\.4\.5-alpine$/m);
         expect(prChecksSource).toContain('bun-version: 1.4.5');
-        expect(chromiumShardsSource).toContain('bun-version: 1.4.5');
+        expect(chromiumShardsSource).toContain('bun-version-file: package.json');
         expect(packageJson.scripts['debug:node']).toBe('node --inspect server.js');
         expect(packageJson.scripts['start:global:node']).toBe('node --no-warnings server.js --global');
         expect(packageJson.scripts['start:no-csrf:node']).toBe('node --no-warnings server.js --disableCsrf');
