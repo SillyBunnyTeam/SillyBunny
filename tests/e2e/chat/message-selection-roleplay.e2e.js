@@ -419,10 +419,180 @@ test.describe('roleplay Delete messages', () => {
         expect(await checkedIds(page)).toEqual(['4', '5', '6', '7', '8', '9']);
         expect(await chatTexts(page)).toHaveLength(PLAIN_CHAT.length);
     });
+
+    test('selected messages display a destructive tint, inset ring, and clear 44px gutter across all 8 chat styles, with distinct keyboard focus and forced-colors outlines', async ({ page, baseURL }) => {
+        await openRoleplay(page, baseURL);
+        await openDeleteMessages(page);
+        await mes(page, 6).locator('.mes_text').click();
+        await expect(mesChecked(page)).toHaveCount(4);
+        await page.mouse.move(2, 2);
+
+        const styles = [
+            { name: 'flat', value: 0 },
+            { name: 'bubbles', value: 1 },
+            { name: 'document', value: 2 },
+            { name: 'echo', value: 3 },
+            { name: 'whisper', value: 4 },
+            { name: 'hush', value: 5 },
+            { name: 'ripple', value: 6 },
+            { name: 'tide', value: 7 },
+        ];
+
+        for (const style of styles) {
+            await page.evaluate(async (chatDisplay) => {
+                const powerUser = await import('/scripts/power-user.js');
+                powerUser.power_user.chat_display = chatDisplay;
+                await powerUser.loadPowerUserSettings({ power_user: powerUser.power_user }, { themes: [], context: [], instruct: [], sysprompt: [], reasoning: [] });
+            }, style.value);
+
+            const snapshot = await page.evaluate((styleName) => {
+                const surfaceBg = (row) => {
+                    if (styleName === 'bubbles') return getComputedStyle(row, '::before').backgroundColor;
+                    if (styleName === 'echo') return getComputedStyle(row.querySelector('.mes_text')).backgroundColor;
+                    if (styleName === 'tide') return getComputedStyle(row.querySelector('.mes_text p') ?? row.querySelector('.mes_text')).backgroundColor;
+                    return getComputedStyle(row).backgroundColor;
+                };
+                const read = (index) => {
+                    const row = document.querySelector(`#chat > .mes[mesid="${index}"]`);
+                    const check = row.querySelector(':scope > .sb-selection-check');
+                    const avatar = row.querySelector('.mesAvatarWrapper');
+                    const after = getComputedStyle(row, '::after');
+                    return {
+                        surface: surfaceBg(row),
+                        documentBlockTransparent: styleName !== 'document' || getComputedStyle(row.querySelector('.mes_block')).backgroundColor === 'rgba(0, 0, 0, 0)',
+                        padStart: getComputedStyle(row).paddingInlineStart,
+                        afterContent: after.content,
+                        afterShadow: after.boxShadow,
+                        checkClearsAvatar: avatar && getComputedStyle(avatar).display !== 'none'
+                            ? check.getBoundingClientRect().right <= avatar.getBoundingClientRect().left + 1
+                            : true,
+                    };
+                };
+                return {
+                    unselChar: read(0),
+                    unselUser: read(1),
+                    selChar: read(6),
+                    selUser: read(7),
+                };
+            }, style.name);
+
+            expect(snapshot.selChar.afterContent, `${style.name} char ::after content`).not.toBe('none');
+            expect(snapshot.selChar.afterShadow, `${style.name} char ::after ring`).toContain('inset');
+            expect(snapshot.selUser.afterShadow, `${style.name} user ::after ring`).toContain('inset');
+            expect(snapshot.unselChar.afterContent, `${style.name} unselected ::after`).toBe('none');
+            expect(snapshot.selChar.surface, `${style.name} char tint differs`).not.toBe(snapshot.unselChar.surface);
+            expect(snapshot.selUser.surface, `${style.name} user tint differs`).not.toBe(snapshot.unselUser.surface);
+            expect(snapshot.selChar.documentBlockTransparent, `${style.name} mes_block reveals tint`).toBe(true);
+            expect(snapshot.selChar.padStart, `${style.name} 44px start gutter`).toBe('44px');
+            expect(snapshot.selChar.checkClearsAvatar, `${style.name} check clears avatar`).toBe(true);
+        }
+
+        await mes(page, 6).focus();
+        await page.keyboard.press('ArrowDown');
+        await expect(mes(page, 7)).toBeFocused();
+        const focusComparison = await page.evaluate(() => {
+            const unfocused = document.querySelector('#chat > .mes[mesid="6"]');
+            const focused = document.querySelector('#chat > .mes[mesid="7"]');
+            return {
+                unfocusedAfterShadow: getComputedStyle(unfocused, '::after').boxShadow,
+                focusedAfterShadow: getComputedStyle(focused, '::after').boxShadow,
+                focusedOutlineColor: getComputedStyle(focused).outlineColor,
+            };
+        });
+        expect((focusComparison.focusedAfterShadow.match(/inset/g) ?? []).length).toBeGreaterThanOrEqual(3);
+        expect(focusComparison.focusedAfterShadow).not.toBe(focusComparison.unfocusedAfterShadow);
+        expect(focusComparison.focusedOutlineColor).toBe('rgba(0, 0, 0, 0)');
+
+        await page.emulateMedia({ forcedColors: 'active' });
+        const forced = await page.evaluate(() => {
+            const readOutline = (selector) => {
+                const cs = getComputedStyle(document.querySelector(selector));
+                return { width: cs.outlineWidth, style: cs.outlineStyle, offset: cs.outlineOffset, color: cs.outlineColor };
+            };
+            return {
+                unfocusedSelected: readOutline('#chat > .mes[mesid="6"]'),
+                focusedSelected: readOutline('#chat > .mes[mesid="7"]'),
+            };
+        });
+        expect(forced.unfocusedSelected).toMatchObject({ width: '2px', style: 'solid', offset: '-2px' });
+        expect(forced.focusedSelected).toMatchObject({ width: '2px', style: 'solid', offset: '-2px' });
+        expect(forced.focusedSelected.color).not.toBe(forced.unfocusedSelected.color);
+        await page.emulateMedia({ forcedColors: 'none' });
+
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        const motionDurations = await page.evaluate(() => {
+            const target = document.querySelector('#chat > .mes[mesid="6"]');
+            const hadReducedMotion = document.body.classList.contains('reduced-motion');
+            document.body.classList.remove('reduced-motion');
+            const normal = getComputedStyle(target).transitionDuration;
+            document.body.classList.add('reduced-motion');
+            const bodyReduced = getComputedStyle(target).transitionDuration;
+            document.body.classList.toggle('reduced-motion', hadReducedMotion);
+            return { normal, bodyReduced };
+        });
+        expect(motionDurations.normal).not.toBe('0s');
+        expect(motionDurations.bodyReduced).toBe('0s');
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        const mediaReduced = await page.evaluate(() => {
+            const hadReducedMotion = document.body.classList.contains('reduced-motion');
+            document.body.classList.remove('reduced-motion');
+            const duration = getComputedStyle(document.querySelector('#chat > .mes[mesid="6"]')).transitionDuration;
+            document.body.classList.toggle('reduced-motion', hadReducedMotion);
+            return duration;
+        });
+        expect(mediaReduced).toBe('0s');
+    });
 });
 
 test.describe('roleplay Delete messages on a touch screen', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test('on mobile Bubbles and Ripple, selected messages keep a clear 44px gutter beside avatars and paint the delete highlight', async ({ page, baseURL }) => {
+        await openRoleplay(page, baseURL);
+        await openDeleteMessages(page);
+        await mes(page, 6).locator('.mes_text').tap();
+        await expect(mesChecked(page)).toHaveCount(4);
+
+        for (const style of [{ name: 'bubbles', value: 1 }, { name: 'ripple', value: 6 }]) {
+            await page.evaluate(async (chatDisplay) => {
+                const powerUser = await import('/scripts/power-user.js');
+                powerUser.power_user.chat_display = chatDisplay;
+                await powerUser.loadPowerUserSettings({ power_user: powerUser.power_user }, { themes: [], context: [], instruct: [], sysprompt: [], reasoning: [] });
+            }, style.value);
+
+            const metrics = await page.evaluate((styleName) => {
+                const unsel = document.querySelector('#chat > .mes[mesid="0"]');
+                const sel = document.querySelector('#chat > .mes[mesid="6"]');
+                const check = sel.querySelector(':scope > .sb-selection-check');
+                const avatar = sel.querySelector('.mesAvatarWrapper');
+                const surface = row => (styleName === 'bubbles' ? getComputedStyle(row, '::before').backgroundColor : getComputedStyle(row).backgroundColor);
+                return {
+                    padStart: getComputedStyle(sel).paddingInlineStart,
+                    checkRight: check.getBoundingClientRect().right,
+                    avatarLeft: avatar.getBoundingClientRect().left,
+                    afterShadow: getComputedStyle(sel, '::after').boxShadow,
+                    unselSurface: surface(unsel),
+                    selSurface: surface(sel),
+                };
+            }, style.name);
+
+            expect(metrics.padStart, `mobile ${style.name} gutter`).toBe('44px');
+            expect(metrics.checkRight, `mobile ${style.name} check does not overlap avatar`).toBeLessThanOrEqual(metrics.avatarLeft + 1);
+            expect(metrics.afterShadow, `mobile ${style.name} inset ring`).toContain('inset');
+            expect(metrics.selSurface, `mobile ${style.name} tint differs`).not.toBe(metrics.unselSurface);
+        }
+    });
+
+    test('on mobile Bubbles without avatars, the last message keeps its room for the swipe controls outside selection mode', async ({ page, baseURL }) => {
+        await openRoleplay(page, baseURL);
+        await page.evaluate(async () => {
+            const powerUser = await import('/scripts/power-user.js');
+            powerUser.power_user.chat_display = 1;
+            await powerUser.loadPowerUserSettings({ power_user: powerUser.power_user }, { themes: [], context: [], instruct: [], sysprompt: [], reasoning: [] });
+            document.body.classList.add('hideChatAvatars');
+        });
+        await expect(page.locator('#chat > .last_mes')).toHaveCSS('padding-bottom', '20px');
+    });
 
     test('by default, tapping a message selects through the end and hides Select to End', async ({ page, baseURL }) => {
         await openRoleplay(page, baseURL);
