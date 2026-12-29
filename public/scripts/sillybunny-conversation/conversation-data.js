@@ -104,6 +104,38 @@ export function mergePatches(older, newer) {
     return merged;
 }
 
+function sameValue(left, right) {
+    return JSON.stringify(left) === JSON.stringify(right);
+}
+
+/** Drops the parts of a patch that the view already has, so that a repeated call sends nothing. */
+function withoutNoOps(view, patch) {
+    const result = {};
+    for (const [key, value] of Object.entries(patch)) {
+        if (key === 'settings') {
+            const changed = Object.fromEntries(Object.entries(value).filter(([name, item]) => (item === null ? Object.hasOwn(view.settings, name) : !sameValue(view.settings[name], item))));
+            if (Object.keys(changed).length) {
+                result.settings = changed;
+            }
+        } else if (key === 'chats') {
+            const chats = {};
+            for (const [chatId, state] of Object.entries(value)) {
+                const entry = view.chats.find(item => item.id === chatId);
+                const changed = Object.fromEntries(Object.entries(state).filter(([field, item]) => !entry || !sameValue(entry[field], item)));
+                if (Object.keys(changed).length) {
+                    chats[chatId] = changed;
+                }
+            }
+            if (Object.keys(chats).length) {
+                result.chats = chats;
+            }
+        } else if (!sameValue(view[key], value)) {
+            result[key] = value;
+        }
+    }
+    return result;
+}
+
 /**
  * What is left of an older patch after the fields that later patches write: a field that both name keeps the later value.
  * A field is a top-level key, a key of `settings`, or one field of one chat in `chats`, as `mergePatches()` merges them.
@@ -569,36 +601,17 @@ export function createConversationData(adapter) {
         }
     }
 
-    function sameValue(left, right) {
-        return JSON.stringify(left) === JSON.stringify(right);
-    }
-
-    /** Drops the parts of a patch that the view already has, so that a repeated call sends nothing. */
-    function withoutNoOps(view, patch) {
-        const result = {};
-        for (const [key, value] of Object.entries(patch)) {
-            if (key === 'settings') {
-                const changed = Object.fromEntries(Object.entries(value).filter(([name, item]) => (item === null ? Object.hasOwn(view.settings, name) : !sameValue(view.settings[name], item))));
-                if (Object.keys(changed).length) {
-                    result.settings = changed;
-                }
-            } else if (key === 'chats') {
-                const chats = {};
-                for (const [chatId, state] of Object.entries(value)) {
-                    const entry = view.chats.find(item => item.id === chatId);
-                    const changed = Object.fromEntries(Object.entries(state).filter(([field, item]) => !entry || !sameValue(entry[field], item)));
-                    if (Object.keys(changed).length) {
-                        chats[chatId] = changed;
-                    }
-                }
-                if (Object.keys(chats).length) {
-                    result.chats = chats;
-                }
-            } else if (!sameValue(view[key], value)) {
-                result[key] = value;
-            }
+    function schedulePendingPatch(id, pending, merged, firstAt) {
+        if (pending) {
+            adapter.clearTimer(pending.timer);
         }
-        return result;
+        const delay = isFrequentOnly(merged)
+            ? Math.max(0, Math.min(FREQUENT_DELAY_MS, firstAt + FREQUENT_MAX_WAIT_MS - adapter.now()))
+            : 0;
+        const timer = adapter.setTimer(() => {
+            void flushConversation(id);
+        }, delay);
+        pendingPatches.set(id, { patch: merged, firstAt, timer });
     }
 
     function patchConversation(id, patch) {
@@ -614,16 +627,7 @@ export function createConversationData(adapter) {
         const pending = pendingPatches.get(id);
         const merged = pending ? mergePatches(pending.patch, effective) : effective;
         const firstAt = pending?.firstAt ?? adapter.now();
-        if (pending) {
-            adapter.clearTimer(pending.timer);
-        }
-        const delay = isFrequentOnly(merged)
-            ? Math.max(0, Math.min(FREQUENT_DELAY_MS, firstAt + FREQUENT_MAX_WAIT_MS - adapter.now()))
-            : 0;
-        const timer = adapter.setTimer(() => {
-            void flushConversation(id);
-        }, delay);
-        pendingPatches.set(id, { patch: merged, firstAt, timer });
+        schedulePendingPatch(id, pending, merged, firstAt);
         emit('list', { id });
         return true;
     }
@@ -1329,16 +1333,7 @@ export function createConversationData(adapter) {
         const current = pendingPatches.get(id);
         const merged = current ? mergePatches(saved.patch, current.patch) : saved.patch;
         const firstAt = Math.min(saved.firstAt, current?.firstAt ?? saved.firstAt);
-        if (current) {
-            adapter.clearTimer(current.timer);
-        }
-        const delay = isFrequentOnly(merged)
-            ? Math.max(0, Math.min(FREQUENT_DELAY_MS, firstAt + FREQUENT_MAX_WAIT_MS - adapter.now()))
-            : 0;
-        const timer = adapter.setTimer(() => {
-            void flushConversation(id);
-        }, delay);
-        pendingPatches.set(id, { patch: merged, firstAt, timer });
+        schedulePendingPatch(id, current, merged, firstAt);
     }
 
     /** Re-arms saving for a dirty session whose timers were paused during a failed delete. */
