@@ -7,7 +7,7 @@ import { NOTIFICATION_FORM_SELECTOR, TOAST_FORM_SELECTOR } from '../../support/h
 import { bootApp } from '../../support/app/boot.js';
 
 const FIXTURE = fileURLToPath(new URL('../../support/fixtures/toast-forms-fixture.js', import.meta.url));
-const STAY = { timeOut: 0, extendedTimeOut: 0 };
+const STAY = { timeOut: 0, extendedTimeOut: 0, stays: true };
 const HTML = { ...STAY, escapeHtml: false };
 const EASE_OUT_QUAD = 'cubic-bezier(0.25, 0.46, 0.45, 0.94)';
 const EASE_OUT_BACK = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
@@ -334,7 +334,7 @@ test.describe('a click on the card', () => {
     test('runs onclick and dismisses, and without onclick or tapToDismiss: false does nothing', async ({ page }) => {
         await page.evaluate(() => {
             window.__clicks = 0;
-            window.toastr.info('With a click action', 'Action', { timeOut: 0, extendedTimeOut: 0, onclick: () => { window.__clicks += 1; } });
+            window.toastr.info('With a click action', 'Action', { timeOut: 0, extendedTimeOut: 0, stays: true, onclick: () => { window.__clicks += 1; } });
         });
         const withAction = notificationBoxes(page).filter({ hasText: 'Action' });
         await settled(page);
@@ -342,7 +342,7 @@ test.describe('a click on the card', () => {
         await expect(withAction).toHaveCount(0, { timeout: 3000 });
         expect(await page.evaluate(() => window.__clicks)).toBe(1);
 
-        await page.evaluate(() => window.toastr.info('Does not close', 'Inert', { timeOut: 0, extendedTimeOut: 0, tapToDismiss: false }));
+        await page.evaluate(() => window.toastr.info('Does not close', 'Inert', { timeOut: 0, extendedTimeOut: 0, stays: true, tapToDismiss: false }));
         const inert = notificationBoxes(page).filter({ hasText: 'Inert' });
         await settled(page);
         await inert.locator('.toast-message').click();
@@ -354,7 +354,7 @@ test.describe('a click on the card', () => {
     test('with tapToDismiss: false and an onclick, runs it and dismisses', async ({ page }) => {
         await page.evaluate(() => {
             window.__clicks = 0;
-            window.toastr.info('Open it', 'Open', { timeOut: 0, extendedTimeOut: 0, tapToDismiss: false, onclick: () => { window.__clicks += 1; } });
+            window.toastr.info('Open it', 'Open', { timeOut: 0, extendedTimeOut: 0, stays: true, tapToDismiss: false, onclick: () => { window.__clicks += 1; } });
         });
         const card = notificationBoxes(page).filter({ hasText: 'Open' });
         await settled(page);
@@ -365,7 +365,7 @@ test.describe('a click on the card', () => {
 
     test('shows the tap hint only where a click dismisses, and the pointer cursor with it', async ({ page }) => {
         await show(page, 'info', 'Dismisses', 'Plain');
-        await page.evaluate(() => window.toastr.info('Stays', 'Stays', { timeOut: 0, extendedTimeOut: 0, tapToDismiss: false }));
+        await page.evaluate(() => window.toastr.info('Stays', 'Stays', { timeOut: 0, extendedTimeOut: 0, stays: true, tapToDismiss: false }));
         const hints = await page.evaluate(() => [...document.querySelectorAll('#toast-container > .sb-form-notification')].map(node => ({
             text: node.querySelector('.toast-title').textContent,
             title: node.getAttribute('title'),
@@ -424,7 +424,7 @@ test.describe('a click on the card', () => {
     test('two clicks from a script run onclick once, and a single click still runs it once and dismisses', async ({ page }) => {
         await page.evaluate(() => {
             window.__clicks = 0;
-            window.toastr.info('Quick', 'Quick', { timeOut: 0, extendedTimeOut: 0, onclick: () => { window.__clicks += 1; } });
+            window.toastr.info('Quick', 'Quick', { timeOut: 0, extendedTimeOut: 0, stays: true, onclick: () => { window.__clicks += 1; } });
         });
         const card = notificationBoxes(page).filter({ hasText: 'Quick' });
         await settled(page);
@@ -832,7 +832,7 @@ test.describe('the motion', () => {
     test('is a fade of at most 200ms under reduced motion, in and out', async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         const entering = await page.evaluate(() => {
-            const element = window.toastr.info('Fading', 'Fade', { timeOut: 0, extendedTimeOut: 0 })[0];
+            const element = window.toastr.info('Fading', 'Fade', { timeOut: 0, extendedTimeOut: 0, stays: true })[0];
             return element.getAnimations().map(animation => ({
                 keyframes: animation.effect.getKeyframes().map(({ opacity, transform }) => ({ opacity, transform })),
                 duration: animation.effect.getTiming().duration,

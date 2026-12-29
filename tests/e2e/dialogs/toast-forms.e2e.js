@@ -41,15 +41,15 @@ test.describe('which form a message takes, and where it shows', () => {
     });
 
     test('a toast and a notification are both announced as status messages', async ({ page }) => {
-        await fire(page, 'plain', 'info', 'A toast', '', { timeOut: 0, extendedTimeOut: 0 });
-        await fire(page, 'plain', 'info', 'A notification', 'Title', { timeOut: 0, extendedTimeOut: 0 });
+        await fire(page, 'plain', 'info', 'A toast', '', { timeOut: 0, extendedTimeOut: 0, stays: true });
+        await fire(page, 'plain', 'info', 'A notification', 'Title', { timeOut: 0, extendedTimeOut: 0, stays: true });
         await expect(page.locator(TOAST_FORM_SELECTOR)).toHaveAttribute('role', 'status');
         await expect(page.locator(NOTIFICATION_FORM_SELECTOR)).toHaveAttribute('role', 'status');
     });
 
     test('a toast and a notification whose toastClass replaces the toast class are announced as status messages', async ({ page }) => {
-        await fire(page, 'plain', 'info', 'A toast', '', { timeOut: 0, extendedTimeOut: 0, toastClass: 'foo' });
-        await fire(page, 'plain', 'info', 'A notification', 'Title', { timeOut: 0, extendedTimeOut: 0, toastClass: 'foo' });
+        await fire(page, 'plain', 'info', 'A toast', '', { timeOut: 0, extendedTimeOut: 0, stays: true, toastClass: 'foo' });
+        await fire(page, 'plain', 'info', 'A notification', 'Title', { timeOut: 0, extendedTimeOut: 0, stays: true, toastClass: 'foo' });
         await expect(page.locator('#sb-toast-overlay > .sb-form-toast.foo')).toHaveAttribute('role', 'status');
         await expect(page.locator('#toast-container > .sb-form-notification.foo')).toHaveAttribute('role', 'status');
     });
@@ -82,8 +82,8 @@ test.describe('which form a message takes, and where it shows', () => {
             const under = await fire(page, 'messageNearLimit', -8);
             const over = await fire(page, 'messageNearLimit', 8);
             const forms = await page.evaluate(([underText, overText]) => ({
-                under: window.toastr.info(underText, '', { timeOut: 0, extendedTimeOut: 0 })[0].className.match(/sb-form-\w+/)?.[0],
-                over: window.toastr.info(overText, '', { timeOut: 0, extendedTimeOut: 0 })[0].className.match(/sb-form-\w+/)?.[0],
+                under: window.toastr.info(underText, '', { timeOut: 0, extendedTimeOut: 0, stays: true })[0].className.match(/sb-form-\w+/)?.[0],
+                over: window.toastr.info(overText, '', { timeOut: 0, extendedTimeOut: 0, stays: true })[0].className.match(/sb-form-\w+/)?.[0],
             }), [under.text, over.text]);
             expect(forms, `at ${viewport.width}px, ${under.width}px and ${over.width}px of text against 34em = ${34 * under.fontSize}px with ${under.padding}px of padding`).toEqual({ under: 'sb-form-toast', over: 'sb-form-notification' });
             await fire(page, 'clearAll');
@@ -251,7 +251,7 @@ test.describe('extensions that write the options of toastr', () => {
         expect(await page.evaluate(async () => (await import('/scripts/sillybunny-toast-motion.js')).getToastQueue().current)).toBeNull();
 
         // The extension's own toasts name `toast` as their class, and show at once.
-        await page.evaluate(() => window.toastr.info('Done moving', '', { toastClass: 'toast', timeOut: 0, extendedTimeOut: 0 }));
+        await page.evaluate(() => window.toastr.info('Done moving', '', { toastClass: 'toast', timeOut: 0, extendedTimeOut: 0, stays: true }));
         await expect(page.locator(TOAST_FORM_SELECTOR, { hasText: 'Done moving' })).toBeVisible();
         await expect(hidden, 'the hidden toast goes after its own timeout').toHaveCount(0, { timeout: 5000 });
         await fire(page, 'hideByClass', false);
@@ -259,8 +259,8 @@ test.describe('extensions that write the options of toastr', () => {
 
     test('a wrapper installed afterwards that returns null breaks no toast', async ({ page }) => {
         await fire(page, 'installNullWrapper');
-        expect(await page.evaluate(() => window.toastr.info('A toast', '', { timeOut: 0, extendedTimeOut: 0 }))).toBeNull();
-        expect(await page.evaluate(() => window.toastr.info('A notification', 'Title', { timeOut: 0, extendedTimeOut: 0 }))).toBeNull();
+        expect(await page.evaluate(() => window.toastr.info('A toast', '', { timeOut: 0, extendedTimeOut: 0, stays: true }))).toBeNull();
+        expect(await page.evaluate(() => window.toastr.info('A notification', 'Title', { timeOut: 0, extendedTimeOut: 0, stays: true }))).toBeNull();
         await fire(page, 'removeNullWrapper');
         await expect(page.locator(TOAST_FORM_SELECTOR, { hasText: 'A toast' })).toBeVisible();
         await expect(page.locator(NOTIFICATION_FORM_SELECTOR, { hasText: 'A notification' })).toBeVisible();
@@ -270,8 +270,8 @@ test.describe('extensions that write the options of toastr', () => {
 test.describe('dialogs that are not Popups', () => {
     /** Both messages are in the dialog, above it, and they are still on screen in the page after it closes. */
     async function expectMessagesFollowTheDialog(page, { open, close }) {
-        await fire(page, 'plain', 'info', 'A toast over the dialog', '', { timeOut: 0, extendedTimeOut: 0 });
-        await fire(page, 'plain', 'info', 'A notification over the dialog', 'Title', { timeOut: 0, extendedTimeOut: 0 });
+        await fire(page, 'plain', 'info', 'A toast over the dialog', '', { timeOut: 0, extendedTimeOut: 0, stays: true });
+        await fire(page, 'plain', 'info', 'A notification over the dialog', 'Title', { timeOut: 0, extendedTimeOut: 0, stays: true });
         await open();
         await expect(page.locator('dialog[open] > #sb-toast-overlay')).toHaveCount(1);
         await expect(page.locator('dialog[open] > #toast-container')).toHaveCount(1);
@@ -313,8 +313,8 @@ test.describe('dialogs that are not Popups', () => {
 
     test('messages raised while such a dialog is open are above it too, and survive it', async ({ page }) => {
         await fire(page, 'openRawModal');
-        await fire(page, 'plain', 'info', 'A toast in the dialog', '', { timeOut: 0, extendedTimeOut: 0 });
-        await fire(page, 'plain', 'info', 'A notification in the dialog', 'Title', { timeOut: 0, extendedTimeOut: 0 });
+        await fire(page, 'plain', 'info', 'A toast in the dialog', '', { timeOut: 0, extendedTimeOut: 0, stays: true });
+        await fire(page, 'plain', 'info', 'A notification in the dialog', 'Title', { timeOut: 0, extendedTimeOut: 0, stays: true });
         await expect(page.locator('dialog[open] > #sb-toast-overlay')).toHaveCount(1);
         await expect(page.locator('dialog[open] > #toast-container')).toHaveCount(1);
         await page.locator(TOAST_FORM_SELECTOR).click({ trial: true });
@@ -323,23 +323,23 @@ test.describe('dialogs that are not Popups', () => {
         await fire(page, 'closeRawModal');
         await expect(page.locator(TOAST_SELECTOR)).toHaveCount(2);
         await expect(page.locator(TOAST_FORM_SELECTOR)).toBeVisible();
-        await fire(page, 'plain', 'info', 'A toast after the dialog', '', { timeOut: 0, extendedTimeOut: 0 });
+        await fire(page, 'plain', 'info', 'A toast after the dialog', '', { timeOut: 0, extendedTimeOut: 0, stays: true });
         await expect(page.locator('body > #sb-toast-overlay > .toast')).toHaveCount(2);
     });
 });
 
 test.describe('clear, remove and dialogs', () => {
     test('toastr.clear() clears both containers, and toastr.remove() does too, and the empty containers go', async ({ page }) => {
-        await fire(page, 'plain', 'info', 'A toast', '', { timeOut: 0, extendedTimeOut: 0 });
-        await fire(page, 'plain', 'info', 'A notification', 'Title', { timeOut: 0, extendedTimeOut: 0 });
+        await fire(page, 'plain', 'info', 'A toast', '', { timeOut: 0, extendedTimeOut: 0, stays: true });
+        await fire(page, 'plain', 'info', 'A notification', 'Title', { timeOut: 0, extendedTimeOut: 0, stays: true });
         await expect(page.locator(TOAST_SELECTOR)).toHaveCount(2);
         await fire(page, 'clearAll');
         await expect(page.locator(TOAST_SELECTOR)).toHaveCount(0, { timeout: 3000 });
         await expect(page.locator('#sb-toast-overlay')).toHaveCount(0);
         await expect(page.locator('#toast-container')).toHaveCount(0);
 
-        await fire(page, 'plain', 'info', 'A toast', '', { timeOut: 0, extendedTimeOut: 0 });
-        await fire(page, 'plain', 'info', 'A notification', 'Title', { timeOut: 0, extendedTimeOut: 0 });
+        await fire(page, 'plain', 'info', 'A toast', '', { timeOut: 0, extendedTimeOut: 0, stays: true });
+        await fire(page, 'plain', 'info', 'A notification', 'Title', { timeOut: 0, extendedTimeOut: 0, stays: true });
         await fire(page, 'removeAll');
         await expect(page.locator(TOAST_SELECTOR)).toHaveCount(0);
         await expect(page.locator('#sb-toast-overlay')).toHaveCount(0);
@@ -352,8 +352,8 @@ test.describe('clear, remove and dialogs', () => {
             void window.__popup.show();
         });
         await expect(page.locator('dialog[open]')).toHaveCount(1);
-        await fire(page, 'plain', 'info', 'A toast over the dialog', '', { timeOut: 0, extendedTimeOut: 0 });
-        await fire(page, 'plain', 'info', 'A notification over the dialog', 'Title', { timeOut: 0, extendedTimeOut: 0 });
+        await fire(page, 'plain', 'info', 'A toast over the dialog', '', { timeOut: 0, extendedTimeOut: 0, stays: true });
+        await fire(page, 'plain', 'info', 'A notification over the dialog', 'Title', { timeOut: 0, extendedTimeOut: 0, stays: true });
         await expect(page.locator('dialog[open] > #sb-toast-overlay')).toHaveCount(1);
         await expect(page.locator('dialog[open] > #toast-container')).toHaveCount(1);
         await expect(page.locator(TOAST_FORM_SELECTOR)).toBeVisible();

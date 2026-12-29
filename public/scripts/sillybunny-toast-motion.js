@@ -53,6 +53,7 @@ import {
 import {
     MESSAGE,
     aboutOf,
+    announceMessage,
     bindPresses,
     createBannerTimer,
     createNotificationStore,
@@ -136,7 +137,7 @@ let initialized = false;
  * @property {boolean} critical An error or a warning that the caller made stay with a timeOut of 0.
  * @property {boolean} persistent The caller made it stay with a timeOut of 0.
  * @property {boolean} work It stands for work that runs, which only its caller ends.
- * @property {boolean} isForeign It may be a third-party extension's, so nobody knows whether its caller ends it.
+ * @property {boolean} canDismiss Nobody knows whether its caller ends it, because an extension or a script of the user made it.
  * @property {() => void} [unwatchShare]
  * @property {boolean} [isAside] It shows at once and holds no place, so it does not keep the messages behind it waiting.
  * @property {boolean} [resumed] The toast was shown and pushed back by a high-priority toast.
@@ -152,7 +153,7 @@ let initialized = false;
  * @property {boolean} [isEndTold]
  */
 
-/** @typedef {import('./sillybunny-toast-notification.js').Said & { hasCallbacks: boolean, isForeign: boolean }} Said */
+/** @typedef {import('./sillybunny-toast-notification.js').Said & { hasCallbacks: boolean, canDismiss: boolean }} Said */
 
 /**
  * @typedef {object} FormQueue
@@ -512,7 +513,7 @@ function moveToCentre(entry) {
     settleOnScreen(element);
     element.style.removeProperty('display');
     markClickable(element, entry.options, { listed: true });
-    if (entry.work && !entry.isForeign) {
+    if (entry.work && !entry.canDismiss) {
         // An X beside the work would read as its Stop. The app ends its own work on every path.
         /** @type {HTMLElement} */ (element.querySelector('.toast-close-button')).hidden = true;
     }
@@ -1003,7 +1004,7 @@ function toastEntry(type, message, said, effective, optionsOverride, high, { $to
         });
     }
     if (form === TOAST_FORM) {
-        makeInertToTaps($toast, { staysAfterAction: effective.tapToDismiss === false || (work && !entry.isForeign), dismiss: () => takeAway(entry, { isDone: true }) });
+        makeInertToTaps($toast, { staysAfterAction: effective.tapToDismiss === false || (work && !entry.canDismiss), dismiss: () => takeAway(entry, { isDone: true }) });
         watchToastButtons(element);
     } else {
         bindPresses($toast, {
@@ -1039,7 +1040,8 @@ function present(entry) {
         show(entry);
         return;
     }
-    if (entry.work && !notificationStore.allowsBanner(entry)) {
+    if ((entry.work || entry.form === NOTIFICATION_FORM) && !notificationStore.allowsBanner(entry)) {
+        announceMessage(entry.element);
         moveToCentre(entry);
         return;
     }
@@ -1072,7 +1074,7 @@ function present(entry) {
  */
 function presentNotification(entry) {
     const queue = queues[NOTIFICATION_FORM];
-    if (!notificationStore.allowsBanner(entry) || (!entry.critical && placesIn(queue).length >= MAX_BANNERS_IN_QUEUE)) {
+    if (!entry.critical && placesIn(queue).length >= MAX_BANNERS_IN_QUEUE) {
         moveToCentre(entry);
         return;
     }
@@ -1155,8 +1157,8 @@ function wrapNotifier(toastr, type) {
         const work = isWork(type, optionsOverride) && !isHiddenByClass(element);
         const high = !work && isHighPriority(message, effective);
         const hasCallbacks = CALLBACKS.some(name => typeof optionsOverride?.[name] === 'function');
-        const isForeign = work && readCaller(new Error().stack) !== null;
-        const said = { about, critical, work, isForeign, hasCallbacks, words: wordsOf({ element, type, options: response.options, hasCallbacks }) };
+        const canDismiss = work && (Boolean(optionsOverride.canDismiss) || readCaller(new Error().stack) !== null);
+        const said = { about, critical, work, canDismiss, hasCallbacks, words: wordsOf({ element, type, options: response.options, hasCallbacks }) };
         const repeated = [...allQueues.flatMap(placesIn), ...listedMessages()].filter(older => repeats(said, older));
         // A repeat that brings nothing new keeps the older message. A node can be the caller's own, which it goes on to change.
         const same = said.words !== null && typeof message === 'string' && !high && Number(effective.timeOut) > 0

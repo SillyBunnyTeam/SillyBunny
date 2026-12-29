@@ -278,6 +278,7 @@ function showNotification(values) {
     const shown = toastr.info(message, title, {
         timeOut: 0,
         extendedTimeOut: 0,
+        stays: true,
         escapeHtml: false,
         onHidden: () => {
             if (notification === shown) {

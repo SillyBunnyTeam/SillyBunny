@@ -69,6 +69,62 @@
     gap: 12px;
 }
 
+/* Running work: the live cards of its callers, apart from the list. */
+#sb-running-work {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+#sb-running-work:empty {
+    display: none;
+}
+
+#sb-running-work > .toast {
+    position: relative;
+    box-sizing: border-box;
+    inline-size: 100%;
+    margin: 0;
+    padding: 0 6px;
+    background: none;
+    color: inherit;
+    box-shadow: none;
+    font-size: calc(var(--mainFontSize) * 0.95);
+    line-height: calc(var(--mainFontSize) * 0.95 * 1.3);
+    text-align: start;
+    opacity: 1;
+    overflow-wrap: anywhere;
+}
+
+#sb-running-work > .toast > .toast-title {
+    font-weight: 700;
+}
+
+#sb-running-work > .toast > .toast-close-button {
+    -webkit-appearance: none;
+    appearance: none;
+    float: inline-end;
+    min-inline-size: var(--sb-density-floor);
+    min-block-size: var(--sb-density-floor);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--sb-radius-pill);
+    background: transparent;
+    color: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+#sb-running-work > .toast > .toast-close-button[hidden] {
+    display: none;
+}
+
+#sb-running-work > .toast :is(button, a, i):focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
 .sb-notification-centre__empty {
     display: flex;
     flex-direction: column;
@@ -159,15 +215,6 @@
 
 .sb-notification-centre__handle.sb-dialog__handle {
     display: none;
-}
-
-.sb-notification-centre__announcement {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
 }
 
 /* The mobile layout: a panel under the bar with room below it for a tap that closes it, and a handle at the edge that a swipe

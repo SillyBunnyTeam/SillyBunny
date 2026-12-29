@@ -172,8 +172,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     test(`a toast's button sits at the end of the title line at ${viewport.width}px`, async ({ page }) => {
         await page.setViewportSize(viewport);
         await page.evaluate(() => {
-            window.toastr.info('<div>Removed Main Prompt <button type="button" class="menu_button" id="toast-action">Undo</button></div>', '', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false });
-            window.toastr.info('A plain toast', '', { timeOut: 0, extendedTimeOut: 0 });
+            window.toastr.info('<div>Removed Main Prompt <button type="button" class="menu_button" id="toast-action">Undo</button></div>', '', { timeOut: 0, extendedTimeOut: 0, stays: true, escapeHtml: false });
+            window.toastr.info('A plain toast', '', { timeOut: 0, extendedTimeOut: 0, stays: true });
         });
         const action = page.locator('#toast-action');
         const withButton = page.locator(TOAST_FORM_SELECTOR, { has: action });
@@ -198,8 +198,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
 
 test('a toast is a row of its parts, and an in-app notification keeps its block layout', async ({ page }) => {
     await page.evaluate(() => {
-        window.toastr.info('A plain toast', '', { timeOut: 0, extendedTimeOut: 0 });
-        window.toastr.info('A notification', 'Title', { timeOut: 0, extendedTimeOut: 0 });
+        window.toastr.info('A plain toast', '', { timeOut: 0, extendedTimeOut: 0, stays: true });
+        window.toastr.info('A notification', 'Title', { timeOut: 0, extendedTimeOut: 0, stays: true });
     });
     await expect(toast(page, 'A plain toast')).toBeVisible();
     expect(await toast(page, 'A plain toast').evaluate(node => getComputedStyle(node).display)).toBe('flex');
@@ -207,7 +207,7 @@ test('a toast is a row of its parts, and an in-app notification keeps its block 
 });
 
 test('a message with two buttons is an in-app notification, and keeps its block layout so the buttons do not share a cell', async ({ page }) => {
-    await page.evaluate(() => window.toastr.info('<div>Unsaved changes</div><div><button type="button" id="first-action">Restore</button><button type="button" id="second-action">Discard</button></div>', '', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false }));
+    await page.evaluate(() => window.toastr.info('<div>Unsaved changes</div><div><button type="button" id="first-action">Restore</button><button type="button" id="second-action">Discard</button></div>', '', { timeOut: 0, extendedTimeOut: 0, stays: true, escapeHtml: false }));
     await expect(page.locator('#first-action')).toBeVisible();
     expect(await page.locator(NOTIFICATION_FORM_SELECTOR).first().evaluate(node => getComputedStyle(node).display)).toBe('block');
     await page.locator('#second-action').click({ trial: true });

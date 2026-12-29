@@ -16,8 +16,8 @@
 
 ## The timeOut of 0 in a call
 
-- **Rule:** `timeOut: 0` makes an error or a warning critical: it stays until the user dismisses it. It makes an info or success message progress: the caller ends it with `toastr.clear()`, and the notification centre never keeps it. Leave it out of every other call.
-- **Why:** A critical banner holds back the ones behind it, and a result with `timeOut: 0` stays for good.
+- **Rule:** `timeOut: 0` makes an error or a warning critical: it stays until the user dismisses it. It makes an info message running work, which the caller ends with `toastr.clear()` in a `finally`. A question adds `stays: true`. Leave it out of every other call.
+- **Why:** A critical banner holds back the ones behind it. Running work has no Dismiss, so a path that forgets it leaves it for good.
 - **Guard:** partial: `tests/unit/dialogs/sillybunny-notification-queue.test.js` (`the timing rule`); no test judges whether a call should be critical.
 
 ## onHidden ends the banner, not the message

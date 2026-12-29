@@ -7,6 +7,7 @@
  */
 
 import { BUTTON_SELECTOR, afterPress, childWithClass, messageOf, runForCaller } from './sillybunny-toast-form.js';
+import { getTopmostDialog } from './sillybunny-editor/overlay-host.js';
 import {
     MOTION_EASE_OUT_BACK,
     MOTION_EASE_OUT_QUAD,
@@ -674,7 +675,9 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
             }
             if (record.entry.state === MESSAGE.RUNNING) {
                 getList();
-                workshop.append(element);
+                // The work that started first is first, so nothing moves as more of it starts.
+                const later = records.slice(0, records.indexOf(record)).findLast(other => other.entry.element.parentElement === workshop);
+                workshop.insertBefore(element, later?.entry.element ?? null);
                 view?.start(record);
                 announce();
                 return;
@@ -795,6 +798,41 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         announce,
     };
     return store;
+}
+
+// What assistive technology hears
+
+/** Where a message is said, by how it asks to be heard. @type {Record<string, HTMLElement>} */
+const voices = {};
+/** A live region says what changes in it once it is in the page, so the words come a moment after it. */
+const VOICE_DELAY = 100;
+let speaking = 0;
+
+/**
+ * Says a message that shows no banner, because the list is open or Do Not Disturb is on. toastr has set on the card how a message of
+ * its kind asks to be heard. In a burst the last one is said.
+ * @param {HTMLElement} element
+ */
+export function announceMessage(element) {
+    const kind = element.getAttribute('aria-live') ?? 'polite';
+    let voice = voices[kind];
+    if (!voice) {
+        voice = voices[kind] = document.createElement('div');
+        voice.className = 'sr-only';
+        voice.setAttribute('aria-live', kind);
+    }
+    // A modal dialog silences everything outside it.
+    (getTopmostDialog() ?? document.body).append(voice);
+    voice.replaceChildren();
+    const lines = ['toast-title', 'toast-message'].map(name => childWithClass(element, name)?.textContent.trim()).filter(Boolean);
+    clearTimeout(speaking);
+    speaking = window.setTimeout(() => {
+        voice.replaceChildren(...lines.map((line) => {
+            const paragraph = document.createElement('p');
+            paragraph.textContent = line;
+            return paragraph;
+        }));
+    }, VOICE_DELAY);
 }
 
 // The motion

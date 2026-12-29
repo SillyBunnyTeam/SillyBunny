@@ -18,6 +18,8 @@ const centre = page => page.getByRole('dialog', { name: 'Notifications' });
 const entries = page => centre(page).getByRole('listitem');
 const entry = (page, name) => entries(page).filter({ hasText: name });
 const banner = page => page.locator(NOTIFICATION_FORM_SELECTOR);
+/** The cards of running work, which stand apart from the list. */
+const works = page => centre(page).getByRole('list', { name: 'In Progress' }).getByRole('listitem');
 const doNotDisturb = page => centre(page).getByRole('switch', { name: 'Do Not Disturb' });
 const clear = page => centre(page).getByRole('button', { name: 'Clear All Notifications' });
 const boxOf = async locator => /** @type {{ x: number, y: number, width: number, height: number }} */ (await locator.boundingBox());
@@ -171,20 +173,20 @@ inEngines(() => {
         await expect(draft).toBeFocused();
     });
 
-    test('while it is open no banner shows, a new message comes to its top and is announced, and a progress message waits behind it', async ({ page }) => {
+    test('while it is open no banner shows, a new message comes to its top and is announced, and a question waits behind it', async ({ page }) => {
         await start(page);
         await page.evaluate(() => {
-            window.toastr.info('File 1 of 6', 'Vectorizing files', { timeOut: 0, extendedTimeOut: 0 });
+            window.toastr.info('Unsaved changes were made.', 'Draft', { timeOut: 0, extendedTimeOut: 0, stays: true });
             window.toastr.error('The server refused the last save.', 'Chat is not saved', { timeOut: 0, extendedTimeOut: 0 });
             window.toastr.error('It waits.', 'Import failed');
         });
         await expect(banner(page).filter({ hasText: 'Chat is not saved' })).toBeVisible();
-        const progress = banner(page).filter({ hasText: 'Vectorizing files' });
-        await expect(progress).toBeVisible();
+        const question = banner(page).filter({ hasText: 'Draft' });
+        await expect(question).toBeVisible();
 
         await title(page).click();
         await expect(entries(page)).toHaveText([/Import failed/, /Chat is not saved/]);
-        await expect(progress).toBeHidden();
+        await expect(question).toBeHidden();
         await expect(banner(page)).toHaveCount(1);
 
         await page.evaluate(() => {
@@ -192,13 +194,74 @@ inEngines(() => {
             window.toastr.success('Settings saved');
         });
         await expect(entries(page)).toHaveText([/Reply failed/, /Import failed/, /Chat is not saved/]);
-        await expect(centre(page).getByRole('status')).toHaveText('Reply failedThe model did not answer.');
+        await expect(page.locator('body > [aria-live="assertive"].sr-only')).toHaveText('Reply failedThe model did not answer.');
         await expect(page.locator(TOAST_FORM_SELECTOR), 'toasts are not the list\'s').toBeVisible();
 
         await page.keyboard.press('Escape');
-        await expect(progress).toBeVisible();
+        await expect(question).toBeVisible();
         await expect(banner(page), 'the critical message does not come back').toHaveCount(1);
         await expect(mark(page)).toHaveAttribute('data-sb-notifications', 'none');
+    });
+
+    test('running work leaves its banner for a place apart from the list, and stays there with its Stop until its caller ends it', async ({ page }) => {
+        await start(page);
+        await list(page, [{ name: 'Import failed' }]);
+        await page.evaluate(() => {
+            window.sbWork = window.toastr.info('<div>Reading the files</div><button type="button">Stop</button>', 'Vectorizing files', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false });
+            window.sbWork.find('.toast-message button').on('click', () => window.sbPressed.push('Stop'));
+        });
+        await expect(banner(page).filter({ hasText: 'Vectorizing files' })).toBeVisible();
+        await expect(mark(page)).toHaveAttribute('data-sb-work', 'runs');
+        await expect(title(page)).toHaveAccessibleName(/, New Notifications, In Progress$/);
+        await expect(banner(page).filter({ hasText: 'Vectorizing files' }), 'the banner leaves as any other').toBeHidden({ timeout: 8000 });
+        await expect(mark(page)).toHaveAttribute('data-sb-work', 'runs');
+        await page.evaluate(() => { window.sbWork[0].dataset.sbProgress = '0.25'; });
+        await expect(mark(page)).toHaveAttribute('data-sb-work', 'counts');
+
+        await page.keyboard.press(await shortcut(page));
+        await expect(entry(page, 'Import failed')).toBeFocused();
+        await expect(works(page)).toHaveCount(1);
+        await expect(entries(page).filter({ hasText: 'Vectorizing files' })).toHaveCount(1);
+        await expect(page.locator('#sb-notification-list')).not.toContainText('Vectorizing files');
+        await expect(works(page).getByRole('button')).toHaveText(['Stop']);
+
+        await clear(page).click();
+        await expect(entry(page, 'Import failed')).toHaveCount(0);
+        await expect(works(page), 'Clear does not take it').toHaveCount(1);
+
+        const stop = works(page).getByRole('button', { name: 'Stop' });
+        await page.keyboard.press('Tab');
+        await expect(stop, 'Tab reaches its Stop').toBeFocused();
+        await page.keyboard.press('Enter');
+        expect(await pressed(page)).toEqual(['Stop']);
+        await expect(centre(page), 'the list stays open').toBeVisible();
+        await expect(works(page), 'its caller ends it, not the press').toHaveCount(1);
+        await page.evaluate(() => window.toastr.clear(window.sbWork));
+        await expect(works(page)).toHaveCount(0);
+        await expect(doNotDisturb(page), 'the focus stays in the list').toBeFocused();
+        await expect(mark(page)).toHaveAttribute('data-sb-work', 'none');
+    });
+
+    test('running work of an extension has Dismiss, which takes its card and the ring away, and under Do Not Disturb it has no banner', async ({ page }) => {
+        await start(page);
+        const address = '/scripts/extensions/third-party/Some-Extension/index.js';
+        await page.route(`**${address}`, route => route.fulfill({
+            contentType: 'text/javascript',
+            body: 'export function run(options) {\n    const toast = window.toastr.info(\'Step one\', \'Extension at work\', { timeOut: 0, ...options });\n    return toast;\n}',
+        }));
+        await title(page).click();
+        await doNotDisturb(page).check();
+        await page.keyboard.press('Escape');
+        await expect(centre(page)).toBeHidden();
+        await page.evaluate(async path => void (await import(path)).run(), address);
+        await expect(mark(page)).toHaveAttribute('data-sb-work', 'runs');
+        await expect(page.locator('body > [aria-live="polite"].sr-only')).toHaveText('Extension at workStep one');
+        await expect(banner(page)).toHaveCount(0);
+
+        await title(page).click();
+        await works(page).getByRole('button', { name: 'Dismiss' }).click();
+        await expect(works(page)).toHaveCount(0);
+        await expect(mark(page)).toHaveAttribute('data-sb-work', 'none');
     });
 
     test('a press outside, the title, a window and a menu close it, and it opens over a page', async ({ page }) => {

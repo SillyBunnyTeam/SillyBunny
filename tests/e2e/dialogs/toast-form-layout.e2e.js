@@ -164,7 +164,7 @@ test.describe('taps and buttons', () => {
     test('a toast with a button runs the action once, and the toast goes', async ({ page }) => {
         await page.evaluate(() => {
             window.__undone = 0;
-            window.toastr.info('<span>Removed the prompt</span> <button type="button" class="menu_button" id="fx-undo">Undo</button>', '', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false });
+            window.toastr.info('<span>Removed the prompt</span> <button type="button" class="menu_button" id="fx-undo">Undo</button>', '', { timeOut: 0, extendedTimeOut: 0, stays: true, escapeHtml: false });
             document.getElementById('fx-undo').addEventListener('click', () => { window.__undone += 1; });
         });
         const toast = page.locator(TOAST_FORM_SELECTOR);
@@ -176,7 +176,7 @@ test.describe('taps and buttons', () => {
 
     test('a click on an in-app notification still dismisses it, and its close button works', async ({ page }) => {
         await page.evaluate(() => {
-            window.toastr.info('A notification', 'Title', { timeOut: 0, extendedTimeOut: 0 });
+            window.toastr.info('A notification', 'Title', { timeOut: 0, extendedTimeOut: 0, stays: true });
             window.toastr.warning('Another', 'Title', { timeOut: 0, extendedTimeOut: 0 });
         });
         const notifications = page.locator(NOTIFICATION_FORM_SELECTOR);
@@ -193,7 +193,7 @@ test.describe('on a coarse pointer', () => {
 
     test('the button of a toast and Dismiss have a 44px target, and the toast stays 46px high', async ({ page }) => {
         test.skip(!await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'this engine does not report a coarse pointer for an emulated touch screen');
-        await page.evaluate(() => window.toastr.info('<span>Removed</span> <button type="button" class="menu_button" id="fx-undo">Undo</button>', '', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false }));
+        await page.evaluate(() => window.toastr.info('<span>Removed</span> <button type="button" class="menu_button" id="fx-undo">Undo</button>', '', { timeOut: 0, extendedTimeOut: 0, stays: true, escapeHtml: false }));
         const toast = page.locator(TOAST_FORM_SELECTOR);
         await expect(toast).toBeVisible();
         await settled(page);
@@ -244,7 +244,7 @@ test.describe('keyboard focus', () => {
     });
 
     test('the button of a toast and Dismiss show the focus ring of the app, in a visible colour', async ({ page }) => {
-        await page.evaluate(() => window.toastr.info('<span>Removed the prompt</span> <button type="button" class="menu_button" id="fx-undo">Undo</button>', '', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false }));
+        await page.evaluate(() => window.toastr.info('<span>Removed the prompt</span> <button type="button" class="menu_button" id="fx-undo">Undo</button>', '', { timeOut: 0, extendedTimeOut: 0, stays: true, escapeHtml: false }));
         const toast = page.locator(TOAST_FORM_SELECTOR);
         await expect(toast).toBeVisible();
         await settled(page);
@@ -257,7 +257,7 @@ test.describe('keyboard focus', () => {
     });
 
     test('Dismiss of an in-app notification shows it too', async ({ page }) => {
-        await page.evaluate(() => window.toastr.info('A notification', 'Title', { timeOut: 0, extendedTimeOut: 0 }));
+        await page.evaluate(() => window.toastr.info('A notification', 'Title', { timeOut: 0, extendedTimeOut: 0, stays: true }));
         const dismiss = page.locator(NOTIFICATION_FORM_SELECTOR).getByRole('button', { name: 'Dismiss', exact: true });
         await expect(dismiss).toBeVisible();
         await settled(page);
@@ -288,7 +288,7 @@ test.describe('the width of a toast', () => {
         await page.evaluate(() => window.toastr.clear());
         await expect(short).toHaveCount(0, { timeout: 3000 });
 
-        await page.evaluate(() => window.toastr.info('<span>Done</span> <button type="button" class="menu_button">Undo</button>', '', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false }));
+        await page.evaluate(() => window.toastr.info('<span>Done</span> <button type="button" class="menu_button">Undo</button>', '', { timeOut: 0, extendedTimeOut: 0, stays: true, escapeHtml: false }));
         const withButton = page.locator(TOAST_FORM_SELECTOR);
         await expect(withButton).toBeVisible();
         expect((await boxOf(withButton)).width, 'a button makes it at least 450px').toBeCloseTo(450, 0);
@@ -296,7 +296,7 @@ test.describe('the width of a toast', () => {
         await expect(withButton).toHaveCount(0, { timeout: 3000 });
 
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.evaluate(() => window.toastr.info('<span>Done</span> <button type="button" class="menu_button">Undo</button>', '', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false }));
+        await page.evaluate(() => window.toastr.info('<span>Done</span> <button type="button" class="menu_button">Undo</button>', '', { timeOut: 0, extendedTimeOut: 0, stays: true, escapeHtml: false }));
         await expect(page.locator(TOAST_FORM_SELECTOR)).toBeVisible();
         expect((await boxOf(page.locator(TOAST_FORM_SELECTOR))).width, 'at 390px it is the window minus 24px').toBeCloseTo(366, 0);
     });
@@ -311,7 +311,7 @@ test.describe('the width of a toast', () => {
         await page.evaluate(() => window.toastr.clear());
         await expect(toast).toHaveCount(0, { timeout: 3000 });
 
-        await page.evaluate(() => window.toastr.info('A message that is far too long for a toast to hold on a single line, so it is an in-app notification that wraps, and that keeps all of its text.', '', { timeOut: 0, extendedTimeOut: 0 }));
+        await page.evaluate(() => window.toastr.info('A message that is far too long for a toast to hold on a single line, so it is an in-app notification that wraps, and that keeps all of its text.', '', { timeOut: 0, extendedTimeOut: 0, stays: true }));
         await expect(page.locator(NOTIFICATION_FORM_SELECTOR)).toBeVisible();
         await expect(page.locator(TOAST_FORM_SELECTOR)).toHaveCount(0);
     });
@@ -341,8 +341,8 @@ test.describe('the width of a toast', () => {
         expect(scale, 'the Popup is drawn scaled down').toBeLessThan(0.9);
 
         const forms = await page.evaluate(([overText, underText]) => ({
-            over: window.toastr.info(overText, '', { timeOut: 0, extendedTimeOut: 0 })[0].className.match(/sb-form-\w+/)?.[0],
-            under: window.toastr.info(underText, '', { timeOut: 0, extendedTimeOut: 0 })[0].className.match(/sb-form-\w+/)?.[0],
+            over: window.toastr.info(overText, '', { timeOut: 0, extendedTimeOut: 0, stays: true })[0].className.match(/sb-form-\w+/)?.[0],
+            under: window.toastr.info(underText, '', { timeOut: 0, extendedTimeOut: 0, stays: true })[0].className.match(/sb-form-\w+/)?.[0],
         }), [over.text, under.text]);
         expect(forms).toEqual({ over: 'sb-form-notification', under: 'sb-form-toast' });
         await page.evaluate(() => {
@@ -489,7 +489,7 @@ test.describe('the motion of a toast', () => {
     test('slides in from beyond the edge it sits at, clipped there, with no fade, over 300ms', async ({ page }) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         const result = await page.evaluate(async () => {
-            const toast = window.toastr.info('Sliding in', '', { timeOut: 0, extendedTimeOut: 0 })[0];
+            const toast = window.toastr.info('Sliding in', '', { timeOut: 0, extendedTimeOut: 0, stays: true })[0];
             const animation = toast.getAnimations().find(candidate => candidate.effect.getKeyframes().some(frame => frame.transform));
             const keyframes = animation.effect.getKeyframes();
             const timing = animation.effect.getTiming();
@@ -526,7 +526,7 @@ test.describe('the motion of a toast', () => {
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.evaluate(async () => (await import('/scripts/sillybunny-toast-motion.js')).setToastPosition('toast-top-center'));
         const result = await page.evaluate(() => {
-            const toast = window.toastr.info('Sliding down', '', { timeOut: 0, extendedTimeOut: 0 })[0];
+            const toast = window.toastr.info('Sliding down', '', { timeOut: 0, extendedTimeOut: 0, stays: true })[0];
             const animation = toast.getAnimations().find(candidate => candidate.effect.getKeyframes().some(frame => frame.transform));
             animation.pause();
             animation.currentTime = 0;
@@ -586,7 +586,7 @@ test.describe('the motion of a toast', () => {
                     const watch = () => (first.classList.contains('sb-toast-leaving') ? resolve() : requestAnimationFrame(watch));
                     watch();
                 });
-                const second = window.toastr.info('Second', '', { timeOut: 0, extendedTimeOut: 0 })[0];
+                const second = window.toastr.info('Second', '', { timeOut: 0, extendedTimeOut: 0, stays: true })[0];
                 const overlay = document.getElementById('sb-toast-overlay');
                 // The layout position of the second toast: the overlay's own top plus the toast's offset, which no transform changes.
                 const layoutTop = () => overlay.getBoundingClientRect().top + second.offsetTop;
@@ -611,7 +611,7 @@ test.describe('the motion of a toast', () => {
     test('is a fade of at most 200ms under reduced motion, in and out', async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         const result = await page.evaluate(() => {
-            const element = window.toastr.info('Fading', '', { timeOut: 0, extendedTimeOut: 0 })[0];
+            const element = window.toastr.info('Fading', '', { timeOut: 0, extendedTimeOut: 0, stays: true })[0];
             const enter = element.getAnimations()[0];
             const entering = { keyframes: enter.effect.getKeyframes().map(({ opacity, transform }) => ({ opacity, transform })), duration: enter.effect.getTiming().duration };
             return { entering };

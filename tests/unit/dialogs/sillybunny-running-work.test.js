@@ -190,6 +190,12 @@ describe('the end of running work', () => {
         expect(() => toastr.clear($card)).not.toThrow();
     });
 
+    test('is Dismiss when its call says that nobody knows whether it ends', async () => {
+        const $card = work('Loader', { canDismiss: true });
+        await letGo();
+        expect(dismiss($card).hidden).toBe(false);
+    });
+
     test.each(['Work', ''])('is only its Stop or its caller for work of the app, whose card in the centre has no Dismiss: titled %p', async (title) => {
         const stop = jest.fn();
         const $card = toastr.info('Working <button type="button" class="stop">Stop</button>', title, { ...runs, escapeHtml: false });

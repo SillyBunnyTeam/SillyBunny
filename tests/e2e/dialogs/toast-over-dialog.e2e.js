@@ -13,7 +13,7 @@ import { inEngines } from '../../support/engines.js';
  * or its bottom edge. In-app notifications are unchanged.
  */
 
-const STAY = { timeOut: 0, extendedTimeOut: 0 };
+const STAY = { timeOut: 0, extendedTimeOut: 0, stays: true };
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 

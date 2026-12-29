@@ -4833,7 +4833,7 @@ async function echoCallback(args, value) {
     const severity = args.severity ? args.severity : 'info';
 
     /** @type {ToastrOptions} */
-    const options = {};
+    const options = { stays: true }; // SillyBunny: a timeout of 0 shows it until it is dismissed, and does not stand for running work.
     if (args.timeout && !isNaN(parseInt(args.timeout))) options.timeOut = parseInt(args.timeout);
     if (args.extendedTimeout && !isNaN(parseInt(args.extendedTimeout))) options.extendedTimeOut = parseInt(args.extendedTimeout);
     if (isTrueBoolean(args.preventDuplicates)) options.preventDuplicates = true;

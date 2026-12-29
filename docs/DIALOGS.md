@@ -316,8 +316,17 @@ The list under the top bar's title is a surface of its own. What it looks like i
 - **What a message is about:** a `toastr` call takes the option `about`, which toastr ignores. It is a string that names the one
   thing the message is about, such as `chat:Maren.png/2026-12-29`. The newest message about a thing takes the place of the
   older one, whatever its type, words and buttons are, and two messages with the same words about two things stay two. Without
-  `about`, type, title and text decide, and a message that offers an action is never a repeat. A toast has no place in the
-  list, so it takes no one's place.
+  `about`, type, title and text decide. A message that offers an action is never a repeat, and neither is a call with a function
+  of its own (`onclick`, `onShown`, `onHidden`, `onCloseClick`), because its caller waits for this message. It works the same for
+  a toast.
+- **Running work:** an info call with `timeOut: 0`. Its card is in `notificationStore.workshop`, an element of the centre apart from
+  the list, once its banner is over. End it on every path, in a `finally`, with `toastr.clear($toast)`: nothing else does, and its
+  card has no Dismiss.
+  - Write how far the work is on the card, as a number from 0 to 1: `$toast.attr('data-sb-progress', done / all)`. Without it the
+    centre reads a text such as "13/40" or "33%".
+  - `stays: true` marks a message that is no work, because it asks something or covers the page. It stays on screen.
+  - `canDismiss: true` gives the card a Dismiss. It is for a call whose end depends on a user's script. A third-party extension's
+    card has it without the option; `readCaller()` knows the extension by its address.
 - **Not a menu:** it does not use `openPopover()`, because that turns into a bottom sheet in the mobile layout and this
   list stays a panel under the top bar at every width. It is not modal: it has `role="dialog"` without `aria-modal`, and
   the page behind it stays usable.

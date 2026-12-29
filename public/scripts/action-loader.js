@@ -129,6 +129,7 @@ export class ActionLoaderHandle {
         onStop = null,
         onHide = null,
         predisposed = false,
+        canDismiss = false, // SillyBunny: true for a caller that may never hide it, so that the user can take its toast away.
     } = {}) {
         if (predisposed) {
             this.#disposed = true;
@@ -156,7 +157,7 @@ export class ActionLoaderHandle {
 
         // Create toast if needed
         if (toastMode !== ActionLoaderToastMode.NONE) {
-            this.#createToast(message, title, toastMode, stopTooltip);
+            this.#createToast(message, title, toastMode, stopTooltip, canDismiss); // SillyBunny: canDismiss
         }
     }
 
@@ -167,7 +168,7 @@ export class ActionLoaderHandle {
      * @param {ActionLoaderToastMode} toastMode - Toast mode
      * @param {string} stopTooltip - Tooltip for stop button
      */
-    #createToast(message, title, toastMode, stopTooltip) {
+    #createToast(message, title, toastMode, stopTooltip, canDismiss) { // SillyBunny: canDismiss
         const toastContent = document.createElement('div');
         toastContent.className = 'action-loader-toast';
 
@@ -201,6 +202,9 @@ export class ActionLoaderHandle {
             extendedTimeOut: 0,
             tapToDismiss: false,
             escapeHtml: false,
+            // SillyBunny: the overlay covers the way to the notification centre, so this toast keeps its Stop on screen.
+            stays: this.#blocking,
+            canDismiss,
         });
     }
 

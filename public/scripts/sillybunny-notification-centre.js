@@ -40,7 +40,7 @@ const LATER_CLASS = 'sb-notification-later';
 const PICTURED_CLASS = 'sb-notification-pictured';
 /** The glyph of each status. A message of type info has none, as its banner has none. */
 const STATUS_GLYPHS = { error: 'fa-circle-exclamation', warning: 'fa-triangle-exclamation', success: 'fa-circle-check' };
-const CONTROLS = 'button, a[href], input, select, textarea, [role="button"], .menu_button';
+const CONTROLS = 'button, a[href], input, select, textarea, [role="button"], .menu_button, i.interactable';
 const OPEN_ATTRIBUTE = 'data-sb-notification-centre-open';
 
 const MINUTE = 60_000;
@@ -127,12 +127,11 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     const base = element('div', 'sb-notification-centre__base', {}, [footer, handle]);
     // A card that comes into the list restyles every entry below it, so the cards of one frame wait here and come together.
     const arrivals = element('div', '', { hidden: '' });
-    const announcement = element('div', 'sb-notification-centre__announcement', { role: 'status' });
     panel.className = 'sb-notification-centre';
     panel.tabIndex = -1;
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', t`Notifications`);
-    panel.append(viewport, base, arrivals, announcement);
+    panel.append(viewport, base, arrivals);
     store.watchHolder(arrivals);
     list.setAttribute('role', 'list');
     list.setAttribute('aria-label', t`Notifications`);
@@ -262,7 +261,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     // The motion of an entry: it scales from or to nothing, and its place in the list with it (Shell's ScaleLayout)
 
     function placeKeyframes(card) {
-        const gap = Number.parseFloat(getComputedStyle(list).rowGap) || 0;
+        const gap = Number.parseFloat(getComputedStyle(card.parentElement).rowGap) || 0;
         return [{ transform: 'scale(1)', marginBlockEnd: '0px' }, { transform: 'scale(0)', marginBlockEnd: `${-card.offsetHeight - gap}px` }];
     }
 
@@ -283,8 +282,14 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         const hadFocus = card.contains(active) || (!card.isConnected && current === card && (active === null || active === document.body));
         if (current === card) setCurrent(next);
         if (!hadFocus) return;
-        if (next) focusEntry(next);
-        else dndSwitch.focus({ preventScroll: true });
+        if (workshop.contains(card)) {
+            const control = /** @type {HTMLElement|null|undefined} */ (next?.querySelector(CONTROLS));
+            (control ?? dndSwitch).focus({ preventScroll: !control });
+        } else if (next) {
+            focusEntry(next);
+        } else {
+            dndSwitch.focus({ preventScroll: true });
+        }
     }
 
     /** What the store tells the open list. @type {import('./sillybunny-toast-notification.js').NotificationView} */
@@ -295,13 +300,9 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             arrivals.append(card);
             lastArrivalAt = performance.now();
             if (current === null) setCurrent(card);
-            announce(card);
             scheduleReveal();
         },
-        start({ entry }) {
-            nameItem(entry.element);
-            announce(entry.element);
-        },
+        start: ({ entry }) => nameItem(entry.element),
         leave(card, remove, { animate, next }) {
             passFocusFrom(card, next);
             const finish = () => {
@@ -320,12 +321,6 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         },
         close: () => close({ restoreFocus: true }),
     };
-
-    /** A message has no banner while the list is open, so assistive technology hears of it from here. */
-    function announce(card) {
-        const parts = [partOf(card, '.toast-title'), partOf(card, '.toast-message')].filter(Boolean);
-        announcement.replaceChildren(...parts.map(part => element('p', '', {}, [part.textContent.trim()])));
-    }
 
     /** Shell's `clear()`: a single entry scales away, and several slide out one after the other. */
     function clearAll() {

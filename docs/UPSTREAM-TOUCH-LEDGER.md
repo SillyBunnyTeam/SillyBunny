@@ -514,6 +514,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-29, SillyTavern 1.20.0 sync |
 | Owner | The toast and notification forms work. |
 
+### `public/scripts/action-loader.js`, `public/scripts/action-loader-slashcommands.js` and `public/scripts/slash-commands.js` - messages that are not running work
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/action-loader.js` [`canDismiss` of `ActionLoaderHandle`; options of `#createToast()`]; `public/scripts/action-loader-slashcommands.js` [`/loader-show`]; `public/scripts/slash-commands.js` [`echoCallback()`] |
+| Area | Info messages with a `timeOut` of 0. |
+| Divergence reason | Such a message stands for running work, whose banner leaves. A loader that covers the page and an `/echo` that stays until it is dismissed are none, and a script can show a loader and never hide it. |
+| Target seam | The options `stays` and `canDismiss` of a `toastr` call, read in `public/scripts/sillybunny-toast-motion.js` (`docs/DIALOGS.md` § The Notification Centre). |
+| Adapter shape | One option for each call, marked `SillyBunny:`; `canDismiss` goes from the loader's options to its toast. |
+| Protecting tests | `tests/unit/dialogs/sillybunny-running-work.test.js`. |
+| Validation | 2026-12-29: root and tests lint; unit suite. |
+| Rollback path | Remove the two options and the `canDismiss` parameter. |
+| Last reviewed | 2026-12-29, SillyTavern 1.20.0 sync |
+| Owner | The toast and notification forms work. |
+
 ### `public/scripts/power-user.js` and `public/index.html` - Toasts position setting
 
 | Field | Value |

@@ -4,7 +4,7 @@ import { showToasts } from '../../support/helpers/maintainer-server.js';
 import { NOTIFICATION_FORM_SELECTOR, TOAST_FORM_SELECTOR, TOAST_SELECTOR } from '../../support/helpers/toasts.js';
 import { bootApp } from '../../support/app/boot.js';
 
-const STAY = { timeOut: 0, extendedTimeOut: 0 };
+const STAY = { timeOut: 0, extendedTimeOut: 0, stays: true };
 const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
 const PANELS = [['Backend', '#sb-left-shell-toggle'], ['Customize', '#sb-right-shell-toggle']];
 

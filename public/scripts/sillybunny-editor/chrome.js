@@ -549,6 +549,7 @@ export function showDraftRecoveryToast(draft, actions, owner = null) {
     const toast = toastr.info(body, '', {
         timeOut: 0,
         extendedTimeOut: 0,
+        stays: true,
         closeButton: true,
         escapeHtml: false,
         onHidden: () => {
