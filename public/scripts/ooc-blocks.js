@@ -38,9 +38,14 @@ export function shouldRetainContextAtDepth(messageDepth, retentionDepth) {
 
 const OPEN_PAREN_CODE = 0x28; // '('
 const CLOSE_PAREN_CODE = 0x29; // ')'
+const LESS_THAN_CODE = 0x3C; // '<'
+
+// Double parentheses in markup are code, as in `calc((1px + 2px) * 3)`. A tag counts as markup only with valid attributes,
+// so that a `<` in prose, as in `((stop if a <b)) then c > d`, does not hide the end of a note.
+const MARKUP_RE = /<style\b[^>]*>[\s\S]*?<\/style\s*>|<[a-z][a-z0-9-]*(?:\s+[a-z_:][\w:.-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>/iy;
 
 /**
- * Replaces balanced OOC blocks with the supplied replacement.
+ * Replaces balanced OOC blocks with the supplied replacement. Style blocks and tags neither start nor end one.
  * @param {string} value Source text.
  * @param {(content: string, index: number) => string} replacer Replacement callback.
  * @returns {string} Text with balanced OOC blocks replaced.
@@ -62,6 +67,14 @@ function replaceBalancedOocBlocks(value, replacer) {
     for (let index = 0; index < source.length;) {
         if (index < lastPairStart) {
             const first = source.charCodeAt(index);
+            if (first === LESS_THAN_CODE) {
+                MARKUP_RE.lastIndex = index;
+                if (MARKUP_RE.test(source)) {
+                    index = MARKUP_RE.lastIndex;
+                    continue;
+                }
+            }
+
             if (first === OPEN_PAREN_CODE && source.charCodeAt(index + 1) === OPEN_PAREN_CODE) {
                 if (depth === 0) {
                     output += source.slice(cursor, index);
