@@ -10,7 +10,9 @@ import {
 } from './constants.js';
 import {
     ensureDirectConversation,
+    getCharacterForAvatar,
     getConversationGroupIdForAvatar,
+    getConversationName,
     getConversationPersonaId,
     getConversationKey,
     getConversationRecord,
@@ -36,7 +38,9 @@ import {
 } from './conversation-store.js';
 import { handleConversationSlashAction } from './timeline-slash-commands.js';
 import { splitChatroomMessages } from './typing.js';
+import { t } from '../i18n.js';
 import { notifyNotConnected } from '../sillybunny-connection-notices.js';
+import { raiseNotice, withdrawNotice } from '../sillybunny-request-errors.js';
 import { processSendQueue, queueForcedConversationReply } from './send-queue.js';
 import { createConversationMessageRevisionEntries, createConversationQueueItem, createConversationQueueReplyTarget } from './send-queue-utils.js';
 
@@ -258,6 +262,12 @@ function clearSubmittedComposer(input, { avatar, groupId, personaId }) {
     clearConversationAttachmentInput();
 }
 
+/** The text, the files and the reply target are the only copy of a message that was not sent, and they stay in the composer. */
+function reportUnsentMessage(notice, { avatar, groupId }) {
+    const name = groupId ? getConversationName(groupId) : getCharacterForAvatar(avatar)?.name || 'Character';
+    raiseNotice(notice, { type: 'error', title: t`Message to ${name} could not be sent`, text: t`Your message remains saved` });
+}
+
 export async function submitConversationInput() {
     if (online_status === 'no_connection') {
         notifyNotConnected();
@@ -289,6 +299,8 @@ export async function submitConversationInput() {
         return;
     }
 
+    // The id of the conversation is not known before its first message.
+    const notice = `conversation-send:${personaId}:${groupId || avatar}`;
     conversationState.conversationUploadActive = true;
     const sendButton = document.getElementById(CHROME_IDS.send);
     if (sendButton instanceof HTMLButtonElement) {
@@ -303,11 +315,17 @@ export async function submitConversationInput() {
                 conversationRecord = await ensureDirectConversation(avatar, { personaId });
             } catch (error) {
                 console.error('Conversation Mode: the conversation could not be made', error);
+                reportUnsentMessage(notice, { avatar, groupId });
                 return;
             }
         }
         const chatId = conversationRecord?.activeChatId || '';
-        if (!await ensureConversationChatLoaded(avatar, { chatId, groupId, personaId })) {
+        const address = await ensureConversationChatLoaded(avatar, { chatId, groupId, personaId })
+            .catch(error => console.error('Conversation Mode: the chat could not be loaded', error));
+        if (!address) {
+            if (text || pendingFiles.length) {
+                reportUnsentMessage(notice, { avatar, groupId });
+            }
             return;
         }
         const settings = getSettings(avatar, { groupId, personaId });
@@ -383,12 +401,12 @@ export async function submitConversationInput() {
             }
         }
 
-        // The store answers null when the conversation is no longer in the cache, such as after the awaits above. The text,
-        // the files and the reply target are the only copy of the message, so they stay for the user to send again.
+        // The store answers null when the conversation is no longer in the cache, such as after the awaits above.
         if (!messageIds.length) {
-            globalThis.toastr?.error?.('The message could not be sent', '', SAFE_TOAST_OPTIONS);
+            reportUnsentMessage(notice, { avatar, groupId });
             return;
         }
+        withdrawNotice(notice);
 
         if (replyTarget) {
             clearConversationReplyTarget();
