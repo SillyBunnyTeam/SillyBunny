@@ -5,21 +5,24 @@
  * message, and the server hears of it when the card goes.
  */
 
-import { characters, eventSource, event_types, getCurrentChatId, getPastCharacterChats, getRequestHeaders, isGenerating, openCharacterChat, this_chid } from '../script.js';
-import { openGroupChat, selected_group } from './group-chats.js';
+import { characters, eventSource, event_types, getCurrentChatId, getRequestHeaders, isGenerating, openCharacterChat, this_chid } from '../script.js';
+import { groups, openGroupChat, selected_group } from './group-chats.js';
 import { t } from './i18n.js';
 import { openShellTarget } from './sillybunny-home/shell-targets.js';
 import { noteServerAnswer } from './sillybunny-request-errors.js';
 import { notificationStore } from './sillybunny-toast-motion.js';
 
 const API = '/api/sillybunny/notifications';
+/** The most ids that the server takes at once. */
+const MAX_DISMISSALS = 40;
+const REQUEST_TIMEOUT_MS = 20_000;
 
 /**
  * @typedef {{ id: string, kind: string, time: number, values: Record<string, any> }} ServerNotification
- * @typedef {{ type: 'info'|'warning'|'error', title: string, text: string, onPress?: (notification: ServerNotification) => unknown }} Words
+ * @typedef {{ type: 'info'|'warning'|'error', title: string, text: string, onPress?: (notification: ServerNotification) => unknown }} Words `onPress` returns false when it could not do what the card says.
  */
 
-const openServerPage = () => openShellTarget('server');
+const openServerPage = () => void openShellTarget('server');
 
 /** @type {Record<string, (values: Record<string, any>) => Words>} */
 const WORDS = {
@@ -54,7 +57,9 @@ const WORDS = {
 
 /** The cards of the server's entries, by the id of the entry. @type {Map<string, { card: any, notification: ServerNotification }>} */
 const cards = new Map();
-/** An answer that was on its way when the user dismissed an entry still names it. */
+/** Entries that the user pressed, while the press still does its work. Their cards are gone, and the server has not heard of it. */
+const pressed = new Set();
+/** Entries that the user dismissed, until the server has confirmed it. */
 const dismissed = new Set();
 
 /**
@@ -63,13 +68,13 @@ const dismissed = new Set();
  */
 export function showServerNotification(notification, { banner = false } = {}) {
     // A server that is newer than this page can know more kinds.
-    if (!Object.hasOwn(WORDS, notification.kind) || cards.has(notification.id) || dismissed.has(notification.id)) {
+    if (!Object.hasOwn(WORDS, notification.kind) || [cards, pressed, dismissed].some(ids => ids.has(notification.id))) {
         return;
     }
     const { type, title, text, onPress } = WORDS[notification.kind](notification.values);
     const card = toastr[type](text, title, {
         escapeHtml: true,
-        ...(onPress && { onclick: () => void Promise.resolve(onPress(notification)).catch(reportFailedPress) }),
+        ...(onPress && { onclick: () => void press(notification, onPress) }),
         ...(!banner && { raisedAt: notification.time }),
     });
     if (card) {
@@ -77,9 +82,24 @@ export function showServerNotification(notification, { banner = false } = {}) {
     }
 }
 
-function reportFailedPress(error) {
-    console.error('[SillyBunny] The action of a notification failed:', error);
-    toastr.error(String(error?.message ?? error));
+/** The card goes as it is pressed. An action that could not do what the card says, and returns false, brings it back. */
+async function press(notification, onPress) {
+    const { id } = notification;
+    cards.delete(id);
+    pressed.add(id);
+    let isDone = false;
+    try {
+        isDone = await onPress(notification) !== false;
+    } catch (error) {
+        console.error('[SillyBunny] The action of a notification failed:', error);
+        toastr.error(String(error?.message ?? error));
+    }
+    pressed.delete(id);
+    if (isDone) {
+        dismiss([id]);
+    } else {
+        showServerNotification(notification);
+    }
 }
 
 /** Takes cards away whose entry no longer holds. */
@@ -91,58 +111,104 @@ function withdraw(ids) {
     }
 }
 
-const post = (route, body) => fetch(`${API}/${route}`, { method: 'POST', headers: getRequestHeaders(), body: JSON.stringify(body) });
+const post = (url, body) => fetch(url, { method: 'POST', headers: getRequestHeaders(), body: JSON.stringify(body), signal: AbortSignal.timeout?.(REQUEST_TIMEOUT_MS) });
 
-notificationStore.subscribe(() => {
-    const ids = [...cards].filter(([, { card }]) => !notificationStore.has(card[0])).map(([id]) => id);
+/** One request at a time, so that no answer about the list is older than the one before it. @type {Promise<unknown>} */
+let lastRequest = Promise.resolve();
+function inOrder(request) {
+    const result = lastRequest.then(request);
+    lastRequest = result.catch(() => {});
+    return result;
+}
+
+/** What fails stays in `dismissed`, and goes with the next dismissal or the next look at the list. */
+async function sendDismissals() {
+    const ids = [...dismissed].slice(0, MAX_DISMISSALS);
     if (!ids.length) {
         return;
     }
-    for (const id of ids) {
-        cards.delete(id);
-        dismissed.add(id);
+    const response = await post(`${API}/dismiss`, { ids });
+    noteServerAnswer(response);
+    if (!response.ok) {
+        throw new Error(`The server answered ${response.status}`);
     }
-    post('dismiss', { ids }).catch(error => console.warn('Could not dismiss notifications on the server:', error));
+    ids.forEach(id => dismissed.delete(id));
+}
+
+const tryToSendDismissals = () => sendDismissals().catch(error => console.warn('Could not dismiss notifications on the server:', error));
+
+function dismiss(ids) {
+    ids.forEach(id => dismissed.add(id));
+    void inOrder(tryToSendDismissals);
+}
+
+notificationStore.subscribe(() => {
+    const ids = [...cards].filter(([, { card }]) => !notificationStore.has(card[0])).map(([id]) => id);
+    if (ids.length) {
+        ids.forEach(id => cards.delete(id));
+        dismiss(ids);
+    }
 });
 
 /** Brings the list of the notification centre up to date with the server's. Call it when the centre opens. */
-export async function syncServerNotifications() {
-    const response = await post('open', {});
-    noteServerAnswer(response);
-    if (!response.ok) {
-        return;
-    }
-    const { notifications } = await response.json();
-    const held = new Set(notifications.map(({ id }) => id));
-    withdraw([...cards.keys()].filter(id => !held.has(id)));
-    notifications.reverse().forEach(notification => showServerNotification(notification));
+export function syncServerNotifications() {
+    return inOrder(async () => {
+        await tryToSendDismissals();
+        // A card that comes while the answer is on its way is news to that answer.
+        const known = [...cards.keys()];
+        const response = await post(`${API}/open`, {});
+        noteServerAnswer(response);
+        if (!response.ok) {
+            return;
+        }
+        const { notifications } = await response.json();
+        const held = new Set(notifications.map(({ id }) => id));
+        withdraw(known.filter(id => cards.has(id) && !held.has(id)));
+        notifications.reverse().forEach(notification => showServerNotification(notification));
+        notificationStore.expectUnloaded()(false);
+    });
 }
 
 // A reply that is ready
 
-const isOpenChat = ({ group, avatar, chat }) => chat === getCurrentChatId()
-    && (group ? group === String(selected_group) : !selected_group && avatar === characters[this_chid]?.avatar);
+const isOwnerSelected = ({ group, avatar }) => (group ? group === String(selected_group) : !selected_group && avatar === characters[this_chid]?.avatar);
+const isOpenChat = values => values.chat === getCurrentChatId() && isOwnerSelected(values);
 
-/** Opens the chat of the reply, over whatever is open. A chat that is gone leaves the last chat of its character or group. */
-async function openReply(notification) {
-    const { group, avatar, chat } = notification.values;
+async function hasChat({ group, avatar, chat }) {
+    if (group) {
+        return Boolean(groups.find(({ id }) => id === group)?.chats.includes(chat));
+    }
+    const response = await post('/api/characters/chats', { avatar_url: avatar, file_name: chat, simple: true });
+    noteServerAnswer(response);
+    const files = response.ok ? await response.json() : [];
+    return Object.values(files).some(({ file_name } = {}) => file_name === `${chat}.jsonl`);
+}
+
+/**
+ * Opens the chat of the reply, over whatever is open.
+ * @param {ServerNotification} notification
+ * @returns {Promise<boolean>} False when the chat is not open after it: it is gone or did not load, or the user stayed or went elsewhere.
+ */
+async function openReply({ values }) {
+    const { group, avatar, chat } = values;
     if (isGenerating()) {
         toastr.info(t`Please stop the message generation first.`);
-        // The press takes the card away, and it is still needed.
-        cards.delete(notification.id);
-        setTimeout(() => showServerNotification(notification));
-        return;
+        return false;
+    }
+    const place = () => JSON.stringify([selected_group, characters[this_chid]?.avatar, getCurrentChatId()]);
+    const placeOfPress = place();
+    if (!await hasChat(values) || place() !== placeOfPress) {
+        return false;
     }
     const { openItem } = await import('./sillybunny-switcher/library.js');
-    await openItem({ kind: group ? 'groups' : 'characters', id: group || avatar, current: false }, () => globalThis.SillyBunnyShell?.showChat?.());
-    if (getCurrentChatId() === chat) {
-        return;
+    const isOpened = await openItem({ kind: group ? 'groups' : 'characters', id: group || avatar, current: false }, () => globalThis.SillyBunnyShell?.showChat?.());
+    if (!isOpened || !isOwnerSelected(values)) {
+        return false;
     }
-    if (group) {
-        await openGroupChat(group, chat);
-    } else if (characters[this_chid]?.avatar === avatar && (await getPastCharacterChats()).some(({ file_name }) => file_name === `${chat}.jsonl`)) {
-        await openCharacterChat(chat);
+    if (!isOpenChat(values)) {
+        await (group ? openGroupChat(group, chat) : openCharacterChat(chat));
     }
+    return isOpenChat(values);
 }
 
 eventSource.on(event_types.CHAT_CHANGED, () => {

@@ -19,13 +19,13 @@ const open = { chat: undefined };
 const script = {
     characters: [{ avatar: 'Seraphina.png' }, { avatar: 'Rin.png' }],
     isGenerating: jest.fn(() => false),
-    getPastCharacterChats: jest.fn(async () => [{ file_name: 'Old day.jsonl' }]),
     openCharacterChat: jest.fn(async (chat) => { open.chat = chat; }),
 };
 const openGroupChat = jest.fn(async (_group, chat) => { open.chat = chat; });
 const openItem = jest.fn(async (_item, showChat) => {
     showChat();
     open.chat = 'Last chat';
+    return true;
 });
 const openShellTarget = jest.fn();
 const noteServerAnswer = jest.fn();
@@ -38,7 +38,7 @@ await jest.unstable_mockModule(fileURLToPath(new URL('../../../public/script.js'
     getRequestHeaders: () => ({ 'X-CSRF-Token': 'token' }),
     this_chid: 0,
 }));
-await jest.unstable_mockModule(pub('group-chats.js'), () => ({ openGroupChat, selected_group: null }));
+await jest.unstable_mockModule(pub('group-chats.js'), () => ({ groups: [{ id: '1700000000', chats: ['Old day'] }], openGroupChat, selected_group: null }));
 await jest.unstable_mockModule(pub('i18n.js'), () => createI18nMock());
 await jest.unstable_mockModule(pub('sillybunny-home/shell-targets.js'), () => ({ openShellTarget }));
 await jest.unstable_mockModule(pub('sillybunny-switcher/library.js'), () => ({ openItem }));
@@ -53,6 +53,8 @@ let store;
 /** What POST /open answers. */
 let held = [];
 let requests = [];
+/** The chats that the server lists for any character. */
+let chatFiles = [];
 let nextId = 0;
 
 const entry = (kind, values = {}, minutesAgo = 0) => ({ id: `entry-${nextId += 1}`, kind, time: Date.now() - minutesAgo * MINUTE, values });
@@ -69,6 +71,13 @@ const press = async (card) => {
     for (let turn = 0; turn < 6; turn += 1) await flush();
 };
 
+/** The server: it lists what is held, less what was dismissed. */
+async function answer(url, { body }) {
+    requests.push({ url, body: JSON.parse(body) });
+    const list = url === '/api/characters/chats' ? chatFiles.map(file_name => ({ file_name })) : { notifications: JSON.parse(JSON.stringify(held.filter(({ id }) => !dismissals().includes(id)))) };
+    return { ok: true, status: 200, json: async () => list };
+}
+
 beforeAll(async () => {
     globalThis.toastr = harness.toastr;
     server = await import('../../../public/scripts/sillybunny-server-notifications.js');
@@ -78,14 +87,12 @@ beforeAll(async () => {
 beforeEach(() => {
     held = [];
     requests = [];
+    chatFiles = ['Old day.jsonl'];
     open.chat = undefined;
     script.isGenerating.mockReturnValue(false);
     jest.clearAllMocks();
     globalThis.SillyBunnyShell = { showChat: jest.fn() };
-    globalThis.fetch = jest.fn(async (url, { body }) => {
-        requests.push({ url, body: JSON.parse(body) });
-        return { ok: true, status: 200, json: async () => ({ notifications: JSON.parse(JSON.stringify(held)) }) };
-    });
+    globalThis.fetch = jest.fn(answer);
 });
 
 describe('the entries of the server', () => {
@@ -156,6 +163,71 @@ describe('the entries of the server', () => {
         expect(dismissals()).toEqual([held[0].id]);
     });
 
+    test('are asked for in order, so an answer that is late takes no newer entry away', async () => {
+        const [older, newer] = [entry('backups-failing', {}, 5), entry('plugin-failed', { plugin: 'clock' }, 1)];
+        const waiting = [];
+        globalThis.fetch.mockImplementation((url) => {
+            requests.push({ url });
+            return new Promise(resolve => waiting.push(list => resolve({ ok: true, status: 200, json: async () => ({ notifications: list }) })));
+        });
+        const syncs = [server.syncServerNotifications(), server.syncServerNotifications()];
+        await flush();
+        expect(requests).toHaveLength(1);
+
+        waiting[0]([older]);
+        await flush();
+        await flush();
+        waiting[1]([newer, older]);
+        await Promise.all(syncs);
+        expect(listed()).toHaveLength(2);
+    });
+
+    test('stay when their banner came while an older answer was on its way', async () => {
+        const notification = reply();
+        let respond;
+        globalThis.fetch.mockImplementationOnce(() => new Promise((resolve) => { respond = resolve; }));
+        const sync = server.syncServerNotifications();
+        await flush();
+        server.showServerNotification(notification, { banner: true });
+        respond({ ok: true, status: 200, json: async () => ({ notifications: [] }) });
+        await sync;
+        expect(banners()).toHaveLength(1);
+    });
+
+    test.each([
+        ['cannot be reached', () => Promise.reject(new TypeError('offline'))],
+        ['refuses', () => Promise.resolve({ ok: false, status: 502 })],
+    ])('stay dismissed when the server %s, and the dismissal is sent again', async (_name, fail) => {
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        held = [entry('backups-failing')];
+        await server.syncServerNotifications();
+        globalThis.fetch.mockImplementationOnce(fail);
+        store.clear();
+        await flush();
+        await flush();
+        expect(dismissals()).toEqual([]);
+
+        await server.syncServerNotifications();
+        expect(dismissals()).toEqual([held[0].id]);
+        expect(listed()).toEqual([]);
+        await server.syncServerNotifications();
+        expect(dismissals()).toHaveLength(1);
+    });
+
+    test('take the dot away when they have arrived, and a ping from before does not bring it back', async () => {
+        const settlePing = store.expectUnloaded();
+        store.expectUnloaded()(true);
+        globalThis.fetch.mockResolvedValue({ ok: false, status: 502 });
+        await server.syncServerNotifications();
+        expect(store.indicator).toBe('unseen');
+
+        globalThis.fetch.mockImplementation(answer);
+        await server.syncServerNotifications();
+        expect(store.indicator).toBe('none');
+        settlePing(true);
+        expect(store.indicator).toBe('none');
+    });
+
     test('leave the list alone when the server refuses, and the refusal is looked at', async () => {
         held = [entry('backups-failing')];
         await server.syncServerNotifications();
@@ -191,28 +263,69 @@ describe('a reply that is ready', () => {
         expect(listed()).toHaveLength(1);
     });
 
-    test.each([
-        ['a character', {}, { kind: 'characters', id: 'Seraphina.png' }],
-        ['a group', { avatar: '', group: '1700000000' }, { kind: 'groups', id: '1700000000' }],
-    ])('a press opens the chat of %s over whatever is open', async (_name, values, item) => {
+    test('a press opens its chat over whatever is open', async () => {
         open.chat = 'Another chat';
-        held = [reply(values)];
+        held = [reply()];
         await server.syncServerNotifications();
         await press(cardAt(0));
 
-        expect(openItem).toHaveBeenCalledWith({ ...item, current: false }, expect.any(Function));
+        expect(openItem).toHaveBeenCalledWith({ kind: 'characters', id: 'Seraphina.png', current: false }, expect.any(Function));
         expect(globalThis.SillyBunnyShell.showChat).toHaveBeenCalledTimes(1);
         expect(open.chat).toBe('Old day');
         expect(dismissals()).toEqual([held[0].id]);
     });
 
-    test('a press on a reply whose chat is gone makes no new chat with its name', async () => {
-        held = [reply({ chat: 'Deleted day' })];
-        await server.syncServerNotifications();
-        await press(cardAt(0));
+    describe('does nothing and keeps its card when a press cannot open its chat:', () => {
+        async function pressReply(values) {
+            open.chat = 'Another chat';
+            held = [reply(values)];
+            await server.syncServerNotifications();
+            await press(cardAt(0));
+            expect(listed().map(([, title]) => title)).toEqual([`Reply in “${held[0].values.chat}” is ready`]);
+            expect(dismissals()).toEqual([]);
+        }
 
-        expect(script.openCharacterChat).not.toHaveBeenCalled();
-        expect(open.chat).toBe('Last chat');
+        test.each([
+            ['a character', {}],
+            ['a group', { avatar: '', group: '1700000000' }],
+        ])('the chat of %s is gone', async (_name, values) => {
+            await pressReply({ chat: 'Deleted day', ...values });
+            expect(openItem).not.toHaveBeenCalled();
+            expect(open.chat).toBe('Another chat');
+            const listing = requests.find(({ url }) => url === '/api/characters/chats');
+            expect(listing?.body).toEqual(values.group ? undefined : { avatar_url: 'Seraphina.png', file_name: 'Deleted day', simple: true });
+        });
+
+        test('the user stays with unsaved changes', async () => {
+            openItem.mockResolvedValueOnce(false);
+            await pressReply();
+            expect(script.openCharacterChat).not.toHaveBeenCalled();
+            expect(open.chat).toBe('Another chat');
+        });
+
+        test('the user went to another character meanwhile', async () => {
+            const [first] = script.characters;
+            openItem.mockImplementationOnce(async () => {
+                script.characters[0] = { avatar: 'Rin.png' };
+                return true;
+            });
+            await pressReply().finally(() => { script.characters[0] = first; });
+            expect(script.openCharacterChat).not.toHaveBeenCalled();
+        });
+
+        test('the user went to another chat while the server was asked for this one', async () => {
+            globalThis.fetch.mockImplementation((url, init) => {
+                if (url === '/api/characters/chats') open.chat = 'Third chat';
+                return answer(url, init);
+            });
+            await pressReply();
+            expect(openItem).not.toHaveBeenCalled();
+        });
+
+        test('the chat could not be loaded', async () => {
+            script.openCharacterChat.mockResolvedValueOnce(undefined);
+            await pressReply();
+        });
     });
 
     test('a press while a reply is written keeps the entry for later', async () => {

@@ -692,14 +692,20 @@ describe('a message that the server kept', () => {
         expect(store.indicator).toBe('unseen');
     });
 
-    test('lights the dot before it is loaded, until the list opens', () => {
-        store.setUnloaded(true);
+    test('lights the dot until it is loaded, which takes longer than the opening of the list', () => {
+        store.expectUnloaded()(true);
         expect(store.indicator).toBe('unseen');
         store.open(view());
+        expect(store.indicator).toBe('unseen');
+        store.expectUnloaded()(false);
         expect(store.indicator).toBe('none');
-        store.close();
-        store.setUnloaded(true);
-        store.setUnloaded(false);
+    });
+
+    test('lights no dot from an answer that a later one has overtaken', () => {
+        const settleFirst = store.expectUnloaded();
+        const settleSecond = store.expectUnloaded();
+        settleSecond(false);
+        settleFirst(true);
         expect(store.indicator).toBe('none');
     });
 });

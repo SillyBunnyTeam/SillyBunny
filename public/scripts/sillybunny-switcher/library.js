@@ -76,16 +76,18 @@ export function readSections(view) {
  * Uses a persona, or opens the last chat of a character or a group.
  * @param {import('./model.js').SwitcherItem} item
  * @param {() => void} showChat Closes the pages over the chat. It runs once the chat may open, so a chat that cannot leaves them open.
+ * @returns {Promise<boolean>} False when nothing was opened, because the user stays with unsaved changes or the chat did not load.
  */
 export async function openItem({ kind, id, current }, showChat) {
     if (kind === 'personas') {
         if (!current) await usePersona(id);
-        return;
+        return true;
     }
-    if (!await confirmActiveEditorLeave()) return;
+    if (!await confirmActiveEditorLeave()) return false;
     const options = { switchMenu: false, onAccepted: showChat };
     const opened = kind === 'groups'
         ? await openGroupById(id, options)
         : await selectCharacterById(characters.findIndex(character => character?.avatar === id), options);
     if (opened) rememberOpenedEntity(kind === 'groups' ? 'group' : 'character', id);
+    return Boolean(opened);
 }

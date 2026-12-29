@@ -1038,6 +1038,7 @@ async function slugify(text) {
  */
 async function extendUserSession() {
     try {
+        const settleUnloaded = notificationStore.expectUnloaded(); // SillyBunny: see below.
         const response = await fetch('/api/ping?extend=1', {
             method: 'POST',
             headers: getRequestHeaders({ omitContentType: true }),
@@ -1050,7 +1051,7 @@ async function extendUserSession() {
         }
 
         // SillyBunny: only the number comes with the ping. The entries load when the notification centre opens.
-        notificationStore.setUnloaded(Number(response.headers.get('X-Unseen-Notifications')) > 0);
+        settleUnloaded(Number(response.headers.get('X-Unseen-Notifications')) > 0);
     } catch (error) {
         console.error('Failed to extend user session', error);
     }
