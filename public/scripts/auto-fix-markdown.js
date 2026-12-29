@@ -215,6 +215,60 @@ function closesFence(line, fence) {
 }
 
 /**
+ * @returns {(line: string) => 'opened' | 'inside' | 'closed' | ''} Tells, for each line of a text in order, its place in a fenced code block. An empty string is a line outside one.
+ */
+function createFenceReader() {
+    let fence = '';
+    let fenceInQuote = false;
+
+    return (line) => {
+        if (fence) {
+            // A fence in a quote ends with the quote, so a line without the quote prefix is prose again.
+            const quote = fenceInQuote ? QUOTE_PREFIX.exec(line) : null;
+            if (!fenceInQuote || quote) {
+                if (closesFence(quote ? line.slice(quote[0].length) : line, fence)) {
+                    fence = '';
+                    return 'closed';
+                }
+                return 'inside';
+            }
+        }
+
+        const quoteLength = QUOTE_PREFIX.exec(line)?.[0].length ?? 0;
+        fence = getFenceOpening(line.slice(quoteLength));
+        fenceInQuote = quoteLength > 0;
+        return fence ? 'opened' : '';
+    };
+}
+
+/**
+ * @param {string} text Markdown text.
+ * @returns {{ start: number, end: number }[]} Fenced code blocks and inline code spans in order. The end of a fence that nothing closes is `Infinity`.
+ */
+export function findCodeRanges(text) {
+    const readFence = createFenceReader();
+    const ranges = [];
+    let openFence = null;
+    let lineStart = 0;
+
+    for (const line of text.split('\n')) {
+        const place = readFence(line);
+        if (openFence && place !== 'inside') {
+            openFence.end = place === 'closed' ? lineStart + line.length : lineStart;
+            openFence = null;
+        }
+        if (place === 'opened') {
+            openFence = { start: lineStart, end: Infinity };
+            ranges.push(openFence);
+        } else if (place === '') {
+            ranges.push(...findCodeSpans(line).map(({ start, end }) => ({ start: lineStart + start, end: lineStart + end })));
+        }
+        lineStart += line.length + 1;
+    }
+    return ranges;
+}
+
+/**
  * Fixes the spacing of Markdown emphasis and, for display, closes unpaired `*` and `"` marks.
  * The spacing fix pairs whole `*` and `_` runs on one line and only deletes the horizontal whitespace
  * directly inside a pair, so unpaired runs such as list markers stay as they are.
@@ -225,27 +279,11 @@ function closesFence(line, fence) {
  */
 export function autoFixMarkdown(text, forDisplay) {
     const lines = text.split('\n');
-    let fence = '';
-    let fenceInQuote = false;
+    const readFence = createFenceReader();
 
     for (let index = 0; index < lines.length; index++) {
         const line = lines[index];
-        if (fence) {
-            // A fence in a quote ends with the quote, so a line without the quote prefix is prose again.
-            const quote = fenceInQuote ? QUOTE_PREFIX.exec(line) : null;
-            if (!fenceInQuote || quote) {
-                if (closesFence(quote ? line.slice(quote[0].length) : line, fence)) {
-                    fence = '';
-                }
-                continue;
-            }
-            fence = '';
-        }
-
-        const quoteLength = QUOTE_PREFIX.exec(line)?.[0].length ?? 0;
-        fence = getFenceOpening(line.slice(quoteLength));
-        fenceInQuote = quoteLength > 0;
-        if (fence || MARKS_ONLY_LINE.test(line)) {
+        if (readFence(line) || MARKS_ONLY_LINE.test(line)) {
             continue;
         }
 
