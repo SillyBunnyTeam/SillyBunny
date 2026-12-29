@@ -213,6 +213,27 @@ describe('migrateUserData', () => {
         expect(openNotifications({ handle: 'member' })).toEqual([]);
     });
 
+    test('counts the files of the user that were left behind, not the folders that failed', async () => {
+        const files = writeLegacyLayout();
+        const { themes, worlds } = getUserDirectories(DEFAULT_HANDLE);
+        writeFiles(path.join(process.cwd(), 'public', 'themes'), { 'Day.json': '{}', 'mine/Dusk.json': '{}' });
+        fs.rmSync(themes, { recursive: true, force: true });
+        fs.writeFileSync(themes, 'a file where the themes folder belongs');
+        // The lorebooks are copied, and only their old folder cannot be removed.
+        const oldWorlds = path.join(process.cwd(), 'public', 'worlds');
+        const remove = fs.rmSync;
+        jest.spyOn(fs, 'rmSync').mockImplementation((target, options) => {
+            if (target === oldWorlds) throw Object.assign(new Error('in use'), { code: 'EBUSY' });
+            return remove(target, options);
+        });
+
+        await runMigration();
+
+        expect(files.filter(({ legacyRelative }) => legacyRelative.startsWith('public/worlds/')).every(({ currentPath }) => fs.existsSync(currentPath))).toBe(true);
+        expect(fs.readdirSync(worlds).length).toBeGreaterThan(0);
+        expect(openNotifications(ADMINISTRATOR).map(({ values }) => values)).toEqual([{ count: 3 }]);
+    });
+
     test('finishes a layout whose first folders were already moved', async () => {
         const files = writeLegacyLayout(['public/assets', 'public/backgrounds']);
         const alreadyMoved = files.filter(file => /^public\/(assets|backgrounds)\//.test(file.legacyRelative));

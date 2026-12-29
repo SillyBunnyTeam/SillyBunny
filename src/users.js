@@ -268,6 +268,34 @@ export async function getUserDirectoriesList() {
     return directoriesList;
 }
 
+/** SillyBunny: the most entries of a folder that a failed migration looks at, because it holds back the start of the server. */
+const MAX_COUNTED_LEFT_ENTRIES = 20_000;
+
+/**
+ * SillyBunny: counts the files of a failed migration that are not in their new place, whole.
+ * @param {string} oldPath File or folder that was to be moved
+ * @param {string} newPath Its new place
+ * @returns {number} At most MAX_COUNTED_LEFT_ENTRIES. A folder that cannot be read counts as one file.
+ */
+function countFilesLeft(oldPath, newPath) {
+    const pending = [[oldPath, newPath]];
+    let count = 0;
+    for (let looked = 0; pending.length && looked < MAX_COUNTED_LEFT_ENTRIES; looked++) {
+        const [source, target] = pending.pop();
+        try {
+            const stat = fs.lstatSync(source, { throwIfNoEntry: false });
+            if (stat?.isDirectory()) {
+                pending.push(...fs.readdirSync(source).map(name => [path.join(source, name), path.join(target, name)]));
+            } else if (stat) {
+                count += Number(fs.lstatSync(target, { throwIfNoEntry: false })?.size !== stat.size);
+            }
+        } catch {
+            count++;
+        }
+    }
+    return count;
+}
+
 /**
  * Perform migration from the old user data format to the new one.
  */
@@ -428,6 +456,7 @@ export async function migrateUserData() {
     }
 
     const errors = [];
+    let filesLeft = 0; // SillyBunny: files of the user, where `errors` has folders.
 
     for (const migration of dataMigrationMap) {
         console.log(`Migrating ${migration.old} to ${migration.new}...`);
@@ -462,14 +491,18 @@ export async function migrateUserData() {
         } catch (error) {
             console.error(color.red(`Error migrating ${migration.old} to ${migration.new}:`), error.message);
             errors.push(migration.old);
+            filesLeft += countFilesLeft(migration.old, migration.new); // SillyBunny: for the notification below.
         }
     }
 
     if (errors.length > 0) {
         console.log(color.red('Migration completed with errors. Move the following files manually:'));
         errors.forEach(error => console.error(error));
-        // SillyBunny: only the number, because the paths are for the console of the server.
-        raiseNotification(ADMINISTRATORS, 'migration-incomplete', { count: errors.length });
+    }
+
+    // SillyBunny: only the number, because the paths are for the console of the server. A folder whose files all arrived and that could only not be removed is no news.
+    if (filesLeft > 0) {
+        raiseNotification(ADMINISTRATORS, 'migration-incomplete', { count: filesLeft });
     }
 
     console.log(color.green('Migration completed!'));
