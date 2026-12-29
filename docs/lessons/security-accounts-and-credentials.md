@@ -22,7 +22,7 @@
 
 ## A new CSRF token for an open page
 
-- **Rule:** Take a CSRF token only through `refreshCsrfToken()`, which gives null when another account is signed in. On the server, sign an account in only through `setSessionUser()`, which drops the earlier token.
+- **Rule:** Take a CSRF token only through `refreshCsrfToken()`, which gives null when another account is signed in. On the server, sign an account in only through `setSessionUser()`, which gives the session a new token.
 - **Why:** The tabs of a browser share one session, and the login page opens for a signed-in account, too. With a token that stays good, an old tab saves into the other account.
 - **Guard:** `tests/e2e/dialogs/signed-out-account.e2e.js` (two accounts and an old tab); `tests/unit/server/user-sessions.test.js`; `tests/unit/server/csrf-token-refresh.test.js`. With CSRF protection off there is no guard.
 

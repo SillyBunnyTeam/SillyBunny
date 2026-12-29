@@ -34,7 +34,7 @@ class Device {
         });
         for (const header of response.headers.getSetCookie()) {
             const [pair] = header.split(';');
-            const [name, value] = pair.split('=');
+            const [, name, value] = /^([^=]*)=(.*)$/.exec(pair); // The value can end in `=`.
             if (value) {
                 this.cookies.set(name, value);
             } else {
@@ -138,18 +138,19 @@ describe('isSessionExpired', () => {
 describe('setSessionUser', () => {
     const user = handle => ({ handle, password: 'hash', salt: 'salt' });
 
-    test('ends the CSRF token of the account before, because the open pages of that account still hold it', () => {
+    test('gives the session another CSRF token with another account, because the open pages of the account before still hold the old one', () => {
         const session = { csrfToken: 'token of nobody' };
         users.setSessionUser(session, user('alice'));
-        expect(session.csrfToken).toBeUndefined();
+        const first = session.csrfToken;
+        expect(first).toMatch(/^[0-9a-f]{64}$/);
 
-        session.csrfToken = 'token of alice';
         users.setSessionUser(session, user('alice'));
-        expect(session.csrfToken).toBe('token of alice');
+        expect(session.csrfToken).toBe(first);
 
         users.setSessionUser(session, user('bob'));
         expect(session.handle).toBe('bob');
-        expect(session.csrfToken).toBeUndefined();
+        expect(session.csrfToken).toMatch(/^[0-9a-f]{64}$/);
+        expect(session.csrfToken).not.toBe(first);
     });
 });
 
