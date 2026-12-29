@@ -1,10 +1,17 @@
 # Changelog
 
-## v2.0.1
+## v2.0.1: Security and Bug Fixes
+
+This is a small hotfix for v2.0.0. Alongside fixing some major bugs, it synchronises SillyBunny to SillyTavern 1.20.2, including its security fixes. We recommend that you update as soon as you can. If you use our Android app, please update the app itself as well.
 
 ### Fixed
 
-TODO(copy)
+- **Chats that wouldn't save.** You should no longer see "Chat integrity check failed" when your antivirus, backup, or file sync software touches a chat file. (#1257)
+- **Mobile on-screen keyboards no longer accidentally cover the message box.** This affected Safari on iOS, and our Android app on tablets. (#1238, #1241)
+- **Importing your data.** You can now import backup ZIPs larger than 500 MB, and folder imports now work in our Android app. (#1250)
+- **Broken styling in messages.** SillyBunny no longer mistakes double parentheses in CSS or code for OOC notes. (#1258)
+
+SillyBunny now uses Bun 1.5.0 by default. If our launchers say that your Bun version is older, run `bun upgrade`.
 
 ## v2.0.0: A Brand New Libadwaita Look
 
