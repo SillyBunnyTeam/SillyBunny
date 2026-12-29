@@ -370,9 +370,14 @@ test.describe('on a phone', () => {
         await dragHandle(page, -300);
         await expect(centre(page)).toBeHidden();
 
+        // Chromium drops the tap that follows a flick, unless the touch of the flick was cancelled.
         await title(page).tap();
         await expect(centre(page)).toBeVisible();
         expect((await boxOf(centre(page))).y, 'it opens at its place after a swipe').toBe(panel.y);
+        await centre(page).getByText('Do Not Disturb').tap();
+        await expect(doNotDisturb(page), 'a tap on the footer that is no swipe is a tap').toBeChecked();
+        await centre(page).getByText('Do Not Disturb').tap();
+        await expect(doNotDisturb(page)).not.toBeChecked();
         expect(await page.evaluate(() => window.SillyBunnyShell.handleBackGesture())).toBe(true);
         await expect(centre(page)).toBeHidden();
 

@@ -272,8 +272,10 @@ const pointer = { type: '', x: NaN, y: NaN };
 /** @param {Document} document */
 export function trackPointer(document) {
     const note = ({ pointerType, clientX, clientY }) => Object.assign(pointer, { type: pointerType, x: clientX, y: clientY });
-    document.addEventListener('pointermove', note, { capture: true, passive: true });
-    document.addEventListener('pointerdown', note, { capture: true, passive: true });
+    // WebKit reports a pointer that enters a card as entered before it reports the move, and as over the card before both.
+    for (const type of ['pointerover', 'pointermove', 'pointerdown']) {
+        document.addEventListener(type, note, { capture: true, passive: true });
+    }
 }
 
 /**

@@ -245,6 +245,15 @@ describe('after a hover', () => {
         expect(leavingOrGone($toast)).toBe(true);
     });
 
+    test('a pointer that enters with its first move is a hover, though WebKit reports the move last', async () => {
+        const $toast = notice('error', 'Failed');
+        point('pointerover', $toast[0], { x: 100, y: 100 });
+        point('mouseover', $toast[0], { x: 100, y: 100 });
+        move(100, 100);
+        await advance(60_000);
+        expect(leavingOrGone($toast)).toBe(false);
+    });
+
     test('a pointer that only passes leaves the banner the time that it had left, and its progress bar goes on', async () => {
         const $toast = notice('error', 'Failed', { extendedTimeOut: 1500, progressBar: true });
         const bars = () => harness.animations.filter(({ keyframes }) => keyframes[0].width === '100%');

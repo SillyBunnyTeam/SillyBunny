@@ -6,6 +6,7 @@
 
 import { t } from './i18n.js';
 import { closeActionMenu } from './sillybunny-action-menu.js';
+import { BACK_STATE_DIRTY_EVENT } from './sillybunny-android-bridge.js';
 import { MENU_SHEET_QUERY } from './sillybunny-editor/breakpoints.js';
 import { bindSheetGestures, createSheetHandle } from './sillybunny-editor/sheet-gestures.js';
 import { shouldSkipAutoFocus } from './sillybunny-editor/touch-focus.js';
@@ -329,11 +330,13 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         panel.style.setProperty('--sb-notification-centre-middle', `${title.left + title.width / 2}px`);
     }
 
+    /** Back closes the panel, and the bridge of that gesture has to look for open layers again. */
+    const syncBackGesture = () => document.dispatchEvent(new Event(BACK_STATE_DIRTY_EVENT));
+
     function markOpen(isOpen) {
         trigger.setAttribute('aria-expanded', String(isOpen));
         document.documentElement.toggleAttribute(OPEN_ATTRIBUTE, isOpen);
-        // Back closes the panel on a touch device.
-        document.dispatchEvent(new Event('sb-host-back-state-dirty'));
+        syncBackGesture();
     }
 
     /** @param {{ keyboard?: boolean, returnFocusTo?: HTMLElement|null }} [options] `keyboard` puts the focus on the newest entry. */
@@ -352,7 +355,12 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         panel.hidden = false;
         syncEmpty();
         markOpen(true);
-        animateIn(panel, [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: MOTION_FAST, easing: MOTION_EASE_OUT_CUBIC });
+        animateIn(panel, [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], {
+            duration: MOTION_FAST,
+            easing: MOTION_EASE_OUT_CUBIC,
+            // The bridge takes a layer at opacity 0 for a closed one, and this layer starts there.
+            onFinish: syncBackGesture,
+        });
         // focus() needs the style of the page, so it waits for the frame that has it, and the other entries wait for the next.
         requestAnimationFrame(() => {
             if (!open) return;
@@ -408,6 +416,14 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             return true;
         },
     });
+
+    // Chromium drops the next tap anywhere in the page for about a second after a flick on a surface with `touch-action: none`, but
+    // not after a touch whose start was cancelled.
+    for (const part of [handle, footer]) {
+        part.addEventListener('touchstart', (event) => {
+            if (isPanelLayout.matches && event.target instanceof Element && !event.target.closest('button, input, label')) event.preventDefault();
+        }, { passive: false });
+    }
 
     const cardOf = node => /** @type {HTMLElement|undefined} */ ([...list.children].find(card => card.contains(node)));
 
