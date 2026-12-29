@@ -86,7 +86,7 @@ Left:
 - User configurable quick access buttons, up to three. Desktop only.
 
 Middle:
-- Title display - defaults to showing the current character name, and reads "SillyBunny" while no chat is open. The user can change what it shows.
+- Title display - defaults to showing the current character name, and reads "SillyBunny" while no chat is open. The user can change what it shows. Opens the notification centre.
 
 Right:
 - Extension buttons - a slot where extensions place their own buttons.
