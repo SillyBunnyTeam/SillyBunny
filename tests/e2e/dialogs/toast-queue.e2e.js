@@ -30,7 +30,7 @@ test('the app listener still hears a queued message: a notification is a tap tar
     await page.evaluate(() => {
         window.toastr.info('First message', '', { timeOut: 700, extendedTimeOut: 700 });
         window.toastr.info('Second message', '', { timeOut: 5000, extendedTimeOut: 5000 });
-        window.toastr.info('Notification message', 'Title', { timeOut: 5000, extendedTimeOut: 5000 });
+        window.toastr.warning('Notification message', 'Title', { timeOut: 5000, extendedTimeOut: 5000 });
     });
     await expect(toast(page, 'Second')).toBeVisible({ timeout: 4000 });
     await expect(toast(page, 'Second'), 'a toast has no tap hint').not.toHaveAttribute('title', /.+/);
@@ -41,9 +41,10 @@ test('the app listener still hears a queued message: a notification is a tap tar
 });
 
 test('a toast with a button shows at once and the shown toast waits at the head of the queue', async ({ page }) => {
+    // A routine toast leaves early while another one waits, so these two are warnings.
     await page.evaluate(() => {
-        window.toastr.info('First message', '', { timeOut: 5000, extendedTimeOut: 5000 });
-        window.toastr.info('Second message', '', { timeOut: 5000, extendedTimeOut: 5000 });
+        window.toastr.warning('First message', '', { timeOut: 5000, extendedTimeOut: 5000 });
+        window.toastr.warning('Second message', '', { timeOut: 5000, extendedTimeOut: 5000 });
     });
     await expect(toast(page, 'First')).toBeVisible();
     await page.evaluate(() => {
@@ -103,6 +104,23 @@ test('a toast that waits starts its timeout when it shows, not when it is made',
     });
     expect(times.shownAt, 'shows when the first hides, 700ms + its hide').toBeGreaterThanOrEqual(650);
     expect(times.goneAt - times.shownAt, 'stays about its own 700ms before it hides over 300ms').toBeGreaterThanOrEqual(900);
+});
+
+test('a routine toast leaves after about a second while another one waits, and the last one has its whole time', async ({ page }) => {
+    const times = await page.evaluate(async () => {
+        const started = performance.now();
+        const toasts = ['One', 'Two', 'Three'].map(text => window.toastr.success(text, 'Step'));
+        const leftAt = await Promise.all(toasts.map($toast => new Promise((resolve) => {
+            const watch = () => ($toast[0].classList.contains('sb-toast-leaving') ? resolve(performance.now() - started) : requestAnimationFrame(watch));
+            watch();
+        })));
+        return [leftAt[0], leftAt[1] - leftAt[0], leftAt[2] - leftAt[1]];
+    });
+    for (const time of times.slice(0, 2)) {
+        expect(time).toBeGreaterThanOrEqual(950);
+        expect(time).toBeLessThan(2500);
+    }
+    expect(times[2]).toBeGreaterThanOrEqual(4900);
 });
 
 test('many errors at once are all kept, ahead of the notices that were waiting', async ({ page }) => {

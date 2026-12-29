@@ -24,7 +24,6 @@
 import { MOTION_EASE, MOTION_EASE_OUT_CUBIC, MOTION_SURFACE, play, stopMotion } from './sillybunny-motion.js';
 import { getTopmostDialog } from './sillybunny-editor/overlay-host.js';
 import {
-    BUTTON_SELECTOR,
     NOTIFICATION_FORM,
     NOTIFICATION_FORM_CLASS,
     TOAST_FORM,
@@ -32,15 +31,20 @@ import {
     TOAST_MEASURE_CLASS,
     TOAST_OVERLAY_ID,
     classifyToast,
+    createProgressBar,
+    duplicateKey,
+    isHiddenByClass,
+    isHighPriority,
     isRoutine,
+    makeInertToTaps,
     markButtons,
     measureOnOneLine,
+    timingOf,
     unwatchToastButtons,
     watchToastButtons,
 } from './sillybunny-toast-form.js';
 import {
-    NOTIFICATION_TIMEOUT,
-    bindCardClick,
+    bindPresses,
     createBannerTimer,
     createNotificationStore,
     markClickable,
@@ -69,8 +73,6 @@ const TOAST_HURRIED_TIMEOUT = 1000;
 const MAX_BANNERS_IN_QUEUE = 3;
 
 const NOTIFIER_TYPES = ['info', 'success', 'warning', 'error'];
-const DEFAULT_TIME_OUT = 5000;
-const DEFAULT_EXTENDED_TIME_OUT = 1000;
 const WAITING = 'waiting';
 const SHOWN = 'shown';
 const LISTED = 'listed';
@@ -126,7 +128,7 @@ let initialized = false;
  * @property {boolean} [expired] The banner leaves because its time is over, and not because someone took the message away.
  * @property {() => void} dismiss Takes the message away for good, wherever it is.
  * @property {Function|undefined} onShown
- * @property {Animation|undefined} [progress] The running animation of the progress bar.
+ * @property {(duration: number|null) => void} drawProgress
  * @property {boolean} [progressBound] True once the hover handlers of the progress bar are bound.
  * @property {boolean} [startingTimer] True while startHideTimer runs the hover handler of toastr.
  */
@@ -315,13 +317,15 @@ function disconnectToastObservers(element) {
 
 function leave(element, { pinned = false, complete = null } = {}) {
     const queue = queueOf(element);
+    // A progress message that leaves holds no place, so the next banner does not wait for it.
+    const holdsPlace = isToastForm(element) || queued.has(element);
     leaving.add(element);
     element.classList.add(TOAST_LEAVING_CLASS);
     if (pinned) {
         // The notifications behind a leaving one close the gap while it goes.
         shiftOthersAround(element, () => pin(element));
     }
-    queue.hiding += 1;
+    queue.hiding += Number(holdsPlace);
     playLeave(element, {
         onFinish: () => {
             leaving.delete(element);
@@ -332,7 +336,7 @@ function leave(element, { pinned = false, complete = null } = {}) {
             complete?.call(element);
         },
         onEnd: () => {
-            queue.hiding -= 1;
+            queue.hiding -= Number(holdsPlace);
             scheduleNext(queue);
         },
     });
@@ -486,27 +490,9 @@ function startHideTimer(entry, timeOut = entry.timeOut) {
     options.extendedTimeOut = extended;
 }
 
-/** Runs the progress bar of a message down over `duration`, or stops it where it is when that is null. */
-function drawProgress(entry, duration) {
-    const { options, element } = entry;
-    if (!options.progressBar) {
-        return;
-    }
-    if (duration === null) {
-        entry.progress?.pause();
-        return;
-    }
-    const progressClass = options.progressClass ?? 'toast-progress';
-    const bar = [...element.children].find(child => child.classList.contains(progressClass));
-    if (typeof bar?.animate === 'function') {
-        entry.progress?.cancel();
-        entry.progress = bar.animate([{ width: '100%' }, { width: '0%' }], { duration, easing: 'linear', fill: 'forwards' });
-    }
-}
-
 /**
- * toastr runs the progress bar only while it shows a toast that has a timeout, and every toast is made held, so the
- * bar runs here: down over the timeout, stopped while the toast is held, and down over the extended timeout after it.
+ * Runs the progress bar of a toast down over its timeout. It stops while the toast is held, and runs down over the
+ * extended timeout after that.
  * @param {QueuedToast} entry
  */
 function runProgressBar(entry) {
@@ -516,14 +502,14 @@ function runProgressBar(entry) {
     }
     if (!entry.progressBound) {
         entry.progressBound = true;
-        $toast.on('mouseenter', () => drawProgress(entry, null));
+        $toast.on('mouseenter', () => entry.drawProgress(null));
         $toast.on('mouseleave', () => {
             if (!entry.startingTimer && entry.extendedTimeOut > 0) {
-                drawProgress(entry, entry.extendedTimeOut);
+                entry.drawProgress(entry.extendedTimeOut);
             }
         });
     }
-    drawProgress(entry, entry.timeOut);
+    entry.drawProgress(entry.timeOut);
 }
 
 /**
@@ -644,31 +630,6 @@ function pushBack(queue, entry) {
     });
 }
 
-/**
- * A toast with a button, such as an Undo, or one that asks for it with `priority: 'high'`. The buttons of this app's
- * toasts are in the markup of a message that is not escaped, as a string, a jQuery object or a node.
- */
-function isHighPriority(message, options) {
-    if (options.priority === 'high') {
-        return true;
-    }
-    const buttons = 'button, [role="button"]';
-    const root = message?.jquery ? message[0] : message;
-    if (typeof root === 'string') {
-        return options.escapeHtml === false && /<button[\s>]|role=["']button["']/i.test(root);
-    }
-    return root instanceof Element && (root.matches(buttons) || root.querySelector(buttons) !== null);
-}
-
-function duplicateKey(type, title, message, options, high) {
-    // With preventDuplicates, toastr answers a repeat itself, and a caller may read that answer. A toast that never
-    // times out is a state that a caller updates, and two of them are not one.
-    if (high || typeof message !== 'string' || options.onclick || options.onShown || options.preventDuplicates || !(Number(options.timeOut) > 0)) {
-        return null;
-    }
-    return `${type}\u0000${title ?? ''}\u0000${message}`;
-}
-
 /** @returns {{ queue: FormQueue, entry: QueuedToast }|null} The message with this key that is shown or waits, in either form. */
 function findDuplicate(key) {
     for (const queue of allQueues) {
@@ -735,7 +696,6 @@ function moveToList(entry) {
     const { element } = entry;
     const queue = queues[NOTIFICATION_FORM];
     entry.timer?.stop();
-    entry.progress?.cancel();
     queue.shown = queue.shown.filter(other => other !== entry);
     queue.waiting = queue.waiting.filter(other => other !== entry);
     entry.state = LISTED;
@@ -947,45 +907,6 @@ function placeBanner(element) {
     updateToastPlacement({ jump: first });
 }
 
-/**
- * A class can hide a toast, as WI-Bulk-Mover's `toastClass = 'displayNone'` does to silence every toast during a bulk
- * move. A toast made held has an inline `display: none`, so the inline value is taken off while the class is read.
- */
-function isHiddenByClass(element) {
-    const inline = element.style.getPropertyValue('display');
-    const priority = element.style.getPropertyPriority('display');
-    element.style.removeProperty('display');
-    try {
-        return getComputedStyle(element).display === 'none';
-    } finally {
-        if (inline) {
-            element.style.setProperty('display', inline, priority);
-        }
-    }
-}
-
-// Timing
-
-function hasOwnValue(options, name) {
-    return options != null && options[name] !== undefined;
-}
-
-/**
- * A toast keeps the timing of the call. A banner leaves after `NOTIFICATION_TIMEOUT` whatever its kind is, and follows a
- * pointer that leaves it as GNOME Shell's does. A time that the call sets itself replaces these, and a global
- * `toastr.options.timeOut` is not the call's own.
- * @returns {{ timeOut: number, extendedTimeOut: number|undefined, persistent: boolean }}
- */
-function timingOf(form, optionsOverride, effective) {
-    if (form === TOAST_FORM) {
-        const timeOut = Number(effective.timeOut ?? DEFAULT_TIME_OUT);
-        return { timeOut, extendedTimeOut: Number(effective.extendedTimeOut ?? DEFAULT_EXTENDED_TIME_OUT), persistent: !(timeOut > 0) };
-    }
-    const timeOut = hasOwnValue(optionsOverride, 'timeOut') ? Number(optionsOverride.timeOut) : NOTIFICATION_TIMEOUT;
-    const extendedTimeOut = hasOwnValue(optionsOverride, 'extendedTimeOut') ? Number(optionsOverride.extendedTimeOut) : undefined;
-    return { timeOut, extendedTimeOut, persistent: !(timeOut > 0) };
-}
-
 // The close button
 
 /**
@@ -1034,91 +955,6 @@ function hideThroughToastr($toast, options) {
 function dismissThroughToastr($toast, options) {
     dismissed.add($toast[0]);
     hideThroughToastr($toast, options);
-}
-
-/**
- * Runs `after` once a press on a button of the message is over, so that the handler of the caller runs first, on a button
- * that is still enabled. The capture phase sees the click whether or not that handler stops it.
- * @param {HTMLElement} element
- * @param {(button: Element|null) => void} after Gets null for a press that is not on a button of the message.
- */
-function afterPress(element, after) {
-    element.addEventListener('click', (event) => {
-        const button = event.target instanceof Element ? event.target.closest(BUTTON_SELECTOR) : null;
-        const isMessageButton = button !== null && element.querySelector('.toast-message')?.contains(button);
-        setTimeout(() => after(isMessageButton ? button : null), 0);
-    }, true);
-}
-
-/**
- * Tapping a toast does nothing: its button and its close button are the only ways to act on it. toastr binds the tap
- * to dismiss when it creates the toast, before the form is known, and the app's listener adds the "Tap to close" hint
- * after that, so both are taken off once the toast is known to be a toast. The close button is the last part of a toast,
- * and toastr puts it first.
- *
- * A press on the button of a toast dismisses it, as libadwaita's `action_clicked_cb` does: the button runs its action
- * once, is disabled, and the toast goes. A toast that a caller made with `tapToDismiss: false` keeps its button and stays.
- * @param {any} $toast
- * @param {boolean} dismissesAfterAction
- * @param {Record<string, any>} options The options object that toastr's closures read.
- */
-function makeInertToTaps($toast, dismissesAfterAction, options) {
-    const element = $toast[0];
-    $toast.off('click');
-    element.classList.remove('interactable');
-    element.removeAttribute('title');
-    const close = [...element.children].find(child => child.classList.contains('toast-close-button'));
-    if (close) {
-        element.append(close);
-    }
-    if (dismissesAfterAction) {
-        afterPress(element, (button) => {
-            if (!button) {
-                return;
-            }
-            button.setAttribute('aria-disabled', 'true');
-            if (button instanceof HTMLButtonElement || button instanceof HTMLInputElement) {
-                button.disabled = true;
-            }
-            dismissThroughToastr($toast, options);
-        });
-    }
-}
-
-/**
- * Binds what a press on an in-app notification does. Its default action and its buttons end the message, as GNOME
- * Shell's do, except on a progress message, which its caller ends, and on one that the caller made with
- * `tapToDismiss: false`. An action shows something in the window, so the open list closes, also when the caller took the
- * message away itself, as a link that acts as a button does.
- * @param {QueuedToast} entry
- */
-function bindActions(entry) {
-    const { $toast, element, options } = entry;
-    let pressedInList = false;
-    const closeListIfGone = () => {
-        if (pressedInList && !notificationStore.has(element)) {
-            notificationStore.closeView();
-        }
-    };
-    bindCardClick($toast, {
-        options,
-        isLeaving: () => leaving.has(element),
-        isListed: () => entry.state === LISTED,
-        dismiss: () => {
-            entry.dismiss();
-            closeListIfGone();
-        },
-    });
-    element.addEventListener('click', ({ target }) => {
-        pressedInList = entry.state === LISTED && !(target instanceof Element && target.closest('.toast-close-button'));
-    }, true);
-    afterPress(element, (button) => {
-        const endsMessage = button !== null && options.tapToDismiss !== false && (!entry.persistent || entry.critical);
-        if (endsMessage && (entry.state !== LISTED || notificationStore.has(element))) {
-            entry.dismiss();
-        }
-        closeListIfGone();
-    });
 }
 
 // The wrapper
@@ -1197,13 +1033,23 @@ function toastEntry(type, key, effective, optionsOverride, high, { $toast, optio
         timeOut,
         extendedTimeOut,
         onShown: effective.onShown,
+        drawProgress: createProgressBar(element, options),
         dismiss: () => dismissThroughToastr($toast, options),
     };
     if (form === TOAST_FORM) {
-        makeInertToTaps($toast, effective.tapToDismiss !== false, options);
+        makeInertToTaps($toast, { staysAfterAction: effective.tapToDismiss === false, dismiss: entry.dismiss });
         watchToastButtons(element);
     } else {
-        bindActions(entry);
+        bindPresses($toast, {
+            options,
+            // `tapToDismiss: false` marks a message whose buttons work in place, as GNOME Shell's `resident` does.
+            endsWithButton: options.tapToDismiss !== false && (!persistent || critical),
+            isLeaving: () => leaving.has(element),
+            isListed: () => entry.state === LISTED,
+            isKept: () => notificationStore.has(element),
+            dismiss: entry.dismiss,
+            closeList: notificationStore.closeView,
+        });
         watchButtons(element);
         if (!persistent) {
             entry.timer = createBannerTimer($toast, {
@@ -1214,7 +1060,7 @@ function toastEntry(type, key, effective, optionsOverride, high, { $toast, optio
                     entry.expired = true;
                     hideThroughToastr($toast, options);
                 },
-                onRun: duration => drawProgress(entry, duration),
+                onRun: entry.drawProgress,
             });
         }
     }

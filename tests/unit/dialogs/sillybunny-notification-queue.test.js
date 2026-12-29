@@ -152,6 +152,14 @@ describe('the banner queue', () => {
         expect(banner()).toBe(next[0]);
     });
 
+    test('a progress message that is leaving holds no place', () => {
+        const progress = notice('info', 'Working', stays);
+        toastr.clear(progress);
+        expect(leavingOrGone(progress)).toBe(true);
+        const next = notice('error', 'Failed');
+        expect(banner()).toBe(next[0]);
+    });
+
     test('a critical message waits ahead of the others, then one of high priority, and always gets its turn', () => {
         const first = notice('error', 'First');
         const ordinary = notice('error', 'Ordinary');

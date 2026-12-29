@@ -54,6 +54,21 @@ test.describe('which form a message takes, and where it shows', () => {
         await expect(page.locator('#toast-container > .sb-form-notification.foo')).toHaveAttribute('role', 'status');
     });
 
+    test('a routine message with a title is a toast that shows its text alone, and a reader still finds the title', async ({ page }) => {
+        const saved = await fire(page, 'plain', 'success', 'The chat was saved', 'Chat saved');
+        expect(saved).toMatchObject({ form: 'toast', containerId: 'sb-toast-overlay', title: 'Chat saved' });
+        const toast = page.locator(TOAST_FORM_SELECTOR);
+        await expect(toast.locator('.toast-message')).toBeVisible();
+        await expect(toast.locator('.toast-title')).toBeHidden();
+        await toast.getByRole('button', { name: 'Dismiss' }).click();
+        await expect(toast).toHaveCount(0);
+
+        await fire(page, 'plain', 'success', '', 'Chat saved');
+        await expect(toast.locator('.toast-title')).toBeVisible();
+        const look = await toast.evaluate(node => ({ height: node.getBoundingClientRect().height, weight: getComputedStyle(node.querySelector('.toast-title')).fontWeight }));
+        expect(look, 'the title is drawn as the label of a toast').toEqual({ height: 46, weight: '700' });
+    });
+
     test('a click action, several buttons and several blocks make a notification, and one button keeps a toast', async ({ page }) => {
         expect(await fire(page, 'onclick')).toMatchObject({ form: 'notification' });
         expect(await fire(page, 'severalButtons')).toMatchObject({ form: 'notification' });
@@ -194,9 +209,9 @@ test.describe('taps on a message', () => {
 });
 
 test.describe('progress bars', () => {
-    for (const [form, title] of [['toast', ''], ['notification', 'Title']]) {
+    for (const [form, kind, title] of [['toast', 'info', ''], ['notification', 'warning', 'Title']]) {
         test(`the progress bar of a ${form} runs down while it shows`, async ({ page }) => {
-            await page.evaluate(([titleText]) => window.toastr.info('Saved', titleText, { progressBar: true, timeOut: 6000, extendedTimeOut: 6000 }), [title]);
+            await page.evaluate(([toastKind, titleText]) => window.toastr[toastKind]('Saved', titleText, { progressBar: true, timeOut: 6000, extendedTimeOut: 6000 }), [kind, title]);
             const bar = page.locator(`${form === 'toast' ? TOAST_FORM_SELECTOR : NOTIFICATION_FORM_SELECTOR} .toast-progress`);
             const width = () => bar.evaluate(node => node.getBoundingClientRect().width);
             await expect(bar).toHaveCount(1);

@@ -6,7 +6,7 @@
  * the start-up half of the notification centre: it keeps the live cards in a hidden element until the list is opened.
  */
 
-import { BUTTON_SELECTOR, hasAction, messageOf } from './sillybunny-toast-form.js';
+import { BUTTON_SELECTOR, afterPress, hasAction, messageOf } from './sillybunny-toast-form.js';
 import {
     MOTION_EASE_OUT_BACK,
     MOTION_EASE_OUT_QUAD,
@@ -123,7 +123,7 @@ export function watchButtons(element) {
 
 // The click
 
-export function hasSelectedText(element) {
+function hasSelectedText(element) {
     try {
         const selection = element.ownerDocument.defaultView?.getSelection?.();
         return Boolean(selection && !selection.isCollapsed && selection.toString().trim() !== ''
@@ -173,9 +173,9 @@ export function markClickable(element, options, { listed = false } = {}) {
  * `CARD_CLICK_DELAY`, so that a double click and a selection to copy the text do not count as a click. The action runs at
  * most once, and not on a card that is leaving.
  * @param {any} $toast
- * @param {{ options: Record<string, any>, dismiss: () => void, isLeaving: () => boolean, isListed?: () => boolean }} parts
+ * @param {{ options: Record<string, any>, dismiss: () => void, isLeaving: () => boolean, isListed: () => boolean }} parts
  */
-export function bindCardClick($toast, { options, dismiss, isLeaving, isListed = () => false }) {
+function bindCardClick($toast, { options, dismiss, isLeaving, isListed }) {
     const element = $toast[0];
     $toast.off('click');
     markClickable(element, options);
@@ -212,10 +212,49 @@ export function bindCardClick($toast, { options, dismiss, isLeaving, isListed = 
     });
 }
 
+/**
+ * Binds what a press on an in-app notification does. Its default action and its buttons end the message, as GNOME
+ * Shell's do. An action shows something in the window, so the open list closes, also when the caller took the message away
+ * itself, as a link that acts as a button does.
+ * @param {any} $toast
+ * @param {object} message
+ * @param {Record<string, any>} message.options The options object that toastr's closures read.
+ * @param {boolean} message.endsWithButton False for a message that its caller ends.
+ * @param {() => boolean} message.isLeaving
+ * @param {() => boolean} message.isListed The card is in the list, and not on a banner.
+ * @param {() => boolean} message.isKept The store still has the message.
+ * @param {() => void} message.dismiss
+ * @param {() => void} message.closeList
+ */
+export function bindPresses($toast, { options, endsWithButton, isLeaving, isListed, isKept, dismiss, closeList }) {
+    let pressedInList = false;
+    const closeListIfGone = () => {
+        if (pressedInList && !isKept()) {
+            closeList();
+        }
+    };
+    bindCardClick($toast, {
+        options,
+        isLeaving,
+        isListed,
+        dismiss: () => {
+            dismiss();
+            closeListIfGone();
+        },
+    });
+    $toast[0].addEventListener('click', ({ target }) => {
+        pressedInList = isListed() && !(target instanceof Element && target.closest('.toast-close-button'));
+    }, true);
+    afterPress($toast[0], (button) => {
+        if (button !== null && endsWithButton && (!isListed() || isKept())) {
+            dismiss();
+        }
+        closeListIfGone();
+    });
+}
+
 // The time of a banner
 
-/** How long a banner stays (GNOME Shell's `NOTIFICATION_TIMEOUT`). */
-export const NOTIFICATION_TIMEOUT = 4000;
 /** How soon a banner follows a pointer that leaves it (Shell's `HIDE_TIMEOUT`). */
 const LEFT_TIMEOUT = 200;
 /** The same for a banner that appeared under a resting pointer, and once more for a pointer that stays near (`LONGER_HIDE_TIMEOUT`). */

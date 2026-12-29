@@ -304,22 +304,27 @@ test.describe('Dismiss', () => {
         expect(look.colour, 'in the ink of the card').toBe(look.ink);
     });
 
-    test('dismisses on a click, and for /echo awaitDismissal without a timeout an error stays until it does', async ({ page }) => {
-        const result = await page.evaluate(async () => {
+    test('dismisses on a click, and /echo awaitDismissal goes on then for a critical error, and with the banner for an ordinary one', async ({ page }) => {
+        const run = command => page.evaluate(async (text) => {
             const { executeSlashCommandsWithOptions } = await import('/scripts/slash-commands.js');
-            let resolved = false;
-            const pending = executeSlashCommandsWithOptions('/echo severity=error title=Failed awaitDismissal=true A message that waits', { handleParserErrors: false }).then(() => {
-                resolved = true;
+            window.__echoResolved = false;
+            window.__echoPending = executeSlashCommandsWithOptions(text, { handleParserErrors: false }).then(() => {
+                window.__echoResolved = true;
             });
-            window.__echoPending = pending;
-            await new Promise(resolve => setTimeout(resolve, 5600));
-            return { stillThere: document.querySelectorAll('#toast-container > .sb-form-notification').length, resolved };
-        });
-        expect(result.stillThere, 'an error without a timeout stays past 5 seconds').toBe(1);
-        expect(result.resolved).toBe(false);
+        }, command);
+        const resolved = () => page.evaluate(() => window.__echoResolved);
+
+        await run('/echo severity=error title=Failed timeout=0 awaitDismissal=true A message that waits');
+        await expect(notificationBoxes(page)).toBeVisible();
+        await page.waitForTimeout(5000);
+        expect(await resolved(), 'a critical error waits for the user').toBe(false);
         await notificationBoxes(page).getByRole('button', { name: 'Dismiss', exact: true }).click();
-        await page.evaluate(() => window.__echoPending);
-        await expect(notificationBoxes(page)).toHaveCount(0, { timeout: 3000 });
+        await expect.poll(resolved).toBe(true);
+        await expect(notificationBoxes(page)).toHaveCount(0);
+
+        await run('/echo severity=error title=Failed awaitDismissal=true A message that passes');
+        await expect(notificationBoxes(page)).toBeVisible();
+        await expect.poll(resolved, { message: 'the script does not wait for the notification centre', timeout: 8000 }).toBe(true);
     });
 });
 
@@ -867,19 +872,21 @@ test.describe('the motion', () => {
         expect(afterGoing.moving, 'the one behind it closes the gap').toBe(1);
     });
 
-    test('three show at once, a fourth waits and shows when one is dismissed, newest nearest the edge', async ({ page }) => {
+    test('one shows at a time, two wait, and a fourth goes straight into the list', async ({ page }) => {
+        const queue = () => page.evaluate(async () => {
+            const { getNotificationQueue, notificationStore } = await import('/scripts/sillybunny-toast-motion.js');
+            const titles = nodes => nodes.map(node => node.querySelector('.toast-title').textContent);
+            const { shown, waiting } = getNotificationQueue();
+            return { shown: titles(shown), waiting: titles(waiting), listed: titles(notificationStore.entries.map(({ entry }) => entry.element)) };
+        });
         await page.evaluate(() => {
-            for (const name of ['One', 'Two', 'Three', 'Four']) window.toastr.info(`${name} text`, name, { timeOut: 60000, extendedTimeOut: 60000 });
+            for (const name of ['One', 'Two', 'Three', 'Four']) window.toastr.error(`${name} text`, name, { timeOut: 60000 });
         });
         await settled(page);
-        const onScreen = () => page.evaluate(() => [...document.querySelectorAll('#toast-container > .sb-form-notification')]
-            .filter(node => node.style.display !== 'none' && !node.classList.contains('sb-toast-leaving'))
-            .map(node => ({ title: node.querySelector('.toast-title').textContent, top: node.getBoundingClientRect().top })));
-        const before = await onScreen();
-        expect(before.map(entry => entry.title), 'three on screen, the newest first at a top position').toEqual(['Three', 'Two', 'One']);
-        expect(before.map(entry => entry.top)).toEqual([...before.map(entry => entry.top)].sort((a, b) => a - b));
-        await notificationBoxes(page).filter({ hasText: 'Three text' }).getByRole('button', { name: 'Dismiss', exact: true }).click();
-        await expect.poll(async () => (await onScreen()).map(entry => entry.title), { message: 'the fourth shows when one is dismissed' }).toEqual(['Four', 'Two', 'One']);
+        expect(await queue()).toEqual({ shown: ['One'], waiting: ['Two', 'Three'], listed: ['Four'] });
+        await expect(notificationBoxes(page).filter({ visible: true })).toHaveCount(1);
+        await notificationBoxes(page).filter({ hasText: 'One text' }).getByRole('button', { name: 'Dismiss', exact: true }).click();
+        await expect.poll(queue, { message: 'the next one shows when the banner has gone' }).toEqual({ shown: ['Two'], waiting: ['Three'], listed: ['Four'] });
     });
 });
 

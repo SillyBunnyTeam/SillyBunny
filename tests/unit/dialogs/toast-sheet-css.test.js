@@ -292,7 +292,7 @@ describe('the toast layer', () => {
     });
 
     test('the label is bold and may shrink, and the one button sits at the end of it', () => {
-        const label = ruleOf(themeCss, `${TOAST} > .toast-message`);
+        const label = ruleOf(themeCss, `${TOAST} > :is(.toast-message, .toast-title:not([hidden]))`);
         expect(label).toContain('font-weight: 700');
         expect(label).toContain('min-width: 0');
         expect(label).toContain('flex: 1 1 auto');
