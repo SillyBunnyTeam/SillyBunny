@@ -55,7 +55,11 @@ async function updateBlockedStatus(status) {
     }
 }
 
-export async function checkAndroidAppGate(git, { ref, branch }) {
+/**
+ * Compares the installed app with the one that a commit needs, and changes nothing.
+ * @returns {Promise<{ blocked: boolean, commit?: string|null, required?: number|null, installed?: number, reason?: string|null }>}
+ */
+export async function inspectAndroidAppGate(git, { ref }) {
     if (!isAndroidApp()) {
         return { blocked: false };
     }
@@ -121,7 +125,17 @@ export async function checkAndroidAppGate(git, { ref, branch }) {
         }
     }
 
-    if (!reason) {
+    return { blocked: Boolean(reason), commit, required, installed, reason };
+}
+
+/** Compares the versions for an update that is about to run, and tells the app when it blocks the update. */
+export async function checkAndroidAppGate(git, { ref, branch }) {
+    const { blocked, commit, required, installed, reason } = await inspectAndroidAppGate(git, { ref });
+    if (!isAndroidApp()) {
+        return { blocked };
+    }
+
+    if (!blocked) {
         await updateBlockedStatus(null);
         return { blocked: false, commit };
     }

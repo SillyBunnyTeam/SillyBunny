@@ -644,6 +644,12 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
         refs.statusRows.push(stat);
     }
 
+    /** The switch is for copies that update through Git. The server knows that without Git and the network, which the status needs. */
+    async function refreshUpdateCheckRow() {
+        const { installType } = await requestServerAdmin('/api/server-admin/install-type');
+        getServerAdminRefs().updateCheckRow.row.hidden = installType !== 'git';
+    }
+
     /** Puts a note at the top of the page for each risk that the administrator's settings leave open. */
     async function refreshSecurityNotes() {
         const refs = getServerAdminRefs();
@@ -798,7 +804,6 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
         refs.updateButton.dataset.sbCanUpdate = String(Boolean(updateMode));
         refs.updateButton.dataset.sbUpdateMode = updateMode;
         refs.updateButton.hidden = !isGitInstall;
-        refs.updateCheckRow.row.hidden = !isGitInstall;
         getServerButtonLabel(refs.refreshButton).textContent = isGitInstall ? 'Check for Updates' : 'Refresh Status';
 
         // SillyBunny: Docker and non-Git copies have no in-app updater; the note explains how they update instead.
@@ -1051,6 +1056,7 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
 
         if (!thumbnailsOnly) {
             void refreshSecurityNotes().catch(error => console.warn('Could not read the security risks of the server:', error));
+            void refreshUpdateCheckRow().catch(error => console.warn('Could not read how this copy was installed:', error));
         }
         const statusPromise = thumbnailsOnly ? null : requestServerAdmin('/api/server-admin/status');
         const configPromise = shouldLoadConfig ? requestServerAdmin('/api/server-admin/config/get') : null;
@@ -1646,7 +1652,6 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
             checked: isUpdateCheckOn(),
             onChange: setUpdateCheckOn,
         });
-        // The status decides whether this copy updates through Git, and it answers administrators only.
         updateCheckRow.row.hidden = true;
         const refreshButton = createServerButtonRow('Check for Updates', 'check-for-updates', () => refreshServerAdminPanel());
         const updateButton = createServerButtonRow('Update & Restart', 'update-restart', handleServerAdminUpdate);

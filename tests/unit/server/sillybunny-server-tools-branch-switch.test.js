@@ -51,6 +51,7 @@ async function mountServerTools({ switchBranchResponse, respond, clearCache = fa
             });
         }
         if (url === '/api/server-admin/update') return jsonResponse({ updated: true });
+        if (url === '/api/server-admin/install-type') return jsonResponse({ installType: 'git' });
         if (url === '/api/server-admin/branches') {
             return jsonResponse({ branches: ['staging', 'release'] });
         }
@@ -256,9 +257,12 @@ describe('the switch of the daily update check', () => {
         expect(updateCheck.setUpdateCheckOn).toHaveBeenCalledWith(!updateCheckOn);
     });
 
-    test('is not there for a copy that does not update through Git', async () => {
-        await mountServerTools({ respond: url => (url === '/api/server-admin/status' ? jsonResponse({ installType: 'docker', repository: {} }) : null) });
-        expect(row().hidden).toBe(true);
+    test.each([['git', true], ['docker', false], ['unsupported', false]])('shows by how a %s copy was installed, also when the status cannot be read', async (installType, isShown) => {
+        await mountServerTools({ respond: (url) => {
+            if (url === '/api/server-admin/status') return jsonResponse({ error: 'offline' }, 500);
+            return url === '/api/server-admin/install-type' ? jsonResponse({ installType }) : null;
+        } });
+        expect(row().hidden).toBe(!isShown);
     });
 });
 

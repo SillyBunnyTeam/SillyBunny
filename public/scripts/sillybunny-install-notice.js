@@ -6,11 +6,9 @@ import { isAdmin } from './user.js';
 import { accountStorage } from './util/AccountStorage.js';
 
 export const INSTALL_NOTICE_STORAGE_KEY = 'sillybunny_install_notice';
-/** The day of the last check, and the commit that the user was told of. */
-const UPDATE_CHECK_STORAGE_KEY = 'sillybunny_update_check';
 const UPDATE_CHECK_OFF_KEY = 'sillybunny_update_check_off';
-/** How often an open page looks whether a new day has begun. */
-const DAY_CHECK_INTERVAL_MS = 60 * 60 * 1000;
+/** How often an open page asks the server, which knows whether a new day has begun. */
+const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
  * Shows admins a once-a-day notice when this copy is neither a Git checkout nor Docker.
@@ -74,15 +72,6 @@ export function setUpdateCheckOn(isOn) {
     }
 }
 
-function readLastCheck(storage) {
-    try {
-        const { day = '', commit = '' } = JSON.parse(storage.getItem(UPDATE_CHECK_STORAGE_KEY)) ?? {};
-        return { day, commit };
-    } catch {
-        return { day: '', commit: '' };
-    }
-}
-
 /** @param {{ changes: number, version: string }} update */
 function notifyUpdate({ changes, version }) {
     const text = changes === 1
@@ -92,8 +81,8 @@ function notifyUpdate({ changes, version }) {
 }
 
 /**
- * Asks the server, for administrators and at most once a day, whether GitHub has an update, and tells the user of each update once.
- * A check that fails leaves the day open, so the next one tries again.
+ * Asks the server, for administrators, whether there is an update to install. The server looks once a day, for all pages and
+ * administrators together, and names each update to an administrator once.
  * @param {object} [deps] Overrides for tests.
  * @returns {Promise<boolean>} True when the user was told.
  */
@@ -103,24 +92,16 @@ export async function doUpdateCheck({
     fetchImpl = globalThis.fetch,
     getHeaders = getRequestHeaders,
     notify = notifyUpdate,
-    now = new Date(),
 } = {}) {
-    const last = readLastCheck(storage);
-    const day = now.toDateString();
-    if (!checkAdmin() || !isUpdateCheckOn(storage) || last.day === day) {
+    if (!checkAdmin() || !isUpdateCheckOn(storage)) {
         return false;
     }
     const response = await fetchImpl('/api/server-admin/available-update', { method: 'POST', headers: getHeaders(), body: '{}' }).catch(() => null);
-    if (!response?.ok) {
-        return false;
-    }
-    const { update } = await response.json();
-    const isNews = Boolean(update) && update.commit !== last.commit;
-    storage.setItem(UPDATE_CHECK_STORAGE_KEY, JSON.stringify({ day, commit: update?.commit ?? last.commit }));
-    if (isNews) {
+    const { update = null } = response?.ok ? await response.json() : {};
+    if (update) {
         notify(update);
     }
-    return isNews;
+    return Boolean(update);
 }
 
 /**
@@ -131,6 +112,6 @@ export function initInstallNotice() {
     eventSource.once(event_types.APP_READY, () => {
         void doInstallNoticeCheck().catch(error => console.debug('[SillyBunny] Install notice check failed.', error));
         checkForUpdate();
-        setInterval(checkForUpdate, DAY_CHECK_INTERVAL_MS);
+        setInterval(checkForUpdate, UPDATE_CHECK_INTERVAL_MS);
     });
 }

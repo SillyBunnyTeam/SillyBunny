@@ -6,8 +6,8 @@ import { spawn } from 'node:child_process';
 import { sync as commandExistsSync } from 'command-exists';
 import { simpleGit } from 'simple-git';
 
-import { ANDROID_APP_UPDATE_REQUIRED, checkAndroidAppGate, getAndroidAppGitOptions, isAndroidApp } from './android-app-gate.js';
-import { hasOwnGitCheckout } from './install-type.js';
+import { ANDROID_APP_UPDATE_REQUIRED, checkAndroidAppGate, getAndroidAppGitOptions, inspectAndroidAppGate, isAndroidApp } from './android-app-gate.js';
+import { getInstallType, hasOwnGitCheckout, INSTALL_TYPE } from './install-type.js';
 import { getNpmCommand } from './npm-launcher.js';
 import { isBunRuntime, isNativeTermuxEnvironment } from './runtime.js';
 import { createAutoStash } from './server-admin-auto-stash.js';
@@ -23,6 +23,7 @@ import {
 } from './server-admin-git.js';
 import { parseOptionalBoolean } from './server-admin-input.js';
 import { serverDirectory } from './server-directory.js';
+import { takeUpdateNews } from './sillybunny-update-check.js';
 import { requireAdminMiddleware } from './users.js';
 import { getConfigValue, getVersion } from './util.js';
 
@@ -334,12 +335,13 @@ export async function getRepositoryStatus() {
 const UPDATE_CHECK_TIMEOUT_MS = 30_000;
 
 /**
- * Looks for an update that this checkout can fast-forward to, and leaves the working tree alone.
- * @returns {Promise<{ commit: string, changes: number, version: string }|null>} `version` is empty when it is the installed one. Null
- *     without an update, and for a copy that does not update through Git.
+ * Looks for an update that the Update button can install now, and leaves the working tree alone. What blocks an update stands on
+ * the Server page.
+ * @param {{ isFetchDue: boolean }} options Without a fetch it looks at what the last one brought.
+ * @returns {Promise<import('./sillybunny-update-check.js').AvailableUpdate|null>} `version` is empty when it is the installed one.
  */
-async function getAvailableUpdate() {
-    if (!commandExistsSync('git')) {
+async function getAvailableUpdate({ isFetchDue }) {
+    if (getInstallType() !== INSTALL_TYPE.GIT || !commandExistsSync('git')) {
         return null;
     }
     const git = simpleGit({ baseDir: serverDirectory, ...GIT_OPTIONS, timeout: { block: UPDATE_CHECK_TIMEOUT_MS } });
@@ -350,9 +352,17 @@ async function getAvailableUpdate() {
     if (!trackingBranch) {
         return null;
     }
-    await git.fetch();
+    if (isFetchDue) {
+        await git.fetch();
+    }
     const [ahead, behind] = (await git.raw(['rev-list', '--left-right', '--count', `HEAD...${trackingBranch}`])).trim().split(/\s+/).map(Number);
     if (ahead > 0 || !(behind > 0)) {
+        return null;
+    }
+    // An update puts the files back that the launchers rewrite, so they block nothing.
+    const { files } = await git.status();
+    const isBlockedByChanges = files.length > 0 && !getGeneratedInstallChangePaths(files).length && !getConfigValue('autoStashBeforePull', false, 'boolean');
+    if (isBlockedByChanges || (await inspectAndroidAppGate(git, { ref: trackingBranch })).blocked) {
         return null;
     }
     const [commit, version] = await Promise.all([
@@ -437,10 +447,10 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
         scheduleRestart(response, options);
     };
 
-    // The page of an administrator asks once a day. It asks again later when a git task runs or GitHub cannot be reached.
-    router.post('/available-update', requireAdminMiddleware, exclusiveGitRun(async (_request, response) => {
+    // Each open page of an administrator asks about once an hour. The server asks GitHub once a day.
+    router.post('/available-update', requireAdminMiddleware, exclusiveGitRun(async (request, response) => {
         try {
-            response.json({ update: await getAvailableUpdate() });
+            response.json({ update: await takeUpdateNews(request.user.profile.handle, getAvailableUpdate) });
         } catch (error) {
             console.warn('Could not look for a SillyBunny update:', error.message);
             response.sendStatus(502);

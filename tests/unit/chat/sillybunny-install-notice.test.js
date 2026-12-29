@@ -72,11 +72,9 @@ describe('non-Git install notice', () => {
 });
 
 describe('the daily update check', () => {
-    const today = new Date('2026-10-04T12:00:00Z');
-    const tomorrow = new Date('2026-10-05T12:00:00Z');
     const UPDATE = { commit: 'aaa', changes: 12, version: '2.1.0' };
     const answer = (update, ok = true) => jest.fn(async () => ({ ok, json: async () => ({ update }) }));
-    const check = (storage, fetchImpl, overrides = {}) => doUpdateCheck({ storage, fetchImpl, checkAdmin: () => true, getHeaders: () => ({}), now: today, ...overrides });
+    const check = (storage, fetchImpl, overrides = {}) => doUpdateCheck({ storage, fetchImpl, checkAdmin: () => true, getHeaders: () => ({}), ...overrides });
     const info = jest.fn();
 
     afterEach(() => {
@@ -99,20 +97,17 @@ describe('the daily update check', () => {
         expect(openShellTarget).toHaveBeenCalledWith('server');
     });
 
-    test('asks once a day, and tells of each update once', async () => {
-        const storage = createStorage();
+    test('leaves the day to the server, which all tabs and administrators share, and writes nothing into the settings', async () => {
+        const storage = { ...createStorage(), setItem: jest.fn() };
         const notify = jest.fn();
-        const fetchImpl = answer(UPDATE);
+        const fetchImpl = jest.fn()
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ update: UPDATE }) })
+            .mockResolvedValue({ ok: true, json: async () => ({ update: null }) });
         await check(storage, fetchImpl, { notify });
         await check(storage, fetchImpl, { notify });
-        expect(fetchImpl).toHaveBeenCalledTimes(1);
-
-        await check(storage, fetchImpl, { notify, now: tomorrow });
         expect(fetchImpl).toHaveBeenCalledTimes(2);
         expect(notify).toHaveBeenCalledTimes(1);
-
-        await check(storage, answer({ ...UPDATE, commit: 'bbb' }), { notify, now: new Date('2026-10-06T12:00:00Z') });
-        expect(notify).toHaveBeenCalledTimes(2);
+        expect(storage.setItem).not.toHaveBeenCalled();
     });
 
     test('says nothing without an update', async () => {
@@ -128,13 +123,10 @@ describe('the daily update check', () => {
         expect(fetchImpl).not.toHaveBeenCalled();
     });
 
-    test('asks again on the same day after a check that failed', async () => {
-        const storage = createStorage();
+    test('says nothing when the check fails', async () => {
         const notify = jest.fn();
-        await check(storage, answer(UPDATE, false), { notify });
-        await check(storage, jest.fn(async () => { throw new Error('offline'); }), { notify });
+        await check(createStorage(), answer(UPDATE, false), { notify });
+        await check(createStorage(), jest.fn(async () => { throw new Error('offline'); }), { notify });
         expect(notify).not.toHaveBeenCalled();
-        await check(storage, answer(UPDATE), { notify });
-        expect(notify).toHaveBeenCalledTimes(1);
     });
 });
