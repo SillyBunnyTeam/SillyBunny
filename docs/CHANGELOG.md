@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.0.1
+
+### Fixed
+
+TODO(copy)
+
 ## v2.0.0: A Brand New Libadwaita Look
 
 After months of work, we're proud to release SillyBunny v2.0.0! v2.0.0 is our largest update yet. It completely overhauls the whole user interface and user experience to a new Libadwaita design language, adds a dedicated Android APK (no more Termux!), replaces ZIP installs with guided installers, and introduces our Reisen and Tewi bundled assistants, built with a SillyBunny lorebook and knowledge.
