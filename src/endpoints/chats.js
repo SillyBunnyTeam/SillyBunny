@@ -2509,6 +2509,10 @@ router.post('/group/info', async (request, response) => {
         if (loadResult.status === 'corrupt' && loadResult.data === null) {
             return response.status(422).send({ error: 'unsafe_chat_file' });
         }
+        // SillyBunny: this read restored the file, so the load that follows has nothing left to say.
+        if (loadResult.status === 'ok' && loadResult.recovered) {
+            response.set(CHAT_RECOVERED_HEADER, 'true');
+        }
 
         const chatInfo = await getListableGroupChatInfo(chatFilePath, id);
         return response.send(chatInfo);

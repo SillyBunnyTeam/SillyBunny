@@ -55,6 +55,7 @@ import {
 } from './sillybunny-motion.js';
 import { createPresetApiSyncLifecycle } from './preset-api-sync-lifecycle/index.js';
 import { fetchWithCsrfRetry } from './csrf-token-refresh.js';
+import { noteServerAnswer } from './sillybunny-request-errors.js';
 import {
     CONVERSATION_UNREAD_CHANGED_EVENT,
     CONVERSATION_UNREAD_DATASET,
@@ -3966,6 +3967,7 @@ async function fetchGroupChatFiles(chatContext) {
                     headers: getRequestHeadersFromContext(chatContext.context),
                     body: JSON.stringify({ id: chatId }),
                 }), { refreshCsrfToken });
+                noteServerAnswer(response, chatId);
 
                 if (!response.ok) {
                     if (response.status === 404) {

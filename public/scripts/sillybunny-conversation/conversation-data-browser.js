@@ -13,15 +13,27 @@ const RELOAD_FLAG = 'sb_conversation_reloaded_after_migration';
 const TOAST_OPTIONS = Object.freeze({ escapeHtml: true });
 const LEGACY_STORE_PARTS = ['characters', 'groups', 'reminders', 'legacyThreadPersonaAssignments'];
 
+/** The name that the user knows a chat by. The first chat is "Main" in every conversation, so it goes by its conversation's name. */
+async function nameOfChat({ id, chatId }, characters) {
+    const view = conversationData.get(id);
+    const name = view?.chats.find(chat => chat.id === chatId)?.name;
+    if (!view || (name && name !== 'Main')) {
+        return name ?? '';
+    }
+    const { resolveConversationName } = await import('./conversation-list-model.js');
+    const memberNames = view.characters.map(avatar => characters.find(character => character.avatar === avatar)?.name).filter(Boolean);
+    return resolveConversationName({ name: view.name, isGroup: view.kind === 'group', memberNames, characterName: memberNames[0] });
+}
+
 export async function fetchJson(path, body, { keepalive = false } = {}) {
     // Snapshot the body before awaiting dynamic imports so in-place mutations cannot alter the request payload.
     const text = JSON.stringify(body ?? {});
     // Loaded when the first request goes out, so that this module can be imported before the page's own modules are.
-    const [{ getRequestHeaders }, { compressRequest }, { noteServerAnswer }] = await Promise.all([import('../../script.js'), import('../request-compression.js'), import('../sillybunny-request-errors.js')]);
+    const [{ characters, getRequestHeaders }, { compressRequest }, { noteServerAnswer }] = await Promise.all([import('../../script.js'), import('../request-compression.js'), import('../sillybunny-request-errors.js')]);
     const init = { method: 'POST', headers: getRequestHeaders(), body: text, cache: 'no-cache' };
     const request = keepalive && text.length < KEEPALIVE_MAX_CHARACTERS ? { ...init, keepalive: true } : await compressRequest(init);
     const response = await fetch(`${API_PREFIX}${path}`, request);
-    noteServerAnswer(response);
+    noteServerAnswer(response, response.headers.get('X-Chat-Recovered') ? await nameOfChat(body, characters) : '');
     const json = await response.json().catch(() => null);
     return { status: response.status, json };
 }

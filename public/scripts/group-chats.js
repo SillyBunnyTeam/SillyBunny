@@ -818,6 +818,7 @@ async function groupChatExists(chatId) {
             headers: getRequestHeaders(),
             body: JSON.stringify({ id: chatId }),
         }), { refreshCsrfToken });
+        noteServerAnswer(response, chatId); // SillyBunny: this check restores a damaged chat before the group loads it.
 
         if (response.ok) {
             return 'present';
@@ -4485,6 +4486,7 @@ export async function getGroupPastChats(groupId) {
                 headers: getRequestHeaders(),
                 body: JSON.stringify({ id: chatId }),
             });
+            noteServerAnswer(response, chatId); // SillyBunny: as in groupChatExists().
             if (response.ok) {
                 const data = await response.json();
                 chats.push(data);

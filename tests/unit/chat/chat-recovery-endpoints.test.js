@@ -120,6 +120,17 @@ describe('chat recovery endpoint fallbacks', () => {
         expect((await next.json()).at(-1)).toMatchObject({ mes: 'saved text' });
     });
 
+    test('says that a chat of a group came from its recovery copy when its information is what restored it', async () => {
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const target = createGroupChatTarget({ groupChatsDirectory: directories.groupChats, backupDirectory: directories.backups, filename: 'Old day.jsonl' });
+        writeLatestChatSnapshot(target, createChatPayload('slug', 'saved text').map(record => JSON.stringify(record)).join('\n'));
+        fs.writeFileSync(target.activePath, 'half a li');
+
+        expect((await postJson('/api/chats/group/info', { id: 'Old day' })).headers.get('X-Chat-Recovered')).toBe('true');
+        expect((await postJson('/api/chats/group/info', { id: 'Old day' })).headers.get('X-Chat-Recovered')).toBeNull();
+        expect((await postJson('/api/chats/group/get', { id: 'Old day' })).headers.get('X-Chat-Recovered')).toBeNull();
+    });
+
     test('creates a new character chat through the normal save route', async () => {
         const owner = 'Test Card';
         const fileName = 'New Character.jsonl';

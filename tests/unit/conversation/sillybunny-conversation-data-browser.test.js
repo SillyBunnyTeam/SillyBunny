@@ -7,7 +7,10 @@ const requests = [];
 const answers = new Map();
 
 const noteServerAnswer = jest.fn();
-await jest.unstable_mockModule('../../../public/script.js', () => ({ getRequestHeaders: () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': 'token' }) }));
+await jest.unstable_mockModule('../../../public/script.js', () => ({
+    characters: [{ avatar: 'Nova.png', name: 'Nova' }, { avatar: 'Orion.png', name: 'Orion' }],
+    getRequestHeaders: () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': 'token' }),
+}));
 await jest.unstable_mockModule('../../../public/scripts/request-compression.js', () => ({ compressRequest }));
 await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({ download }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-request-errors.js', () => ({ noteServerAnswer }));
@@ -99,6 +102,28 @@ describe('the download of a chat', () => {
         await expect(downloadConversationChat({ conversationId: 'conv_1_direct01', chatId: 'gone' })).rejects.toMatchObject({ code: 'not_found', status: 404 });
 
         expect(download).not.toHaveBeenCalled();
+    });
+});
+
+describe('what an answer says beside its body', () => {
+    const conversation = overrides => ({ id: 'conv_1_direct01', kind: 'direct', personaId: 'user.png', name: '', characters: ['Nova.png'], extras: [], activeChatId: 'main', chats: [{ id: 'main', name: 'Main' }, { id: 'second', name: 'Trip' }], ...overrides });
+
+    test.each([
+        ['the first chat of a character goes by the character', {}, 'main', 'Nova'],
+        ['the first chat of a group goes by its members', { kind: 'group', characters: ['Nova.png', 'Orion.png'] }, 'main', 'Nova, Orion'],
+        ['the first chat of a named group goes by that name', { kind: 'group', name: 'Crew', characters: ['Nova.png', 'Orion.png'] }, 'main', 'Crew'],
+        ['another chat goes by its own name', {}, 'second', 'Trip'],
+    ])('names the chat of the message: %s', async (_name, overrides, chatId, expected) => {
+        respond('/list', { json: { conversations: [conversation(overrides)] } });
+        await conversationData.start();
+        await conversationData.refresh();
+        noteServerAnswer.mockClear();
+
+        respond('/chat/get', { headers: { 'x-chat-recovered': 'true' } });
+
+        await fetchJson('/chat/get', { id: 'conv_1_direct01', chatId });
+
+        expect(noteServerAnswer.mock.calls.at(-1)[1]).toBe(expected);
     });
 });
 
