@@ -37,6 +37,7 @@ export function getShortcuts() {
         { keys: ['Mod', 'F'], scope: 'general', label: t`Search` },
         { keys: ['Mod', 'M'], scope: 'general', label: t`Switch Mode` },
         { keys: ['Mod', 'J'], scope: 'general', label: t`Quick Switcher` },
+        { keys: ['Mod', 'Shift', 'M'], scope: 'general', label: t`Notifications` },
 
         { keys: ['Mod', 'S'], scope: 'editors', label: t`Save` },
         { keys: ['Mod', 'F'], scope: 'editors', label: t`Find in List` },

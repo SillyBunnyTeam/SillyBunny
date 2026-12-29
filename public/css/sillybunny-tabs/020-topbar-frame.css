@@ -142,8 +142,8 @@ body.sb-topbar-compact #sb-topbar-stack {
 /* Three tracks: the two groups never shrink below what their controls need (min-content), the
    title takes what they leave and the rest is shared equally, so the title sits on the window's
    centre while it fits and truncates when it does not. The groups themselves are fitted by
-   fitTopbar() in sillybunny-tabs.js, which hides the title and then drops the labels before
-   the tracks could run out. */
+   fitTopbar() in sillybunny-tabs.js, which drops the labels and then turns the title into a
+   button with a bell before the tracks could run out. */
 #sb-topbar-inner {
     width: 100%;
     display: grid;
@@ -151,14 +151,6 @@ body.sb-topbar-compact #sb-topbar-stack {
     align-items: center;
     gap: var(--sb-topbar-inline-gap);
     min-width: 0;
-}
-
-:root[data-sb-topbar-title='hidden'] #sb-topbar-inner {
-    grid-template-columns: minmax(min-content, 1fr) minmax(min-content, 1fr);
-}
-
-:root[data-sb-topbar-title='hidden'] .sb-topbar-brand {
-    display: none;
 }
 
 .sb-topbar-group {
@@ -205,10 +197,12 @@ body.sb-topbar-compact #sb-topbar-stack {
 }
 
 .sb-topbar-brand {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
     justify-self: center;
+    gap: 3px;
     min-width: 0;
     max-width: 100%;
     overflow: hidden;

@@ -11,8 +11,8 @@ function settle(result, onResolved) {
 }
 
 /**
- * Drag-to-close for bottom sheets (AdwDialog bottom sheet): the sheet follows the finger and
- * either closes or springs back.
+ * Drag-to-close for bottom sheets (AdwDialog bottom sheet) and for a panel that hangs from the top of the window: the
+ * surface follows the finger and either closes or springs back.
  * @param {object} options
  * @param {HTMLElement} options.surface
  * @param {HTMLElement|null} [options.scrim]
@@ -21,13 +21,16 @@ function settle(result, onResolved) {
  *     drags that start on a control are always ignored, except on the handle.
  * @param {'transform'|'translate'} [options.property] The property that carries the drag offset. A surface whose
  *     `transform` belongs to someone else (Popper writes one inline) uses `translate`, which composes with it.
+ * @param {'bottom'|'top'} [options.edge] The edge of the window that the surface leaves through.
  * @param {() => boolean} options.isActive
- * @param {(offset: number) => boolean|Promise<boolean>} options.requestClose
+ * @param {(offset: number) => boolean|Promise<boolean>} options.requestClose `offset` is how far the drag has moved the surface, in px.
  * @returns {() => void} Unbinds the listeners.
  */
-export function bindSheetGestures({ surface, scrim = null, targets, startSelector = null, property = 'transform', isActive, requestClose }) {
+export function bindSheetGestures({ surface, scrim = null, targets, startSelector = null, property = 'transform', edge = 'bottom', isActive, requestClose }) {
     let drag = null;
-    const offsetValue = offset => (property === 'translate' ? `0 ${offset}px` : `translateY(${offset}px)`);
+    // Offsets and velocities are positive towards the edge that the surface leaves through.
+    const direction = edge === 'top' ? -1 : 1;
+    const offsetValue = offset => (property === 'translate' ? `0 ${offset * direction}px` : `translateY(${offset * direction}px)`);
     const restValue = property === 'translate' ? '0 0' : 'none';
 
     function reset() {
@@ -73,9 +76,9 @@ export function bindSheetGestures({ surface, scrim = null, targets, startSelecto
     }
 
     function track(event) {
-        const offset = Math.max(0, event.clientY - drag.startY);
+        const offset = Math.max(0, (event.clientY - drag.startY) * direction);
         const elapsed = event.timeStamp - drag.lastTime;
-        if (elapsed > 0) drag.velocity = (event.clientY - drag.lastY) / elapsed;
+        if (elapsed > 0) drag.velocity = (event.clientY - drag.lastY) * direction / elapsed;
         drag.lastY = event.clientY;
         drag.lastTime = event.timeStamp;
         drag.offset = offset;

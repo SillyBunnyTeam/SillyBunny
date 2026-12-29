@@ -37,7 +37,7 @@ describe('Keyboard shortcut registry', () => {
     });
 
     test('lists the shell shortcuts of General', () => {
-        expect(keysOf('general')).toEqual(['Mod+?', 'F1', 'F10', 'F6', 'Shift+F6', 'Mod+O', 'Mod+U', 'Mod+I', 'Mod+P', 'Mod+F', 'Mod+M', 'Mod+J']);
+        expect(keysOf('general')).toEqual(['Mod+?', 'F1', 'F10', 'F6', 'Shift+F6', 'Mod+O', 'Mod+U', 'Mod+I', 'Mod+P', 'Mod+F', 'Mod+M', 'Mod+J', 'Mod+Shift+M']);
     });
 
     test('lists the save and find shortcuts that editors and lists handle', () => {

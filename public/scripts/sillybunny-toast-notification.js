@@ -431,7 +431,9 @@ const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
 /**
  * @typedef {object} NotificationView The open list.
  * @property {(record: NotificationRecord) => void} arrive A card has come into the list.
- * @property {(element: HTMLElement, remove: () => void) => void} leave A card goes; `remove` takes it out of the page.
+ * @property {(element: HTMLElement, remove: () => void, options?: { animate?: boolean }) => void} leave A card goes; `remove` takes
+ *     it out of the page. The oldest entry of a full list goes without motion, because it is out of sight and the check would lay
+ *     out the page for each message.
  * @property {() => void} close
  */
 
@@ -474,6 +476,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
      */
     let panel = null;
     let list = null;
+    let isTrimming = false;
 
     const find = element => records.find(record => record.entry.element === element);
     const listed = () => records.filter(record => record.listed);
@@ -559,7 +562,9 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
             } else {
                 placeInOrder(record);
             }
+            isTrimming = true;
             listed().slice(limit).forEach(({ entry }) => entry.dismiss());
+            isTrimming = false;
             announce();
         },
         has: element => find(element) !== undefined,
@@ -574,7 +579,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         /** Takes the card of a forgotten entry out of the list, with the motion of the open list. */
         remove(element, remove) {
             if (view) {
-                view.leave(element, remove);
+                view.leave(element, remove, { animate: !isTrimming });
             } else {
                 remove();
             }

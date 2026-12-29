@@ -181,9 +181,10 @@ describe('the toast layer', () => {
     });
 
     test('no surface styles a toast or a button inside one: the two forms own every container and button', () => {
-        // The theme sheet owns the two forms, toastr's sheet is the library's, and the other two are upstream's own placement of
-        // the container (`style.css` restyles it, `popup.css` keeps it inside a popup).
-        const OWNERS = new Set(['css/sillybunny-theme.css', 'css/toastr.min.css', 'css/popup.css', 'style.css']);
+        // The theme sheet owns the two forms, the sheet of the notification centre owns the cards in its list, toastr's sheet is
+        // the library's, and the other two are upstream's own placement of the container (`style.css` restyles it, `popup.css`
+        // keeps it inside a popup).
+        const OWNERS = new Set(['css/sillybunny-theme.css', 'css/sillybunny-notification-centre.css', 'css/toastr.min.css', 'css/popup.css', 'style.css']);
         const STYLES_A_TOAST = /#toast-container|#sb-toast-overlay|\.sb-form-toast|\.sb-form-notification|\.toast-message|sbHomeToast|sb-draft-toast/;
         const sheets = ['style.css', ...readdirSync(path.join(repoRoot, 'public', 'css')).filter(name => name.endsWith('.css')).map(name => `css/${name}`)];
         for (const extension of readdirSync(path.join(repoRoot, 'public', 'scripts', 'extensions'), { withFileTypes: true })) {

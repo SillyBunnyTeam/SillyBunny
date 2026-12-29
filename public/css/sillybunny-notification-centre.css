@@ -1,0 +1,499 @@
+/* The notification centre (FEATURE-DESIGN-RULES: Notification Centre): GNOME Shell's message list with SillyBunny's tokens. It loads with
+   the first open. An entry is the live card of an in-app notification, whose banner is drawn in the toast rules of the theme
+   sheet, so the parts that both have (the icon, the text, the button row) have the same metrics here. */
+
+.sb-notification-centre {
+    /* Shell's card on its popover: the ink at 15% on the dark tone, a white card with the Card Shadow on the light one. */
+    --sb-entry-fill: color-mix(in srgb, var(--SmartThemeBodyColor) 15%, var(--sb-layer-dialog));
+    --sb-entry-shadow: 0 0 #0000;
+    --sb-notification-centre-width: min(29em, 100vw - 16px);
+    position: fixed;
+    top: var(--sb-notification-centre-top, 60px);
+    /* Under the middle of the title, 8px from the sides of the window at least. */
+    left: clamp(8px, var(--sb-notification-centre-middle, 50vw) - var(--sb-notification-centre-width) / 2, 100vw - 8px - var(--sb-notification-centre-width));
+    left: round(clamp(8px, var(--sb-notification-centre-middle, 50vw) - var(--sb-notification-centre-width) / 2, 100vw - 8px - var(--sb-notification-centre-width)), 1px);
+    z-index: calc(var(--sb-z-modal-content) + 1);
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    inline-size: var(--sb-notification-centre-width);
+    max-block-size: calc(100dvh - var(--sb-notification-centre-top, 60px) - 8px - var(--sb-safe-area-bottom, 0px));
+    border-radius: var(--sb-radius-overlay);
+    background: var(--sb-layer-dialog);
+    color: var(--SmartThemeBodyColor);
+    box-shadow: var(--sb-shadow-popover);
+    font-size: calc(var(--mainFontSize) * 0.95);
+    text-shadow: none;
+    transform-origin: 50% 0;
+}
+
+:root[data-sb-surface-tone='light'] .sb-notification-centre {
+    --sb-entry-fill: var(--sb-layer-view);
+    --sb-entry-shadow: var(--sb-shadow-card);
+}
+
+.sb-notification-centre[hidden] {
+    display: none;
+}
+
+/* The panel takes the focus when a pointer opens it, and nothing in it has been chosen yet. */
+.sb-notification-centre:focus-visible {
+    outline: none;
+}
+
+/* No banner shows while the list is open. A progress message has no entry, so it is back when the list closes. */
+:root[data-sb-notification-centre-open] #toast-container {
+    visibility: hidden;
+}
+
+.sb-notification-centre__view {
+    flex: 0 1 auto;
+    min-block-size: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    border-start-start-radius: var(--sb-radius-overlay);
+    border-start-end-radius: var(--sb-radius-overlay);
+}
+
+.sb-notification-centre__sections {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    /* The bottom holds the shadow of the last entry, which the view would cut. */
+    padding: 12px 12px 6px;
+}
+
+#sb-notification-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.sb-notification-centre__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    padding: 24px 0 18px;
+    color: var(--sb-muted-fg);
+    font-size: var(--sb-type-headline);
+    font-weight: 700;
+    line-height: 1.18;
+}
+
+.sb-notification-centre__empty > i {
+    font-size: 96px;
+    line-height: 1;
+    opacity: 0.5;
+}
+
+.sb-notification-centre:not([data-empty]) .sb-notification-centre__empty,
+.sb-notification-centre[data-empty] #sb-notification-list {
+    display: none;
+}
+
+.sb-notification-centre__footer {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-block-size: 34px;
+    padding: 6px 12px 12px;
+    font-weight: 700;
+}
+
+.sb-notification-centre__switch {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-block-size: var(--sb-density-floor);
+    cursor: pointer;
+}
+
+.sb-notification-centre__clear {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    min-block-size: 34px;
+    margin: 0;
+    padding: 3px 24px;
+    border: 0;
+    border-radius: var(--sb-radius-pill);
+    background: var(--sb-raised-bg);
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.sb-notification-centre__clear[hidden] {
+    display: none;
+}
+
+@media (hover: hover) {
+    .sb-notification-centre__clear:hover {
+        background: var(--sb-raised-hover-bg);
+    }
+}
+
+.sb-notification-centre__clear:active {
+    background: var(--sb-raised-active-bg);
+}
+
+.sb-notification-centre__clear:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+@media (pointer: coarse) {
+    .sb-notification-centre__clear::after {
+        content: '';
+        position: absolute;
+        inset: -5px 0;
+    }
+}
+
+.sb-notification-centre__handle.sb-dialog__handle {
+    display: none;
+}
+
+.sb-notification-centre__announcement {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* The mobile layout: a panel under the bar with room below it for a tap that closes it, and a handle at the edge that a swipe
+   up pushes away. */
+@media screen and (max-width: 768px), (max-height: 360px) {
+    .sb-notification-centre {
+        --sb-notification-centre-width: min(34em, 100vw - 16px);
+        max-block-size: calc(75dvh - var(--sb-notification-centre-top, 60px));
+    }
+
+    .sb-notification-centre__footer {
+        padding-block-end: 0;
+        touch-action: none;
+    }
+
+    .sb-notification-centre__handle.sb-dialog__handle {
+        display: grid;
+        place-items: center;
+        flex: none;
+        inline-size: 100%;
+        block-size: 24px;
+        margin: 0;
+        padding: 0;
+        cursor: grab;
+        touch-action: none;
+    }
+
+    .sb-notification-centre__handle.sb-dialog__handle::before {
+        content: '';
+        inline-size: 54px;
+        block-size: 6px;
+        border-radius: var(--sb-radius-pill);
+        background: color-mix(in srgb, currentColor 25%, transparent);
+    }
+}
+
+/* An entry */
+
+#sb-notification-list > .sb-form-notification {
+    --sb-n-line: calc(var(--mainFontSize) * 0.95 * 1.3);
+    --sb-n-start: 6px;
+    --sb-n-end: 6px;
+    --sb-n-space: 4px;
+    position: relative;
+    display: flow-root;
+    box-sizing: border-box;
+    flex: none;
+    inline-size: 100%;
+    margin: 0;
+    padding: 12px 6px;
+    border: 0;
+    border-radius: var(--sb-radius-card);
+    background: var(--sb-entry-fill);
+    color: inherit;
+    box-shadow: var(--sb-entry-shadow);
+    font-size: calc(var(--mainFontSize) * 0.95);
+    line-height: var(--sb-n-line);
+    text-align: start;
+    opacity: 1;
+    cursor: default;
+    animation: none;
+}
+
+#sb-notification-list > .sb-form-notification.sb-notification-later {
+    display: none;
+}
+
+#sb-notification-list > .sb-form-notification * {
+    box-sizing: border-box;
+}
+
+#sb-notification-list > .sb-form-notification > .toast-progress {
+    display: none;
+}
+
+#sb-notification-list > .sb-form-notification.interactable {
+    cursor: pointer;
+}
+
+@media (hover: hover) {
+    #sb-notification-list > .sb-form-notification.interactable:hover {
+        background: color-mix(in srgb, var(--SmartThemeBodyColor) 4%, var(--sb-entry-fill));
+    }
+}
+
+#sb-notification-list > .sb-form-notification:focus {
+    outline: none;
+}
+
+#sb-notification-list > .sb-form-notification:focus-visible {
+    box-shadow: var(--sb-focus-ring-inset), var(--sb-entry-shadow);
+}
+
+#sb-notification-list > .sb-notification-pictured {
+    --sb-n-start: 60px;
+}
+
+#sb-notification-list > .toast-success { --sb-toast-src: var(--sb-color-success); }
+#sb-notification-list > .toast-error { --sb-toast-src: var(--sb-color-danger); }
+#sb-notification-list > .toast-warning { --sb-toast-src: var(--sb-color-warning); }
+
+/* The picture of the entry: a circle with the glyph of the status. */
+.sb-notification-picture {
+    float: inline-start;
+    display: grid;
+    place-items: center;
+    inline-size: 48px;
+    block-size: 48px;
+    margin-inline: 6px;
+    border-radius: var(--sb-radius-pill);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 7%, transparent);
+    color: var(--sb-toast-src);
+    font-size: 16px;
+}
+
+/* The first row ends in the time and Dismiss. Both are floats, so a long title wraps beside them and then uses the whole column. */
+#sb-notification-list > .sb-form-notification > .toast-close-button {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    inset: auto;
+    float: inline-end;
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    min-width: 0;
+    height: 28px;
+    min-height: 0;
+    margin-block: calc((var(--sb-n-line) - 28px) / 2) calc((var(--sb-n-line) - 28px) / 2 + var(--sb-n-space) - 0.5px);
+    margin-inline: 9px 6px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--sb-radius-pill);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 15%, transparent);
+    color: inherit;
+    font-size: 13px;
+    line-height: 1;
+    opacity: 1;
+    text-shadow: none;
+    box-shadow: none;
+    cursor: pointer;
+}
+
+/* The circle is drawn at 28px and its target reaches the floor of the pointer. */
+#sb-notification-list > .sb-form-notification > .toast-close-button::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+}
+
+@media (pointer: coarse) {
+    #sb-notification-list > .sb-form-notification > .toast-close-button::after {
+        inset: -8px;
+    }
+}
+
+#sb-notification-list > .sb-form-notification > .toast-close-button > i {
+    pointer-events: none;
+}
+
+@media (hover: hover) {
+    #sb-notification-list > .sb-form-notification > .toast-close-button:hover {
+        background: color-mix(in srgb, var(--SmartThemeBodyColor) 30%, transparent);
+    }
+}
+
+#sb-notification-list > .sb-form-notification > .toast-close-button:active {
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 20%, transparent);
+}
+
+/* The ink at 74%, because the 50 to 55% of GNOME Shell and of libadwaita's dim text is under 4.5:1 on an entry. */
+.sb-notification-time {
+    float: inline-end;
+    margin-inline-start: 12px;
+    color: color-mix(in srgb, var(--SmartThemeBodyColor) 74%, transparent);
+    font-size: var(--sb-type-caption);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+#sb-notification-list > .sb-form-notification > :is(.toast-title, .toast-message) {
+    padding-inline: var(--sb-n-start) var(--sb-n-end);
+    overflow-wrap: anywhere;
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+#sb-notification-list > .sb-form-notification > .toast-title {
+    color: inherit;
+    font-weight: 700;
+}
+
+#sb-notification-list > .sb-form-notification > .toast-message {
+    font-weight: 400;
+}
+
+#sb-notification-list > .sb-form-notification > .toast-title + .toast-message {
+    margin-top: var(--sb-n-space);
+}
+
+#sb-notification-list .toast-message a[href] {
+    color: var(--sb-accent);
+    text-decoration: underline;
+}
+
+#sb-notification-list .toast-message a[href]:visited {
+    color: color-mix(in srgb, var(--sb-accent) 80%, var(--SmartThemeBodyColor));
+}
+
+@media (hover: hover) {
+    #sb-notification-list .toast-message a[href]:hover {
+        filter: brightness(1.1);
+    }
+}
+
+#sb-notification-list .toast-message :is(label, a:not([href])) {
+    color: inherit;
+}
+
+#sb-notification-list .toast-message :has(> .sb-toast-actions) {
+    display: block;
+}
+
+#sb-notification-list .toast-message :has(> .sb-toast-actions) > :not(.sb-toast-actions) + :not(.sb-toast-actions) {
+    margin-top: var(--sb-n-space);
+}
+
+#sb-notification-list .toast-message :has(> .sb-toast-actions:only-child) {
+    margin: 0;
+    padding: 0;
+}
+
+#sb-notification-list .sb-toast-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--sb-n-space) * 2);
+    clear: both;
+    margin-block: 6px -6px;
+    margin-inline: calc(var(--sb-n-start) * -1) calc(var(--sb-n-end) * -1);
+    padding: var(--sb-n-space);
+}
+
+#sb-notification-list .sb-toast-actions > :is(button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], .menu_button) {
+    -webkit-appearance: none;
+    appearance: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 calc((100% - var(--sb-n-space) * 4) / 3);
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 0;
+    height: auto;
+    margin: 0;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: var(--sb-radius-control);
+    background: color-mix(in srgb, currentColor 15%, transparent);
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    line-height: 20px;
+    text-align: center;
+    text-shadow: none;
+    box-shadow: none;
+    cursor: pointer;
+}
+
+@media (hover: hover) {
+    #sb-notification-list .sb-toast-actions > :is(button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], .menu_button):hover {
+        background-color: color-mix(in srgb, currentColor 30%, transparent);
+    }
+}
+
+#sb-notification-list .sb-toast-actions > :is(button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], .menu_button):active {
+    background-color: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+#sb-notification-list .sb-toast-actions > :is(button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], .menu_button):is(:disabled, [aria-disabled='true']) {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+/* The target is 44px on a coarse pointer and the fill stays the 32px of a drawn button. */
+@media (pointer: coarse) {
+    #sb-notification-list .sb-toast-actions > :is(button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], .menu_button) {
+        --sb-n-target-extra: calc((44px - 32px) / 2);
+        margin: calc(var(--sb-n-target-extra) * -1);
+        border: var(--sb-n-target-extra) solid transparent;
+        border-radius: calc(var(--sb-radius-control) + var(--sb-n-target-extra));
+        background-clip: padding-box;
+    }
+}
+
+#sb-notification-list > .sb-form-notification > .toast-close-button:focus-visible,
+#sb-notification-list > .sb-form-notification .sb-toast-actions > :focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+@media (prefers-contrast: more) {
+    .sb-notification-centre {
+        --sb-entry-shadow: inset 0 0 0 1px var(--sb-shell-border);
+    }
+
+    .sb-notification-time {
+        color: color-mix(in srgb, var(--SmartThemeBodyColor) 90%, transparent);
+    }
+}
+
+/* Forced colours remove the shadow or the fill that is the only edge of each of these. The theme sheet draws the panel's edge and
+   the focus rings. */
+@media (forced-colors: active) {
+    #sb-notification-list > .sb-form-notification,
+    #sb-notification-list > .sb-form-notification > .toast-close-button,
+    #sb-notification-list .sb-toast-actions > *,
+    .sb-notification-centre__clear {
+        outline: 1px solid ButtonBorder;
+        outline-offset: -1px;
+    }
+
+    /* A transparent border would be painted, so the target grows with its height here. */
+    #sb-notification-list > .sb-form-notification[class] .sb-toast-actions > * {
+        --sb-n-target-extra: 0px;
+        min-height: var(--sb-density-floor);
+    }
+
+    .sb-notification-centre__handle.sb-dialog__handle::before {
+        background: CanvasText;
+    }
+}

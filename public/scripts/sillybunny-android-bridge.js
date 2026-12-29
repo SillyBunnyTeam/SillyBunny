@@ -29,6 +29,7 @@ const POPUP_LAYER_SELECTOR = [
     '.sb-action-popover:not([hidden])',
     '#sb-mode-menu.is-open',
     '[data-sb-menu-sheet]:not([hidden])',
+    '#sb-notification-centre:not([hidden])',
 ].join(', ');
 
 const FLOATING_DRAWER_SELECTOR = '#top-settings-holder .drawer-content.openDrawer:not(.fillLeft):not(.fillRight)';

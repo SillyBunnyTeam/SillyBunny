@@ -30,7 +30,7 @@ import { initRetiredKeys } from './sillybunny-retired-keys.js';
 import { power_user } from './power-user.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { initializeMessageActions } from './sillybunny-message-actions.js';
-import { initializeToastMotion } from './sillybunny-toast-motion.js';
+import { initializeToastMotion, notificationStore } from './sillybunny-toast-motion.js';
 import './sillybunny-extension-actions.js';
 // Listens for the chat from the moment the app loads, because a chat can be on screen before Home has ever rendered.
 import './sillybunny-home/greeting-art-boot.js';
@@ -397,6 +397,34 @@ function toggleSwitcher({ returnFocusTo = null } = {}) {
                 return () => abort.abort();
             },
         },
+    );
+}
+
+const notificationCentreLoader = createLazyController(
+    new URL('./sillybunny-notification-centre.js', import.meta.url),
+    module => module.createNotificationCentre({
+        trigger: document.getElementById('sb-topbar-title'),
+        anchor: document.querySelector('.sb-topbar-brand'),
+        bar: document.getElementById('sb-topbar-primary'),
+    }),
+);
+const notificationCentreGate = createLoadGate();
+
+/**
+ * Opens the notification centre, and closes it when it is open.
+ * @param {{ keyboard?: boolean, returnFocusTo?: HTMLElement|null }} [options] `keyboard` puts the focus on the newest entry. The
+ *     focus returns to the title unless `returnFocusTo` says where.
+ */
+function toggleNotificationCentre({ keyboard = false, returnFocusTo = null } = {}) {
+    if (notificationCentreLoader.current?.isOpen) {
+        notificationCentreLoader.current.close({ restoreFocus: true });
+        return Promise.resolve();
+    }
+    closeAllDropdowns({ closeSurfaces: false });
+    return notificationCentreGate(
+        'open',
+        () => loadControllerOrReport(() => Promise.all([notificationCentreLoader.load(), loadPanelStylesheets('notification-centre')]).then(([centre]) => centre), 'Notifications'),
+        centre => centre.open({ keyboard, returnFocusTo }),
     );
 }
 
@@ -3176,15 +3204,17 @@ function returnToChatSurface() {
     closeCharacterPanel();
 }
 
-function bindTopBarTitle(title) {
-    if (!(title instanceof HTMLElement) || title.dataset.sbTopbarTitleBound === 'true') {
+/** The title of the bar opens the notification centre, and the mark beside it is a part of the same control. */
+function bindTopBarTitle(title, brand) {
+    if (title.dataset.sbTopbarTitleBound === 'true') {
         return;
     }
 
     title.dataset.sbTopbarTitleBound = 'true';
-    title.addEventListener('click', event => {
+    brand.addEventListener('click', event => {
         event.stopPropagation();
-        returnToChatSurface();
+        // A click without a pointer (assistive technology) opens it as a key does.
+        void toggleNotificationCentre({ keyboard: event.detail === 0 });
     });
     title.addEventListener('keydown', event => {
         if (event.key !== 'Enter' && event.key !== ' ') {
@@ -3193,8 +3223,20 @@ function bindTopBarTitle(title) {
 
         event.preventDefault();
         event.stopPropagation();
-        returnToChatSurface();
+        if (!event.repeat) void toggleNotificationCentre({ keyboard: true });
     });
+    notificationStore.subscribe(() => syncTopBarTitleState(title, brand));
+}
+
+/** The mark beside the title, and the name of the control, which says the same: the item that is open, and what a press opens. */
+function syncTopBarTitleState(title, brand) {
+    const { indicator } = notificationStore;
+    const names = { none: translate('Notifications'), unseen: translate('New Notifications'), dnd: translate('Notifications, Do Not Disturb') };
+    const name = `${title.textContent}, ${names[indicator]}`;
+
+    if (brand.dataset.sbNotifications !== indicator) brand.dataset.sbNotifications = indicator;
+    if (title.title !== name) title.title = name;
+    if (title.getAttribute('aria-label') !== name) title.setAttribute('aria-label', name);
 }
 
 function getTopBarLabel() {
@@ -3222,14 +3264,11 @@ function updateTopBarBrand() {
     const label = getTopBarLabel();
     const isActiveChat = hasActiveTopBarChat(context);
 
-    bindTopBarTitle(title);
+    bindTopBarTitle(title, brand);
 
     // SillyBunny: this runs on every full viewport sync, and a rewrite of the same text would queue a fit each time.
-    const ariaLabel = `${label}. Tap to return to the chat.`;
     const brandState = isActiveChat ? 'chat' : 'idle';
     const changed = title.textContent !== label
-        || title.title !== label
-        || title.getAttribute('aria-label') !== ariaLabel
         || title.classList.contains('is-chat') !== isActiveChat
         || brand.dataset.brandState !== brandState;
 
@@ -3238,8 +3277,7 @@ function updateTopBarBrand() {
     }
 
     if (title.textContent !== label) title.textContent = label;
-    if (title.title !== label) title.title = label;
-    if (title.getAttribute('aria-label') !== ariaLabel) title.setAttribute('aria-label', ariaLabel);
+    syncTopBarTitleState(title, brand);
     title.classList.toggle('is-chat', isActiveChat);
     if (brand.dataset.brandState !== brandState) brand.dataset.brandState = brandState;
     queueTopbarFit();
@@ -3396,19 +3434,20 @@ function createTopbarClusterDivider(id) {
 // how wide the two groups want to be, so it cannot decide when to give something up. This does,
 // from the groups' natural widths. As the bar narrows each step only goes further: the title
 // shortens by its own ellipsis, the labels drop as soon as the labelled form leaves too little
-// for the title, the title hides, and only then do the Quick Access buttons move into the
-// overflow menu (with the title still hidden, so nothing comes back at a narrower width). Each
-// verdict is read from the natural widths of that form, measured here with the form applied and
+// for the title, the title becomes a button with a bell, and only then do the Quick Access buttons
+// move into the overflow menu (with the title still a bell, so nothing comes back at a narrower
+// width). In that last step, and on a phone that has no menu to move them to, the bar gives up its
+// gaps. `titleMark` is the room beside the title that its mark always keeps. Each verdict is read from the natural widths of that form, measured here with the form applied and
 // undone within one task, never from what is on screen now, so a verdict cannot feed back into
 // itself.
-function resolveTopbarFit({ available, gap, labelsForcedOff, canOverflow, measure }) {
+function resolveTopbarFit({ available, gap, labelsForcedOff, canOverflow, titleMark, measure, measureTitleIcon }) {
     const readings = new Map();
     const read = step => {
         const key = `${step.labelsOff}|${step.overflow}`;
 
         if (!readings.has(key)) {
             const widths = measure(step);
-            readings.set(key, { groups: widths.start + widths.end, titleNeeded: Math.min(SB_TOPBAR_BRAND_MIN_WIDTH, widths.title) });
+            readings.set(key, { groups: widths.start + widths.end, titleNeeded: Math.min(SB_TOPBAR_BRAND_MIN_WIDTH, widths.title) + titleMark });
         }
 
         return readings.get(key);
@@ -3423,18 +3462,18 @@ function resolveTopbarFit({ available, gap, labelsForcedOff, canOverflow, measur
     const icons = { labelsOff: true, overflow: false };
 
     if (!labelsForcedOff && fitsWithTitle(labelled)) {
-        return { ...labelled, titleHidden: false };
+        return { ...labelled, titleIcon: false, tight: false };
     }
 
     if (fitsWithTitle(icons)) {
-        return { ...icons, titleHidden: false };
+        return { ...icons, titleIcon: false, tight: false };
     }
 
-    if (!canOverflow || read(icons).groups + gap <= available) {
-        return { ...icons, titleHidden: true };
+    if (read(icons).groups + gap * 2 + measureTitleIcon() <= available) {
+        return { ...icons, titleIcon: true, tight: false };
     }
 
-    return { labelsOff: true, overflow: true, titleHidden: true };
+    return { labelsOff: true, overflow: canOverflow, titleIcon: true, tight: true };
 }
 
 function readTopbarGroupWidth(group) {
@@ -3457,13 +3496,14 @@ function readTopbarGroupWidth(group) {
     return count > 0 ? Math.ceil(total + gap * (count - 1)) : 0;
 }
 
-function setTopbarFitState({ labelsOff, overflow, titleHidden }) {
+function setTopbarFitState({ labelsOff, overflow, titleIcon = false, tight = false }) {
     const data = document.documentElement.dataset;
 
     for (const [key, active, value] of [
         ['sbTopbarLabels', labelsOff, 'off'],
         ['sbTopbarOverflow', overflow, 'true'],
-        ['sbTopbarTitle', titleHidden, 'hidden'],
+        ['sbTopbarTitle', titleIcon, 'icon'],
+        ['sbTopbarTight', tight, 'true'],
     ]) {
         if (active && data[key] !== value) {
             data[key] = value;
@@ -3497,13 +3537,21 @@ function fitTopbar() {
     }
 
     const labelsForcedOff = isTopbarIconsOnlyActive();
+    // The tight form has no gaps, so the gap is read without it.
+    setTopbarFitState({ labelsOff: false, overflow: false });
     const verdict = resolveTopbarFit({
         available,
         gap: Number.parseFloat(getComputedStyle(inner).columnGap) || 0,
         labelsForcedOff,
         canOverflow: !isMobileViewport() && getTopbarQuickAccessTargets().length > 0,
+        titleMark: Number.parseFloat(getComputedStyle(inner).getPropertyValue('--sb-title-mark-room')) || 0,
+        measureTitleIcon: () => {
+            setTopbarFitState({ labelsOff: true, overflow: false, titleIcon: true });
+
+            return title instanceof HTMLElement ? title.getBoundingClientRect().width : 0;
+        },
         measure: step => {
-            setTopbarFitState({ ...step, titleHidden: false });
+            setTopbarFitState(step);
 
             return {
                 start: readTopbarGroupWidth(startGroup),
@@ -5876,7 +5924,7 @@ function buildTopBar() {
     }
 
     centerGroup.innerHTML = `
-        <div id="sb-topbar-title" class="sb-brand-title" role="button" tabindex="0" aria-label="Tap to Return to the Chat">${SB_IDLE_BRAND_LABEL}</div>
+        <div id="sb-topbar-title" class="sb-brand-title" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false">${SB_IDLE_BRAND_LABEL}</div>
     `;
 
     const quickActionsLeftDivider = createTopbarClusterDivider('sb-topbar-divider-quick-left');
@@ -9334,6 +9382,17 @@ function initSettingsKeyboardShortcuts() {
 
             event.preventDefault();
             setUniversalSearchOpenState(true, { focusInput: true });
+            return;
+        }
+
+        // GNOME Shell opens its notification list with Super+M and Super+V, which a web page cannot have.
+        if (key === 'm' && event.shiftKey) {
+            if (!getTopmostDialog()) {
+                event.preventDefault();
+                if (!event.repeat) {
+                    void toggleNotificationCentre({ keyboard: true, returnFocusTo: active instanceof HTMLElement && active !== document.body ? active : null });
+                }
+            }
             return;
         }
 

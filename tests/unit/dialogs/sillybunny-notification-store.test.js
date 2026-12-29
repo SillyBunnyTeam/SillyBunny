@@ -215,11 +215,25 @@ describe('the open list', () => {
 
         const remove = jest.fn();
         store.remove(entry.element, remove);
-        expect(open.leave).toHaveBeenCalledWith(entry.element, remove);
+        expect(open.leave).toHaveBeenCalledWith(entry.element, remove, { animate: true });
         store.close();
         store.remove(entry.element, remove);
         expect(open.leave).toHaveBeenCalledTimes(1);
         expect(remove).toHaveBeenCalledTimes(2);
+    });
+
+    test('lets the oldest entry of a full list go without motion', () => {
+        store = createNotificationStore({ limit: 1 });
+        const open = view();
+        store.open(open);
+        const oldest = listed('Oldest');
+        oldest.dismiss = () => {
+            store.forget(oldest.element);
+            store.remove(oldest.element, () => oldest.element.remove());
+        };
+        listed('Newest');
+        expect(open.leave).toHaveBeenCalledWith(oldest.element, expect.any(Function), { animate: false });
+        expect(names()).toEqual(['Newest']);
     });
 
     test('drops a routine message whose banner had shown as it closes, and keeps one that never had a banner', () => {

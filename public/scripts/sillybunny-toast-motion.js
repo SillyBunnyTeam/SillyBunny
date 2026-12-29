@@ -734,10 +734,10 @@ function removeFromList(element, complete) {
     notificationStore.forget(element);
     notificationStore.remove(element, () => {
         disconnectToastObservers(element);
-        element.style.display = 'none';
+        // toastr's removeToast() asks whether the element is :visible, which lays out the page while it is still in it.
+        element.remove();
         pointToastrAtBothContainers();
         complete?.call(element);
-        element.remove();
     });
 }
 
