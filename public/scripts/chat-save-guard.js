@@ -1,3 +1,6 @@
+import { t } from './i18n.js';
+import { raiseNotice, withdrawNotice } from './sillybunny-request-errors.js';
+
 export function getDebouncedChatSaveAbortReason({
     scheduledGroupId,
     currentGroupId,
@@ -103,4 +106,30 @@ export function enqueueChatSave(queue, runSave, { timeoutMs = CHAT_SAVE_HARD_TIM
         });
 
     return { task, next };
+}
+
+const CHAT_SAVE_NOTICE = 'chat-save';
+const withdrawChatSaveNotice = () => withdrawNotice(CHAT_SAVE_NOTICE);
+
+/**
+ * Tells the user that the open chat is not saved, until the next save works. The newest messages exist only in this page
+ * then, so the message stays on screen, and it does not ask for a reload, which would lose them.
+ * @param {object} [options]
+ * @param {boolean} [options.wouldShrink] The server refused the save, because it would have removed most of the chat file.
+ */
+export function reportUnsavedChat({ wouldShrink = false } = {}) {
+    raiseNotice(CHAT_SAVE_NOTICE, wouldShrink
+        ? {
+            type: 'error',
+            title: t`Chat not saved`,
+            text: t`This save would have wiped messages, so the chat file was left unchanged. Reload the page to resync.`,
+            critical: true,
+        }
+        : {
+            type: 'error',
+            title: t`Your chat could not be saved`,
+            text: t`Check the server connection and keep this page open until the chat saves`,
+            critical: true,
+        });
+    window.addEventListener('sb:chat-saved', withdrawChatSaveNotice, { once: true });
 }

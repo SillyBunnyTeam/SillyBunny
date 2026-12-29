@@ -139,3 +139,61 @@ export function showRequestError({ title, status = 0, statusText = '', body = ''
     toast.error(content, title, { ...toastOptions, escapeHtml: false });
     return description;
 }
+
+// Notices of a state: a failure that repeats, or that can end
+
+/** @type {Map<string, any>} The toast of each notice, by the state that it is about. */
+const notices = new Map();
+
+/**
+ * Raises a notification about a state that has one entry at most, such as "this chat is not saved". A notice with the
+ * same key takes the place of the earlier one, whatever its words are, and `withdrawNotice()` ends it when the state is
+ * over. Every text is shown as text.
+ * @param {string} key The state, and what it belongs to.
+ * @param {object} notice
+ * @param {'error'|'warning'|'info'} notice.type
+ * @param {string} notice.title
+ * @param {string} notice.text
+ * @param {{ label: string, run: () => unknown }} [notice.button] A press on it also ends the notice.
+ * @param {() => unknown} [notice.onclick] What a click on the notice does.
+ * @param {boolean} [notice.critical] It stays on screen until it is dismissed or withdrawn. Only for lost work, or when the user cannot go on.
+ * @param {number} [notice.timeOut]
+ */
+export function raiseNotice(key, { type, title, text, button, onclick, critical = false, timeOut }) {
+    const { toastr } = globalThis;
+    if (!toastr) {
+        return;
+    }
+    withdrawNotice(key);
+    const options = {
+        ...(onclick && { onclick: () => void onclick() }),
+        ...(critical ? { timeOut: 0, extendedTimeOut: 0 } : timeOut && { timeOut }),
+    };
+    if (!button) {
+        notices.set(key, toastr[type](text, title, { ...options, escapeHtml: true }));
+        return;
+    }
+    // `escapeHtml` covers the title too, and a node as the message needs it off.
+    const heading = document.createElement('span');
+    heading.textContent = title;
+    const content = document.createElement('div');
+    content.textContent = text;
+    const control = document.createElement('button');
+    control.type = 'button';
+    control.className = 'menu_button';
+    control.textContent = button.label;
+    control.addEventListener('click', () => void button.run());
+    const message = document.createElement('div');
+    message.append(content, control);
+    notices.set(key, toastr[type](message, heading, { ...options, escapeHtml: false }));
+}
+
+/** Ends the notice with this key, on screen or in the notification centre, because its state is over. */
+export function withdrawNotice(key) {
+    const notice = notices.get(key);
+    notices.delete(key);
+    // A card that the user dismissed has no parent any more.
+    if (notice?.[0]?.parentElement) {
+        globalThis.toastr.clear(notice, { force: true });
+    }
+}

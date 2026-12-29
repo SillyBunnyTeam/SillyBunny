@@ -794,7 +794,9 @@ export async function importScriptModule(options = {}) {
         'scripts/sillybunny-request-errors.js': {
             extractProviderMessage: jest.fn(() => ''),
             getThrownResponseFailure: jest.fn(() => null),
+            raiseNotice: jest.fn(),
             showRequestError: jest.fn(),
+            withdrawNotice: jest.fn(),
         },
         'scripts/secrets.js': {
             checkOpenRouterAuth: jest.fn(),

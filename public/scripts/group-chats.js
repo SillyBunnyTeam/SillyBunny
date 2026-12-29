@@ -97,7 +97,7 @@ import {
     watchChatLoads,
 } from '../script.js';
 // SillyBunny: enqueueChatSave bounds each queued group chat save by upstream's hard timeout.
-import { enqueueChatSave, getQueuedChatSaveAbortReason } from './chat-save-guard.js';
+import { enqueueChatSave, getQueuedChatSaveAbortReason, reportUnsavedChat } from './chat-save-guard.js';
 import { getChatBackupSaveOptions } from './chat-backup-sequence.js';
 import { printTagList, getTagsList, createTagMapFromList, applyTagsOnCharacterSelect, tag_map, applyTagsOnGroupSelect, printTagFilters, tag_filter_type } from './tags.js';
 import { FILTER_TYPES, FilterHelper } from './filters.js';
@@ -1482,14 +1482,17 @@ async function saveGroupChatImmediately({ groupId, shouldSaveGroup, force = fals
         signal,
     });
     // SillyBunny: rebuild compressed save requests after refreshing a stale CSRF token.
-    const response = await fetchWithCsrfRetry('/api/chats/group/save', buildSaveGroupChatRequest, { refreshCsrfToken });
+    // SillyBunny: a request without an answer leaves the chat unsaved too, and its error is only logged by the callers.
+    const response = await fetchWithCsrfRetry('/api/chats/group/save', buildSaveGroupChatRequest, { refreshCsrfToken })
+        .catch(error => { reportUnsavedChat(); throw error; });
     if (signal?.aborted) throw signal.reason;
 
     if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         const isIntegrityError = errorData?.error === 'integrity' && !force;
         if (!isIntegrityError) {
-            toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group Chat could not be saved`);
+            // SillyBunny: this message stays until a save works and asks for no reload, which would lose the newest messages.
+            reportUnsavedChat();
             console.error('Group chat could not be saved', response);
             if (throwOnError) {
                 throw new Error('Group chat could not be saved');
