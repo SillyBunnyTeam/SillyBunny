@@ -677,6 +677,46 @@ export const SURFACES = [
         states: [{ name: 'sheet', async enter() {} }],
     },
     {
+        // It holds the focus, though the page behind it stays usable, so it takes the checks of a modal.
+        id: 'notification-centre',
+        title: 'Notification centre',
+        viewports: [DESKTOP, PHONE],
+        modal: true,
+        hasResponses: false,
+        rootSelector: '#sb-notification-centre',
+        frameSelector: '#sb-notification-centre',
+        isOpen: page => page.locator('#sb-notification-centre:visible'),
+        boot: bootMisc,
+        async open(page) {
+            // Do Not Disturb puts the messages into the list without a banner.
+            await page.evaluate(async () => {
+                const { notificationStore } = await import('/scripts/sillybunny-toast-motion.js');
+                window.toastr.remove(undefined, { force: true });
+                notificationStore.clear();
+                notificationStore.setDoNotDisturb(true);
+                window.toastr.error('The server did not answer within 30 seconds.', 'Couldn’t load the model list');
+                window.toastr.warning('<div>The character has edits that were not saved.</div><div><button type="button">Restore</button><button type="button">Discard</button></div>', 'Unsaved draft found', { escapeHtml: false });
+            });
+            const opener = page.locator('#sb-topbar-title');
+            await opener.focus();
+            await page.keyboard.press('Enter');
+            await waitForSurface(page, page.locator('#sb-notification-centre'));
+            await waitForFocusInside(page, '#sb-notification-centre');
+            return opener;
+        },
+        escapes: [{ closes: true, async check() {} }],
+        states: [
+            { name: 'entries', async enter() {} },
+            {
+                name: 'empty',
+                async enter(page) {
+                    await page.locator('.sb-notification-centre__clear').click();
+                    await expect(page.getByText('No Notifications')).toBeVisible();
+                },
+            },
+        ],
+    },
+    {
         id: 'side-panel',
         title: 'Side panel (Author\'s Note)',
         viewports: [DESKTOP, PHONE],

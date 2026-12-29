@@ -341,6 +341,34 @@ export const surfaces = [
         },
     }),
     menu({
+        id: 'notification-centre',
+        title: 'Notification centre',
+        root: '#sb-notification-centre',
+        ready: '#sb-notification-list .sb-toast-actions button',
+        sources: [`${SCRIPTS}/sillybunny-notification-centre.js`, `${CSS}/sillybunny-notification-centre.css`, `${SCRIPTS}/sillybunny-toast-notification.js`],
+        async open(page) {
+            // Do Not Disturb puts the messages into the list without a banner.
+            await page.evaluate(async () => {
+                const { notificationStore } = await import('/scripts/sillybunny-toast-motion.js');
+                notificationStore.clear();
+                notificationStore.setDoNotDisturb(true);
+                window.toastr.info('Quick Image Gen and two more.', 'Extension updates available', { onclick: () => {} });
+                window.toastr.error('The server did not answer within 30 seconds.', 'Couldn’t load the model list');
+                window.toastr.warning('<div>The character has edits that were not saved.</div><div><button type="button">Restore</button><button type="button">Discard</button></div>', 'Unsaved draft found', { escapeHtml: false });
+            });
+            await openFrom(page, '#sb-topbar-title', '#sb-notification-centre');
+        },
+        states: [{
+            id: 'empty',
+            ready: '.sb-notification-centre__empty',
+            async open(page) {
+                await page.locator('.sb-notification-centre__clear').click();
+                await settle(page);
+            },
+        }],
+        primaryFlow: true,
+    }),
+    menu({
         id: 'quick-switcher',
         title: 'Quick switcher (chat)',
         root: SWITCHER_ROOT,

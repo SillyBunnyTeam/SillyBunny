@@ -93,7 +93,7 @@
         {
             "title": "Layered shell, Home, Characters and search",
             "parent": "Frontend boot, build and service worker",
-            "purpose": "The layered shell that `docs/PRODUCT.md` defines: the top bar and settings pages (`public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-tabs/`, `public/scripts/sillybunny-settings-subpage.js`, `public/scripts/sillybunny-settings-search.js`), Home (`public/scripts/sillybunny-home/`), the Characters page (`public/scripts/sillybunny-characters-navigation.js`), global search (`public/scripts/sillybunny-search-entities.js`), the quick switcher (`public/scripts/sillybunny-switcher/`) and the mobile bottom bar (`public/scripts/sillybunny-mobile-bottom-bar.js`)."
+            "purpose": "The layered shell that `docs/PRODUCT.md` defines: the top bar and settings pages (`public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-tabs/`, `public/scripts/sillybunny-settings-subpage.js`, `public/scripts/sillybunny-settings-search.js`), Home (`public/scripts/sillybunny-home/`), the Characters page (`public/scripts/sillybunny-characters-navigation.js`), global search (`public/scripts/sillybunny-search-entities.js`), the quick switcher (`public/scripts/sillybunny-switcher/`), the notification centre (`public/scripts/sillybunny-notification-centre.js`, with its store in `public/scripts/sillybunny-toast-notification.js`) and the mobile bottom bar (`public/scripts/sillybunny-mobile-bottom-bar.js`)."
         },
         {
             "title": "Design system and stylesheets",

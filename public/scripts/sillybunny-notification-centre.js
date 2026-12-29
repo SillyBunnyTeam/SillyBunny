@@ -364,7 +364,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         // focus() needs the style of the page, so it waits for the frame that has it, and the other entries wait for the next.
         requestAnimationFrame(() => {
             if (!open) return;
-            (keyboard ? current ?? dndSwitch : panel).focus({ preventScroll: true });
+            if (!panel.contains(document.activeElement)) (keyboard ? current ?? dndSwitch : panel).focus({ preventScroll: true });
             scheduleReveal();
         });
     }

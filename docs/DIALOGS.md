@@ -306,6 +306,13 @@ application. It is not an Alert, a Dialog or a Window, and it does not use the f
 The list under the top bar's title is a surface of its own. What it looks like is in
 [Notification Centre](FEATURE-DESIGN-RULES.md#notification-centre).
 
+- **Two halves:** `notificationStore` (`sillybunny-toast-notification.js`, its instance in `sillybunny-toast-motion.js`)
+  loads at start: it keeps the live cards in a hidden element of the page and tells the title what to show.
+  `sillybunny-notification-centre.js` and its stylesheet load on the first open and draw the panel around those cards.
+  `toggleNotificationCentre()` in `sillybunny-tabs.js` opens and closes it.
+- **A column of sections:** the entries are one section of the view, and the footer stays below it. The picture of an
+  entry comes from `pictureOf()`.
+
 - **Not a menu:** it does not use `openPopover()`, because that turns into a bottom sheet in the mobile layout and this
   list stays a panel under the top bar at every width. It is not modal: it has `role="dialog"` without `aria-modal`, and
   the page behind it stays usable.
@@ -313,6 +320,7 @@ The list under the top bar's title is a surface of its own. What it looks like i
 - **Not in the dialog layer:** it is not a `<dialog>`, so `getTopmostDialog()` and the page chain do not list it. A modal
   dialog makes the title inert, so the list cannot open under one.
 - **Escape and Back:** both close it before anything behind it.
+- **Swipe:** `bindSheetGestures()` with `edge: 'top'` closes it with a swipe up.
 
 ## Selection Mode, Menus and Popovers
 

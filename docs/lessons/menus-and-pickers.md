@@ -1,6 +1,6 @@
 # Menus, popovers and pickers
 
-**Read this when you change:** `public/scripts/sillybunny-action-menu.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-world-info-filter-names.js`, `public/scripts/sillybunny-editor/selection-mode.js`, `public/scripts/sillybunny-editor/sheet-gestures.js`, `public/scripts/sillybunny-sheet.js`, `public/scripts/sillybunny-conversation/pickers.js`, `public/scripts/sillybunny-conversation/conversation-list-controls.js`, `public/scripts/sillybunny-conversation/reactions-ui.js`, `public/scripts/sillybunny-message-actions.js`, `public/css/sillybunny-home.css`, `public/css/sillybunny-theme.css`, any handler that opens a menu on a `ContextMenu` or `Shift+F10` keydown.
+**Read this when you change:** `public/scripts/sillybunny-action-menu.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-world-info-filter-names.js`, `public/scripts/sillybunny-editor/selection-mode.js`, `public/scripts/sillybunny-editor/sheet-gestures.js`, `public/scripts/sillybunny-sheet.js`, `public/scripts/sillybunny-conversation/pickers.js`, `public/scripts/sillybunny-conversation/conversation-list-controls.js`, `public/scripts/sillybunny-conversation/reactions-ui.js`, `public/scripts/sillybunny-message-actions.js`, `public/scripts/sillybunny-notification-centre.js`, `public/css/sillybunny-home.css`, `public/css/sillybunny-theme.css`, any handler that opens a menu on a `ContextMenu` or `Shift+F10` keydown.
 
 ## Wide glyphs in action-menu icon boxes
 
@@ -61,6 +61,18 @@
 - **Rule:** A surface that takes the focus in an animation frame after it opens does nothing when the focus is already inside it (`moveFocusIn()` in `sheet-gestures.js`, `openActionMenu()` and `openPopover()` in `sillybunny-action-menu.js`, `sillybunny-sheet.js`).
 - **Why:** WebKit can run that frame after the first arrow keys, or after the opener focused a field. A late move then takes the focus away from where the user or the opener put it.
 - **Guard:** `tests/unit/dialogs/sillybunny-menu-sheet.test.js` (the presented menus), `tests/unit/dialogs/sillybunny-sheet.test.js` (the sheet), `tests/unit/dialogs/sillybunny-action-menu.test.js` (`openActionMenu()` and `openPopover()`).
+
+## Back and a surface that fades in
+
+- **Rule:** A surface that Back closes sends `BACK_STATE_DIRTY_EVENT` as it opens, again when its opening motion has ended, and as it closes, and its selector is in `POPUP_LAYER_SELECTOR` (`sillybunny-android-bridge.js`).
+- **Why:** The bridge takes a layer at opacity 0 for a closed one, so without the second event Back leaves the app with the surface open.
+- **Guard:** partial: `tests/e2e/dialogs/notification-centre.e2e.js` (the layer that Back finds); no test presses the browser's own Back.
+
+## The tap after a flick
+
+- **Rule:** A surface that a swipe closes cancels the `touchstart` of its drag area, in a listener with `passive: false`, except on a control (`handle` and `footer` in `sillybunny-notification-centre.js`).
+- **Why:** After a flick on an element with `touch-action: none`, Chromium drops the next tap anywhere in the page for about a second.
+- **Guard:** partial: `tests/e2e/dialogs/notification-centre.e2e.js` (the notification centre); the bottom sheets of `bindSheetGestures()` have none.
 
 ## A field for a stored ID
 

@@ -1,6 +1,6 @@
 # Toasts and in-app notifications
 
-**Read this when you change:** `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, `public/scripts/sillybunny-toast-notification.js`, `public/scripts/sillybunny-toast-placement.js`, `public/css/sillybunny-theme.css` (toast rules), `public/scripts/sillybunny-connection-notices.js`, `public/scripts/chats.js`, `public/scripts/sillybunny-conversation/reply-events.js`, `tests/unit/dialogs/toast-sheet-css.test.js`, `tests/unit/dialogs/toast-theme-contrast.test.js`.
+**Read this when you change:** `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, `public/scripts/sillybunny-toast-notification.js`, `public/scripts/sillybunny-toast-placement.js`, `public/scripts/sillybunny-notification-centre.js`, `public/css/sillybunny-notification-centre.css`, `public/css/sillybunny-theme.css` (toast rules), `public/scripts/sillybunny-connection-notices.js`, `public/scripts/chats.js`, `public/scripts/sillybunny-conversation/reply-events.js`, `tests/unit/dialogs/toast-sheet-css.test.js`, `tests/unit/dialogs/toast-theme-contrast.test.js`.
 
 ## Toast rules keyed on the form marker
 
@@ -25,6 +25,24 @@
 - **Rule:** In `onHidden`, keep what a button of the message or a later `toastr.clear(toast)` needs. It runs once, when the banner is over or when a message without a banner enters the list. For a critical message it waits until the user dismisses it.
 - **Why:** The card is still in the notification centre, where its buttons work and its caller can withdraw it.
 - **Guard:** partial: `tests/unit/dialogs/sillybunny-notification-queue.test.js` (`onHidden`); no test covers what a caller drops.
+
+## A notification has two homes
+
+- **Rule:** Style what is inside a notification twice: for the banner in the theme sheet, keyed on `#toast-container`, and for the entry in `sillybunny-notification-centre.css`, keyed on `#sb-notification-list`. Find a card by its element, never by its container.
+- **Why:** The same live card moves from the container into the list, and every rule and selector that names the container stops matching.
+- **Guard:** partial: `tests/unit/dialogs/toast-sheet-css.test.js` (`no surface styles a toast…` names the two owners); no test compares their rules.
+
+## Layout reads for each message
+
+- **Rule:** Code that runs for every message reads no layout after it has changed the page. The open list takes the cards of one frame together (`placeArrivals()`), and the oldest entry of a full list leaves without motion.
+- **Why:** A card that comes into the list makes the style of every entry stale, so each read restyles all of them, and a burst of failures freezes the page.
+- **Guard:** none: the time depends on the machine.
+
+## A pointer that has not moved
+
+- **Rule:** Decide from the place of the pointer, not from `mouseenter`, whether the user came to a banner (`createBannerTimer()`).
+- **Why:** A card that slides under or away from a resting pointer also sends `mouseenter`, and WebKit sends it before `pointermove`. A banner that takes it for a hover stays for good.
+- **Guard:** `tests/unit/dialogs/sillybunny-notification-queue.test.js` (`after a hover`)
 
 ## Relative colours behind a matching `@supports`
 
