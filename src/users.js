@@ -833,6 +833,10 @@ export function isSessionExpired(session, timeoutMs, now = Date.now()) {
  * @param {User} user User account object
  */
 export function setSessionUser(session, user) {
+    // SillyBunny: the tabs of a browser share one session, so a page of the previous account could write to this one with its CSRF token.
+    if (session.handle !== user.handle) {
+        delete session.csrfToken;
+    }
     session.handle = user.handle;
     session.version = getAccountVersion(user);
     session.touch = Date.now();

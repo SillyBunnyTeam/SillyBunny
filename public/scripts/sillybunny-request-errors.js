@@ -148,6 +148,13 @@ const ANSWER_REPORTS = Object.freeze({
     'X-Conversations-Not-Deleted': 'reportKeptConversations',
 });
 
+const loadSignedOut = () => importOrReport(import('./sillybunny-signed-out.js'), 'the sign-in check');
+
+/** Tells the user that the account of this page is not signed in. */
+export function noteSignedOut() {
+    void loadSignedOut().then(module => module?.showSignedOut());
+}
+
 /**
  * Tells the user what the headers of an answer say beside its body. The code that does it loads only when there is something
  * to tell, which is rare.
@@ -156,9 +163,10 @@ const ANSWER_REPORTS = Object.freeze({
  */
 export function noteServerAnswer(response, name = '') {
     const header = key => response?.headers?.get?.(key) ?? null;
-    if (response?.status === 403) {
-        const isSignedOut = header('X-Signed-Out') !== null;
-        void importOrReport(import('./sillybunny-signed-out.js'), 'the sign-in check').then(module => module?.checkRefusal(isSignedOut));
+    if (response?.status === 403 && header('X-Signed-Out') !== null) {
+        noteSignedOut();
+    } else if (response?.status === 403) {
+        void loadSignedOut().then(module => module?.checkSignIn());
     }
     for (const [key, report] of Object.entries(ANSWER_REPORTS)) {
         if (header(key) !== null) {

@@ -7,9 +7,10 @@ import { describe, expect, jest, test } from '@jest/globals';
 import { extractProviderMessage, isProviderErrorPayload } from '../../../public/scripts/sillybunny-provider-message.js';
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const reports = { reportRecoveredChat: jest.fn(), reportIncompleteRename: jest.fn(), reportKeptConversations: jest.fn() };
-const checkRefusal = jest.fn();
+const checkSignIn = jest.fn();
+const showSignedOut = jest.fn();
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-server-notifications.js', () => reports);
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-signed-out.js', () => ({ checkRefusal }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-signed-out.js', () => ({ checkSignIn, showSignedOut }));
 
 const {
     REQUEST_ERROR_HINT_KINDS,
@@ -250,22 +251,23 @@ describe('noteServerAnswer', () => {
         await note(answer(200, { [header]: '1' }), 'Rin');
         expect(reports[report].mock.calls).toEqual([['Rin']]);
         expect(Object.values(reports).filter(mock => mock.mock.calls.length)).toHaveLength(1);
-        expect(checkRefusal).not.toHaveBeenCalled();
+        expect(showSignedOut).not.toHaveBeenCalled();
+        expect(checkSignIn).not.toHaveBeenCalled();
     });
 
     test('says nothing for an ordinary answer, also one without headers', async () => {
         await note(answer(200));
         await note({ ok: true, status: 200 });
         await note(answer(500));
-        for (const mock of [...Object.values(reports), checkRefusal]) {
+        for (const mock of [...Object.values(reports), showSignedOut, checkSignIn]) {
             expect(mock).not.toHaveBeenCalled();
         }
     });
 
     test('tells an account that was signed out from a token that is stale', async () => {
         await note(answer(403, { 'X-Signed-Out': 'true' }));
-        expect(checkRefusal.mock.calls).toEqual([[true]]);
+        expect([showSignedOut, checkSignIn].map(mock => mock.mock.calls.length)).toEqual([1, 0]);
         await note(answer(403));
-        expect(checkRefusal.mock.calls).toEqual([[false]]);
+        expect([showSignedOut, checkSignIn].map(mock => mock.mock.calls.length)).toEqual([0, 1]);
     });
 });

@@ -6,6 +6,27 @@ function responseWith(status, body) {
     return new Response(body, { status });
 }
 
+describe('the account of a token', () => {
+    const loadModule = async () => {
+        jest.resetModules();
+        return import('../../../public/scripts/csrf-token-refresh.js');
+    };
+
+    test('is the one that the page was loaded for, whoever signs in later', async () => {
+        const { isTokenForThisPage } = await loadModule();
+        expect(isTokenForThisPage({ token: 'a', handle: 'alice' })).toBe(true);
+        expect(isTokenForThisPage({ token: 'b', handle: 'bob' })).toBe(false);
+        expect(isTokenForThisPage({ token: 'c' })).toBe(false);
+        expect(isTokenForThisPage({ token: 'd', handle: 'alice' })).toBe(true);
+    });
+
+    test('is not asked for on a server that names none', async () => {
+        const { isTokenForThisPage } = await loadModule();
+        expect(isTokenForThisPage({ token: 'a' })).toBe(true);
+        expect(isTokenForThisPage({ token: 'b' })).toBe(true);
+    });
+});
+
 describe('CSRF token refresh retry helper', () => {
     test('detects invalid CSRF token responses without consuming the original body', async () => {
         const response = responseWith(403, 'ForbiddenError: Invalid CSRF token. Please refresh the page and try again.');
@@ -38,13 +59,11 @@ describe('CSRF token refresh retry helper', () => {
         expect(fetchFn.mock.calls[1][1].headers['X-CSRF-Token']).toBe('new-token');
     });
 
-    test('takes no new token for an account that was signed out', async () => {
-        const refusal = new Response('Invalid CSRF token. Please refresh the page and try again.', { status: 403, headers: { 'X-Signed-Out': 'true' } });
+    test('gives the refusal back when the page may not have a new token', async () => {
+        const refusal = responseWith(403, 'Invalid CSRF token. Please refresh the page and try again.');
         const fetchFn = jest.fn().mockResolvedValue(refusal);
-        const refreshCsrfToken = jest.fn();
 
-        await expect(fetchWithCsrfRetry('/api/test', () => ({ method: 'POST' }), { refreshCsrfToken, fetchFn })).resolves.toBe(refusal);
-        expect(refreshCsrfToken).not.toHaveBeenCalled();
+        await expect(fetchWithCsrfRetry('/api/test', () => ({ method: 'POST' }), { refreshCsrfToken: async () => null, fetchFn })).resolves.toBe(refusal);
         expect(fetchFn).toHaveBeenCalledTimes(1);
     });
 

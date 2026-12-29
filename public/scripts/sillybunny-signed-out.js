@@ -1,12 +1,12 @@
 /*
- * The account was signed out while this page was open, on this device or because the session ended. The server then refuses
- * each save, so one message says so until the user has signed in again. The user does that in another tab, because a reload
- * would lose what this page could not save. This page then needs a new CSRF token, and saves what it still holds.
+ * The account of this page was signed out while the page was open, on this device or because the session ended, or another
+ * account signed in since. The server then refuses each save, so one message says so until the user has signed in again. The
+ * user does that in another tab, because a reload would lose what this page could not save. This page then needs a new CSRF
+ * token, which `refreshCsrfToken()` takes only for the account that the page was loaded for, and saves what it still holds.
  */
 
 import { getCurrentChatId, getRequestHeaders, refreshCsrfToken, saveChatConditional, saveSettings } from '../script.js';
 import { t } from './i18n.js';
-import { getCurrentUserHandle } from './user.js';
 
 /** The message, or null when there is none. The Sign In button also ends it. @type {any} */
 let message = null;
@@ -29,26 +29,38 @@ function showMessage() {
     message = toastr.warning(content, t`Your account was signed out`, { escapeHtml: false, timeOut: 0, extendedTimeOut: 0 });
 }
 
-/**
- * The page belongs to the account that opened it. When another one signs in, this page keeps its old token, so that nothing of
- * the first account is saved to the second.
- */
-async function isSameAccount() {
-    const response = await fetch('/api/users/me', { headers: getRequestHeaders(), cache: 'no-store' });
-    return response.ok && (await response.json()).handle === getCurrentUserHandle();
+/** Says once that the account of this page is not signed in, and looks for a sign-in when the user comes back to the page. */
+export function showSignedOut() {
+    if (isSignedOut) {
+        return;
+    }
+    isSignedOut = true;
+    showMessage();
+    window.addEventListener('focus', checkSignIn);
+    document.addEventListener('visibilitychange', checkSignIn);
 }
 
-async function checkSignIn() {
+/**
+ * Looks whether the account of this page is signed in, and then saves with a new token. Call it when the server refused a
+ * request without saying that nobody is signed in: the account can have signed out and in again elsewhere.
+ */
+export async function checkSignIn() {
     if (isChecking || document.visibilityState === 'hidden') {
         return;
     }
     isChecking = true;
     try {
-        if (!await isSameAccount()) {
-            if (isSignedOut && message === null) showMessage();
+        const { 'X-CSRF-Token': staleToken } = getRequestHeaders();
+        const token = await refreshCsrfToken();
+        if (token === null) {
+            if (!isSignedOut) showSignedOut();
+            else if (message === null) showMessage();
             return;
         }
-        await refreshCsrfToken();
+        // The token was good, so the refusal had another cause, and another save would only be refused again.
+        if (!isSignedOut && token === staleToken) {
+            return;
+        }
         isSignedOut = false;
         window.removeEventListener('focus', checkSignIn);
         document.removeEventListener('visibilitychange', checkSignIn);
@@ -60,21 +72,5 @@ async function checkSignIn() {
         console.warn('Could not check the sign-in:', error);
     } finally {
         isChecking = false;
-    }
-}
-
-/**
- * The server refused a request with 403. Without a signed-in account it stays that way until a sign-in. With one, only the
- * token of this page is stale, because the account signed out and in again elsewhere.
- * @param {boolean} hasNoAccount
- */
-export async function checkRefusal(hasNoAccount) {
-    if (!hasNoAccount) {
-        await checkSignIn();
-    } else if (!isSignedOut && !isChecking) {
-        isSignedOut = true;
-        showMessage();
-        window.addEventListener('focus', checkSignIn);
-        document.addEventListener('visibilitychange', checkSignIn);
     }
 }

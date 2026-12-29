@@ -274,8 +274,9 @@ import {
 } from './scripts/tags.js';
 // SillyBunny: migrate the opt-in legacy tag folders after both settings stores load.
 import { convertLegacyTagFolders } from './scripts/sillybunny-folders.js';
+import { isTokenForThisPage } from './scripts/csrf-token-refresh.js'; // SillyBunny: a page takes no token of another account.
 import { seedQuickImageGenFirstRun, showFirstRunWelcome } from './scripts/sillybunny-first-run-defaults.js'; // SillyBunny: first-run extension defaults and the first-run Welcome dialog.
-import { extractProviderMessage, getThrownResponseFailure, noteServerAnswer, showRequestError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: failed generation requests say what went wrong and what to do.
+import { extractProviderMessage, getThrownResponseFailure, noteServerAnswer, noteSignedOut, showRequestError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: failed generation requests say what went wrong and what to do.
 import { checkOpenRouterAuth, initSecrets, readSecretState } from './scripts/secrets.js';
 import { markdownExclusionExt } from './scripts/showdown-exclusion.js';
 import { markdownUnderscoreExt } from './scripts/showdown-underscore.js';
@@ -1081,7 +1082,7 @@ export function getRequestHeaders({ omitContentType = false } = {}) {
 
 /**
  * Refreshes the CSRF token used by fetch and jQuery requests.
- * @returns {Promise<string>} The refreshed CSRF token.
+ * @returns {Promise<string|null>} The refreshed CSRF token. SillyBunny: null, and the old token stays, when the account of this page is not signed in.
  */
 export async function refreshCsrfToken() {
     if (!csrfTokenRefreshPromise) {
@@ -1093,7 +1094,7 @@ export async function refreshCsrfToken() {
                 const prefetchedResponse = await prefetched.catch(() => null);
                 if (prefetchedResponse?.ok && !prefetchedResponse.bodyUsed) {
                     const prefetchedData = await prefetchedResponse.json().catch(() => null);
-                    if (prefetchedData?.token) {
+                    if (prefetchedData?.token && isTokenForThisPage(prefetchedData)) {
                         token = prefetchedData.token;
                         return token;
                     }
@@ -1114,6 +1115,11 @@ export async function refreshCsrfToken() {
             }
 
             const tokenData = await tokenResponse.json();
+            // SillyBunny: this page writes only to the account that it was loaded for.
+            if (!isTokenForThisPage(tokenData)) {
+                noteSignedOut();
+                return null;
+            }
             token = tokenData.token;
             return token;
         })().finally(() => {
@@ -3955,12 +3961,19 @@ export async function reloadCurrentChatUnsafe() {
     }
 
     let staging = null;
+    // SillyBunny: the server says when it restored the chat from its recovery copy.
+    const fetchImpl = async (...request) => {
+        const response = await fetch(...request);
+        noteServerAnswer(response, targetChatId);
+        return response;
+    };
 
     try {
         if (targetGroup) {
             staging = await fetchGroupChatRaw({
                 chatId: targetChatId,
                 headers: getRequestHeaders(),
+                fetchImpl,
             });
         } else if (targetChid !== undefined) {
             const character = characters[targetChid];
@@ -3978,6 +3991,7 @@ export async function reloadCurrentChatUnsafe() {
                 fileName: fileName,
                 avatarUrl: character.avatar,
                 headers: getRequestHeaders(),
+                fetchImpl,
             });
         } else {
             // Neutral chat: no fetch needed, but re-validate after async getCharacters()
@@ -12103,6 +12117,7 @@ async function renamePastChats(oldAvatar, newAvatar, newName) {
             });
 
             if (getChatResponse.ok) {
+                noteServerAnswer(getChatResponse, fileNameWithoutExtension); // SillyBunny: the server says when it restored the chat from its recovery copy.
                 const currentChat = await getChatResponse.json();
 
                 for (const message of currentChat) {
@@ -15109,6 +15124,7 @@ export async function getChatsFromFiles(data, isGroupChat) {
             if (!chatResponse.ok) {
                 return;
             }
+            noteServerAnswer(chatResponse, file_name.replace('.jsonl', '')); // SillyBunny: as in getChat().
 
             const currentChat = await chatResponse.json();
             if (!isGroupChat) {
@@ -15383,6 +15399,7 @@ async function loadChatForAutoLabel(fileName, { isGroupChat, groupId, characterI
     if (!response.ok) {
         throw new Error('Could not load chat for labeling.');
     }
+    noteServerAnswer(response, fileName); // SillyBunny: as in getChat().
 
     return await response.json();
 }

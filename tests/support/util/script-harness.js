@@ -791,8 +791,13 @@ export async function importScriptModule(options = {}) {
             seedQuickImageGenFirstRun: jest.fn(),
             showFirstRunWelcome: jest.fn(),
         },
+        'scripts/csrf-token-refresh.js': {
+            fetchWithCsrfRetry: jest.fn(async (resource, buildInit) => globalThis.fetch(resource, await buildInit())),
+            isTokenForThisPage: jest.fn(() => true),
+        },
         'scripts/sillybunny-request-errors.js': {
             noteServerAnswer: jest.fn(),
+            noteSignedOut: jest.fn(),
             extractProviderMessage: jest.fn(() => ''),
             getThrownResponseFailure: jest.fn(() => null),
             showRequestError: jest.fn(),

@@ -476,7 +476,6 @@
             "8155ddef9821": "thisMesDiv.addClass('sb-message-edit-restored');",
             "dfe44640e1a6": "const editedMessage = div.closest('.mes');",
             "a19195aefb5a": "const chat_dict = {};",
-            "8104508a2339": "return;",
             "4a05b95087e9": "- return res();",
             "b90c88c2d31f": "setChatHistoryStatus('');",
             "1586b096688c": "const filteredData = await searchPastChats(searchQuery, selected_group",
@@ -2005,7 +2004,6 @@
         "src/server-main.js": {
             "8e2dff24d436": "import './server-log-buffer.js';",
             "f4e98c0c0a22": "import { APP_NAME, isBunRuntime } from './runtime.js';",
-            "108ad4ae2fb6": "applyCsrfTokenHeaders(res);",
             "4b1395a056ae": "console.log(`${APP_NAME} v${version.pkgVersion}`);",
             "248dd24cd294": "initRequestProxy({",
             "b4e243cec20f": "const skipBrowserAutoLaunch = process.env.SILLYBUNNY_SKIP_BROWSER_AUTO",

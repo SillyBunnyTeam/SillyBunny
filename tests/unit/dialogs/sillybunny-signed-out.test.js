@@ -10,26 +10,33 @@ import { useToastrHarness } from '../../support/util/toastr-harness.js';
 
 const pub = relative => fileURLToPath(new URL(`../../../public/scripts/${relative}`, import.meta.url));
 
-const refreshCsrfToken = jest.fn(async () => 'new');
 const saveSettings = jest.fn(async () => {});
 const saveChatConditional = jest.fn(async () => true);
 /** The account that the server sees, or null when nobody is signed in. */
 let account = null;
+let pageToken = 'first';
+let serverToken = 'first';
+/** What script.js does: a token only for the account of the page. */
+const refreshCsrfToken = jest.fn(async () => {
+    if (account !== 'alice') return null;
+    pageToken = serverToken;
+    return pageToken;
+});
 
 await jest.unstable_mockModule(fileURLToPath(new URL('../../../public/script.js', import.meta.url)), () => ({
     getCurrentChatId: () => 'Old day',
-    getRequestHeaders: () => ({}),
+    getRequestHeaders: () => ({ 'X-CSRF-Token': pageToken }),
     refreshCsrfToken,
     saveChatConditional,
     saveSettings,
 }));
 await jest.unstable_mockModule(pub('i18n.js'), () => createI18nMock());
-await jest.unstable_mockModule(pub('user.js'), () => ({ getCurrentUserHandle: () => 'alice' }));
 
 const harness = useToastrHarness();
 const { advance, finishAnimations } = harness;
 
-let checkRefusal;
+let checkSignIn;
+let showSignedOut;
 let store;
 
 const banner = () => harness.toastQueue.getNotificationQueue().shown[0] ?? null;
@@ -43,18 +50,18 @@ async function comeBack() {
 }
 async function signIn(handle) {
     account = handle;
+    serverToken = `token ${Math.random()}`;
     await comeBack();
 }
 
 beforeAll(async () => {
     globalThis.toastr = harness.toastr;
-    ({ checkRefusal } = await import('../../../public/scripts/sillybunny-signed-out.js'));
+    ({ checkSignIn, showSignedOut } = await import('../../../public/scripts/sillybunny-signed-out.js'));
     store = harness.toastQueue.notificationStore;
 });
 
 beforeEach(async () => {
     window.open = jest.fn();
-    globalThis.fetch = jest.fn(async () => (account ? { ok: true, json: async () => ({ handle: account }) } : { ok: false, status: 403 }));
     // Each test starts with an account that is signed in.
     await signIn('alice');
     account = null;
@@ -63,19 +70,19 @@ beforeEach(async () => {
 
 describe('an account that was signed out while the page is open', () => {
     test('gets one message that stays, however many requests are refused', async () => {
-        await checkRefusal(true);
-        await checkRefusal(true);
+        showSignedOut();
+        showSignedOut();
         await advance(60_000);
 
         expect(harness.toastQueue.getNotificationQueue().waiting).toEqual([]);
         expect(banner().querySelector('.toast-title').textContent).toBe('Your account was signed out');
         expect(banner().querySelector('.toast-message').textContent).toBe('Your changes will not be saved until the next sign-inSign In');
         expect(store.has(banner())).toBe(true);
-        expect(refreshCsrfToken).not.toHaveBeenCalled();
+        expect(saveSettings).not.toHaveBeenCalled();
     });
 
     test('signs in on the login page in a new tab, and the page then saves what it holds', async () => {
-        await checkRefusal(true);
+        showSignedOut();
         banner().querySelector('button.menu_button').click();
         await settle();
         expect(window.open).toHaveBeenCalledWith('/login', '_blank', 'noopener');
@@ -89,7 +96,7 @@ describe('an account that was signed out while the page is open', () => {
     });
 
     test('has no message left when the user signed in without its button', async () => {
-        await checkRefusal(true);
+        showSignedOut();
         const card = banner();
         await signIn('alice');
         expect(store.has(card)).toBe(false);
@@ -97,7 +104,7 @@ describe('an account that was signed out while the page is open', () => {
     });
 
     test('gets the message again when the user comes back from Sign In without a sign-in, but not after Dismiss', async () => {
-        await checkRefusal(true);
+        showSignedOut();
         banner().querySelector('button.menu_button').click();
         await settle();
         await comeBack();
@@ -106,24 +113,46 @@ describe('an account that was signed out while the page is open', () => {
         banner().querySelector('.toast-close-button').click();
         await settle();
         await comeBack();
-        await checkRefusal(true);
+        showSignedOut();
         expect(banner()).toBeNull();
     });
 
-    test('keeps its token to itself when another account signs in', async () => {
-        await checkRefusal(true);
+    test('saves nothing and keeps the message while another account is signed in, and goes on when its own is back', async () => {
+        showSignedOut();
         await signIn('bob');
-        expect(refreshCsrfToken).not.toHaveBeenCalled();
         expect(saveSettings).not.toHaveBeenCalled();
         expect(banner()).not.toBeNull();
+
+        await signIn('alice');
+        expect(saveSettings).toHaveBeenCalledTimes(1);
+        expect(banner()).toBeNull();
+    });
+
+    test('hears of it from a refusal when another account took its place without a sign-out', async () => {
+        account = 'bob';
+        await checkSignIn();
+        await settle();
+        expect(banner().querySelector('.toast-title').textContent).toBe('Your account was signed out');
+        expect(saveSettings).not.toHaveBeenCalled();
     });
 });
 
 test('a stale token of an account that is signed in is renewed without a message', async () => {
     account = 'alice';
-    await checkRefusal(false);
+    serverToken = 'after a restart';
+    await checkSignIn();
     await settle();
     expect(refreshCsrfToken).toHaveBeenCalledTimes(1);
     expect(saveSettings).toHaveBeenCalledTimes(1);
+    expect(banner()).toBeNull();
+});
+
+test('a refusal that has nothing to do with the token starts no save, which would be refused again', async () => {
+    account = 'alice';
+    pageToken = serverToken;
+    await checkSignIn();
+    await settle();
+    expect(saveSettings).not.toHaveBeenCalled();
+    expect(saveChatConditional).not.toHaveBeenCalled();
     expect(banner()).toBeNull();
 });
