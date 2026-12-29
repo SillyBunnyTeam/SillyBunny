@@ -3169,6 +3169,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
+### `public/scripts/backgrounds.js` - toast for a video that cannot be a background
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/backgrounds.js` [`convertFileIfVideo()`: the toast when no converter is installed] |
+| Area | Backgrounds: upload of a video. |
+| Divergence reason | SillyBunny plays MP4, WebM, OGV and M4V backgrounds itself, so the toast names these formats. Upstream asks the user to install its Video Background Loader extension. |
+| Target seam | none: permanent hook (one message inside an upstream function). |
+| Adapter shape | One marked `toastr.warning()` in place of upstream's toast with a click action. Upstream's `formData.delete('avatar')` after it stays, because the text says that the video was not added. |
+| Protecting tests | `tests/e2e/lists/background-video-upload.e2e.js`. |
+| Validation | 2026-12-29: the spec passes in Chromium, and fails with the old text. |
+| Rollback path | Restore upstream's toast. No stored data changes. |
+| Last reviewed | 2026-12-29, after the SillyTavern 1.20.2 sync |
+| Owner | Feature maintainer. |
+
 ### `public/scripts/backgrounds.js` - Backgrounds tabs with a query string
 
 | Field | Value |
