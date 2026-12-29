@@ -737,6 +737,7 @@ function readChatFileSnapshot(filePath) {
             offset += bytesRead;
         }
 
+        const hash = computeSha256(data);
         const finalDescriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
         const finalPathStats = fs.lstatSync(filePath, { bigint: true });
         const pathChanged = !sameFileIdentity(finalPathStats, initialPathStats);
@@ -744,16 +745,48 @@ function readChatFileSnapshot(filePath) {
             || finalDescriptorStats.ino !== initialDescriptorStats.ino
             || finalDescriptorStats.size !== initialDescriptorStats.size
             || finalDescriptorStats.mtimeNs !== initialDescriptorStats.mtimeNs;
+        const ctimeChanged = finalDescriptorStats.ctimeNs !== initialDescriptorStats.ctimeNs;
         const regularPathChangedTarget = initialPathStats.isFile()
             && !sameFileIdentity(initialDescriptorStats, initialPathStats);
-        if (pathChanged || descriptorChanged || regularPathChangedTarget || offset !== data.byteLength) {
+        let contentConfirmedAfterCtimeChange = true;
+        if (!pathChanged && !descriptorChanged && !regularPathChangedTarget && offset === data.byteLength && ctimeChanged) {
+            if (initialPathStats.isSymbolicLink()) {
+                // O_NOFOLLOW inside confirmFileContentSync refuses symlinks, so verify the open descriptor and current target.
+                let currentTargetStats = null;
+                try {
+                    currentTargetStats = fs.statSync(filePath, { bigint: true });
+                } catch {
+                    currentTargetStats = null;
+                }
+                const verifyData = Buffer.alloc(data.byteLength);
+                let verifyOffset = 0;
+                while (verifyOffset < verifyData.byteLength) {
+                    const bytesRead = fs.readSync(fileDescriptor, verifyData, verifyOffset, verifyData.byteLength - verifyOffset, verifyOffset);
+                    if (bytesRead === 0) break;
+                    verifyOffset += bytesRead;
+                }
+                const verifyStats = fs.fstatSync(fileDescriptor, { bigint: true });
+                contentConfirmedAfterCtimeChange = currentTargetStats !== null
+                    && currentTargetStats.isFile()
+                    && statTuplesEqualExceptCtime(extractStatTuple(finalDescriptorStats), extractStatTuple(currentTargetStats))
+                    && verifyOffset === verifyData.byteLength
+                    && statTuplesEqualExceptCtime(extractStatTuple(finalDescriptorStats), extractStatTuple(verifyStats))
+                    && computeSha256(verifyData) === hash;
+            } else {
+                const confirmed = confirmFileContentSync(filePath, hash);
+                contentConfirmedAfterCtimeChange = Boolean(
+                    confirmed && statTuplesEqualExceptCtime(extractStatTuple(finalDescriptorStats), confirmed.tuple),
+                );
+            }
+        }
+        if (pathChanged || descriptorChanged || regularPathChangedTarget || offset !== data.byteLength || !contentConfirmedAfterCtimeChange) {
             throw Object.assign(new Error(`Chat file changed while it was being read: ${filePath}`), { code: 'ESTALE' });
         }
 
         return {
             data: data.toString('utf8'),
             rawBuffer: data,
-            hash: computeSha256(data),
+            hash,
             pathStats: initialPathStats,
             descriptorStats: initialDescriptorStats,
         };

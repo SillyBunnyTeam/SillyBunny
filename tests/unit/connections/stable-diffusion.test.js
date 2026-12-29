@@ -211,4 +211,14 @@ describe('Custom OpenAI-compatible image links', () => {
         expect((await generate()).status).toBe(500);
         expect(fetchMock).toHaveBeenCalledTimes(7);
     });
+
+    test('discards the response body when the endpoint returns an error status', async () => {
+        const destroy = jest.fn();
+        fetchMock
+            .mockResolvedValueOnce(linkAnswer('http://images.example:9000/out/1.png'))
+            .mockResolvedValueOnce({ ok: false, status: 502, headers: new Map(), body: { destroy } });
+
+        expect((await generate()).status).toBe(500);
+        expect(destroy).toHaveBeenCalledTimes(1);
+    });
 });

@@ -2071,6 +2071,7 @@ async function downloadCustomImage(imageUrl, endpointUrl) {
         }
 
         if (!imageResponse.ok) {
+            discardUntrustedResponseBody(imageResponse); // SillyBunny: an unread error body keeps its connection open.
             throw new Error('Failed to fetch generated image.');
         }
 
