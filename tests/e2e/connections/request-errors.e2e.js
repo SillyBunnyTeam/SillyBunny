@@ -6,7 +6,7 @@ import { applyHomeTestSettings } from '../../support/helpers/getting-started-sta
 import { showToasts } from '../../support/helpers/maintainer-server.js';
 import { PHONE, quickOr } from '../../support/helpers/matrix.js';
 import { readTextContrast, TEXT_CONTRAST } from '../../support/helpers/page-contrast.js';
-import { TOAST_SELECTOR } from '../../support/helpers/toasts.js';
+import { NOTIFICATION_FORM_SELECTOR, TOAST_SELECTOR } from '../../support/helpers/toasts.js';
 import { bootApp } from '../../support/app/boot.js';
 import { openChatFromHome } from '../../support/app/chat.js';
 
@@ -269,7 +269,7 @@ test.describe('the toast of a failed request on a phone and in forced colours', 
                     window.toastr.remove();
                     window.toastr[kind]('A message.', 'A title');
                 }, type);
-                const banner = page.locator(`${TOAST_SELECTOR}.toast-${type}`);
+                const banner = page.locator(`${NOTIFICATION_FORM_SELECTOR}.toast-${type}`);
                 await expect(banner).toBeVisible();
                 const edge = await banner.evaluate((node) => {
                     const { outlineStyle, outlineWidth } = getComputedStyle(node);
