@@ -32,13 +32,14 @@ test('says that the model added nothing, on a message that was imported without 
 
     await pressContinue();
     await model.waitForRequests(1);
-    model.answer(0, 'a time');
-    await expect.poll(() => readTexts(page, seraphina, file)).toEqual(['Hi', 'Once upon a time']);
-    await expect(toast).toHaveCount(0);
+    model.answer(0, '');
+    await expect(toast).toHaveCount(1);
+    expect(await readTexts(page, seraphina, file)).toEqual(['Hi', 'Once upon']);
 
+    await expect(toast).toHaveCount(0, { timeout: 20_000 });
     await pressContinue();
     await model.waitForRequests(2);
-    model.answer(1, '');
-    await expect(toast).toHaveCount(1);
-    expect(await readTexts(page, seraphina, file)).toEqual(['Hi', 'Once upon a time']);
+    model.answer(1, 'a time');
+    await expect.poll(() => readTexts(page, seraphina, file)).toEqual(['Hi', 'Once upon a time']);
+    await expect(toast).toHaveCount(0);
 });
