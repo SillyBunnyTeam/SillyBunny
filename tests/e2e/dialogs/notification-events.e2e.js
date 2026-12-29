@@ -69,10 +69,13 @@ for (const viewport of [DESKTOP, PHONE]) {
             await showToasts(page);
             await quietChatForSmoke(page);
             await selectSampleCharacter(page);
-            // The page of the extension is not open, so the button takes the click of a script.
-            await page.locator('#vectors_vectorize_all').dispatchEvent('click');
             const message = banner(page, 'Vectorization successful');
-            await expect(message).toContainText('All messages of “Seraphina” vectorized');
+            // On a busy machine the sync of the chat that has just opened still runs. Vectorize All then says that it stopped, and is pressed again.
+            await expect(async () => {
+                // The page of the extension is not open, so the button takes the click of a script.
+                await page.locator('#vectors_vectorize_all').dispatchEvent('click');
+                await expect(message).toContainText('All messages of “Seraphina” vectorized', { timeout: 3000 });
+            }).toPass({ timeout: 30_000 });
             await expect(page.locator('.vectors_settings')).not.toBeInViewport();
 
             await message.click();
