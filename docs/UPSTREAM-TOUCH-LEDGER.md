@@ -5919,15 +5919,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/endpoints/extensions.js` [`BUNDLED_THIRD_PARTY_EXTENSIONS`; block from `getManifestRepoUrl()` to `rejectBundledThirdPartyExtension()`: `clearDirectoryContents()`, `copyDirectoryContents()`, `getRemoteDefaultBranch()`, `ensureExtensionRepo()`, `isBundledThirdPartyExtension()`; `ensureExtensionRepo()` calls in `/update`, `/branches`, `/switch` and `/version`; refusals in `/update`, `/branches`, `/switch`, `/move` and `/delete`; the `/version` answer] |
+| File | `src/endpoints/extensions.js` [`BUNDLED_THIRD_PARTY_EXTENSIONS`; `ensureExtensionRepo()` import and binding; `isBundledThirdPartyExtension()` and `rejectBundledThirdPartyExtension()`; `ensureExtensionRepo()` calls in `/update`, `/branches`, `/switch` and `/version`; refusals in `/update`, `/branches`, `/switch`, `/move` and `/delete`; the `/version` answer] |
 | Area | Extension updater for global extensions that SillyBunny ships. |
 | Divergence reason | SillyBunny ships some third-party extensions as global extensions without a `.git` folder, so upstream's git routes cannot read them. The updater must also not change, move or delete them, because the install owns their files. |
-| Target seam | `none yet`: should the bootstrap move into a SillyBunny module that `extensions.js` imports? |
+| Target seam | `src/extension-repo-bootstrap.js` (`ensureExtensionRepo()`); the endpoint supplies `openRepository`, `getManifest` and `prepareOriginRemote`. |
 | Adapter shape | `ensureExtensionRepo()` makes an extension without `.git` a shallow checkout of its manifest homepage, on the remote's default branch, and commits the shipped files on top. The four git routes call it before they read the repository. `rejectBundledThirdPartyExtension()` answers 400 in `/update`, `/branches`, `/switch`, `/move` and `/delete` for a name in `BUNDLED_THIRD_PARTY_EXTENSIONS`; `/version` reports such an extension as up to date. Upstream's git remote checks stay. |
-| Protecting tests | `tests/unit/extensions/extensions-bundled-third-party.test.js` (classification and refused mutations, also for a case variant); no test runs `ensureExtensionRepo()`. |
-| Validation | 2026-12-20: `extensions-bundled-third-party`, `upstream-markers` and `upstream-touch-ledger-format` unit tests; root lint. |
-| Rollback path | Remove the marked block, the `ensureExtensionRepo()` calls and the refusals. A bundled extension without `.git` then fails in the git routes, and the updater can change its files. No user data changes. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Protecting tests | `tests/unit/extensions/extensions-bundled-third-party.test.js` (classification and refused mutations, also for a case variant); `tests/unit/server/extension-repo-bootstrap.test.js` (checkout, snapshot recovery and remote refusal through `/version`). |
+| Validation | 2026-12-29: extension bootstrap, bundled extensions, Android git environment and CI unit tests. |
+| Rollback path | Remove the bootstrap module, its import and binding, the `ensureExtensionRepo()` calls and the bundled extension checks and refusals. A bundled extension without `.git` then fails in the git routes, and the updater can change its files. No user data changes. |
+| Last reviewed | 2026-12-29, extension repository bootstrap extraction |
 | Owner | Server security integrator. |
 
 ### `public/scripts/extensions/tts/index.js` - groups, rows and key fields for image sources and TTS providers
