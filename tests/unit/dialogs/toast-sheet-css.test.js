@@ -435,7 +435,7 @@ describe('the toast overlay', () => {
         const top = ruleOf(themeCss, '#sb-toast-overlay:is(.toast-top-left, .toast-top-center, .toast-top-right)');
         expect(top).toContain('top: var(--sb-toast-cb-top, 0px)');
         // The bottom of the top bar, which is taller than --topBarBlockSize on a phone.
-        expect(top).toContain('margin-top: var(--sb-topbar-layout-offset, var(--topBarBlockSize))');
+        expect(top).toContain('margin-top: var(--sb-toast-top-inset, var(--sb-topbar-layout-offset, var(--topBarBlockSize)))');
     });
 
     test('in a dialog it is the same strip, fixed to the window: no rule of its own places it in the dialog or reads a frame box', () => {

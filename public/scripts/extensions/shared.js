@@ -471,6 +471,7 @@ export function isWebLlmSupported() {
         if (!sessionStorage.getItem(warningKey)) {
             toastr.error(t`WebLLM extension is not installed. Click here to install it.`, 'WebLLM', {
                 preventDuplicates: true, // SillyBunny: as above.
+                about: 'webllm-extension', // SillyBunny: one entry in the notification centre
                 onclick: () => openThirdPartyExtensionMenu('https://github.com/SillyTavern/Extension-WebLLM'),
             });
             sessionStorage.setItem(warningKey, '1');

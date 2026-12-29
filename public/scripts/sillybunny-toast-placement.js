@@ -5,8 +5,8 @@
  * covers it, and a sheet that is docked at the bottom edge or on a bar: with none, the window edge is the bottom edge. At
  * the bottom centre a message is centred on the bar that it sits above. While a modal dialog is open the toast stays at its
  * place in the window, above the dialog: the dimming covers the composer, and a dialog that is a bottom sheet is a bar for
- * the toasts. The CSS owns every metric that does not depend on the page; this module only measures what the CSS cannot
- * know.
+ * the toasts. The footer of the open notification centre is a bar for the toasts that reach it. The CSS owns every metric
+ * that does not depend on the page; this module only measures what the CSS cannot know.
  */
 
 import { createMobileViewportObserver } from './chat-render-lifecycle/mobile-viewport.js';
@@ -17,6 +17,7 @@ import { getHostKeyboardInset } from './viewport-coordinator.js';
 
 const TOAST_OVERLAY_ID = 'sb-toast-overlay';
 const NOTIFICATION_CONTAINER_ID = 'toast-container';
+const CENTRE_ID = 'sb-notification-centre';
 const POSITION_CLASSES = [
     'toast-top-left',
     'toast-top-center',
@@ -33,6 +34,8 @@ const POSITION_CLASSES = [
 const COMPOSER_IDS = ['form_sheld', 'sb_conversation_form'];
 
 export const BOTTOM_INSET_PROPERTY = '--sb-toast-bottom-inset';
+/** Where the strip of the toasts at the top starts, in px from the top of the window, when that is not the bottom of the top bar. */
+const TOP_INSET_PROPERTY = '--sb-toast-top-inset';
 export const STACK_OFFSET_PROPERTY = '--sb-toast-stack-offset';
 /** How far the middle of the bar that a bottom message sits above is from the middle of the window, in px. */
 export const BAR_SHIFT_PROPERTY = '--sb-toast-bar-shift';
@@ -418,6 +421,25 @@ export function sheetToastInset({ box, rowTop, layoutWidth, layoutHeight, conten
     return dialogToastBottom({ hostHeight: layoutHeight, surfaceBottom: box.bottom, rowTop });
 }
 
+/** The space between a toast and the bar that it sits above, less the margin that a toast at the top has at its other side. */
+const TOP_TOAST_BAR_GAP = 12;
+
+/**
+ * Where a toast goes that would lie over the open notification centre. What stays below its view is a bar, as the bottom bar
+ * of a window is for an AdwToastOverlay, so the toast lies over the list and never over the controls below it. A toast at the
+ * bottom goes above that bar when the panel reaches down to the toast. A toast at the top goes below the panel, and above the
+ * bar when there is no room.
+ * @param {{ edge: 'top'|'bottom', panelBottom: number, baseTop: number, layoutHeight: number, inset: number, extent: number }} measures
+ *     In px from the top of the window. `inset` is what the bars and the keyboard cover at its bottom, `extent` the toast with its margins.
+ * @returns {{ inset: number }|{ top: number }|null} Null when the toast is clear of the panel at its own place.
+ */
+export function toastOverCentre({ edge, panelBottom, baseTop, layoutHeight: height, inset, extent }) {
+    if (edge === 'bottom') {
+        return height - inset - extent < panelBottom ? { inset: Math.max(inset, height - baseTop) } : null;
+    }
+    return { top: panelBottom + extent <= height - inset ? panelBottom : baseTop - extent - TOP_TOAST_BAR_GAP };
+}
+
 /**
  * Where the action row at the foot of a dialog starts, in layout px from the top of the surface. A row counts when it
  * has a box, is not hidden and lies in the lower half of the surface, so the controls of a header do not. Of several
@@ -473,7 +495,8 @@ function layoutWidth() {
  * `source` is what reaches highest: the window edge when nothing does, the keyboard, the composer or a sheet. A message
  * eases when the source changes, as when a panel opens over the composer, and follows at once when the same bar grows.
  * `note` is where an in-app notification sits, which a dialog that is a sheet does not change.
- * @typedef {{ inset: number, shift: number, start: number, end: number, source: 'edge'|'keyboard'|'composer'|'sheet'|'dialog', note: { inset: number, shift: number, start: number, end: number, source: string } }} Placement
+ * `centre` is where the toasts go while they would lie over the open notification centre. No notification shows then.
+ * @typedef {{ inset: number, shift: number, start: number, end: number, source: 'edge'|'keyboard'|'composer'|'sheet'|'dialog', note: { inset: number, shift: number, start: number, end: number, source: string }, centre?: { inset?: number, top?: number }|null }} Placement
  */
 
 /** The composer that is on screen, or null when the page has none. */
@@ -579,8 +602,41 @@ function placementOf({ layoutHeight: height, bar }) {
     return { inset, shift: onBar ? barShift(bar, layoutWidth()) : 0, start: sides.start, end: sides.end, source };
 }
 
+/**
+ * A panel that opens is drawn smaller than it is, and a swipe moves it, so its layout offsets are read.
+ * @param {number} inset What the bars and the keyboard cover at the bottom of the window.
+ * @returns {{ inset?: number, top?: number }|null}
+ */
+function readCentre(inset) {
+    const panel = document.getElementById(CENTRE_ID);
+    const base = /** @type {HTMLElement|null} */ (panel?.querySelector('.sb-notification-centre__base'));
+    const overlay = document.getElementById(TOAST_OVERLAY_ID);
+    if (!base || !overlay || panel.hidden || getTopmostDialog()) {
+        return null;
+    }
+    const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = panel;
+    const reaches = [...overlay.children].some((toast) => {
+        const { left, right } = toast.getBoundingClientRect();
+        return right > left && !toast.classList.contains(TOAST_MEASURE_CLASS) && left < offsetLeft + offsetWidth && right > offsetLeft;
+    });
+    return reaches ? toastOverCentre({
+        edge: edgeOf(overlay.className),
+        panelBottom: offsetTop + offsetHeight,
+        baseTop: offsetTop + base.offsetTop,
+        layoutHeight: layoutHeight(),
+        inset,
+        extent: toastExtent(),
+    }) : null;
+}
+
 /** @returns {Placement} */
 function readPlacement() {
+    const placement = readWindowPlacement();
+    return { ...placement, centre: readCentre(placement.inset) };
+}
+
+/** @returns {Placement} */
+function readWindowPlacement() {
     const height = layoutHeight();
     const highest = readBars().reduce((best, bar) => (best === null || bar.top < best.top ? bar : best), null);
     const note = placementOf({ layoutHeight: height, bar: highest });
@@ -597,9 +653,12 @@ function readPlacement() {
 const EDGE_PLACEMENT = { inset: 0, shift: 0, start: 0, end: 0, source: 'edge' };
 let lastPlacement = { ...EDGE_PLACEMENT, note: EDGE_PLACEMENT };
 
+/** @param {Placement} first @param {Placement} second */
+const sameCentre = (first, second) => first.centre?.inset === second.centre?.inset && first.centre?.top === second.centre?.top;
+
 /** Whether two placements put every message where the other does. */
 function samePlacement(first, second) {
-    return [first, first.note].every((part, index) => {
+    return sameCentre(first, second) && [first, first.note].every((part, index) => {
         const other = index === 0 ? second : second.note;
         return part.inset === other.inset && part.shift === other.shift && part.start === other.start && part.end === other.end;
     });
@@ -647,7 +706,9 @@ function placeContainerFrame(container) {
  * @param {Placement} placement
  */
 function placeInWindow(overlay, placement) {
-    setProperty(overlay, BOTTOM_INSET_PROPERTY, pixels(placement.inset));
+    const { top } = placement.centre ?? {};
+    setProperty(overlay, BOTTOM_INSET_PROPERTY, pixels(placement.centre?.inset ?? placement.inset));
+    setProperty(overlay, TOP_INSET_PROPERTY, top === undefined ? null : pixels(top));
     writeBarSides(overlay, placement);
 }
 
@@ -691,13 +752,13 @@ const GLIDE_SLACK = 50;
 const glideTimers = new WeakMap();
 
 /**
- * Lets a bottom container ease to the place that the next write gives it, for a message that is on screen: its `bottom`,
- * and its `margin`, which the stack offset moves. A transition that is taken off while it runs ends at once, so it stays
+ * Lets a container ease to the place that the next write gives it, for a message that is on screen: its `bottom`, and its
+ * `margin`, which the stack offset and the start of the strip at the top move. A transition that is taken off while it runs ends at once, so it stays
  * until the glide is over. It is skipped under reduced motion, as the CSS transition of the margin is.
  * @param {HTMLElement|null} element
  */
 function glideToPlace(element) {
-    if (!element || edgeOf(element.className) !== 'bottom' || prefersReducedMotion()) {
+    if (!element || prefersReducedMotion()) {
         return;
     }
     clearTimeout(glideTimers.get(element));
@@ -711,7 +772,7 @@ function glideToPlace(element) {
  * its margin when the stack offset changes, which suits a toast that comes or goes beside notifications that are on
  * screen, but a container that has just been made would glide from the top bar to its place under the toasts, and its
  * clip edge with it.
- * `glide` eases a bottom message that is on screen to its new place, as when a panel opens over the composer.
+ * `glide` eases a message that is on screen to its new place, as when a panel opens over the composer.
  */
 export function updateToastPlacement({ jump = false, glide = false } = {}) {
     const notifications = document.getElementById(NOTIFICATION_CONTAINER_ID);
@@ -802,8 +863,8 @@ function watchSurfaceAnimations() {
 /**
  * Looks at the bars, at most once in `BAR_CHECK_INTERVAL` however many surfaces changed. A change that leaves the bars as
  * they were writes nothing, so a message that is on screen stays where it is while the page changes around it. A message
- * eases when the source of its place changes (a panel covers the composer, a sheet opens), and follows at once when the
- * same bar moves or grows.
+ * eases when the source of its place changes (a panel covers the composer, a sheet opens) and when the notification centre
+ * opens, closes or changes its height, and follows at once when another bar moves or grows.
  */
 function checkBars() {
     barFrame = 0;
@@ -817,7 +878,7 @@ function checkBars() {
     placeContainerFrame(document.getElementById(NOTIFICATION_CONTAINER_ID));
     const now = readPlacement();
     if (!samePlacement(now, lastPlacement)) {
-        updateToastPlacement({ glide: now.source !== lastPlacement.source || now.note.source !== lastPlacement.note.source });
+        updateToastPlacement({ glide: now.source !== lastPlacement.source || now.note.source !== lastPlacement.note.source || !sameCentre(now, lastPlacement) });
     } else {
         lastPlacement = now;
     }
@@ -920,21 +981,23 @@ let resizeObserver = null;
 const observed = new Set();
 
 /**
- * Watches what moves a toast: the window, the visual viewport, the composer, the overlay's own height, and the dialog
- * surface and its action rows. Elements come and go (a page change hides the composer, a toast makes the overlay), so `observe` is called
+ * Watches what moves a toast: the window, the visual viewport, the composer, the overlay's own height, the notification
+ * centre, and the dialog surface and its action rows. Elements come and go (a page change hides the composer, a toast makes the overlay), so `observe` is called
  * again whenever one may be new.
  */
 export function observeToastPlacement() {
     if (typeof ResizeObserver !== 'function') {
         return;
     }
-    resizeObserver ??= new ResizeObserver(scheduleToastPlacement);
+    // The notification centre grows in steps as it opens, and a toast eases from one to the next.
+    resizeObserver ??= new ResizeObserver(entries => (entries.every(({ target }) => target.id === CENTRE_ID) ? scheduleBarCheck : scheduleToastPlacement)());
     const overlay = document.getElementById(TOAST_OVERLAY_ID);
     const host = getTopmostDialog();
     const surface = host ? dialogSurfaceOf(host) : null;
     const targets = [
         ...COMPOSER_IDS.map(id => document.getElementById(id)),
         overlay,
+        document.getElementById(CENTRE_ID),
         surface,
         surface ? host : null,
         ...(surface?.querySelectorAll(ACTION_ROW_SELECTOR) ?? []),

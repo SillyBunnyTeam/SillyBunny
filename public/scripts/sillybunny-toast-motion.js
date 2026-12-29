@@ -265,6 +265,10 @@ function enter(element, complete) {
     }
     const replaces = [...(element.parentElement?.children ?? [])].some(other => other !== element && isLeavingOnScreen(other));
     element.style.removeProperty('display');
+    if (!notificationStore.panel.hidden) {
+        // Whether the toast would lie over the open list is known only now that it has a width, and it slides in at its place.
+        updateToastPlacement();
+    }
     play(element, [{ transform: `translateY(${toastEnterOffset(element)})` }, { transform: 'none' }], {
         duration: replaces ? TOAST_REPLACE_DURATION : MOTION_SURFACE,
         easing: MOTION_EASE,
