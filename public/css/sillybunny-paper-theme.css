@@ -88,16 +88,20 @@ body.bubblechat .mes {
     margin-left: 0 !important;
     margin-right: 0 !important;
     margin-bottom: 8px !important;
-    padding: 6px 8px !important;
     border: 0 !important;
     box-shadow: none !important;
 }
 
-body.bubblechat .mes[is_user='true'] {
+/* Exclude selection mode so mobile card overrides do not collapse the start gutter or cover the delete tint. */
+body.bubblechat #sheld:not([data-selection-mode='true']) .mes {
+    padding: 6px 8px !important;
+}
+
+body.bubblechat #sheld:not([data-selection-mode='true']) .mes[is_user='true'] {
     background-color: var(--SmartThemeUserMesBlurTintColor) !important;
 }
 
-body.bubblechat .mes[is_user='false'] {
+body.bubblechat #sheld:not([data-selection-mode='true']) .mes[is_user='false'] {
     background-color: var(--SmartThemeBotMesBlurTintColor) !important;
 }
 

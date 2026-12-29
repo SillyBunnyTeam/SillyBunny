@@ -276,6 +276,15 @@
     /* The outline of a selection-mode check at rest and hovered, the body colour at libadwaita's trough strengths. */
     --sb-selection-check-outline: color-mix(in srgb, var(--SmartThemeBodyColor) 15%, transparent);
     --sb-selection-check-outline-hover: color-mix(in srgb, var(--SmartThemeBodyColor) 20%, transparent);
+    /* Derive delete-selection tokens from --sb-color-danger so dark and light themes switch without separate overrides. */
+    --sb-delete-selected-bg: color-mix(in srgb, var(--sb-color-danger) 18%, transparent);
+    --sb-delete-selected-hover-bg: color-mix(in srgb, var(--sb-color-danger) 24%, transparent);
+    --sb-delete-selected-ring: inset 0 0 0 2px var(--sb-color-danger);
+    --sb-delete-selected-focus-ring: inset 0 0 0 2px var(--sb-color-danger), inset 0 0 0 3px var(--sb-layer-view), inset 0 0 0 5px var(--sb-accent);
+    --sb-delete-selected-bot-bg: color-mix(in srgb, var(--sb-color-danger) 18%, var(--SmartThemeBotMesBlurTintColor));
+    --sb-delete-selected-user-bg: color-mix(in srgb, var(--sb-color-danger) 18%, var(--SmartThemeUserMesBlurTintColor));
+    --sb-delete-selected-bot-hover-bg: color-mix(in srgb, var(--sb-color-danger) 24%, var(--SmartThemeBotMesBlurTintColor));
+    --sb-delete-selected-user-hover-bg: color-mix(in srgb, var(--sb-color-danger) 24%, var(--SmartThemeUserMesBlurTintColor));
     /* Shell layer ladder; forced opaque below where rgb(from) is supported. */
     --sb-layer-view-source: var(--SmartThemeChatTintColor);
     --sb-layer-window-source: var(--SmartThemeBlurTintColor);
