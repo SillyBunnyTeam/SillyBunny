@@ -536,14 +536,26 @@ test.describe('the button row', () => {
                 body.append(button);
             }
             window.jQuery(body).on('click', 'button', function () { window.__calls.push(`delegated-${this.id}`); });
-            window.toastr.error(body, 'Handlers', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false });
+            window.toastr.error(body, 'Handlers', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false, tapToDismiss: false });
         });
         const card = notificationBoxes(page).filter({ hasText: 'Handlers' });
         await settled(page);
         await card.locator('#h-first').click();
         await card.locator('#h-second').click();
         expect(await page.evaluate(() => window.__calls)).toEqual(['direct-first', 'delegated-h-first', 'direct-second', 'delegated-h-second']);
-        await expect(card, 'a press on a button is not a click on the card').toBeVisible();
+        await expect(card, 'a message whose caller set tapToDismiss to false keeps its buttons working in place').toBeVisible();
+    });
+
+    test('a button ends its message once its handler has run', async ({ page }) => {
+        await page.evaluate(() => {
+            window.__calls = [];
+            const $toast = window.toastr.error('<div>Could not save <button type="button" id="h-retry">Retry</button></div>', 'Retry it', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false });
+            $toast.find('#h-retry').on('click', () => window.__calls.push('retry'));
+        });
+        await settled(page);
+        await page.locator('#h-retry').click();
+        await expect(notificationBoxes(page).filter({ hasText: 'Retry it' })).toHaveCount(0);
+        expect(await page.evaluate(() => window.__calls)).toEqual(['retry']);
     });
 
     test('a bundled call site: the draft recovery message keeps its two buttons working, and a wrapper that holds only the row adds no gap', async ({ page }) => {
@@ -954,6 +966,9 @@ test.describe('the edge a notification comes out of', () => {
     test('at a bottom position is clipped at its bottom edge, which is the top of the composer, so the card is not drawn over it', async ({ page }) => {
         await selectSampleCharacter(page);
         await expect(page.locator('#form_sheld')).toBeVisible();
+        // Opening a chat finishes a step of Getting Started, whose banner has the one place.
+        await page.evaluate(() => window.toastr.clear());
+        await expect(notificationBoxes(page)).toHaveCount(0);
         await setPosition(page, 'toast-bottom-center');
         const result = await midEnter(page, 'bottom');
         expect(result.crosses).toBe(true);
