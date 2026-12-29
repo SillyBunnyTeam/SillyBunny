@@ -299,7 +299,9 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
                 remove();
                 syncEmpty();
             };
-            if (!animate || isClearing || prefersReducedMotion() || !isInView(card)) {
+            // The repeats of a burst take their entries away one by one, and each look at a place lays out the whole list.
+            const isBurst = performance.now() - lastArrivalAt < BURST_PAUSE;
+            if (!animate || isClearing || isBurst || prefersReducedMotion() || !isInView(card)) {
                 finish();
                 return;
             }
