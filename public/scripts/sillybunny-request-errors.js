@@ -142,7 +142,7 @@ export function showRequestError({ title, status = 0, statusText = '', body = ''
 
 // Notices of a state: a failure that repeats, or that can end
 
-/** @type {Map<string, any>} The toast of each notice, by the state that it is about. */
+/** The toast of each notice and its words, by the state that it is about. @type {Map<string, { toast: any, words: string }>} */
 const notices = new Map();
 
 /**
@@ -156,24 +156,45 @@ const notices = new Map();
  * @param {string} notice.text
  * @param {{ label: string, run: () => unknown }} [notice.button] A press on it also ends the notice.
  * @param {() => unknown} [notice.onclick] What a click on the notice does.
+ * @param {boolean} [notice.staysAfterButton] A press on the button leaves the notice, for the caller to withdraw.
  * @param {boolean} [notice.critical] It stays on screen until it is dismissed or withdrawn. Only for lost work, or when the user cannot go on.
  * @param {number} [notice.timeOut]
  */
-export function raiseNotice(key, { type, title, text, button, onclick, critical = false, timeOut }) {
+export function raiseNotice(key, { type, title, text, button, staysAfterButton = false, onclick, critical = false, timeOut }) {
     const { toastr } = globalThis;
     if (!toastr) {
+        return;
+    }
+    const words = `${title}\u0000${text}`;
+    const earlier = notices.get(key);
+    if (critical && !button && earlier?.words === words && earlier.toast[0]?.closest('#toast-container')) {
+        // It is on screen already. A chat that cannot be saved fails again at each message, and the banner would come and go each time.
         return;
     }
     withdrawNotice(key);
     const options = {
         ...(onclick && { onclick: () => void onclick() }),
         ...(critical ? { timeOut: 0, extendedTimeOut: 0 } : timeOut && { timeOut }),
+        ...(staysAfterButton && { tapToDismiss: false }),
     };
-    if (!button) {
-        notices.set(key, toastr[type](text, title, { ...options, escapeHtml: true }));
-        return;
+    if (critical) {
+        // It runs once the user has dismissed the notice, whose button can hold what the user wrote.
+        options.onHidden = () => {
+            if (notices.get(key)?.toast === toast) {
+                notices.delete(key);
+            }
+            // The option of a call replaces the global one, which keeps the toast container alive inside open dialogs.
+            toastr.options.onHidden?.();
+        };
     }
-    // `escapeHtml` covers the title too, and a node as the message needs it off.
+    const toast = button
+        ? toastr[type](...withButton(title, text, button), { ...options, escapeHtml: false })
+        : toastr[type](text, title, { ...options, escapeHtml: true });
+    notices.set(key, { toast, words });
+}
+
+/** @returns {[HTMLElement, HTMLElement]} The message and the title. `escapeHtml` is off for a node, so both hold their texts as text. */
+function withButton(title, text, button) {
     const heading = document.createElement('span');
     heading.textContent = title;
     const content = document.createElement('div');
@@ -185,15 +206,15 @@ export function raiseNotice(key, { type, title, text, button, onclick, critical 
     control.addEventListener('click', () => void button.run());
     const message = document.createElement('div');
     message.append(content, control);
-    notices.set(key, toastr[type](message, heading, { ...options, escapeHtml: false }));
+    return [message, heading];
 }
 
 /** Ends the notice with this key, on screen or in the notification centre, because its state is over. */
 export function withdrawNotice(key) {
-    const notice = notices.get(key);
+    const toast = notices.get(key)?.toast;
     notices.delete(key);
     // A card that the user dismissed has no parent any more.
-    if (notice?.[0]?.parentElement) {
-        globalThis.toastr.clear(notice, { force: true });
+    if (toast?.[0]?.parentElement) {
+        globalThis.toastr.clear(toast, { force: true });
     }
 }

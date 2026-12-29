@@ -1,5 +1,9 @@
-import { describe, expect, test } from '@jest/globals';
-import { getQueuedChatSaveAbortReason } from '../../../public/scripts/chat-save-guard.js';
+import { describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
+
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
+
+const { getQueuedChatSaveAbortReason } = await import('../../../public/scripts/chat-save-guard.js');
 
 describe('Issue #340 — Chat Cloning & Queued Save Lifecycle Guards', () => {
     describe('Bug mechanism (why unpatched code clones chats)', () => {

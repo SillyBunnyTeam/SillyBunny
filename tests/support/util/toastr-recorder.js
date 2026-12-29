@@ -1,6 +1,14 @@
 import { jest } from '@jest/globals';
 
-const textOf = value => (value === undefined || value === null ? '' : String(value.textContent ?? value.text?.() ?? value));
+/** The label of a button is no part of the text. */
+function textOf(value) {
+    if (typeof value?.cloneNode === 'function') {
+        const copy = value.cloneNode(true);
+        copy.querySelectorAll('button').forEach(node => node.remove());
+        return copy.textContent;
+    }
+    return value === undefined || value === null ? '' : String(value.text?.() ?? value);
+}
 
 /**
  * A toastr that keeps what it shows. `live` holds the messages that nobody has taken away, oldest first, as the
@@ -13,7 +21,7 @@ export function createToastrRecorder() {
         live.splice(live.indexOf(entry), 1);
     };
     const show = type => jest.fn((message, title, options = {}) => {
-        const entry = { type, title: textOf(title), text: textOf(message), message, options, $toast: [{ parentElement: {}, isConnected: true }] };
+        const entry = { type, title: textOf(title), text: textOf(message), message, options, $toast: [{ parentElement: {}, isConnected: true, closest: () => null }] };
         const repeated = live.find(other => other.type === type && other.title === entry.title && other.text === entry.text);
         if (repeated && (type === 'error' || type === 'warning')) {
             take(repeated);
@@ -36,6 +44,8 @@ export function createToastrRecorder() {
             }
         }),
         remove: jest.fn(),
+        /** Presses the button of an entry. */
+        press: ({ message }) => message.querySelector('button').click(),
         /** What the user reads, for an assertion on all of it: `type | title | text`. */
         lines: () => live.map(({ type, title, text }) => [type, title, text].join(' | ')),
     };

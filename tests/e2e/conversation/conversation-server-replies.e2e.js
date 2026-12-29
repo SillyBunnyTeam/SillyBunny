@@ -418,14 +418,14 @@ test.describe('a reply that a server restart lost', () => {
         target = await seedConversationThatAnswers(page, characters);
         await openConversation(page, target);
 
-        const toast = page.locator('.toast', { hasText: 'Reply lost' });
+        const toast = page.locator('.toast', { hasText: /Reply in “.+” was lost/ });
         await expect(toast).toBeVisible({ timeout: 30_000 });
-        await toast.getByRole('link', { name: 'Regenerate' }).click();
+        await toast.getByRole('button', { name: 'Regenerate' }).click();
         await model.waitForRequests(1);
         model.answer(0, 'The reply, again.');
 
         await expect.poll(async () => (await messagesOf(page, target)).some(message => message.mes === 'The reply, again.'), { timeout: 30_000 }).toBe(true);
         expect(model.requests).toHaveLength(1);
-        await expect(page.locator('.toast', { hasText: 'Reply lost' })).toHaveCount(0);
+        await expect(toast).toHaveCount(0);
     });
 });

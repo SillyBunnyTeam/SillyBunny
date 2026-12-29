@@ -308,9 +308,30 @@ describe('a reply that a restart lost', () => {
         stream().send([lost()]);
         await jest.advanceTimersByTimeAsync(0);
 
-        page.showLost.mock.calls[0][0].regenerate();
+        await page.showLost.mock.calls[0][0].regenerate();
 
         expect(page.regenerate).toHaveBeenCalledWith(ADDRESS, { remaining: ['Nova.png', 'Orion.png'], started: 1_000_000 });
+    });
+
+    test.each([
+        ['has a later message', () => messagesOf(['u1', 'user'], ['c1', 'character'])],
+        ['has another message from the user', () => messagesOf(['u1', 'user'], ['u2', 'user'])],
+        ['is gone', () => null],
+    ])('asks for nothing when it is pressed once the chat %s', async (name, later) => {
+        stream().send([lost()]);
+        await jest.advanceTimersByTimeAsync(0);
+        const [{ regenerate }] = page.showLost.mock.calls[0];
+
+        const messages = later();
+        if (messages) {
+            chats.set(`${CONVERSATION}/main`, { messages });
+        } else {
+            chats.delete(`${CONVERSATION}/main`);
+            data.loadChat.mockResolvedValue(null);
+        }
+        await regenerate();
+
+        expect(page.regenerate).not.toHaveBeenCalled();
     });
 
     test('regenerates with no round for a direct conversation', async () => {
@@ -318,7 +339,7 @@ describe('a reply that a restart lost', () => {
         stream().send([lost({ round: [] })]);
         await jest.advanceTimersByTimeAsync(0);
 
-        page.showLost.mock.calls[0][0].regenerate();
+        await page.showLost.mock.calls[0][0].regenerate();
 
         expect(page.regenerate).toHaveBeenCalledWith(ADDRESS, null);
     });

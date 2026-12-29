@@ -8012,6 +8012,7 @@ function initAll() {
             return characterPanelRevealPromise;
         },
         toggleSwitcher,
+        showChat: returnToChatSurface,
         /** The persona page closed, so the Editor tab belongs to the open character or group again. */
         releasePersonaEditor() {
             personaEditorRequested = false;

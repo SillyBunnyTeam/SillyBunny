@@ -27,6 +27,7 @@ import { getCommitChatKey, getMessageIdentity, hashCommitText } from './generati
 import { selected_group } from './group-chats.js';
 import { power_user } from './power-user.js';
 import { autoFitSendTextAreaDebounced } from './RossAscends-mods.js';
+import { reportClosedEdit } from './server-generations.js';
 import { createDraftStore } from './sillybunny-roleplay-draft-store.js';
 import { isTemporaryChat } from './sillybunny-temporary-chat-state.js';
 import { getCurrentUserHandle } from './user.js';
@@ -226,6 +227,10 @@ async function restoreEdit(key) {
     }
     if (findEditedMessage(draft) === -1) {
         store.remove(EDIT, key);
+        const replacement = chat[draft.mes];
+        if (replacement && !replacement.is_user) {
+            reportClosedEdit(draft.text);
+        }
         return;
     }
     for (let page = 0; page < MAX_OLDER_PAGES; page++) {

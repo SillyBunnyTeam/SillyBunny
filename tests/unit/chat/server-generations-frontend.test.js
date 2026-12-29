@@ -32,7 +32,7 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
     characters: script.characters,
     chat: script.chat,
     cleanUpMessage: ({ getMessage }) => getMessage,
-    event_types: { CHAT_CHANGED, MESSAGE_RECEIVED: 'message_received', CHARACTER_MESSAGE_RENDERED: 'character_message_rendered' },
+    event_types: { CHAT_CHANGED, CHAT_DELETED: 'chat_deleted', CHAT_RENAMED: 'chat_renamed', GROUP_CHAT_DELETED: 'group_chat_deleted', MESSAGE_DELETED: 'message_deleted', MESSAGE_SENT: 'message_sent', MESSAGE_SWIPED: 'message_swiped', MESSAGE_RECEIVED: 'message_received', CHARACTER_MESSAGE_RENDERED: 'character_message_rendered' },
     eventSource: { on: (name, handler) => scriptEvents.on(name, handler), emit: jest.fn(async () => {}) },
     getCurrentChatId: () => 'Seraphina - chat',
     getGeneratingApi: () => 'openai',
@@ -42,6 +42,8 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
     isGenerating: script.isGenerating,
     main_api: 'openai',
     messageEdit: script.messageEdit,
+    openCharacterChat: jest.fn(),
+    selectCharacterById: jest.fn(),
     name2: 'Seraphina',
     reloadCurrentChat: script.reloadCurrentChat,
     saveChatConditional: jest.fn(async () => true),
@@ -54,10 +56,15 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
 await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => ({
     getGroupRoundRemaining: () => [],
     group_generation_id: null,
+    openGroupById: jest.fn(),
+    openGroupChat: jest.fn(),
     resumeGroupRound: jest.fn(async () => {}),
     selected_group: null,
 }));
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
+const raiseNotice = jest.fn();
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-request-errors.js', () => ({ raiseNotice, withdrawNotice: jest.fn() }));
+await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({ copyText: jest.fn(), trimSpaces: text => text.trim() }));
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({ getCurrentReasoningEffort: () => null }));
 await jest.unstable_mockModule('../../../public/scripts/reasoning.js', () => ({
     parseAutoReasoningFromString: () => null,
@@ -273,12 +280,12 @@ describe('server-generations event stream', () => {
 
         resumable.activeIds = [lost.id];
         FakeEventSource.open[0].push([lost, failed]);
-        expect(globalThis.toastr.warning).not.toHaveBeenCalled();
+        expect(raiseNotice).not.toHaveBeenCalled();
         expect(acknowledged()).toEqual([failed.id]);
 
         resumable.activeIds = [];
         FakeEventSource.open[0].push([lost]);
-        expect(globalThis.toastr.warning).toHaveBeenCalledTimes(1);
+        expect(raiseNotice).toHaveBeenCalledTimes(1);
         expect(acknowledged()).toEqual([failed.id, lost.id]);
     });
 
@@ -317,5 +324,28 @@ describe('server-generations event stream', () => {
         expect(script.reloadCurrentChat).toHaveBeenCalledTimes(1);
         expect(script.setEditedMessageId).toHaveBeenCalledWith(undefined);
         expect(script.messageEdit).not.toHaveBeenCalled();
+        expect(raiseNotice).toHaveBeenCalledTimes(1);
+        expect(raiseNotice.mock.calls[0][1]).toMatchObject({
+            title: 'Your message edit in “Seraphina - chat” was closed',
+            text: 'A new reply replaced the message before your edit was saved',
+            critical: true,
+            button: { label: 'Show Text' },
+        });
+    });
+
+    test('says nothing of a closed edit in which nothing was changed', async () => {
+        script.chat.push({ name: 'Seraphina', is_user: false, send_date: '2026-10-03T09:00:00.000Z', mes: 'The forest', extra: {} });
+        dom.editor = fakeEditor(0, 'The forest');
+        script.reloadCurrentChat.mockImplementationOnce(async () => {
+            dom.editor = null;
+            script.chat[0] = { ...script.chat[0], send_date: '2026-10-03T10:00:30.000Z', mes: 'The forest stirs.' };
+            scriptEvents.emit(CHAT_CHANGED);
+        });
+
+        FakeEventSource.open[0].push([{ id: 'a4'.repeat(16), state: 'committed', kind: 'continue', page: 'page-b' }]);
+        await settle();
+
+        expect(script.reloadCurrentChat).toHaveBeenCalledTimes(1);
+        expect(raiseNotice).not.toHaveBeenCalled();
     });
 });

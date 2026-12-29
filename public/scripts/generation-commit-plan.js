@@ -191,3 +191,6 @@ export function decodeCommitPlan(value) {
  * @property {number} round_started Start of the group round, ms since the epoch, the same for every member of it
  * @property {string} [reminder] The id of the reminder that the reply delivers; only for the origin `reminder`
  */
+
+/** The reasons of a failed commit that say that the model or the provider failed. Any other one is a refusal, or a text that the server worded. */
+export const MODEL_FAILURE_REASON = /^(?:error-reply|empty-reply|no-reply|error|status-\d{3})$/;

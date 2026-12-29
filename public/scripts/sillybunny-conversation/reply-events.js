@@ -14,9 +14,9 @@
  * Whatever belongs to the page comes in through the arguments, so that a test drives it with a fake stream.
  */
 
+import { MODEL_FAILURE_REASON } from '../generation-commit-plan.js';
+
 const COMMITTED_REFRESH_DELAY_MS = 500;
-/** The reasons of a failed commit that say the model or the provider failed, and so are worth showing. */
-const FAILURE_REASON = /^(?:error-reply|empty-reply|no-reply|error|status-\d{3})$/;
 
 const addressOf = item => ({ conversationId: item.conversation, chatId: item.chat });
 
@@ -100,8 +100,12 @@ export function createReplyEvents({
         }, COMMITTED_REFRESH_DELAY_MS);
     }
 
-    /** Whether the user can ask again for a reply that a restart lost: the chat still ends in what it answered, and the reply did not land. */
-    async function getRegenerate(item) {
+    /**
+     * Where the chat of a lost reply ends, when the reply can be asked for again: the chat still has what it answered as its
+     * last message from the user, and the reply did not land.
+     * @returns {Promise<string|null>} The id of the last message of the chat.
+     */
+    async function getRetryPoint(item) {
         const address = addressOf(item);
         let chat = data.chat(address);
         if (!chat) {
@@ -117,9 +121,22 @@ export function createReplyEvents({
         if (!lastUser || !triggers.includes(lastUser.id) || messages.some(message => message?.extra?.reply_token === item.token)) {
             return null;
         }
+        return messages.at(-1).id;
+    }
+
+    /** The notice can be pressed long after it was raised, so the press looks at the chat again, and does nothing when it has moved on. */
+    async function getRegenerate(item) {
+        const retryPoint = await getRetryPoint(item);
+        if (retryPoint === null) {
+            return null;
+        }
         const isGroup = data.get(item.conversation)?.kind === 'group';
         const remaining = [item.member, ...(Array.isArray(item.round) ? item.round : [])].filter(avatar => typeof avatar === 'string' && avatar);
-        return () => page.regenerate(address, isGroup && remaining.length ? { remaining, started: now() } : null);
+        return async () => {
+            if (await getRetryPoint(item) === retryPoint) {
+                page.regenerate(addressOf(item), isGroup && remaining.length ? { remaining, started: now() } : null);
+            }
+        };
     }
 
     /** @returns {Promise<boolean>} Whether the reply is done with here. False for a chat that is not loaded: it is landed when it is opened. */
@@ -167,7 +184,7 @@ export function createReplyEvents({
             } else if (item.state === 'failed') {
                 if (!handled.has(item.id)) {
                     handled.add(item.id);
-                    if (item.page !== pageId && FAILURE_REASON.test(String(item.reason ?? ''))) {
+                    if (item.page !== pageId && MODEL_FAILURE_REASON.test(String(item.reason ?? ''))) {
                         page.showFailed(item);
                     }
                 }
