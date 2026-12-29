@@ -624,8 +624,8 @@ export function openActionMenu({ trigger, sections, title = translate('Message A
         styles: { 'transform-origin': origin },
     });
     requestAnimationFrame(() => {
-        if (open?.popover === popover) {
-            (keyboard ? getItems()[0] : popover)?.focus({ preventScroll: true });
+        if (open?.popover === popover && !popover.contains(document.activeElement)) {
+            ((keyboard ? getItems()[0] : null) ?? popover)?.focus({ preventScroll: true });
         }
     });
 }

@@ -522,6 +522,52 @@ describe('openPopover initialFocus', () => {
         expect(document.activeElement).toBe(surface);
         expect(initialFocus).toHaveBeenCalledTimes(1);
     });
+
+    test('leaves focus inside the popover alone when its frame runs', () => {
+        const frames = [];
+        window.requestAnimationFrame.mockImplementation(callback => { frames.push(callback); return frames.length; });
+        const content = document.createElement('form');
+        const first = document.createElement('input');
+        const second = document.createElement('button');
+        second.type = 'button';
+        content.append(first, second);
+
+        openPopover({ trigger: trigger(), content, title: 'Create', initialFocus: () => first });
+        second.focus();
+        expect(document.activeElement).toBe(second);
+
+        for (const runFrame of frames.splice(0)) runFrame();
+        expect(document.activeElement).toBe(second);
+    });
+
+    test.each([false, true])('openActionMenu leaves focus inside the popover alone when its frame runs (keyboard: %s)', (keyboard) => {
+        const frames = [];
+        window.requestAnimationFrame.mockImplementation(callback => { frames.push(callback); return frames.length; });
+
+        openActionMenu({
+            trigger: trigger(),
+            title: 'Actions',
+            keyboard,
+            sections: [{ items: [{ label: 'First', onSelect() {} }, { label: 'Second', onSelect() {} }] }],
+        });
+        const items = [...document.querySelectorAll('.sb-action-popover [role="menuitem"]')];
+        items[1].focus();
+        expect(document.activeElement).toBe(items[1]);
+
+        for (const runFrame of frames.splice(0)) runFrame();
+        expect(document.activeElement).toBe(items[1]);
+    });
+
+    test('openActionMenu falls back to the popover on keyboard open when every item is disabled', () => {
+        openActionMenu({
+            trigger: trigger(),
+            title: 'Actions',
+            keyboard: true,
+            sections: [{ items: [{ label: 'Disabled', disabled: true, onSelect() {} }] }],
+        });
+
+        expect(document.activeElement).toBe(document.querySelector('.sb-action-popover'));
+    });
 });
 
 describe('popover placement inside its bounds', () => {

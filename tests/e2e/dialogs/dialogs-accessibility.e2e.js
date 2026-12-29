@@ -4,6 +4,7 @@ import { dialog as archiveDialog, isCollapsed, rows, waitForDetail } from '../..
 import { a11yShot, expectSingleFocusRing, labelInNameProblems, settleTransitions, tabUntil, walkTabOrder } from '../../support/helpers/dialog-accessibility.js';
 import { MIN_RING_WIDTH } from '../../support/helpers/focus-ring-carriers.js';
 import { openPage } from '../../support/app/open.js';
+import { waitForFocusInside } from '../../support/helpers/overlay-focus.js';
 import { DESKTOP, PHONE, SURFACES, TEXT_SCALE, bootHomeWithDeletedReisen, bootMisc, bootMiscWithChat, openArchiveList, pressKey } from '../../support/helpers/dialog-accessibility-surfaces.js';
 import { inEngines } from '../../support/engines.js';
 
@@ -549,9 +550,11 @@ inEngines(() => {
                 const menuButton = page.locator('.sbca-dialog .sb-dialog__header:visible .sb-dialog__menu').last();
                 await menuButton.focus();
                 await page.keyboard.press('Space');
+                await waitForFocusInside(page, '.sb-action-popover, .sb-action-sheet');
                 const select = page.getByRole('menuitem', { name: 'Select Chats' });
                 await expect(select).toBeVisible();
                 await select.focus();
+                await expect(select).toBeFocused();
                 await pressKey(page, 'Enter');
                 await expect(page.locator('.sbca-dialog .sb-dialog__header.is-selection-mode')).toBeVisible();
                 await settleTransitions(page);
