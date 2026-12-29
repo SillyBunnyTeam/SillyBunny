@@ -9,6 +9,8 @@ const API_PREFIX = '/api/sillybunny-conversation';
 // The browser keeps at most 64 KiB of request bodies alive for a page that is closing, so a body is sent with the flag
 // only when it is well under that.
 const KEEPALIVE_MAX_CHARACTERS = 60_000;
+/** The routes that change nothing on the server. */
+const READ_ROUTE = /\/(?:list|get|status)$/;
 const RELOAD_FLAG = 'sb_conversation_reloaded_after_migration';
 const LEGACY_STORE_PARTS = ['characters', 'groups', 'reminders', 'legacyThreadPersonaAssignments'];
 
@@ -20,7 +22,7 @@ export async function fetchJson(path, body, { keepalive = false } = {}) {
     const response = await fetchSave(`${API_PREFIX}${path}`, async () => {
         const init = { method: 'POST', headers: getRequestHeaders(), body: text, cache: 'no-cache' };
         return keepalive && text.length < KEEPALIVE_MAX_CHARACTERS ? { ...init, keepalive: true } : await compressRequest(init);
-    });
+    }, { isRead: READ_ROUTE.test(path) });
     noteServerAnswer(response, { conversationId: body?.id, chatId: body?.chatId });
     const json = await response.json().catch(() => null);
     return { status: response.status, json };

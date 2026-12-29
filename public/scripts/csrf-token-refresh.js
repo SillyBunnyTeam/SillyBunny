@@ -87,9 +87,10 @@ const MAX_RENEWALS = 3;
  * that the user changed meanwhile is lost. A refusal with another cause comes back.
  * @param {string} resource
  * @param {() => RequestInit|Promise<RequestInit>} buildInit Builds the request for each attempt, with `getRequestHeaders()`
+ * @param {{ isRead?: boolean }} [options] A read waits too, but leaving the page loses nothing with it.
  * @returns {Promise<Response>}
  */
-export async function fetchSave(resource, buildInit) {
+export async function fetchSave(resource, buildInit, { isRead = false } = {}) {
     const save = {};
     try {
         for (let renewals = 0; ;) {
@@ -100,7 +101,7 @@ export async function fetchSave(resource, buildInit) {
             if (response.status !== 403) {
                 return response;
             }
-            holdSave(save);
+            if (!isRead) holdSave(save);
             const signedOut = await importOrReport(import('./sillybunny-signed-out.js'), 'the sign-in check');
             const outcome = await signedOut?.canSendAgain(getSentToken(init));
             if (!outcome || (outcome === 'renewed' && ++renewals > MAX_RENEWALS)) {

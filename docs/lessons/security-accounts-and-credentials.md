@@ -28,8 +28,8 @@
 
 ## A save that the server refuses because of the account
 
-- **Rule:** Send a save that runs by itself, or that an editor holds, through `fetchSave()` (`public/scripts/csrf-token-refresh.js`), and build its request in the function that you pass.
-- **Why:** After a sign-out the server answers 403. A save that takes this as a failure drops what the user changed until the next edit.
+- **Rule:** Send a save that runs by itself, or that an editor holds, through `fetchSave()` (`public/scripts/csrf-token-refresh.js`), and build its request in the function that you pass. A save that must not wait asks `noteRefusedSave()` before it shows a message.
+- **Why:** After a sign-out the server answers 403. A save that takes this as a failure drops what the user changed until the next edit, and each one blames the connection.
 - **Guard:** partial: `tests/unit/server/csrf-token-refresh.test.js` (`fetchSave()`); nothing finds a new save that uses `fetch()`.
 
 ## Card script isolation

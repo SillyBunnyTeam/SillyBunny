@@ -12144,7 +12144,7 @@ async function renamePastChats(oldAvatar, newAvatar, newName) {
                         avatar_url: newAvatar,
                     }),
                     cache: 'no-cache',
-                }));
+                })); // SillyBunny: see above.
 
                 if (!saveChatResponse.ok) {
                     throw new Error('Could not save chat');
