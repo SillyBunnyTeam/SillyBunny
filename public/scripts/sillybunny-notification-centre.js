@@ -117,6 +117,8 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     ]);
     const handle = createSheetHandle();
     handle.classList.add('sb-notification-centre__handle');
+    /** What stays below the view. A swipe up on it pushes the panel away. */
+    const base = element('div', 'sb-notification-centre__base', {}, [footer, handle]);
     // A card that comes into the list restyles every entry below it, so the cards of one frame wait here and come together.
     const arrivals = element('div', '', { hidden: '' });
     const announcement = element('div', 'sb-notification-centre__announcement', { role: 'status' });
@@ -124,7 +126,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     panel.tabIndex = -1;
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', t`Notifications`);
-    panel.append(viewport, footer, handle, arrivals, announcement);
+    panel.append(viewport, base, arrivals, announcement);
     list.setAttribute('role', 'list');
     list.setAttribute('aria-label', t`Notifications`);
     blockUpstreamDrawerClose(panel);
@@ -407,7 +409,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     clearButton.addEventListener('click', clearAll);
     bindSheetGestures({
         surface: panel,
-        targets: [handle, footer],
+        targets: [base],
         edge: 'top',
         property: 'translate',
         isActive: () => open !== null && isPanelLayout.matches,
@@ -419,11 +421,9 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
 
     // Chromium drops the next tap anywhere in the page for about a second after a flick on a surface with `touch-action: none`, but
     // not after a touch whose start was cancelled.
-    for (const part of [handle, footer]) {
-        part.addEventListener('touchstart', (event) => {
-            if (isPanelLayout.matches && event.target instanceof Element && !event.target.closest('button, input, label')) event.preventDefault();
-        }, { passive: false });
-    }
+    base.addEventListener('touchstart', (event) => {
+        if (isPanelLayout.matches && event.target instanceof Element && !event.target.closest('button, input, label')) event.preventDefault();
+    }, { passive: false });
 
     const cardOf = node => /** @type {HTMLElement|undefined} */ ([...list.children].find(card => card.contains(node)));
 

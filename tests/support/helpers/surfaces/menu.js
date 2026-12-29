@@ -352,11 +352,15 @@ export const surfaces = [
                 const { notificationStore } = await import('/scripts/sillybunny-toast-motion.js');
                 notificationStore.clear();
                 notificationStore.setDoNotDisturb(true);
-                window.toastr.info('Quick Image Gen and two more.', 'Extension updates available', { onclick: () => {} });
-                window.toastr.error('The server did not answer within 30 seconds.', 'Couldn’t load the model list');
-                window.toastr.warning('<div>The character has edits that were not saved.</div><div><button type="button">Restore</button><button type="button">Discard</button></div>', 'Unsaved draft found', { escapeHtml: false });
+                window.toastr.info('Its text has a default action.', 'Audit Message', { onclick: () => {} });
+                window.toastr.error('Its text has no action.', 'Audit Error');
+                window.toastr.warning('<div>Its text has two buttons.</div><div><button type="button">Restore</button><button type="button">Discard</button></div>', 'Audit Warning', { escapeHtml: false });
             });
             await openFrom(page, '#sb-topbar-title', '#sb-notification-centre');
+        },
+        async close(page) {
+            await page.keyboard.press('Escape');
+            await page.locator('#sb-notification-centre').waitFor({ state: 'hidden' });
         },
         states: [{
             id: 'empty',
