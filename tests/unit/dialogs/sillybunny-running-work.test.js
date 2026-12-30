@@ -133,6 +133,22 @@ describe('the banner of running work', () => {
     });
 });
 
+describe('an info message with a timeOut of 0 and a field', () => {
+    test.each([
+        ['a text', '<input>', true],
+        ['a choice', '<select><option>One</option></select>', true],
+        ['a longer text', '<textarea></textarea>', true],
+        ['an editable text', '<div contenteditable="true">Name</div>', true],
+        ['a value that the user does not see', '<input type="hidden">', false],
+        ['a button that is written as an input', '<input type="button" value="Stop">', false],
+        ['a text that is not editable', '<div contenteditable="false">Name</div>', false],
+    ])('asks for %s: %s', async (name, field, asks) => {
+        const $toast = asExtension(toastr, 'info', `Name it ${field}`, 'Memory', { ...runs, escapeHtml: false });
+        await letGo(60_000);
+        expect([shown($toast), isRunning($toast)]).toEqual([asks, !asks]);
+    });
+});
+
 describe('the end of running work', () => {
     const ENDS = {
         'clear()': $card => toastr.clear($card),

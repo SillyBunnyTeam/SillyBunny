@@ -336,9 +336,10 @@ The list under the top bar's title is a surface of its own. What it looks like i
   - Work without a toast, such as a reply that is being written, calls `syncWork(key, work)` (`sillybunny-running-work.js`) with
     what runs now, or with null, as often as that may have changed. Load the module with `import()` when the work starts.
   - The title says what runs and the text what else there is, because a row of running work can show the title alone.
-  - `stays: true` marks a message that is no work, because it asks something or covers the page. It stays on screen.
-  - `canDismiss: true` gives the card a Dismiss. It is for a call whose end depends on a user's script. A third-party extension's
-    card has it without the option.
+  - `stays: true` marks a message that is no work, because it asks something or covers the page. It stays on screen. One with an
+    input, a select, a text area or an editable element stays too, without the option, because a row has no place for a field.
+  - `canDismiss: true` gives the card a Dismiss, and its row one beside the buttons of the message. It is for a call whose end
+    depends on a user's script. A third-party extension's card has it without the option.
 - **Not a menu:** it does not use `openPopover()`, because that turns into a bottom sheet in the mobile layout and this
   list stays a panel under the top bar at every width. It is not modal: it has `role="dialog"` without `aria-modal`, and
   the page behind it stays usable.

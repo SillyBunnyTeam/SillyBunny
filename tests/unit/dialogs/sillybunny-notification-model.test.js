@@ -4,6 +4,7 @@
 /* global globalThis */
 import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { beforeAll, beforeEach, expect, jest, test } from '@jest/globals';
+import { loadTypingModule } from '../../support/util/conversation-typing-module.js';
 import { createNotificationModel, randomSequence, trackObservers } from '../../support/util/notification-model.js';
 import { useToastrHarness } from '../../support/util/toastr-harness.js';
 
@@ -12,8 +13,19 @@ import { useToastrHarness } from '../../support/util/toastr-harness.js';
 // A failure prints its seed and the shortest sequence that breaks the rule. Put that sequence into FOUND with the fix. The variables
 // SB_NOTIFICATION_STEPS, SB_NOTIFICATION_STOP and SB_NOTIFICATION_IGNORE set the length, how many failures it shows, and the rules it leaves out.
 jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
-jest.unstable_mockModule('../../../public/scripts/sillybunny-open-chat.js', () => ({ followOpenChat() {}, readOpenChat: () => null, showOpenChat() {} }));
+jest.unstable_mockModule('../../../public/scripts/sillybunny-open-chat.js', () => ({ followChatCover() {}, followOpenChat() {}, isChatCovered: () => false, readOpenChat: () => null, showOpenChat() {} }));
 jest.unstable_mockModule('../../../public/scripts/sillybunny-notification-picture.js', () => ({ createPicture: () => document.createElement('span'), getExtensionName: () => '' }));
+
+// What the card of a reply reads of the app.
+const listeners = new Map();
+let isGenerating = false;
+const composer = Object.assign(document.createElement('form'), { id: 'send_form' });
+const event_types = { GENERATION_STARTED: 'started', GENERATION_ENDED: 'ended', GENERATION_STOPPED: 'stopped', GROUP_WRAPPER_FINISHED: 'round-over', CHAT_CHANGED: 'chat' };
+jest.unstable_mockModule('../../../public/script.js', () => ({
+    characters: [], event_types, eventSource: { on: (event, listener) => listeners.set(event, listener) },
+    isGenerating: () => isGenerating, name1: 'User', name2: 'Nova', stopGeneration() {}, this_chid: undefined,
+}));
+jest.unstable_mockModule('../../../public/scripts/personas.js', () => ({ user_avatar: 'user.png' }));
 
 const [FIRST, LAST] = (process.env.SB_NOTIFICATION_SEEDS ?? '1:120').split(':').map(Number);
 const LENGTH = Number(process.env.SB_NOTIFICATION_STEPS ?? 25);
@@ -100,6 +112,20 @@ const FOUND = {
         { do: 'raise', type: 'error', text: 'same' }, { do: 'hover', card: 0 }, { do: 'raise', type: 'error', text: 'same', timeOut: 0 },
         { do: 'raise', type: 'info', text: 'same', priority: 'high' },
     ],
+    'the reply lost its card to an agent before it': [
+        { do: 'reply', does: 'start' }, { do: 'reply', does: 'agent' }, { do: 'wait', ms: 300 }, { do: 'reply', does: 'agentEnd' }, { do: 'wait', ms: 300 },
+    ],
+    'the reply lost its card to a quiet prompt inside it': [{ do: 'reply', does: 'start' }, { do: 'reply', does: 'quiet' }, { do: 'wait', ms: 300 }],
+    'the first of two messages of one character to end took the card of both': [
+        { do: 'typing', who: 'Maren' }, { do: 'typing', who: 'Maren' }, { do: 'typing', who: 'Maren', ends: 0 }, { do: 'wait', ms: 300 },
+    ],
+    'a character had its card for good after three messages': [
+        { do: 'typing', who: 'Maren' }, { do: 'typing', who: 'Maren' }, { do: 'typing', who: 'Ada' }, { do: 'typing', ends: 0 }, { do: 'typing', ends: 0 }, { do: 'typing', ends: 0 }, { do: 'wait', ms: 300 },
+    ],
+    'work of an extension with a button had no Dismiss': [
+        { do: 'raise', type: 'info', text: 'same', timeOut: 0, control: 'button', isForeign: true }, { do: 'open' }, { do: 'wait', ms: 300 }, { do: 'row', row: 0, last: true },
+    ],
+    'a question with a field left the screen, and the field with it': [{ do: 'raise', type: 'info', text: 'same', timeOut: 0, control: 'field' }, { do: 'wait', ms: 9000 }],
     'the row of a task had no place for a button beside its text': [
         { do: 'raise', type: 'info', text: 'other', timeOut: 0, late: 'card', isForeign: true }, { do: 'open' }, { do: 'row', row: 0 },
     ],
@@ -128,12 +154,29 @@ beforeAll(async () => {
     };
     document.head.insertAdjacentHTML('beforeend', '<style>.silenced { display: none !important; }</style>');
     document.body.innerHTML = '<div id="bar"><div id="anchor"><button id="title" type="button">Title</button></div></div>';
+    document.body.append(composer);
     const { createNotificationCentre } = await import('../../../public/scripts/sillybunny-notification-centre.js');
     const [trigger, anchor, bar] = ['title', 'anchor', 'bar'].map(id => document.getElementById(id));
-    model = createNotificationModel({ harness, centre: createNotificationCentre({ trigger, anchor, bar }), observers, ignore: IGNORE });
+    const { withTypingParticipant } = await loadTypingModule();
+    (await import('../../../public/scripts/sillybunny-running-work.js')).followReplies('normal');
+    model = createNotificationModel({
+        harness, centre: createNotificationCentre({ trigger, anchor, bar }), observers, ignore: IGNORE,
+        app: {
+            emit: (event, ...details) => listeners.get(event)(...details),
+            setGenerating: (is) => { isGenerating = is; },
+            setStop: is => composer.classList.toggle('sb-generating-controls', is),
+        },
+        write: (name) => {
+            const { promise, resolve } = Promise.withResolvers();
+            void withTypingParticipant({ avatar: `${name}.png`, name }, () => promise);
+            return resolve;
+        },
+    });
 });
 
 beforeEach(() => {
+    // The harness empties the page for each test.
+    document.body.append(composer);
     window.reportError = globalThis.reportError = error => model.noteError(error.message);
     window.addEventListener('error', ({ message }) => model.noteError(message));
     harness.toastr.subscribe(response => model.listen(response));

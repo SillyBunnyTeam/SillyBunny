@@ -1088,7 +1088,7 @@ export const SB_PANEL_STYLESHEETS = Object.freeze({
         { href: 'css/sillybunny-switcher.css?v=0ea75518f4', id: 'deferred-switcher-css' },
     ],
     'notification-centre': [
-        { href: 'css/sillybunny-notification-centre.css?v=c032c33e27', id: 'deferred-notification-centre-css' },
+        { href: 'css/sillybunny-notification-centre.css?v=208bf9a83b', id: 'deferred-notification-centre-css' },
     ],
     'characters:characters': [
         // SillyBunny: the shared list and its selection UI stay deferred until the mount gate resolves.

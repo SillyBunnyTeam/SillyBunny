@@ -95,7 +95,9 @@ export function randomSequence(seed, length) {
         [0.5, () => ({ do: 'reduceMotion', on: chance(0.6) })],
         [2, () => ({ do: 'progress', card: card(), share: pick(['0', '0.25', '0.5', '1', 'half']) })],
         [1, () => ({ do: 'width', columns: chance(0.5) })],
-        [2, () => ({ do: 'row', row: card() })],
+        [2, () => ({ do: 'row', row: card(), ...(chance(0.5) && { last: true }) })],
+        [3, () => ({ do: 'reply', does: pick(['start', 'start', 'end', 'stop', 'leave', 'agent', 'agent', 'agentEnd', 'quiet']) })],
+        [2, () => ({ do: 'typing', who: pick(['Maren', 'Maren', 'Ada']), ...(chance(0.5) && { ends: card() }) })],
         [1, () => ({ do: 'source', key: pick(['a', 'b']), runs: chance(0.6), hasRing: chance(0.5) })],
         [1.5, () => ({ do: 'dialog', open: chance(0.5), ...(chance(0.3) && { torn: true }) })],
     ];
@@ -150,8 +152,11 @@ export function trackObservers() {
  * @param {{ open: Function, close: Function, isOpen: boolean }} parts.centre The real one.
  * @param {ReturnType<typeof trackObservers>} parts.observers
  * @param {string[]} [parts.ignore] Rules that a run leaves out, to look for others.
+ * @param {{ emit: (event: string, ...details: any[]) => void, setGenerating: (is: boolean) => void, setStop: (is: boolean) => void }} parts.app
+ *     What script.js says of the reply of the open chat.
+ * @param {(who: string) => () => void} parts.write A character starts a message in Conversation mode. The answer ends it.
  */
-export function createNotificationModel({ harness, centre, observers, ignore = [] }) {
+export function createNotificationModel({ harness, centre, observers, app, write, ignore = [] }) {
     const { flush } = harness;
     /** @type {any} */
     let world;
@@ -192,9 +197,11 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
     const rows = () => [...document.querySelectorAll('.sb-running-task')].filter(row => !row.style.pointerEvents);
     /** The cards of the running work, the first one first, as the rows stand. */
     const runningCards = () => store().works.map(({ element }) => element).filter(element => store().isRunning(element)).reverse();
+    /** The titles of the cards of work without a toast that say this. */
+    const findSourceCards = text => [...store().workshop.children].filter(card => card.querySelector('.sb-work-text')?.textContent === text).map(card => card.querySelector('.toast-title').textContent);
     const isNotification = call => call.element.classList.contains('sb-form-notification');
     /** Its caller works on something, and ends the message with the work. */
-    const isWork = ({ spec }) => spec.type === 'info' && spec.timeOut === 0 && !spec.stays && !spec.silenced;
+    const isWork = ({ spec }) => spec.type === 'info' && spec.timeOut === 0 && !spec.stays && !spec.silenced && spec.control !== 'field';
     /** It stays on screen until its caller ends it: a question, or a state that is not work. */
     const isProgress = call => (call.spec.type === 'info' || call.spec.type === 'success') && call.spec.timeOut === 0 && !isWork(call);
     const isFailure = ({ spec }) => spec.type === 'error' || spec.type === 'warning';
@@ -478,17 +485,17 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         /** The window has room for two columns, or not. */
         width: ({ columns }) => harness.setColumns(columns),
         /** Presses a control of a row of running work, which does what the control of its card does. */
-        async row({ row: at }) {
+        async row({ row: at, last }) {
             // The user presses what a frame has drawn.
             await pass(20);
             const [row, card] = [rows()[at], runningCards()[at]];
-            const button = /** @type {HTMLButtonElement|undefined} */ (row?.querySelector('.sb-running-task__controls > button'));
+            const button = /** @type {HTMLButtonElement|undefined} */ ([...row?.querySelectorAll('.sb-running-task__controls > button') ?? []].at(last ? -1 : 0));
             const call = world.calls.find(({ element }) => element === card);
             if (!centre.isOpen || !button || !call || row.closest('[hidden]') || row.style.pointerEvents) return;
             let target = null;
             card.addEventListener('click', (event) => { target = event.target; }, { capture: true, once: true });
             // A control of its own ends the work only when it is the button of a toast, as in `press()`.
-            const own = card.querySelector(':is(button, a).do');
+            const own = call.spec.isForeign && last ? null : card.querySelector(':is(button, a).do');
             if (call.spec.isForeign && (!own || (own.matches('button') && !isNotification(call)))) endedBy(call, 'user');
             button.click();
             if (!target?.closest(own ? '.do' : '.toast-close-button')) world.broken ??= `a press in the row of call ${call.number} did not reach its card`;
@@ -507,6 +514,37 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
             source.hasRing = hasRing;
             source.update({ hasRing });
             world.sources.set(name, source);
+        },
+        /** The reply of the open chat, with an agent and a quiet prompt before, during and after it. The composer shows Stop for each. */
+        reply({ does }) {
+            const { reply, agent } = world;
+            if (does === 'start' && !reply && !agent) {
+                app.emit('started', 'normal', {}, false);
+                world.reply = true;
+                app.setGenerating(true);
+            } else if (does === 'agent') {
+                world.agent = true;
+            } else if (does === 'agentEnd') {
+                world.agent = false;
+            } else if (does === 'quiet') {
+                app.emit('started', 'quiet', { isAuxiliaryGeneration: reply }, false);
+                if (reply) return;
+                app.setStop(true);
+                app.setStop(false);
+                app.emit('ended');
+            } else if (['end', 'stop', 'leave'].includes(does) && reply) {
+                world.reply = false;
+                if (does === 'stop') app.emit('stopped');
+                app.setGenerating(false);
+                app.setStop(false);
+                if (does !== 'stop') app.emit(does === 'end' ? 'ended' : 'chat');
+            }
+            app.setStop(world.reply || world.agent);
+        },
+        /** Messages in Conversation mode, of which one character can write several at once. */
+        typing({ who, ends }) {
+            if (ends === undefined) world.typing.push({ who, end: write(who) });
+            else if (world.typing.length > 0) world.typing.splice(ends % world.typing.length, 1)[0].end();
         },
         /** A dialog can be closed first or taken out of the page as it is, with the messages that are in it. */
         async dialog({ open, torn }) {
@@ -602,6 +640,14 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
             const lost = [...world.sources].find(([, { card }]) => !store().workshop.contains(card));
             return lost && `the card of ${lost[0]} is not there`;
         },
+        'the reply has its card from its start to its end, whatever works beside it': () => {
+            const count = findSourceCards('Writing a reply').length;
+            return !world.isMoving && count !== Number(world.reply) && `it has ${count}`;
+        },
+        'a character that writes has one card until its last message is there': () => {
+            const [shown, wanted] = [findSourceCards('Writing a message'), [...new Set(world.typing.map(({ who }) => who))]].map(names => names.sort().join());
+            return !world.isMoving && shown !== wanted && `the cards are of ${shown || 'nobody'}, not of ${wanted || 'nobody'}`;
+        },
         'the open centre has a row for each piece of running work, in the order that they started': () => {
             if (!world.isSettled || !centre.isOpen) return null;
             const [drawn, wanted] = [rows(), runningCards()].map(cards => cards.map(card => card.querySelector('.toast-title, .sb-running-task__title')?.textContent || card.textContent.trim()));
@@ -625,7 +671,12 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         },
         'only the row of a third-party extension has Dismiss': () => {
             const wrong = world.calls.find(({ place, element, spec }) => place === 'running' && element.querySelector('.toast-close-button').hidden === Boolean(spec.isForeign));
-            return wrong && `call ${wrong.number}`;
+            if (wrong) return `call ${wrong.number}`;
+            if (!world.isSettled || !centre.isOpen) return null;
+            // It stands beside the buttons of the message, which can belong to something else.
+            const cards = runningCards();
+            const row = rows().findIndex((node, index) => Boolean(node.querySelector('button[title="Dismiss"]')) !== Boolean(world.calls.find(({ element }) => element === cards[index])?.spec.isForeign));
+            return row >= 0 && `row ${row + 1}`;
         },
         'a queue moves on': () => {
             const { toasts, notifications } = world.queues;
@@ -732,6 +783,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         if (stuck) return `every message comes to its end: call ${stuck.number} is ${stuck.place}`;
 
         for (const key of ['a', 'b']) steps.source({ key, runs: false });
+        endSources();
         for (const call of world.calls.filter(({ element }) => element.isConnected)) {
             endedBy(call, call.place === 'list' ? 'user' : 'caller');
             if (call.place === 'list') store().entries.find(({ entry }) => entry.element === call.element)?.entry.dismiss();
@@ -750,9 +802,19 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         return null;
     }
 
+    /** The app ends its own work. */
+    function endSources() {
+        steps.reply({ does: 'end' });
+        steps.reply({ does: 'agentEnd' });
+        while (world.typing.length > 0) steps.typing({ ends: 0 });
+    }
+
     async function reset() {
-        world?.sources.forEach(({ end }) => end());
-        world = { calls: [], sources: new Map(), raising: [], responses: new Map(), errors: [], broken: null, listener: 'nothing', nested: Infinity, hovered: null, touched: null, pointer: 0, opensIn: 0, queues: { toasts: { waiting: [] }, notifications: { shown: [], waiting: [] } } };
+        if (world) {
+            world.sources.forEach(({ end }) => end());
+            endSources();
+        }
+        world = { calls: [], sources: new Map(), typing: [], reply: false, agent: false, raising: [], responses: new Map(), errors: [], broken: null, listener: 'nothing', nested: Infinity, hovered: null, touched: null, pointer: 0, opensIn: 0, queues: { toasts: { waiting: [] }, notifications: { shown: [], waiting: [] } } };
         movePointer(50, 50, 'pointerup', document.body, 'touch');
         document.querySelectorAll('dialog').forEach(node => node.remove());
         harness.toastQueue.placeToastContainers();
@@ -821,7 +883,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         // The options of each call that do not matter go too.
         for (const [index, step] of current.entries()) {
             for (const key of Object.keys(step)) {
-                if (['do', 'type', 'text', 'ms', 'card', 'key', 'on', 'does', 'count', 'open', 'runs'].includes(key)) continue;
+                if (['do', 'type', 'text', 'ms', 'card', 'key', 'on', 'does', 'count', 'open', 'runs', 'who'].includes(key)) continue;
                 const candidate = current.with(index, Object.fromEntries(Object.entries(current[index]).filter(([name]) => name !== key)));
                 if (await stillBreaks(candidate)) current = candidate;
             }

@@ -63,7 +63,8 @@ function readControls(card, canDismiss) {
         return { name: target.title || target.getAttribute('aria-label') || t`Stop`, icon: [...icon.matchAll(/\bfa-[\w-]+/g)].join(' '), target };
     });
     const dismiss = /** @type {HTMLElement|null} */ (card.querySelector(':scope > .toast-close-button'));
-    return controls.length === 0 && canDismiss && dismiss ? [{ name: dismiss.title, icon: 'fa-solid fa-xmark', target: dismiss }] : controls;
+    // The buttons of the message can belong to something else, so none of them stands for Dismiss.
+    return canDismiss && dismiss ? [...controls, { name: dismiss.title, icon: 'fa-solid fa-xmark', target: dismiss }] : controls;
 }
 
 /** What a row says: the title and the first line of the message, or the message alone. */

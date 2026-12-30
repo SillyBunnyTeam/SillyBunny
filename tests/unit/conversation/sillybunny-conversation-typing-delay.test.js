@@ -1,40 +1,13 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { loadTypingModule } from '../../support/util/conversation-typing-module.js';
 
 const cards = new Map();
 const statuses = new Map();
 
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
-    getActiveConversationChat: jest.fn(),
-    getConversationGroupIdForAvatar: () => '',
-    getConversationPersonaId: () => 'persona-a.png',
-    getConversationRecord: () => ({ activeChatId: 'main' }),
-    getConversationKey: () => 'conv_1',
-    getCurrentCharAvatar: () => 'char.png',
-    parsePositiveInt: (value, fallback) => (Number.isFinite(Number(value)) ? Number(value) : fallback),
-}));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/media.js', () => ({ getCharacterForAvatar: jest.fn() }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/notifications.js', () => ({ isConversationActive: jest.fn(() => false) }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/personas.js', () => ({ getAvailabilityCopy: () => ({ detail: 'Available for live DM replies.' }) }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/render-scheduler.js', () => ({ scheduleInterfaceRefresh: jest.fn() }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/reply-delay.js', () => ({ waitForDelay: jest.fn(async () => {}) }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/schedule.js', () => ({
-    getCharacterStatus: avatar => statuses.get(avatar) ?? { status: 'online', activity: null, source: 'manual' },
-}));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/settings-store.js', () => ({
-    getConversationSessionMarker: () => '',
-    getLastUserActivity: () => 0,
-    setConversationSessionMarker: jest.fn(),
-}));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/state.js', () => ({ activeTypingParticipants: new Map() }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/conversation-store.js', () => ({ appendConversationChatMessage: jest.fn() }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/talkativeness.js', () => ({
-    getTalkativeness: avatar => cards.get(avatar) ?? 0.5,
-}));
-
 const syncTyping = jest.fn();
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-running-work.js', () => ({ syncTyping }));
 
-const { getActiveTypingParticipants, getConversationActivityContext, getReplyDelayMs, waitForReplyDelay, withTypingParticipant } = await import('../../../public/scripts/sillybunny-conversation/typing.js');
+const { getActiveTypingParticipants, getConversationActivityContext, getReplyDelayMs, waitForReplyDelay, withTypingParticipant } = await loadTypingModule({ cards, statuses });
 const { waitForDelay } = await import('../../../public/scripts/sillybunny-conversation/reply-delay.js');
 
 const HUNDRED = 'x'.repeat(100);

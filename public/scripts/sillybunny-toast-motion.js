@@ -1137,7 +1137,7 @@ function wrapNotifier(toastr, type) {
         }
 
         const [element] = $toast;
-        const work = isWork(type, optionsOverride) && !isHiddenByClass(element);
+        const work = isWork(type, optionsOverride, element) && !isHiddenByClass(element);
         const high = !work && isHighPriority(message, effective);
         const hasCallbacks = CALLBACKS.some(name => typeof optionsOverride?.[name] === 'function');
         const caller = readCaller(new Error().stack);

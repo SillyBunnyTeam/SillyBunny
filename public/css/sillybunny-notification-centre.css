@@ -370,7 +370,8 @@ div.sb-running-work__head > :not(:first-child) {
    (nautilus-progress-info-widget.blp). */
 .sb-running-task {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    /* The label of a caller's button can be longer than the title, which keeps its part of the row. */
+    grid-template-columns: minmax(0, 1fr) fit-content(60%);
     align-items: center;
     flex: none;
     box-sizing: border-box;
@@ -438,8 +439,15 @@ div.sb-running-work__head > :not(:first-child) {
 
 .sb-running-task__controls {
     display: flex;
-    flex: none;
     align-items: center;
+    min-inline-size: 0;
+}
+
+.sb-notification-centre .sb-running-task__controls > .sb-running-task__button:not(:has(> i)) {
+    flex: 0 1 auto;
+    line-height: 1.2;
+    white-space: normal;
+    text-wrap: balance;
 }
 
 /* Flat buttons, as those of a list row. */

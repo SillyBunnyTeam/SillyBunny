@@ -19,6 +19,8 @@ export const TOAST_MAX_WIDTH_EM = 34;
 export const TOAST_OVERLAY_ID = 'sb-toast-overlay';
 /** Upstream and extensions draw buttons as `div.menu_button` as often as `button`. The toast CSS lists the same selectors. */
 export const BUTTON_SELECTOR = 'button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], .menu_button';
+/** What the user types or picks in. The row of running work has the buttons of its message and no field. */
+const FIELD_SELECTOR = 'input:not([type="hidden"], [type="button"], [type="submit"], [type="reset"]), select, textarea, [contenteditable]:not([contenteditable="false"])';
 /** Each of these is one block of its own, with or without text. Buttons are matched before this list. */
 const ONE_BLOCK_SELECTOR = 'img, picture, video, audio, canvas, table, select, textarea, progress, meter, hr, input:not([type="hidden"])';
 /** Elements that end a line of text. Any other element, including one the browser does not know, is inline. */
@@ -456,10 +458,11 @@ function hasOwnValue(options, name) {
 
 /**
  * Running work: an info message whose call has a `timeOut` of 0, so that its caller ends it. A message that stays because it asks
- * something, or because it covers the page, says so with the option `stays`.
+ * something, or because it covers the page, says so with the option `stays`. One with a field asks something, whatever its call says.
  */
-export function isWork(type, optionsOverride) {
-    return type === 'info' && hasOwnValue(optionsOverride, 'timeOut') && !(Number(optionsOverride.timeOut) > 0) && !optionsOverride.stays;
+export function isWork(type, optionsOverride, element) {
+    return type === 'info' && hasOwnValue(optionsOverride, 'timeOut') && !(Number(optionsOverride.timeOut) > 0) && !optionsOverride.stays
+        && !element.querySelector(FIELD_SELECTOR);
 }
 
 /**

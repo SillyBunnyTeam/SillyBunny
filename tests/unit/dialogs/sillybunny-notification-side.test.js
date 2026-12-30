@@ -58,6 +58,7 @@ describe('a row of running work', () => {
         ['a button with words of its own', () => toastr.info('<div>Writing</div><button type="button">Skip Changes</button>', 'Agent', runs), ['Agent', 'Writing', 'spinner', ['Skip Changes']]],
         ['a stop sign, for which it has the word', () => toastr.info('Working <i class="fa-solid fa-stop-circle menu_button" title="Abort"></i>', 'Loader', runs), ['Loader', 'Working', 'spinner', ['Stop']]],
         ['another sign, which keeps its name', () => toastr.info('Working <button type="button" title="Pause"><i class="fa-solid fa-pause"></i></button>', 'Player', runs), ['Player', 'Working', 'spinner', ['Pause']]],
+        ['a button and Dismiss, for work whose end nobody knows', () => toastr.info('Working <button type="button">Stop</button>', 'My script', { ...runs, canDismiss: true }), ['My script', 'Working', 'spinner', ['Stop', 'Dismiss']]],
         ['nothing to press, from an extension', () => asExtension(toastr, 'info', 'Reading', 'Timelines', runs), ['Timelines', 'Reading', 'spinner', ['Dismiss']]],
     ])('shows %s', async (_name, start, row) => {
         start();
