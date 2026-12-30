@@ -7,6 +7,7 @@ import { useToastrHarness } from '../../support/util/toastr-harness.js';
 
 // Work that has no toast: a source says what runs now, and one card for each stands with the other running work.
 const listeners = new Map();
+const showOpenChat = jest.fn();
 const app = {
     characters: [{ name: 'Nova', avatar: 'nova.png' }, { name: 'Maren Holt', avatar: 'other.png' }, { name: 'Maren Holt', avatar: 'maren.png' }],
     this_chid: 2,
@@ -17,8 +18,11 @@ const app = {
     eventSource: { on: (event, listener) => listeners.set(event, listener) },
 };
 jest.unstable_mockModule('../../../public/script.js', () => app);
-jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => ({ groups: [], selected_group: null }));
-jest.unstable_mockModule('../../../public/scripts/sillybunny-home-state.js', () => ({ isHomeActive: () => false }));
+jest.unstable_mockModule('../../../public/scripts/sillybunny-open-chat.js', () => ({
+    isChatCovered: () => document.documentElement.dataset.sbSettingsOpen === 'true',
+    followChatCover: listener => new MutationObserver(listener).observe(document.documentElement, { attributes: true }),
+    showOpenChat,
+}));
 jest.unstable_mockModule('../../../public/scripts/personas.js', () => ({ user_avatar: 'ada.png' }));
 jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 

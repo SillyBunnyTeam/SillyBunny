@@ -3225,6 +3225,10 @@ function returnToChatSurface() {
     dismissSwitcher();
     window.dispatchEvent(new CustomEvent('sb:close-conversation-workspace'));
     recordRoleplayIfChatShown();
+    closePages();
+}
+
+function closePages() {
     closeShell('left');
     closeShell('right');
     closeCharacterPanel();
@@ -3253,7 +3257,21 @@ function bindTopBarTitle(title, brand) {
         if (!event.repeat) void toggleNotificationCentre({ keyboard: true });
     });
     notificationStore.subscribe(() => syncTopBarTitleState(title, brand));
+    notificationStore.subscribe(drawNotificationPictures);
     eventSource.on(event_types.GENERATION_STARTED, showReplyAsWork);
+}
+
+/** A message shows who or what it is about. The first one that says so loads the module with the pictures. */
+function drawNotificationPictures() {
+    if (notificationStore.unpictured.length === 0) {
+        return;
+    }
+    void import('./sillybunny-notification-picture.js').then(({ createPicture }) => {
+        for (const { element, from } of notificationStore.unpictured) {
+            element.dataset.sbPicture = 'drawn';
+            element.prepend(createPicture(from));
+        }
+    }).catch(error => console.warn('[SillyBunny] The pictures of notifications did not load:', error));
 }
 
 /** A reply that is being written is running work in the notification centre. The first one loads the module, which follows the next ones. */
@@ -8062,6 +8080,8 @@ function initAll() {
         toggleSwitcher,
         /** Closes every page over the Roleplay chat. */
         showChat: returnToChatSurface,
+        /** Closes the pages of the shell and stays in the mode that is on. */
+        closePages,
         /** The persona page closed, so the Editor tab belongs to the open character or group again. */
         releasePersonaEditor() {
             personaEditorRequested = false;

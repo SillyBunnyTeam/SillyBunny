@@ -609,9 +609,10 @@ function placementOf({ layoutHeight: height, bar }) {
  */
 function readCentre(inset) {
     const panel = document.getElementById(CENTRE_ID);
-    const base = /** @type {HTMLElement|null} */ (panel?.querySelector('.sb-notification-centre__base'));
+    /** The feet of the two columns, or the one below everything: they stand on one line. */
+    const feet = /** @type {HTMLElement[]} */ ([...panel?.querySelectorAll('.sb-notification-centre__foot') ?? []]).filter(foot => foot.offsetHeight > 0);
     const overlay = document.getElementById(TOAST_OVERLAY_ID);
-    if (!base || !overlay || panel.hidden || getTopmostDialog()) {
+    if (feet.length === 0 || !overlay || panel.hidden || getTopmostDialog()) {
         return null;
     }
     const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = panel;
@@ -622,7 +623,7 @@ function readCentre(inset) {
     return reaches ? toastOverCentre({
         edge: edgeOf(overlay.className),
         panelBottom: offsetTop + offsetHeight,
-        baseTop: offsetTop + base.offsetTop,
+        baseTop: offsetTop + Math.min(...feet.map(foot => foot.offsetTop)),
         layoutHeight: layoutHeight(),
         inset,
         extent: toastExtent(),

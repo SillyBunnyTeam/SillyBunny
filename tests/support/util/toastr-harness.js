@@ -11,6 +11,8 @@ const libRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..',
  * fake one, an animation ends only when a test calls `finishAnimations()`, and every message is gone after each test.
  */
 export function useToastrHarness() {
+    let hasColumns = false;
+    const widthListeners = new Set();
     const harness = {
         /** @type {any} */
         toastr: null,
@@ -28,6 +30,12 @@ export function useToastrHarness() {
         leavingOrGone: $toast => !$toast[0].isConnected || $toast[0].classList.contains('sb-toast-leaving'),
         inOverlay: $toast => $toast.closest('#sb-toast-overlay').length === 1,
         inNotifications: $toast => $toast.closest('#toast-container').length === 1,
+        /** The window has room for two columns, or not. */
+        setColumns(value) {
+            if (value === hasColumns) return;
+            hasColumns = value;
+            widthListeners.forEach(listener => listener());
+        },
         async flush() {
             for (let turn = 0; turn < 4; turn += 1) {
                 await Promise.resolve();
@@ -50,7 +58,13 @@ export function useToastrHarness() {
             const drawn = this.isConnected && this.style.display !== 'none' && this.closest('[hidden]') === null;
             return drawn ? [{ width: 100, height: 20 }] : [];
         };
-        window.matchMedia = () => ({ matches: harness.reducedMotion });
+        window.matchMedia = query => ({
+            get matches() {
+                return query.includes('min-width') ? hasColumns : harness.reducedMotion;
+            },
+            addEventListener: (_type, listener) => widthListeners.add(listener),
+            removeEventListener: (_type, listener) => widthListeners.delete(listener),
+        });
         HTMLElement.prototype.animate = function (keyframes, options) {
             let resolve;
             let reject;

@@ -1,19 +1,23 @@
 /*
- * SillyBunny: the way back to the open Roleplay chat. A page of the shell, Conversation mode or the open character drawer can lie over
- * the chat. The notification centre then has a button that returns to it, and the ring at its title shows a reply that is being written.
+ * SillyBunny: the chat that is open, for the notification centre: a Roleplay chat with a character or a group, or a Conversation. A page of
+ * the shell or the character drawer can lie over it, and Conversation mode lies over the Roleplay chat.
  */
 
-import { characters, event_types, eventSource, this_chid } from '../script.js';
+import { characters, event_types, eventSource, getGeneratingModel, name1, online_status, this_chid } from '../script.js';
 import { groups, selected_group } from './group-chats.js';
+import { CONNECTION_ATTRIBUTE } from './sillybunny-connection-state.js';
+import { getConversationGroupById, getCurrentCharacter } from './sillybunny-conversation/context.js';
+import { getConnectionProfiles } from './sillybunny-conversation/personas.js';
+import { getSettings } from './sillybunny-conversation/settings-store.js';
+import { conversationState } from './sillybunny-conversation/state.js';
 import { isHomeActive } from './sillybunny-home-state.js';
 
-export function isChatCovered() {
-    return document.documentElement.dataset.sbSettingsOpen === 'true'
-        || document.getElementById('sheld')?.dataset.sbConversationMode === 'on'
-        || Boolean(document.querySelector('#right-nav-panel.openDrawer'));
-}
+const isPageOpen = () => document.documentElement.dataset.sbSettingsOpen === 'true' || Boolean(document.querySelector('#right-nav-panel.openDrawer'));
 
-/** Runs when a page may have come over the chat or gone from it. @param {() => void} listener */
+/** Whether something lies over the Roleplay chat. */
+export const isChatCovered = () => isPageOpen() || conversationState.conversationWorkspaceOpen;
+
+/** Runs when something may have come over the open chat or gone from it. @param {() => void} listener */
 export function followChatCover(listener) {
     const observer = new MutationObserver(listener);
     for (const [node, attribute] of /** @type {[Element|null, string][]} */ ([
@@ -25,34 +29,59 @@ export function followChatCover(listener) {
     }
 }
 
-/** Whose chat is open, or an empty text on Home. */
-function getOpenChatName() {
-    if (isHomeActive()) return '';
-    const owner = selected_group ? groups.find(({ id }) => id === selected_group) : characters[this_chid];
-    return owner?.name ?? '';
+/**
+ * Whose chat is open, or null on Home and without a chat.
+ * @returns {{ name: string, from: import('./sillybunny-toast-form.js').MessageSource, model: string }|null}
+ */
+function readOwner() {
+    if (conversationState.conversationWorkspaceOpen) {
+        const group = getConversationGroupById(conversationState.conversationSelectedGroupId);
+        const character = getCurrentCharacter();
+        if (!character) return null;
+        const profileName = getSettings(character.avatar, { groupId: group?.id ?? null })?.connection_profile;
+        const profile = profileName ? getConnectionProfiles().find(({ name }) => name === profileName) : null;
+        const model = profile?.model || getGeneratingModel();
+        return group ? { name: group.name, from: { conversation: group.id }, model } : { name: character.name, from: { avatar: character.avatar }, model };
+    }
+    if (isHomeActive()) return null;
+    const group = selected_group ? groups.find(({ id }) => id === selected_group) : null;
+    const owner = group ?? characters[this_chid];
+    if (!owner) return null;
+    return { name: owner.name, from: group ? { group: group.id } : { avatar: owner.avatar }, model: getGeneratingModel() };
 }
 
 /**
- * The button that returns to the open chat. It is there only while something lies over the chat.
- * @param {() => void} beforeReturn
+ * @typedef {object} OpenChat
+ * @property {string} name
+ * @property {import('./sillybunny-toast-form.js').MessageSource} from
+ * @property {string} persona Who the user is in it.
+ * @property {string} model Which model answers, by the whole name that the API uses. Empty without a connection.
+ * @property {'connecting'|'offline'|'online'} connection
+ * @property {boolean} isCovered A page lies over it.
  */
-export function createReturnToChat(beforeReturn) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.id = 'sb-return-to-chat';
-    button.innerHTML = '<i class="fa-solid fa-chevron-left" aria-hidden="true"></i><span></span>';
-    button.addEventListener('click', () => {
-        beforeReturn();
-        globalThis.SillyBunnyShell?.showChat();
-    });
-    const sync = () => {
-        const name = getOpenChatName();
-        button.hidden = !name || !isChatCovered();
-        const label = button.querySelector('span');
-        if (label.textContent !== name) label.textContent = name;
-    };
-    followChatCover(sync);
-    for (const event of [event_types.CHAT_CHANGED, event_types.CHARACTER_RENAMED]) eventSource.on(event, sync);
-    sync();
-    return button;
+
+/** @returns {OpenChat|null} */
+export function readOpenChat() {
+    const owner = readOwner();
+    if (!owner) return null;
+    const connection = /** @type {OpenChat['connection']} */ (document.documentElement.getAttribute(CONNECTION_ATTRIBUTE) ?? 'offline');
+    return { ...owner, model: online_status === 'no_connection' ? '' : String(owner.model ?? ''), persona: name1, connection, isCovered: isPageOpen() };
+}
+
+/** Closes the pages that lie over the open chat. Conversation mode stays when the open chat is a Conversation. */
+export function showOpenChat() {
+    const shell = globalThis.SillyBunnyShell;
+    if (conversationState.conversationWorkspaceOpen) shell?.closePages();
+    else shell?.showChat();
+}
+
+/** Runs when `readOpenChat()` may answer something else. @param {() => void} listener */
+export function followOpenChat(listener) {
+    followChatCover(listener);
+    new MutationObserver(listener).observe(document.documentElement, { attributes: true, attributeFilter: [CONNECTION_ATTRIBUTE] });
+    const { CHAT_CHANGED, CHARACTER_RENAMED, GROUP_UPDATED, PERSONA_CHANGED, PERSONA_RENAMED, MAIN_API_CHANGED, CHATCOMPLETION_SOURCE_CHANGED, CHATCOMPLETION_MODEL_CHANGED, CONNECTION_PROFILE_LOADED, SETTINGS_UPDATED } = event_types;
+    for (const event of [CHAT_CHANGED, CHARACTER_RENAMED, GROUP_UPDATED, PERSONA_CHANGED, PERSONA_RENAMED, MAIN_API_CHANGED, CHATCOMPLETION_SOURCE_CHANGED, CHATCOMPLETION_MODEL_CHANGED, CONNECTION_PROFILE_LOADED, SETTINGS_UPDATED]) {
+        eventSource.on(event, listener);
+    }
+    for (const event of ['sb:conversation-workspace-state-changed', 'sb:conversation-opened']) window.addEventListener(event, listener);
 }

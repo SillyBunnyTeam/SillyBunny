@@ -463,6 +463,7 @@ const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
  * @property {boolean} canDismiss Nobody knows whether its caller ends it, because an extension or a script of the user made it.
  * @property {() => void} [unwatchShare]
  * @property {boolean} [hasNoToast] It stands for work that raised no message (`addWork()`), so no call of toastr ends it.
+ * @property {boolean} [isMedia] It plays, so it has no progress to show.
  * @property {boolean} [isSilent] The ring does not show it.
  * @property {boolean} [isAside] It shows at once and holds no place, so it does not keep the messages behind it waiting.
  * @property {boolean} [resumed] The toast was shown and pushed back by a high-priority toast.
@@ -508,7 +509,6 @@ const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
  *     goes, or its caller has removed it already; `remove` takes it out of the page. The oldest entry of a full list goes without
  *     motion, because it is out of sight and the check would lay out the page for each message. `next` is the entry after it, or
  *     before it if it was the last.
- * @property {(record: NotificationRecord) => void} start The card of running work has come into the centre.
  * @property {() => void} close
  */
 
@@ -518,7 +518,7 @@ const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
  * @param {HTMLElement} element
  * @returns {number|null} Null when it does not say.
  */
-function readShare(element) {
+export function readShare(element) {
     const { sbProgress } = element.dataset;
     if (sbProgress !== undefined) {
         const share = Number.parseFloat(sbProgress);
@@ -651,6 +651,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
             list.id = 'sb-notification-list';
             workshop = document.createElement('div');
             workshop.id = 'sb-running-work';
+            workshop.hidden = true;
             panel.append(workshop, list);
             cardObserver?.observe(list, { childList: true });
             cardObserver?.observe(workshop, { childList: true });
@@ -682,8 +683,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
     /** @param {HTMLElement} element @returns {HTMLElement|null} */
     function neighbourOf(element) {
         const index = records.findIndex(record => record.entry.element === element);
-        const isPeer = records[index]?.entry.work ? ({ entry }) => entry.state === MESSAGE.RUNNING : isListed;
-        const beside = records.slice(index + 1).find(isPeer) ?? records.slice(0, Math.max(0, index)).findLast(isPeer);
+        const beside = records.slice(index + 1).find(isListed) ?? records.slice(0, Math.max(0, index)).findLast(isListed);
         return beside?.entry.element ?? null;
     }
 
@@ -732,10 +732,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
             }
             if (record.entry.state === MESSAGE.RUNNING) {
                 getList();
-                // The work that started first is first, so nothing moves as more of it starts.
-                const later = records.slice(0, records.indexOf(record)).findLast(other => other.entry.element.parentElement === workshop);
-                workshop.insertBefore(element, later?.entry.element ?? null);
-                view?.start(record);
+                workshop.append(element);
                 announce();
                 return;
             }
@@ -755,7 +752,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         isRunning: element => working().some(entry => entry.element === element && entry.state === MESSAGE.RUNNING),
         /** Takes the card of an entry that is `LEAVING` out of the list, with the motion of the open list. */
         remove(element, remove) {
-            if (view) {
+            if (view && element.parentElement !== workshop) {
                 view.leave(element, remove, { animate: !isTrimming, next: neighbourOf(element) });
             } else {
                 remove();
@@ -774,10 +771,14 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         get list() {
             return getList();
         },
-        /** The element that holds the cards of running work, apart from the list. */
+        /** The hidden element that holds the cards of running work. The centre draws a row from each. */
         get workshop() {
             getList();
             return workshop;
+        },
+        /** The messages that name who or what they are about, and whose card has no picture of it yet. */
+        get unpictured() {
+            return records.map(({ entry }) => entry).filter(({ element }) => element.dataset.sbPicture === '');
         },
         /** The messages of running work, also while their banner shows. */
         get works() {

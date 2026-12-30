@@ -658,7 +658,7 @@ export async function importTabsModule(options = {}) {
             getNotificationPosition: jest.fn(() => 'toast-top-center'),
             placeToastContainers: jest.fn(),
             initializeToastMotion: jest.fn(),
-            notificationStore: { indicator: 'none', running: { count: 0, share: null }, subscribe: jest.fn() },
+            notificationStore: { indicator: 'none', running: { count: 0, share: null }, unpictured: [], subscribe: jest.fn() },
         },
         'scripts/sillybunny-notification-centre.js': {
             createNotificationCentre: jest.fn(() => ({ isOpen: false, open: jest.fn(), close: jest.fn() })),

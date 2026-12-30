@@ -25,7 +25,7 @@ const pill = (options = {}) => toastr.info('Working…', '', { ...runs, ...optio
 const isRunning = $toast => store.isRunning($toast[0]);
 const isGone = $toast => !$toast[0].isConnected;
 const dismiss = $toast => $toast.children('.toast-close-button')[0];
-const view = () => ({ arrive: record => store.placeInOrder(record), start: jest.fn(), leave: (element, remove) => remove(), close: jest.fn() });
+const view = () => ({ arrive: record => store.placeInOrder(record), leave: (element, remove) => remove(), close: jest.fn() });
 
 async function letGo(ms = 4000) {
     await advance(ms);
@@ -212,18 +212,16 @@ describe('the end of running work', () => {
         expect(isRunning($card)).toBe(true);
     });
 
-    test('takes it from the ring at once, and gives the focus to the work beside it', async () => {
+    test('takes it from the ring at once, and the open list hears of entries only', async () => {
         const $banner = work('Banner');
         toastr.clear($banner);
         expect(store.running.count).toBe(0);
-        toastr.error('Failed', 'Failure');
-        const [$first, $second] = [work('First'), work('Second')];
+        const $first = work('First');
         const leave = jest.fn((element, remove) => remove());
         store.open({ ...view(), leave });
         toastr.clear($first);
-        expect(leave).toHaveBeenCalledWith($first[0], expect.any(Function), { animate: true, next: $second[0] });
-        toastr.clear($second);
-        expect(leave).toHaveBeenLastCalledWith($second[0], expect.any(Function), { animate: true, next: null });
+        expect(leave).not.toHaveBeenCalled();
+        expect(isGone($first)).toBe(true);
     });
 
     test('is Dismiss when its call says that nobody knows whether it ends', async () => {
@@ -315,7 +313,7 @@ describe('who or what a message is about', () => {
         asExtension(toastr, 'error', 'Two', 'Extension');
         asExtension(toastr, 'error', 'Three', 'Extension with a source', { from: { page: 'connections' } });
         toastr.error('Four', 'Nothing');
-        store.open({ arrive() {}, start() {}, leave: (_card, remove) => remove(), close() {} });
+        store.open({ arrive() {}, leave: (_card, remove) => remove(), close() {} });
         expect(about()).toEqual([null, { page: 'connections' }, { extension: 'third-party/Some-Extension' }, { persona: 'ada.png' }]);
         store.close();
     });

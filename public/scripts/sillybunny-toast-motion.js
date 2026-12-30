@@ -938,6 +938,10 @@ function toastEntry(type, message, said, effective, optionsOverride, high, { $to
         dismiss: () => takeAway(entry),
     };
     messages.set(element, entry);
+    if (said.from && form === NOTIFICATION_FORM) {
+        // The picture comes a moment after the card, which keeps its place.
+        element.dataset.sbPicture = '';
+    }
     if (!persistent || work) {
         entry.timer = createBannerTimer($toast, {
             timeOut,
@@ -974,11 +978,12 @@ function toastEntry(type, message, said, effective, optionsOverride, high, { $to
 
 /**
  * Puts the card of work that has no toast into the centre.
- * @param {HTMLElement} element @param {import('./sillybunny-toast-form.js').MessageSource|null} from
+ * @param {HTMLElement} element
+ * @param {{ from?: import('./sillybunny-toast-form.js').MessageSource|null, isMedia?: boolean, onclick?: () => void }} [about]
  */
-export function addWork(element, from) {
+export function addWork(element, { from = null, isMedia = false, onclick } = {}) {
     const entry = /** @type {any} */ ({
-        $toast: jQuery(element), element, from, hasNoToast: true, type: 'info', form: NOTIFICATION_FORM, state: WAITING, options: {}, response: {}, work: true, isUntold: true, isSilent: true,
+        $toast: jQuery(element), element, from, isMedia, hasNoToast: true, type: 'info', form: NOTIFICATION_FORM, state: WAITING, options: { onclick }, response: {}, work: true, isUntold: true, isSilent: true,
     });
     notificationStore.raise(entry);
     moveToCentre(entry);

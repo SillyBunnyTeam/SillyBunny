@@ -778,7 +778,7 @@ function syncNarrationWork() {
             { id: 'stop', name: t`Stop`, run: () => { resetTtsPlayback(); updateUiAudioPlayState(); } },
         ],
     } : null;
-    void import('../../sillybunny-running-work.js').then(({ findPerson, syncWork }) => syncWork('narration', work && { ...work, from: findPerson(name) })).catch(error => console.warn('Running work did not load:', error));
+    void import('../../sillybunny-running-work.js').then(({ syncNarration }) => syncNarration(work)).catch(error => console.warn('Running work did not load:', error));
 }
 
 // SillyBunny: see syncNarrationWork().

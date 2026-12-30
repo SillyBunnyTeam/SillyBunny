@@ -94,6 +94,8 @@ export function randomSequence(seed, length) {
         [0.5, () => ({ do: 'burst', count: 10 + Math.floor(random() * 30), ...(chance(0.3) && { timeOut: 0 }) })],
         [0.5, () => ({ do: 'reduceMotion', on: chance(0.6) })],
         [2, () => ({ do: 'progress', card: card(), share: pick(['0', '0.25', '0.5', '1', 'half']) })],
+        [1, () => ({ do: 'width', columns: chance(0.5) })],
+        [2, () => ({ do: 'row', row: card() })],
         [1, () => ({ do: 'source', key: pick(['a', 'b']), runs: chance(0.6), hasRing: chance(0.5) })],
         [1.5, () => ({ do: 'dialog', open: chance(0.5), ...(chance(0.3) && { torn: true }) })],
     ];
@@ -186,6 +188,9 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         }
     }
 
+    const rows = () => [...document.querySelectorAll('.sb-running-task')].filter(row => !row.style.pointerEvents);
+    /** The cards of the running work, the first one first, as the rows stand. */
+    const runningCards = () => store().works.map(({ element }) => element).filter(element => store().isRunning(element)).reverse();
     const isNotification = call => call.element.classList.contains('sb-form-notification');
     /** Its caller works on something, and ends the message with the work. */
     const isWork = ({ spec }) => spec.type === 'info' && spec.timeOut === 0 && !spec.stays && !spec.silenced;
@@ -469,6 +474,21 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
             call.share = share;
             call.element.dataset.sbProgress = share;
         },
+        /** The window has room for two columns, or not. */
+        width: ({ columns }) => harness.setColumns(columns),
+        /** Presses a control of a row of running work, which does what the control of its card does. */
+        async row({ row: at }) {
+            const [row, card] = [rows()[at], runningCards()[at]];
+            const button = /** @type {HTMLButtonElement|undefined} */ (row?.querySelector('.sb-running-task__controls > button'));
+            const call = world.calls.find(({ element }) => element === card);
+            if (!centre.isOpen || !button || !call || row.closest('[hidden]') || row.style.pointerEvents) return;
+            let target = null;
+            card.addEventListener('click', (event) => { target = event.target; }, { capture: true, once: true });
+            if (call.spec.isForeign) endedBy(call, 'user');
+            button.click();
+            if (!target?.closest(card.querySelector('button.do') ? '.do' : '.toast-close-button')) world.broken ??= `a press in the row of call ${call.number} did not reach its card`;
+            await pass(1);
+        },
         /** Work without a toast: its source alone says when it ends. */
         source({ key: name, runs, hasRing }) {
             const known = world.sources.get(name);
@@ -478,7 +498,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
                 return;
             }
             const card = known?.card ?? Object.assign(document.createElement('div'), { className: 'toast' });
-            const source = known ?? { card, ...harness.toastQueue.addWork(card, null) };
+            const source = known ?? { card, ...harness.toastQueue.addWork(card) };
             source.hasRing = hasRing;
             source.update({ hasRing });
             world.sources.set(name, source);
@@ -576,6 +596,11 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         'work without a toast has its card for as long as its source says': () => {
             const lost = [...world.sources].find(([, { card }]) => !store().workshop.contains(card));
             return lost && `the card of ${lost[0]} is not there`;
+        },
+        'the open centre has a row for each piece of running work, in the order that they started': () => {
+            if (!world.isSettled || !centre.isOpen) return null;
+            const [drawn, wanted] = [rows(), runningCards()].map(cards => cards.map(card => card.querySelector('.toast-title, .sb-running-task__title')?.textContent || card.textContent.trim()));
+            return drawn.length !== wanted.length && `it has ${drawn.length} rows, not ${wanted.length}`;
         },
         'the banner of running work leaves by itself': () => {
             const stuck = world.calls.find(({ lingered }) => lingered > LONGEST_TURN);

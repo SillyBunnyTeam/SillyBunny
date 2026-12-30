@@ -1,7 +1,8 @@
 /*
- * The notification centre: GNOME Shell's message list (js/ui/calendar.js and js/ui/messageList.js at 51.2) under the title
+ * The notification centre: GNOME Shell's date menu (js/ui/dateMenu.js, js/ui/calendar.js and js/ui/messageList.js at 51.2) under the title
  * of the top bar. It loads on the first open. An entry is the live card that `notificationStore` keeps, so its buttons and its
- * caller's handlers work; this module draws the panel around the cards, and gives each of them its time and its role.
+ * caller's handlers work; this module draws the panel around the cards, and gives each of them its time and its role. What is going on
+ * now stands beside the entries, or below them in a narrow window (`createNotificationSide()`).
  */
 
 import { t } from './i18n.js';
@@ -20,7 +21,9 @@ import {
     prefersReducedMotion,
     stopMotion,
 } from './sillybunny-motion.js';
-import { createReturnToChat } from './sillybunny-open-chat.js';
+import { getExtensionName } from './sillybunny-notification-picture.js';
+import { createNotificationSide } from './sillybunny-notification-side.js';
+import { createPressGuard } from './sillybunny-press-guard.js';
 import { blockUpstreamDrawerClose } from './sillybunny-sheet.js';
 import { notificationStore as store } from './sillybunny-toast-motion.js';
 import { flash } from './sillybunny-toast-notification.js';
@@ -43,6 +46,11 @@ const PICTURED_CLASS = 'sb-notification-pictured';
 /** The glyph of each status. A message of type info has none, as its banner has none. */
 const STATUS_GLYPHS = { error: 'fa-circle-exclamation', warning: 'fa-triangle-exclamation', success: 'fa-circle-check' };
 const CONTROLS = 'button, a[href], input, select, textarea, [role="button"], .menu_button, i.interactable';
+/** From this width of the window there is room for two columns, whatever the device is. */
+const COLUMNS_QUERY = '(min-width: 640px)';
+/** What the list keeps while the cards below it are open: its first entry with the space around it, and no more than this. */
+const ROOM_OF_LIST = 140;
+const ROOM_AROUND_ENTRY = 18;
 const OPEN_ATTRIBUTE = 'data-sb-notification-centre-open';
 
 const MINUTE = 60_000;
@@ -79,13 +87,13 @@ function element(tag, className, attributes = {}, children = []) {
     return node;
 }
 
-/** The picture at the start of an entry, or null. @param {{ type: string }} entry @returns {HTMLElement|null} */
+/** The status at the start of an entry whose message does not say who or what it is about, or null. @param {{ type: string }} entry @returns {HTMLElement|null} */
 function pictureOf({ type }) {
     const glyph = STATUS_GLYPHS[type];
     return glyph ? element('i', `sb-notification-picture fa-solid ${glyph}`, { 'aria-hidden': 'true' }) : null;
 }
 
-const partOf = (card, name) => /** @type {HTMLElement|null} */ (card.querySelector(`:scope > ${name}`));
+const partOfCard = (card, name) => /** @type {HTMLElement|null} */ (card.querySelector(`:scope > ${name}`));
 
 /**
  * @param {object} parts
@@ -96,8 +104,6 @@ const partOf = (card, name) => /** @type {HTMLElement|null} */ (card.querySelect
 export function createNotificationCentre({ trigger, anchor, bar }) {
     /** @type {null | { returnFocusTo: HTMLElement|null }} */
     let open = null;
-    /** The entry that Tab enters at. @type {HTMLElement|null} */
-    let current = null;
     let revealFrame = 0;
     let revealTimer = 0;
     let lastArrivalAt = -Infinity;
@@ -108,68 +114,104 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     const timeStamps = new WeakMap();
     const isPanelLayout = window.matchMedia(MENU_SHEET_QUERY);
 
-    // The parts of the centre. Each is an element of its own that no other one looks for, so this place and the stylesheet alone arrange them.
     const { list, panel, workshop } = store;
-    const returnToChat = createReturnToChat(() => close({ restoreFocus: true }));
-    returnToChat.className = 'sb-notification-centre__chat';
+    const viewport = element('div', 'sb-notification-centre__view', {}, [list]);
     const empty = element('div', 'sb-notification-centre__empty', {}, [
         element('i', 'fa-solid fa-bell', { 'aria-hidden': 'true' }),
         element('span', '', {}, [t`No Notifications`]),
     ]);
-    // A status page stands in the place of the entries while there are none.
-    const entriesPart = element('div', 'sb-notification-centre__entries', {}, [list, empty]);
+    const clearButton = /** @type {HTMLButtonElement} */ (element('button', 'sb-notification-centre__clear', { type: 'button', 'aria-label': t`Clear All Notifications` }, [t`Clear`]));
     const dndSwitch = /** @type {HTMLInputElement} */ (element('input', 'sb-switch', { type: 'checkbox', role: 'switch' }));
     const dndPart = element('label', 'sb-notification-centre__switch', {}, [element('span', '', {}, [t`Do Not Disturb`]), dndSwitch]);
-    const clearButton = /** @type {HTMLButtonElement} */ (element('button', 'sb-notification-centre__clear', { type: 'button', 'aria-label': t`Clear All Notifications` }, [t`Clear`]));
+    const guard = createPressGuard();
+    const side = createNotificationSide({ store, close: how => close(how), motion: createSideMotion() });
     const handle = createSheetHandle();
     handle.classList.add('sb-notification-centre__handle');
-    const sections = element('div', 'sb-notification-centre__sections', {}, [returnToChat, workshop, entriesPart]);
-    const viewport = element('div', 'sb-notification-centre__view', {}, [sections]);
-    /** What stays below the view. A swipe up on it pushes the panel away. */
-    const base = element('div', 'sb-notification-centre__base', {}, [element('div', 'sb-notification-centre__footer', {}, [dndPart, clearButton]), handle]);
+    // Each foot is the end of its column. In a narrow window there is one, below everything.
+    const listFoot = element('div', 'sb-notification-centre__foot', {}, [clearButton]);
+    const sideFoot = element('div', 'sb-notification-centre__foot');
+    const main = element('div', 'sb-notification-centre__main', {}, [viewport, empty]);
+    const column = element('div', 'sb-notification-centre__column', {}, [side.element, sideFoot]);
+    const content = element('div', 'sb-notification-centre__content', {}, [main, column]);
     // A card that comes into the list restyles every entry below it, so the cards of one frame wait here and come together.
     const arrivals = element('div', '', { hidden: '' });
     panel.className = 'sb-notification-centre';
     panel.tabIndex = -1;
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', t`Notifications`);
-    panel.append(viewport, base, arrivals);
+    panel.append(content, handle, arrivals, workshop);
     store.watchHolder(arrivals);
     list.setAttribute('role', 'list');
     list.setAttribute('aria-label', t`Notifications`);
-    workshop.className = 'sb-notification-centre__work';
-    workshop.setAttribute('role', 'list');
-    workshop.setAttribute('aria-label', t`In Progress`);
     blockUpstreamDrawerClose(panel);
 
-    // Entries
+    // The two arrangements
 
-    /** Only the controls of the current entry are Tab stops, so the list is one stop however long it is. */
-    function syncTabStops(card) {
-        const tabIndex = card === current ? 0 : -1;
-        card.tabIndex = tabIndex;
-        for (const control of card.querySelectorAll(CONTROLS)) {
+    const hasColumns = window.matchMedia(COLUMNS_QUERY);
+    let isStacked = false;
+
+    /** One set of parts, and this is the one place that says where they stand. The rest is the stylesheet's. */
+    function arrange() {
+        isStacked = !hasColumns.matches;
+        const focused = document.activeElement;
+        panel.dataset.place = isStacked ? 'stack' : 'columns';
+        // The foot follows its part in the document too, so that Tab reaches Clear after the list.
+        (isStacked ? listFoot : sideFoot).prepend(dndPart);
+        (isStacked ? content : main).append(listFoot);
+        side.setStacked(isStacked);
+        if (focused instanceof HTMLElement && focused !== document.activeElement && panel.contains(focused)) focused.focus({ preventScroll: true });
+    }
+
+    // The keyboard: the entries are one stop for Tab, and what is going on now is the other. The arrow keys stay in a part.
+
+    /** The item of each part that Tab enters at. @type {{ list: HTMLElement|null, side: HTMLElement|null }} */
+    const current = { list: null, side: null };
+    /** @param {Node} node @returns {'list'|'side'} */
+    const partOf = node => (side.element.contains(node) ? 'side' : 'list');
+    /** The entries from the top, without the ones that are on their way out. */
+    const cards = () => store.entries.map(({ entry }) => entry.element);
+    const itemsOf = part => (part === 'list' ? cards() : side.items);
+
+    /** Only the controls of the current item of a part are Tab stops, so the list is one stop however long it is. */
+    function syncTabStops(item) {
+        const tabIndex = item === current[partOf(item)] ? 0 : -1;
+        // The card of the chat is no stop of its own, because its buttons say everything.
+        if (item !== side.chat) item.tabIndex = tabIndex;
+        for (const control of item.querySelectorAll(CONTROLS)) {
             control.setAttribute('tabindex', String(tabIndex));
         }
     }
 
-    /** @param {HTMLElement|null} card */
-    function setCurrent(card) {
-        if (current === card) return;
-        const previous = current;
-        current = card;
+    /** @param {'list'|'side'} part @param {HTMLElement|null} item */
+    function setCurrent(part, item) {
+        if (current[part] === item) return;
+        const previous = current[part];
+        current[part] = item;
         if (previous?.isConnected) syncTabStops(previous);
-        if (card) syncTabStops(card);
+        if (item) syncTabStops(item);
     }
 
-    /** The entries from the top, without the ones that are on their way out. */
-    const cards = () => store.entries.map(({ entry }) => entry.element);
+    /** The chat and the rows come and go, and their buttons with them. */
+    function syncSideStops() {
+        const { items } = side;
+        if (!items.includes(current.side)) setCurrent('side', items[0] ?? null);
+        items.forEach(syncTabStops);
+    }
+
+    /** @param {HTMLElement} item */
+    function focusItem(item) {
+        if (partOf(item) === 'list') focusEntry(item);
+        else if (item === side.chat) /** @type {HTMLElement} */ ([...item.querySelectorAll('button')].find(button => !button.hidden))?.focus();
+        else item.focus();
+    }
+
+    // Entries
 
     /** A card is an item of its list, and named by its title. */
     function nameItem(card) {
         card.removeAttribute('aria-live');
         card.setAttribute('role', 'listitem');
-        const [title, message] = [partOf(card, '.toast-title'), partOf(card, '.toast-message')];
+        const [title, message] = [partOfCard(card, '.toast-title'), partOfCard(card, '.toast-message')];
         for (const part of [title, message]) {
             if (part && !part.id) part.id = `sb-notification-part-${nextId += 1}`;
         }
@@ -185,13 +227,13 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         if (!stamp) {
             stamp = element('span', 'sb-notification-time');
             timeStamps.set(card, stamp);
-            const dismiss = partOf(card, '.toast-close-button');
+            const dismiss = partOfCard(card, '.toast-close-button');
             if (dismiss) {
                 dismiss.after(stamp);
             } else {
                 card.prepend(stamp);
             }
-            const picture = pictureOf(entry);
+            const picture = card.dataset.sbPicture === undefined ? pictureOf(entry) : null;
             if (picture) {
                 card.prepend(picture);
                 card.classList.add(PICTURED_CLASS);
@@ -199,7 +241,10 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             nameItem(card);
             syncTabStops(card);
         }
-        stamp.textContent = formatTimeSpan(time);
+        // One icon stands for every extension of the user, so its name stands beside the time, unless the title has it.
+        const extension = getExtensionName(entry.from);
+        const isNamed = partOfCard(card, '.toast-title')?.textContent.toLowerCase().includes(extension.toLowerCase());
+        stamp.textContent = [isNamed ? '' : extension, formatTimeSpan(time)].filter(Boolean).join(' · ');
     }
 
     function reveal(record) {
@@ -270,8 +315,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
 
     function isInView(card) {
         const box = card.getBoundingClientRect();
-        // Running work can stand outside the part that scrolls.
-        const view = (viewport.contains(card) ? viewport : panel).getBoundingClientRect();
+        const view = (viewport.contains(card) ? viewport : side.element).getBoundingClientRect();
         return box.height > 0 && box.bottom > view.top && box.top < view.bottom;
     }
 
@@ -281,19 +325,114 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
      * @param {HTMLElement|null} next
      */
     function passFocusFrom(card, next) {
+        const part = partOf(card);
         const active = document.activeElement;
         // A card that its caller has removed took the focus with it, and nothing else in the open list leaves it on the page.
-        const hadFocus = card.contains(active) || (!card.isConnected && current === card && (active === null || active === document.body));
-        if (current === card) setCurrent(next);
+        const hadFocus = card.contains(active) || (!card.isConnected && current.list === card && (active === null || active === document.body));
+        if (current[part] === card) setCurrent(part, next);
         if (!hadFocus) return;
-        if (workshop.contains(card)) {
-            const control = /** @type {HTMLElement|null|undefined} */ (next?.querySelector(CONTROLS));
-            (control ?? dndSwitch).focus({ preventScroll: !control });
-        } else if (next) {
-            focusEntry(next);
-        } else {
-            dndSwitch.focus({ preventScroll: true });
+        if (next) focusItem(next);
+        else dndSwitch.focus({ preventScroll: true });
+    }
+
+    /** What the cards of the running work and of the open chat do as they change. */
+    function createSideMotion() {
+        const easing = MOTION_EASE_OUT_QUAD;
+        const isStill = () => open === null || prefersReducedMotion();
+        /** A row opens and closes in height, because it has its neighbours above and below. */
+        const rowKeyframes = row => [{ height: `${row.offsetHeight}px`, opacity: 1, overflow: 'hidden' }, { height: '0px', minHeight: '0px', paddingBlock: '0px', opacity: 0, overflow: 'hidden' }];
+
+        /** All that stands below the list moves as one, from the height that it had. */
+        function ease(from) {
+            const part = isStacked ? side.element : side.work;
+            const to = part.offsetHeight;
+            if (isStill() || Math.abs(to - from) < 2) return null;
+            return part.animate([{ height: `${from}px`, overflow: 'hidden' }, { height: `${to}px`, overflow: 'hidden' }], { duration: MESSAGE_TIME, easing });
         }
+
+        return {
+            height: () => (open === null ? 0 : (isStacked ? side.element : side.work).offsetHeight),
+            changed() {
+                syncSideStops();
+                syncRoom();
+                syncFade();
+            },
+            /** @param {HTMLElement[]} rows @param {number} from */
+            arrive(rows, from) {
+                if (isStacked || rows.length === 0 || isStill()) {
+                    ease(from);
+                } else {
+                    rows.filter(isInView).forEach(row => row.animate(rowKeyframes(row).reverse(), { duration: MESSAGE_TIME, easing }));
+                }
+            },
+            leave(rows, from, remove) {
+                const staying = side.items.filter(item => !rows.includes(item));
+                for (const row of rows) {
+                    const items = side.items;
+                    const index = items.indexOf(row);
+                    passFocusFrom(row, items.slice(index + 1).find(item => staying.includes(item)) ?? items.slice(0, Math.max(0, index)).findLast(item => staying.includes(item)) ?? null);
+                    row.style.pointerEvents = 'none';
+                }
+                const end = () => {
+                    const before = this.height();
+                    remove();
+                    guard.moved();
+                    this.changed();
+                    return before;
+                };
+                const hasRowsLeft = staying.some(item => item !== side.chat);
+                const seen = rows.filter(isInView);
+                if (isStill() || seen.length === 0 || !hasRowsLeft) {
+                    end();
+                    ease(from);
+                    return;
+                }
+                guard.moved();
+                isRowGoing = true;
+                const closing = seen.map(row => row.animate(rowKeyframes(row), { duration: MESSAGE_TIME, easing, fill: 'forwards' }).finished);
+                Promise.allSettled(closing).then(() => {
+                    isRowGoing = false;
+                    // The rows that stay can fold into the heading.
+                    ease(end());
+                });
+            },
+            fold(from, rows) {
+                guard.moved();
+                // The heading comes to the top, or a low window shows the card of the chat and half a row.
+                if (!rows && side.element.scrollHeight > side.element.clientHeight) side.element.scrollTop = side.work.offsetTop - 6;
+                const motion = ease(from);
+                if (!rows || !motion) return;
+                // The rows stay in the card until it has closed over them.
+                rows.hidden = false;
+                motion.finished.catch(() => {}).then(() => { rows.hidden = side.head.getAttribute('aria-expanded') === 'false'; });
+            },
+        };
+    }
+
+    /** While a row closes, the room below the list stays as it was. */
+    let isRowGoing = false;
+
+    /** The cards below the list take its room down to its first entry, which stays whole. Then they scroll. */
+    function syncRoom() {
+        if (isRowGoing || open === null) return;
+        const [first] = cards();
+        const height = isStacked && first && !side.work.hidden ? `${Math.round(roomOfList(first))}px` : '';
+        if (main.style.minHeight !== height) main.style.minHeight = height;
+    }
+
+    function roomOfList(first) {
+        const least = Math.min(list.offsetHeight, first.offsetHeight + ROOM_AROUND_ENTRY, ROOM_OF_LIST);
+        const left = Number.parseFloat(getComputedStyle(panel).maxHeight) - listFoot.offsetHeight - handle.offsetHeight - least;
+        const { element: part, rows } = side;
+        // As if the rows were open to their whole height, also while they open.
+        const whole = part.scrollHeight - rows.offsetHeight + rows.scrollHeight;
+        if (whole <= left || rows.hidden) return least;
+        // The edge goes through a row and not between two, or the last one in view reads as the last one.
+        const top = part.getBoundingClientRect().top - part.scrollTop;
+        const edges = [...rows.children].map(row => row.getBoundingClientRect())
+            .filter(box => left >= box.top - top + box.height * 0.2)
+            .map(box => Math.min(left, box.top - top + box.height * 0.8));
+        return edges.length > 0 ? least + left - Math.max(...edges) : least;
     }
 
     /** What the store tells the open list. @type {import('./sillybunny-toast-notification.js').NotificationView} */
@@ -303,12 +442,10 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             card.classList.add(LATER_CLASS);
             arrivals.append(card);
             lastArrivalAt = performance.now();
-            if (current === null) setCurrent(card);
+            if (current.list === null) setCurrent('list', card);
             scheduleReveal();
         },
-        start: ({ entry }) => nameItem(entry.element),
         leave(card, remove, { animate, next }) {
-            const isListed = !workshop.contains(card);
             passFocusFrom(card, next);
             const finish = () => {
                 // The height is a layout of the whole list, and only the empty page starts from it.
@@ -324,7 +461,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             }
             card.style.pointerEvents = 'none';
             // The last entry keeps its place as it goes, so that the panel takes the height of the empty page in one move.
-            const keyframes = placeKeyframes(card).map(({ transform, marginBlockEnd }) => (isListed && store.entries.length === 0 ? { transform } : { transform, marginBlockEnd }));
+            const keyframes = placeKeyframes(card).map(({ transform, marginBlockEnd }) => (store.entries.length === 0 ? { transform } : { transform, marginBlockEnd }));
             card.animate(keyframes, { duration: MESSAGE_TIME, easing: MOTION_EASE_OUT_QUAD, fill: 'forwards' })
                 .finished.catch(() => {}).then(finish);
         },
@@ -332,7 +469,9 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     };
 
     /** Shell's `clear()`: a single entry scales away, and several slide out one after the other. */
-    function clearAll() {
+    function clearAll({ detail }) {
+        // The end of a task moves Clear, also under a pointer that is about to press. The keyboard does not aim.
+        if (detail > 0 && guard.isResting()) return;
         const drawn = cards().filter(card => !card.classList.contains(LATER_CLASS));
         dndSwitch.focus({ preventScroll: true });
         if (drawn.length < 2) {
@@ -370,6 +509,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         panel.toggleAttribute('data-empty', isEmpty);
         clearButton.hidden = isEmpty;
         clearButton.disabled = isEmpty;
+        syncRoom();
         if (!isNew || from === 0) return;
         empty.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST, easing: MOTION_EASE_OUT_QUAD });
         if (!prefersReducedMotion()) {
@@ -377,15 +517,21 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         }
     }
 
-    /** The mask is written on the view itself, because a custom property would restyle every entry at each step of a scroll. */
+    /**
+     * The mask is written on the part that scrolls, because a custom property would restyle every entry at each step of a scroll. A low part
+     * has a lower fade, or its one card would be lost in it.
+     */
     function syncFade() {
-        const { scrollTop, scrollHeight, clientHeight } = viewport;
-        const [above, below] = [scrollTop, scrollHeight - clientHeight - scrollTop].map(hidden => Math.round(Math.max(0, Math.min(hidden, FADE_HEIGHT))));
-        const mask = above || below ? `linear-gradient(to bottom, transparent, #000 ${above}px, #000 calc(100% - ${below}px), transparent)` : '';
-        if (viewport.dataset.sbFade === mask) return;
-        viewport.dataset.sbFade = mask;
-        viewport.style.setProperty('-webkit-mask-image', mask);
-        viewport.style.setProperty('mask-image', mask);
+        for (const part of [viewport, side.element]) {
+            const { scrollTop, scrollHeight, clientHeight } = part;
+            const height = Math.min(FADE_HEIGHT, clientHeight / 6);
+            const [above, below] = [scrollTop, scrollHeight - clientHeight - scrollTop].map(hidden => Math.round(Math.max(0, Math.min(hidden, height))));
+            const mask = above || below ? `linear-gradient(to bottom, transparent, #000 ${above}px, #000 calc(100% - ${below}px), transparent)` : '';
+            if ((part.dataset.sbFade ?? '') === mask) continue;
+            part.dataset.sbFade = mask;
+            part.style.setProperty('-webkit-mask-image', mask);
+            part.style.setProperty('mask-image', mask);
+        }
     }
 
     /** The stylesheet centres the panel, because a read of its width here would lay out the first entries twice. */
@@ -415,16 +561,20 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         // The dot stood for these. When all of them are new, that tells nothing.
         const unseen = store.entries.filter(({ seen }) => !seen);
         const lit = unseen.length < store.entries.length ? unseen.slice(0, FIRST_ENTRIES) : [];
+        side.start();
+        // The rows of running work are a part of the first frame.
+        const first = Math.max(1, FIRST_ENTRIES - side.count);
         store.entries.forEach((record, index) => {
-            if (index < FIRST_ENTRIES) reveal(record);
+            if (index < first) reveal(record);
             else record.entry.element.classList.add(LATER_CLASS);
         });
-        store.works.forEach(({ element: card }) => nameItem(card));
-        setCurrent(cards()[0] ?? null);
+        setCurrent('list', cards()[0] ?? null);
+        syncSideStops();
         dndSwitch.checked = store.doNotDisturb;
         stopMotion(panel);
         panel.hidden = false;
         syncEmpty();
+        syncFade();
         markOpen(true);
         animateIn(panel, [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], {
             duration: MOTION_FAST,
@@ -435,7 +585,8 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         // The first frame draws the panel. The focus restyles the page once more, so it has the second frame, and the other entries follow.
         requestAnimationFrame(() => requestAnimationFrame(() => {
             if (open !== opened) return;
-            if (keyboard && current) focusEntry(current);
+            const item = keyboard ? current.list ?? current.side : null;
+            if (item) focusItem(item);
             else (keyboard ? dndSwitch : panel).focus({ preventScroll: true });
             lit.forEach(({ entry }) => flash(entry.element));
             scheduleReveal();
@@ -452,6 +603,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         open = null;
         stopRevealing();
         placeArrivals();
+        side.stop();
         store.close();
         markOpen(false);
         const keyframes = swipedBy > 0
@@ -460,6 +612,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         animateOut(panel, keyframes, () => {
             // The next open starts at the top. Setting it there would lay the entries out in the task of the press.
             viewport.scrollTop = 0;
+            side.element.scrollTop = 0;
             panel.hidden = true;
         }, {
             enabled: animate,
@@ -471,8 +624,14 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
 
     // Input
 
-    new ResizeObserver(syncFade).observe(sections);
-    viewport.addEventListener('scroll', syncFade, { passive: true });
+    const sizes = new ResizeObserver(() => {
+        syncRoom();
+        syncFade();
+    });
+    for (const part of [list, viewport, side.element, side.work]) sizes.observe(part);
+    for (const part of [viewport, side.element]) part.addEventListener('scroll', syncFade, { passive: true });
+    hasColumns.addEventListener('change', arrange);
+    arrange();
     window.addEventListener('resize', () => {
         if (open) place();
     }, { passive: true });
@@ -481,10 +640,10 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     clearButton.addEventListener('click', clearAll);
     bindSheetGestures({
         surface: panel,
-        targets: [base],
+        targets: [listFoot, sideFoot, handle],
         edge: 'top',
         property: 'translate',
-        isActive: () => open !== null && isPanelLayout.matches,
+        isActive: () => open !== null && isPanelLayout.matches && !guard.isBusy(),
         requestClose: (offset) => {
             close({ swipedBy: offset });
             return true;
@@ -493,26 +652,28 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
 
     // Chromium drops the next tap anywhere in the page for about a second after a flick on a surface with `touch-action: none`, but
     // not after a touch whose start was cancelled.
-    base.addEventListener('touchstart', (event) => {
-        if (isPanelLayout.matches && event.target instanceof Element && !event.target.closest('button, input, label')) event.preventDefault();
-    }, { passive: false });
+    for (const part of [listFoot, sideFoot, handle]) {
+        part.addEventListener('touchstart', (event) => {
+            if (isPanelLayout.matches && event.target instanceof Element && !event.target.closest('button, input, label')) event.preventDefault();
+        }, { passive: false });
+    }
 
-    const cardOf = node => /** @type {HTMLElement|undefined} */ ([...list.children].find(card => card.contains(node)));
+    const itemOf = node => /** @type {HTMLElement|undefined} */ ([...list.children, ...side.items].find(item => item.contains(node)));
 
-    list.addEventListener('focusin', ({ target }) => {
-        const card = cardOf(target);
-        if (card) setCurrent(card);
+    content.addEventListener('focusin', ({ target }) => {
+        const item = itemOf(target);
+        if (item) setCurrent(partOf(item), item);
     });
 
-    function onEntryKey(event) {
+    function onItemKey(event) {
         const target = /** @type {HTMLElement} */ (event.target);
-        const card = cardOf(target);
+        const card = itemOf(target);
         if (!card || target.matches('input, textarea, select, [contenteditable]')) return;
-        const entries = cards();
-        const index = entries.indexOf(card);
-        const next = { ArrowDown: entries[index + 1], ArrowUp: entries[index - 1], Home: entries[0], End: entries.at(-1) }[event.key];
+        const items = itemsOf(partOf(card));
+        const index = items.indexOf(card);
+        const next = { ArrowDown: items[index + 1], ArrowUp: items[index - 1], Home: items[0], End: items.at(-1) }[event.key];
         if (next instanceof HTMLElement) {
-            focusEntry(next);
+            focusItem(next);
         } else if (event.key === 'Delete' || event.key === 'Backspace') {
             store.entries.find(({ entry }) => entry.element === card)?.entry.dismiss();
         } else if ((event.key === 'Enter' || event.key === ' ') && target === card) {
@@ -526,8 +687,8 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
 
     /** Tab stays in the panel, as in every popover of the app. */
     function onTab(event) {
-        const stops = /** @type {HTMLElement[]} */ ([returnToChat, ...workshop.querySelectorAll(CONTROLS), current, ...(current?.querySelectorAll(CONTROLS) ?? []), dndSwitch, clearButton]
-            .filter(node => node instanceof HTMLElement && !node.hidden && !node.matches(':disabled') && node.getClientRects().length > 0));
+        const stops = /** @type {HTMLElement[]} */ ([...content.querySelectorAll(`${CONTROLS}, [tabindex="0"]`)])
+            .filter(node => node.tabIndex >= 0 && !node.matches(':disabled') && node.getClientRects().length > 0);
         const index = stops.indexOf(/** @type {HTMLElement} */ (document.activeElement));
         const step = event.shiftKey ? -1 : 1;
         event.preventDefault();
@@ -537,7 +698,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     panel.addEventListener('keydown', (event) => {
         if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
         if (event.key === 'Tab') onTab(event);
-        else if (!event.shiftKey) onEntryKey(event);
+        else if (!event.shiftKey) onItemKey(event);
     });
     window.addEventListener('keydown', (event) => {
         if (!open || event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
@@ -548,8 +709,17 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
 
     /** A toast is above the list and does not belong to the page behind it, so a press on one leaves the list open. */
     const isOutside = node => node instanceof Element && !panel.contains(node) && !anchor.contains(node) && !node.closest('#sb-toast-overlay');
-    window.addEventListener('pointerdown', ({ target }) => {
-        if (open && isOutside(target)) close();
+    window.addEventListener('pointerdown', (event) => {
+        if (open && isOutside(event.target) && !guard.isStray(event)) close();
+    }, true);
+    window.addEventListener('click', (event) => {
+        if (!open) return;
+        if (guard.isStray(event)) {
+            event.preventDefault();
+            event.stopPropagation();
+        } else {
+            guard.press(event);
+        }
     }, true);
     panel.addEventListener('focusout', ({ relatedTarget }) => {
         if (open && isOutside(relatedTarget)) close();

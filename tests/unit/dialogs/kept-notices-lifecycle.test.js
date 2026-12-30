@@ -49,7 +49,7 @@ describe('a notice on the real notification store', () => {
         raiseNotice('one', { ...UNSAVED, chat });
         raiseNotice('two', { ...UNSAVED, chat, from: { extension: 'in-chat-agents' } });
         raiseNotice('three', UNSAVED);
-        store.open({ arrive() {}, start() {}, leave: (_card, remove) => remove(), close() {} });
+        store.open({ arrive() {}, leave: (_card, remove) => remove(), close() {} });
         expect(store.entries.map(({ entry }) => entry.from)).toEqual([null, { extension: 'in-chat-agents' }, { avatar: 'nova.png' }]);
         store.close();
     });

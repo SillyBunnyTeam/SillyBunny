@@ -8,7 +8,7 @@
 import { characters, eventSource, event_types, name1, name2, stopGeneration, this_chid } from '../script.js';
 import { t } from './i18n.js';
 import { user_avatar } from './personas.js';
-import { followChatCover, isChatCovered } from './sillybunny-open-chat.js';
+import { followChatCover, isChatCovered, showOpenChat } from './sillybunny-open-chat.js';
 import { addWork } from './sillybunny-toast-motion.js';
 
 /**
@@ -18,6 +18,8 @@ import { addWork } from './sillybunny-toast-motion.js';
  * @property {string} [text] What happens.
  * @property {{ id: string, name: string, icon?: string, run: () => void }[]} [controls] The icon stands in place of the name.
  * @property {number} [progress] How far it is, from 0 to 1, when that is known.
+ * @property {boolean} [isMedia] It plays, so it has no progress to show.
+ * @property {() => void} [onclick] What a press on it does.
  * @property {boolean} [hasRing] The user started it, and nothing in view shows that it runs, so the title of the top bar does.
  */
 
@@ -86,7 +88,7 @@ export function syncWork(key, work) {
     const card = known?.card ?? createCard();
     fill(card, work);
     if (!known) {
-        known = { card, ...addWork(card, work.from ?? null) };
+        known = { card, ...addWork(card, work) };
         works.set(key, known);
     }
     known.update({ hasRing: Boolean(work.hasRing) });
@@ -97,8 +99,13 @@ export function syncTyping(key, participant) {
     syncWork(`conversation:${key}`, participant && { title: participant.name, text: t`Writing a message`, from: { avatar: participant.avatar } });
 }
 
+/** A narration of the open chat, or null when none plays. @param {Work|null} work */
+export function syncNarration(work) {
+    syncWork('narration', work && { ...work, from: findPerson(work.title), isMedia: true, onclick: showOpenChat });
+}
+
 /** The person that a name of the open chat stands for. @returns {import('./sillybunny-toast-form.js').MessageSource|null} */
-export function findPerson(name) {
+function findPerson(name) {
     if (name === name1) return { persona: user_avatar };
     const character = [characters[this_chid], ...characters].find(candidate => candidate?.name === name);
     return character ? { avatar: character.avatar } : null;
@@ -121,6 +128,7 @@ function syncReply() {
         text: isOwn ? t`Writing your message` : t`Writing a reply`,
         from: findPerson(isOwn ? name1 : name2),
         controls: [{ id: 'stop', name: t`Stop`, run: () => stopGeneration() }],
+        onclick: showOpenChat,
         hasRing: isChatCovered(),
     });
 }
