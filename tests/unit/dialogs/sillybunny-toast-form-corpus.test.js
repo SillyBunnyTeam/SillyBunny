@@ -278,7 +278,7 @@ const rows = [
     }, 'toast', 'fits', element => {
         expect(element.querySelectorAll('button')).toHaveLength(1);
     }),
-    row('markup: Reply lost, copied from server-generations.js:309', () => {
+    row('markup: Reply lost, copied from server-generations.js:398', () => {
         const content = $('<div></div>').append($('<div></div>').text('The server restarted while a reply for this chat was being written, so the reply was lost.'));
         content.append($('<a href="javascript:void(0)"></a>').text('Regenerate'));
         return toastr.warning(content, 'Reply lost', { timeOut: 0, extendedTimeOut: 0, tapToDismiss: false, closeButton: true, escapeHtml: false });

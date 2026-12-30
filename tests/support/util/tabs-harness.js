@@ -38,7 +38,7 @@ export const DEFAULT_TABS_DOM = `
             </aside>
             <div id="sb-settings-content">
                 <header id="sb-settings-content-header">
-                    <button id="sb-settings-back" type="button" class="sb-settings-back-button" aria-label="Back to Settings Navigation">
+                    <button id="sb-settings-back" type="button" class="sb-settings-back-button" aria-label="Back to Backend">
                         <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
                     </button>
                     <div class="sb-settings-header-spacer" aria-hidden="true"></div>
