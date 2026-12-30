@@ -3638,15 +3638,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/tts/index.js` [`syncNarrationWork()`, `toggleNarration()`; the calls in `updateUiAudioPlayState()` and `resetTtsPlayback()`; `text` of an audio job] |
+| File | `public/scripts/extensions/tts/index.js` [`syncNarrationWork()`, `toggleNarration()`; the calls in `updateUiAudioPlayState()`, `resetTtsPlayback()` and `moduleWorker()`; `playAudioData()`; `completeCurrentAudioJob()`; `text` of an audio job] |
 | Area | What a narration shows while it plays. |
-| Divergence reason | A narration goes on behind any page and can only be stopped from the wand menu. The notification centre shows who speaks, with Pause and Stop. |
+| Divergence reason | A narration goes on behind any page and can only be stopped from the wand menu. The notification centre shows who speaks, with Pause and Stop. A sound that cannot be played never ended, which held the queue and the card. |
 | Target seam | `syncNarration()` in `public/scripts/sillybunny-running-work.js`, loaded with the first narration. |
-| Adapter shape | One function reads the state of the player and describes it. `audioPaused`, which SillyTavern reads and never sets, holds the pause. |
-| Protecting tests | `tests/unit/conversation/tts-conversation-integration.test.js` (`a narration is running work…`). |
-| Validation | 2026-12-29: root and tests lint; unit suite. No narration with a real voice. |
-| Rollback path | Remove the two functions, their calls, `narrationHasCard` and `text`. |
-| Last reviewed | 2026-12-29, SillyTavern 1.20.0 sync |
+| Adapter shape | One function reads the state of the player and describes it. `audioPaused`, which SillyTavern reads and never sets, holds the pause, also of a sound that still loads, and ends with the last job. The `onerror` of the player ends the job as `ended` does. |
+| Protecting tests | `tests/unit/conversation/tts-conversation-integration.test.js` (`a narration is running work…`, `the row of a narration`). |
+| Validation | 2026-12-30: root and tests lint; unit suite; a fake voice in Chromium. No narration with a real voice. |
+| Rollback path | Remove the two functions, their calls, `narrationHasCard`, `text`, `onerror` and the marked `audioPaused` lines. |
+| Last reviewed | 2026-12-30, notification centre, phase 4. |
 | Owner | The toast and notification forms work. |
 
 ### `public/scripts/extensions/tts/index.js` - the `tts` body class on load

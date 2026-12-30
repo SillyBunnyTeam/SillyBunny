@@ -894,6 +894,112 @@ describe('TTS Conversation integration', () => {
         }
     });
 
+    describe('the row of a narration', () => {
+        /** A narration of three paragraphs, whose sounds end, fail and load when the test says so. */
+        async function narrate(mes = 'One\nTwo\nThree') {
+            const voices = [{ name: 'Voice', voice_id: 'voice', lang: 'en-US' }];
+            class Provider {
+                settings = {};
+                settingsHtml = '';
+                async loadSettings(settings) { this.settings = settings || {}; }
+                async checkReady() {}
+                async fetchTtsVoiceObjects() { return voices; }
+                async getVoice() { return voices[0]; }
+                async processText(text) { return text; }
+                async generateTts(text) { return `/${text}.wav`; }
+            }
+            activeHarness = await loadTtsModule({
+                chatId: 'chat', name1: 'User', name2: 'Mona', characters: [{ name: 'Mona' }],
+                chat: [{ name: 'Mona', mes, is_user: false }],
+                ttsSettings: { enabled: true, auto_generation: true, narrate_by_paragraphs: true, playback_rate: 1, currentProvider: 'CardTest', CardTest: { voiceMap: { Mona: 'Voice' } } },
+            });
+            const { ttsModule, syncWork, eventSource, event_types } = activeHarness;
+            ttsModule.registerTtsProvider('CardTest', Provider);
+            await ttsModule.init();
+            await jest.advanceTimersByTimeAsync(100);
+            const player = document.getElementById('tts_audio');
+            const pass = () => jest.advanceTimersByTimeAsync(1500);
+            const row = () => {
+                const work = syncWork.mock.lastCall?.[1];
+                return work ? work.controls.map(({ name }) => name).join(' ') : null;
+            };
+            await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, 0);
+            await pass();
+            return {
+                player,
+                row,
+                pass,
+                sound: () => new URL(player.src).pathname,
+                async fire(event) { player.dispatchEvent(new Event(event)); await pass(); },
+                async press(name) { syncWork.mock.lastCall[1].controls.find(control => control.name === name).run(); await pass(); },
+            };
+        }
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+            jest.spyOn(console, 'warn').mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            activeHarness?.cleanup();
+            activeHarness = null;
+            jest.useRealTimers();
+        });
+
+        test('goes on to the next paragraph after a sound that the browser cannot play, and ends after the last one', async () => {
+            const { fire, row, sound } = await narrate();
+            expect([sound(), row()]).toEqual(['/One.wav', 'Pause Stop']);
+            await fire('error');
+            expect([sound(), row()]).toEqual(['/Two.wav', 'Pause Stop']);
+            await fire('ended');
+            await fire('error');
+            expect(row()).toBeNull();
+        });
+
+        test('ends with the sound when TTS was switched off in it', async () => {
+            const { fire, row } = await narrate('One');
+            $('#tts_enabled').prop('checked', false).trigger('click').prop('checked', false);
+            activeHarness.extension_settings.tts.enabled = false;
+            expect(row()).toEqual('Pause Stop');
+            await fire('ended');
+            expect(row()).toBeNull();
+        });
+
+        test('holds a sound that still loads when Pause is pressed, until Play', async () => {
+            const { fire, player, press, row, sound } = await narrate();
+            await press('Pause');
+            player.play.mockClear();
+            await fire('canplay');
+            expect(player.play).not.toHaveBeenCalled();
+            expect([sound(), row()]).toEqual(['/One.wav', 'Play Stop']);
+            await press('Play');
+            expect(player.play).toHaveBeenCalledTimes(1);
+            await fire('ended');
+            expect([sound(), row()]).toEqual(['/Two.wav', 'Pause Stop']);
+        });
+
+        test('keeps Play while a paused narration has more to say, and Play goes on with it', async () => {
+            const { fire, press, row, sound } = await narrate();
+            await press('Pause');
+            // The sound that the pause holds turns out to be broken.
+            await fire('error');
+            expect([sound(), row()]).toEqual(['/One.wav', 'Play Stop']);
+            await press('Play');
+            expect([sound(), row()]).toEqual(['/Two.wav', 'Pause Stop']);
+        });
+
+        test('leaves no pause behind for the next narration', async () => {
+            const { fire, pass, press, row, sound } = await narrate('One');
+            await press('Pause');
+            await fire('error');
+            expect(row()).toBeNull();
+            activeHarness.state.chat.push({ name: 'Mona', mes: 'Next', is_user: false });
+            await activeHarness.eventSource.emit(activeHarness.event_types.CHARACTER_MESSAGE_RENDERED, 1);
+            await pass();
+            expect([sound(), row()]).toEqual(['/Next.wav', 'Pause Stop']);
+        });
+    });
+
     test('the first job after a chat switch waits for the new chat voice map and narrates with it', async () => {
         jest.useFakeTimers();
         try {
