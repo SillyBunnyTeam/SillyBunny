@@ -373,6 +373,8 @@ body #toast-container[class] > .sb-form-notification {
     line-height: var(--sb-n-line);
     text-align: start;
     animation: none;
+    /* A swipe on a banner is the script's in both directions (sillybunny-notification-swipe.js). */
+    touch-action: pinch-zoom;
 }
 
 body #toast-container[class] > .sb-form-notification.interactable {

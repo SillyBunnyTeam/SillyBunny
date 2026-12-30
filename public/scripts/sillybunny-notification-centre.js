@@ -24,11 +24,12 @@ import {
 import { drawKeptCard } from './sillybunny-notification-kept.js';
 import { getExtensionName } from './sillybunny-notification-picture.js';
 import { createNotificationSide } from './sillybunny-notification-side.js';
+import { cancelSwipe, isAfterSwipe } from './sillybunny-notification-swipe.js';
 import { createPressGuard } from './sillybunny-press-guard.js';
 import { syncClassicScrollbars } from './sillybunny-settings-content.js';
 import { blockUpstreamDrawerClose } from './sillybunny-sheet.js';
 import { notificationStore as store } from './sillybunny-toast-motion.js';
-import { flash } from './sillybunny-toast-notification.js';
+import { flash, holdSwipedTouch, takeSwipe } from './sillybunny-toast-notification.js';
 
 /** How long an entry takes to come or go. Shell's `MESSAGE_ANIMATION_TIME` is 100, at which an entry of this size reads as a cut. */
 const MESSAGE_TIME = MOTION_FAST;
@@ -477,6 +478,8 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         },
         leave(card, remove, { animate, next }) {
             passFocusFrom(card, next);
+            const swiped = takeSwipe(card);
+            const isStill = prefersReducedMotion();
             const finish = () => {
                 // The height is a layout of the whole list, and only the empty page starts from it.
                 const height = store.entries.length === 0 ? panel.offsetHeight : 0;
@@ -485,13 +488,14 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             };
             // The repeats of a burst take their entries away one by one, and each look at a place lays out the whole list.
             const isBurst = performance.now() - lastArrivalAt < BURST_PAUSE;
-            if (!animate || isClearing || isBurst || prefersReducedMotion() || !isInView(card)) {
+            if (!animate || isClearing || (!swiped && (isBurst || isStill)) || !isInView(card)) {
                 finish();
                 return;
             }
             card.style.pointerEvents = 'none';
             // The last entry keeps its place as it goes, so that the panel takes the height of the empty page in one move.
-            const keyframes = placeKeyframes(card).map(({ transform, marginBlockEnd }) => (store.entries.length === 0 ? { transform } : { transform, marginBlockEnd }));
+            const keepsPlace = store.entries.length === 0 || isStill;
+            const keyframes = placeKeyframes(card).map(({ transform, marginBlockEnd }, index) => ({ ...(swiped ? swiped[index] : { transform }), ...(!keepsPlace && { marginBlockEnd }) }));
             card.animate(keyframes, { duration: MESSAGE_TIME, easing: MOTION_EASE_OUT_QUAD, fill: 'forwards' })
                 .finished.catch(() => {}).then(finish);
         },
@@ -632,6 +636,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         const target = returnFocusTo?.isConnected && returnFocusTo.getClientRects().length > 0 ? returnFocusTo : trigger;
         const hadFocus = panel.contains(document.activeElement);
         open = null;
+        cancelSwipe();
         stopRevealing();
         placeArrivals();
         side.stop();
@@ -662,6 +667,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     });
     for (const part of [list, viewport, side.element, side.work]) sizes.observe(part);
     for (const part of [viewport, side.element]) part.addEventListener('scroll', syncFade, { passive: true });
+    holdSwipedTouch(list);
     hasColumns.addEventListener('change', arrange);
     arrange();
     window.addEventListener('resize', () => {
@@ -742,7 +748,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     /** A toast is above the list and does not belong to the page behind it, so a press on one leaves the list open. */
     const isOutside = node => node instanceof Element && !panel.contains(node) && !anchor.contains(node) && !node.closest('#sb-toast-overlay');
     window.addEventListener('pointerdown', (event) => {
-        if (open && isOutside(event.target) && !guard.isStray(event)) close();
+        if (open && isOutside(event.target) && !guard.isStray(event) && !isAfterSwipe(event)) close();
     }, true);
     window.addEventListener('click', (event) => {
         if (!open) return;

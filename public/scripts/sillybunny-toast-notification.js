@@ -145,7 +145,8 @@ export function watchButtons(element, onChange = () => {}) {
 
 // The click
 
-function hasSelectedText(element) {
+/** @param {Element} element */
+export function hasSelectedText(element) {
     try {
         const selection = element.ownerDocument.defaultView?.getSelection?.();
         return Boolean(selection && !selection.isCollapsed && selection.toString().trim() !== ''
@@ -272,6 +273,21 @@ export function bindPresses($toast, { options, endsWithButton, isLeaving, isList
             dismiss();
         }
         closeListIfGone();
+    });
+    loadSwipes();
+}
+
+let areSwipesLoaded = false;
+
+/** A finger can swipe a card away, once there is one. */
+function loadSwipes() {
+    if (areSwipesLoaded) {
+        return;
+    }
+    areSwipesLoaded = true;
+    import('./sillybunny-notification-swipe.js').catch((error) => {
+        areSwipesLoaded = false;
+        console.warn('[SillyBunny] The swipes of notifications did not load:', error);
     });
 }
 
@@ -1164,6 +1180,78 @@ function playTogether(element, effects, { onFinish = null, onEnd = null } = {}) 
     }).catch(() => {});
 }
 
+/** Sideways a card is out of sight at this share of its width (GNOME's mobile Shell). */
+export const SWIPE_FADED_AT = 0.7;
+
+/**
+ * Where a finger has a card.
+ * @typedef {object} CardSwipe
+ * @property {'x'|'y'} axis
+ * @property {number} offset How far the card is from its place, in px.
+ * @property {number} size The width or the height of the card, which is how far it goes.
+ * @property {1|-1} direction Where it goes from there.
+ */
+
+/** @type {WeakMap<Element, CardSwipe>} */
+const swipes = new WeakMap();
+
+/** @param {CardSwipe} swipe @param {number} offset @returns {{ transform: string, opacity: number }} */
+function swipedTo({ axis, size }, offset) {
+    return axis === 'x'
+        ? { transform: `translateX(${offset}px)`, opacity: Math.max(0, 1 - Math.abs(offset) / (size * SWIPE_FADED_AT)) }
+        : { transform: `translateY(${offset}px)`, opacity: 1 };
+}
+
+/** Puts a card where the finger has it. It stays there until `takeSwipe()`. @param {HTMLElement} card @param {CardSwipe} swipe */
+export function drawSwipe(card, swipe) {
+    if (!swipes.has(card)) {
+        card.style.setProperty('will-change', 'transform, opacity');
+    }
+    swipes.set(card, swipe);
+    for (const [property, value] of Object.entries(swipedTo(swipe, swipe.offset))) {
+        card.style.setProperty(property, String(value));
+    }
+}
+
+/** @param {Element} card */
+export const isSwiped = card => swipes.has(card);
+
+/**
+ * Takes a card out of the hand of the finger, because it goes back, leaves or comes into the list.
+ * @param {HTMLElement} card
+ * @returns {{ transform: string, opacity: number }[]|null} From where to where the card moves when it leaves. Null for a card that no
+ *     finger has moved.
+ */
+export function takeSwipe(card) {
+    const swipe = swipes.get(card);
+    if (!swipe) {
+        return null;
+    }
+    swipes.delete(card);
+    for (const property of ['transform', 'opacity', 'will-change']) {
+        card.style.removeProperty(property);
+    }
+    const from = swipedTo(swipe, swipe.offset);
+    return [from, prefersReducedMotion() ? { ...from, opacity: 0 } : swipedTo(swipe, swipe.direction * swipe.size)];
+}
+
+/**
+ * Keeps the touch that swipes a card in this holder from scrolling. Safari can begin to scroll in the middle of a move sideways, and
+ * Chromium drops the tap after a flick that the page has not cancelled. The `touchstart` stays, or no press and no scroll would come of it.
+ * @param {HTMLElement} holder
+ */
+export function holdSwipedTouch(holder) {
+    holder.addEventListener('touchmove', cancelSwipedTouch, { passive: false });
+}
+
+/** @param {TouchEvent} event */
+function cancelSwipedTouch(event) {
+    const card = event.target instanceof Element ? event.target.closest('.sb-form-notification') : null;
+    if (card && isSwiped(card) && event.cancelable) {
+        event.preventDefault();
+    }
+}
+
 /**
  * How far the notification is from its place when it starts and ends: one height, beyond the edge it sits at.
  * `offsetHeight` is the layout height, which a scale that is running does not change.
@@ -1190,12 +1278,17 @@ export function playNotificationEnter(element, edge, { complete = null } = {}) {
 
 /**
  * It leaves over 200ms: opacity and a slide back by its own height, both with ease-out-back, and no scale. Under
- * reduced motion it fades.
+ * reduced motion it fades. One that a finger has moved goes on from there.
  * @param {HTMLElement} element
  * @param {'top'|'bottom'} edge
  * @param {{ onFinish?: (() => void)|null, onEnd?: (() => void)|null }} callbacks
  */
 export function playNotificationLeave(element, edge, { onFinish = null, onEnd = null } = {}) {
+    const swiped = takeSwipe(element);
+    if (swiped) {
+        playTogether(element, [{ keyframes: swiped, easing: MOTION_EASE_OUT_QUAD, fill: 'forwards' }], { onFinish, onEnd });
+        return;
+    }
     const reduced = prefersReducedMotion();
     const effects = [{ keyframes: [{ opacity: 1 }, { opacity: 0 }], easing: reduced ? MOTION_EASE_OUT_QUAD : MOTION_EASE_OUT_BACK, fill: /** @type {FillMode} */ ('forwards') }];
     if (!reduced) {

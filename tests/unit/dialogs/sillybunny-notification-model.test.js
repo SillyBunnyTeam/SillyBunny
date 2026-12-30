@@ -162,6 +162,9 @@ beforeAll(async () => {
         const height = this.closest('#sb-notification-centre') ? 40 : 0;
         return { x: 0, y: 0, left: 0, top: 0, right: height, bottom: height, width: height, height };
     };
+    // A swipe asks for the size of a card, and gives the card the finger.
+    const sizeOf = size => ({ get() { return this.getClientRects().length > 0 ? size : 0; } });
+    Object.defineProperties(HTMLElement.prototype, { offsetWidth: sizeOf(300), offsetHeight: sizeOf(40), setPointerCapture: { value() {} }, hasPointerCapture: { value: () => true } });
     document.head.insertAdjacentHTML('beforeend', '<style>.silenced { display: none !important; }</style>');
     document.body.innerHTML = '<div id="bar"><div id="anchor"><button id="title" type="button">Title</button></div></div>';
     document.body.append(composer);

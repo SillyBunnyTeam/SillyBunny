@@ -59,6 +59,7 @@ import {
     createBannerTimer,
     createNotificationStore,
     flash,
+    holdSwipedTouch,
     markClickable,
     markFirstWord,
     playNotificationEnter,
@@ -66,6 +67,7 @@ import {
     repeats,
     shiftOthersAround,
     stopNotificationMotion,
+    takeSwipe,
     textsOf,
     trackPointer,
     unwatchButtons,
@@ -149,6 +151,8 @@ const inState = (queue, state) => placesIn(queue).filter(entry => entry.state ==
 const isOccupied = queue => placesIn(queue).some(({ state }) => state === SHOWN || (state === LEAVING && queue.form === NOTIFICATION_FORM));
 /** @returns {Message[]} */
 const listedMessages = () => notificationStore.entries.map(({ entry }) => /** @type {any} */ (entry));
+/** The message of a card on screen or in the list. @param {HTMLElement} card @returns {Message|undefined} */
+export const findMessage = card => messages.get(card) ?? listedMessages().find(({ element }) => element === card);
 /** @returns {Message[]} */
 const works = () => /** @type {any[]} */ (notificationStore.works);
 /** @returns {Message[]} The work that a call of toastr stands for. */
@@ -289,6 +293,7 @@ function playLeave(element, hasLeft) {
 function settleOnScreen(element) {
     stopMotion(element);
     stopNotificationMotion(element);
+    takeSwipe(element);
     element.classList.remove(TOAST_LEAVING_CLASS);
     unpin(element);
 }
@@ -380,10 +385,13 @@ function pushBack(queue, entry) {
     });
 }
 
-/** The time of a message is over: its banner goes, and the notification centre keeps the message unless it is routine. */
-function timeIsOver(entry) {
+/**
+ * The time of a message is over, or the user hides its banner: it goes, and the notification centre keeps the message unless it is routine.
+ * @param {Message} entry
+ */
+export function timeIsOver(entry, { canReturn = true } = {}) {
     const isKept = notificationStore.has(entry.element) && !entry.routine;
-    leave(entry, { goesTo: isKept ? placeOf(entry) : GONE, canReturn: true });
+    leave(entry, { goesTo: isKept ? placeOf(entry) : GONE, canReturn });
 }
 
 /** Where a message is in the centre. @param {Message} entry */
@@ -1189,6 +1197,7 @@ function wrapNotifier(toastr, type) {
         const notifications = document.getElementById(NOTIFICATION_CONTAINER_ID);
         if (notifications) {
             watchContainer(notifications);
+            holdSwipedTouch(notifications);
         }
         if (!entry.isAside) {
             repeated.forEach(replace);

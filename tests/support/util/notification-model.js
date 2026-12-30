@@ -75,7 +75,8 @@ export function randomSequence(seed, length) {
         [2, () => ({ do: 'focus', card: card() })],
         [2, () => ({ do: 'blur' })],
         [1, () => ({ do: 'touch', card: card() })],
-        [1, () => ({ do: 'release' })],
+        [3, () => ({ do: 'swipe', card: card(), way: pick(['aside', 'edge']), how: pick(['fast', 'fast', 'little', 'cancelled', 'holds', 'holds']) })],
+        [2, () => ({ do: 'release' })],
         [3, () => ({ do: 'dismiss', card: card() })],
         [1, () => ({ do: 'click', card: card() })],
         [2, () => ({ do: 'press', card: card() })],
@@ -370,6 +371,22 @@ export function createNotificationModel({ harness, centre, observers, app, write
         target.dispatchEvent(event);
     }
 
+    /** A finger by its own clock. @param {string} type @param {{ x: number, y: number, time: number }} point */
+    function moveFinger(type, { x, y, time }, target = document.body) {
+        const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
+        for (const [name, value] of Object.entries({ pointerType: 'touch', pointerId: 1, isPrimary: true, timeStamp: time })) Object.defineProperty(event, name, { value });
+        target.dispatchEvent(event);
+    }
+
+    /** The finger lets the card go: aside it is dismissed, and to its edge only its banner goes. */
+    function noteSwipe() {
+        const { call, way } = world.swipe;
+        // Something else can have taken the card out of the hand of the finger.
+        if (!call.element.style.transform || (way === 'edge' && call.place !== 'screen')) return;
+        if (way === 'aside' && !isWork(call)) endedBy(call, 'user');
+        call.isDismissed = true;
+    }
+
     function unhover() {
         const element = world.hovered;
         if (!element) return;
@@ -408,9 +425,32 @@ export function createNotificationModel({ harness, centre, observers, app, write
             world.touched = call.element;
             movePointer(50, 50, 'pointerdown', call.element, 'touch');
         },
+        /** A finger moves a card aside or to its edge. With `holds` it is still there while the next steps come, until `release`. */
+        swipe({ card, way, how }) {
+            const call = cardOf(card);
+            const isInReach = centre.isOpen ? call?.place === 'list' && list().contains(call.element) && !call.element.classList.contains('sb-notification-later') : call?.place === 'screen';
+            if (!isInReach || world.touched || !isNotification(call)) return;
+            unhover();
+            world.touched = call.element;
+            const distance = how === 'little' ? 20 : 120;
+            const [across, along] = way === 'aside' ? [1, 0] : [0, -1];
+            const at = (far, time) => ({ x: 200 + across * far, y: 200 + along * far, time });
+            moveFinger('pointerdown', at(0, 0), call.element);
+            moveFinger('pointermove', at(10, 16));
+            moveFinger('pointermove', at(distance, 60));
+            world.swipe = { call, way, at: at(distance, how === 'holds' ? 5000 : 70) };
+            if (how === 'holds') return;
+            if (how === 'fast') noteSwipe();
+            moveFinger(how === 'cancelled' ? 'pointercancel' : 'pointerup', world.swipe.at);
+            Object.assign(world, { touched: null, swipe: null });
+        },
         release() {
-            world.touched = null;
-            movePointer(50, 50, 'pointerup', document.body, 'touch');
+            const { swipe } = world;
+            // A finger that rests lets a banner go only when it has moved it out of sight.
+            if (swipe?.way === 'edge') noteSwipe();
+            Object.assign(world, { touched: null, swipe: null });
+            if (swipe) moveFinger('pointerup', swipe.at);
+            else movePointer(50, 50, 'pointerup', document.body, 'touch');
         },
         dismiss({ card }) {
             const call = cardOf(card);
@@ -611,7 +651,7 @@ export function createNotificationModel({ harness, centre, observers, app, write
             const expected = isRestarted ? [] : [...world.calls.filter(isStorable), ...world.elsewhere.filter(({ isOfOldRun }) => !isOfOldRun)].sort((a, b) => b.time - a.time);
             harness.load(pageOf(world.run), { isKilled });
             await clearPage();
-            Object.assign(world, { hovered: null, touched: null, opensIn: 0, elsewhere: [], calls: takeOver(expected) });
+            Object.assign(world, { hovered: null, touched: null, swipe: null, opensIn: 0, elsewhere: [], calls: takeOver(expected) });
         },
         /** The server starts again while the page is open. */
         restart() {
@@ -718,7 +758,8 @@ export function createNotificationModel({ harness, centre, observers, app, write
         'a call returns its own element': () => world.broken,
         'no error but the caller\'s': () => world.errors.find(message => message !== 'of the caller'),
         'a critical message is there until someone ends it': () => {
-            const lost = world.calls.find(call => isCritical(call) && !call.spec.silenced && !call.ended && !call.mayEnd && !['screen', 'waiting', 'list'].includes(call.place));
+            const lost = world.calls.find(call => isCritical(call) && !call.spec.silenced && !call.ended && !call.mayEnd
+                && !['screen', 'waiting', 'list'].includes(call.place) && !(call.isDismissed && call.place === 'leaving'));
             return lost && `call ${lost.number} is ${lost.place}`;
         },
         'a failure is kept until someone ends it': () => {
@@ -823,6 +864,10 @@ export function createNotificationModel({ harness, centre, observers, app, write
             const { heldBefore } = world;
             const taken = heldBefore && !heldBefore.ended && !heldBefore.mayEnd && !heldBefore.isDismissed && !centre.isOpen && !world.hasOpened && !isCritical(heldBefore) && isHeld(heldBefore) && ['leaving', 'gone', 'list', 'running'].includes(heldBefore.place);
             return taken && `call ${heldBefore.number} is ${heldBefore.place}`;
+        },
+        'a card that no finger has is in its place': () => {
+            const astray = world.calls.find(({ element }) => element?.isConnected && element !== world.touched && ['transform', 'opacity'].some(name => element.style.getPropertyValue(name)));
+            return astray && `call ${astray.number} has the style ${astray.element.getAttribute('style')}`;
         },
         'a replaced banner goes once it is let go': () => {
             const old = world.calls.find(call => call.ended === 'replaced' && call.place === 'screen' && !isHeld(call) && !isHovered(call.element) && !world.isMoving);
@@ -946,8 +991,8 @@ export function createNotificationModel({ harness, centre, observers, app, write
             world.sources.forEach(({ end }) => end());
             await endSources();
         }
-        world = { run: 1, number: 0, elsewhere: [], calls: [], sources: new Map(), typing: [], reply: false, agent: false, raising: [], responses: new Map(), errors: [], broken: null, listener: 'nothing', nested: Infinity, hovered: null, touched: null, pointer: 0, opensIn: 0, queues: { toasts: { waiting: [] }, notifications: { shown: [], waiting: [] } } };
-        movePointer(50, 50, 'pointerup', document.body, 'touch');
+        world = { run: 1, number: 0, elsewhere: [], calls: [], sources: new Map(), typing: [], reply: false, agent: false, raising: [], responses: new Map(), errors: [], broken: null, listener: 'nothing', nested: Infinity, hovered: null, touched: null, swipe: null, pointer: 0, opensIn: 0, queues: { toasts: { waiting: [] }, notifications: { shown: [], waiting: [] } } };
+        moveFinger('pointerup', { x: 50, y: 50, time: 0 });
         document.querySelectorAll('dialog').forEach(node => node.remove());
         harness.toastQueue.placeToastContainers();
         centre.close({ animate: false });
@@ -1016,7 +1061,7 @@ export function createNotificationModel({ harness, centre, observers, app, write
         // The options of each call that do not matter go too.
         for (const [index, step] of current.entries()) {
             for (const key of Object.keys(step)) {
-                if (['do', 'type', 'text', 'ms', 'card', 'key', 'on', 'does', 'count', 'open', 'runs', 'who'].includes(key)) continue;
+                if (['do', 'type', 'text', 'ms', 'card', 'key', 'on', 'does', 'count', 'open', 'runs', 'who', 'way', 'how'].includes(key)) continue;
                 const candidate = current.with(index, Object.fromEntries(Object.entries(current[index]).filter(([name]) => name !== key)));
                 if (await stillBreaks(candidate)) current = candidate;
             }

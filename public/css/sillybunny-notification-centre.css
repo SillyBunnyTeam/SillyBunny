@@ -734,6 +734,8 @@ div.sb-running-work__head > :not(:first-child) {
     opacity: 1;
     cursor: default;
     animation: none;
+    /* A finger scrolls the list up and down, and what goes sideways is the script's (sillybunny-notification-swipe.js). */
+    touch-action: pan-y pinch-zoom;
 }
 
 /* toastr's own rule is for its container. */

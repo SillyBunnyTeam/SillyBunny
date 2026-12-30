@@ -4,9 +4,9 @@
  */
 
 /** How long a press at the same place is not one for what has come there, and how long Clear rests after something has moved it, in ms. */
-const REST = 500;
+export const REST = 500;
 /** As far as a finger strays between the two presses of a double tap, in px. */
-const SAME_SPOT = 24;
+export const SAME_SPOT = 24;
 
 /** @param {{ now?: () => number }} [options] */
 export function createPressGuard({ now = () => performance.now() } = {}) {
