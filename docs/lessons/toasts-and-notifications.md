@@ -98,6 +98,12 @@
 - **Why:** The message stays for hours. A name, an id or a file name alone also fits another chat, or an edited message.
 - **Guard:** partial: `tests/unit/chat/lost-reply-notice.test.js`, `tests/unit/conversation/sillybunny-conversation-notices.test.js`. A new action has no test.
 
+## What a message promises
+
+- **Rule:** A message that says what the app will keep or do ("until the chat saves", Restore, Regenerate) holds against every later action of the user: leaving the chat, typing, another save. Each of these asks first, keeps what was promised apart, or ends the message.
+- **Why:** The user relies on the words, and what they name is gone: the unsaved chat with its page, the offered draft under a newer backup.
+- **Guard:** partial: `tests/unit/chat/unsaved-chat-notice.test.js` (`leaving a chat that only this page holds`), `tests/unit/editors/character-editor-draft-persistence.test.js` (`an offer of a stored draft`). A new message has no test.
+
 ## A retry that presses a button of the app
 
 - **Rule:** An action that asks for a reply again calls `Generate()` or `resumeGroupRound()` with its own options, such as `suppressUserMessage`, never `.trigger('click')`. Its test runs a real generation and reads the chat file and the message box afterwards.
