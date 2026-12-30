@@ -888,7 +888,8 @@ test.describe('on a phone', () => {
         await work(['Reading']);
         await expect(works(page)).toHaveCount(1);
         const heading = centre(page).getByRole('button', { name: /^In Progress/ });
-        await expect(heading, 'one row does not fold').toBeDisabled();
+        await expect(heading, 'one row does not fold').toHaveCount(0);
+        await expect(centre(page).getByRole('heading', { name: 'In Progress' })).toBeVisible();
         const row = await boxOf(works(page));
         expect(row.y).toBeGreaterThan((await boxOf(page.locator('.sb-notification-centre__view'))).y);
 
@@ -907,6 +908,11 @@ test.describe('on a phone', () => {
         await expect.poll(whole).toEqual({ first: true, panel: true });
         await heading.tap();
         await expect(works(page)).toHaveCount(0);
+
+        await heading.focus();
+        await page.evaluate(() => ['Writing', 'Drawing', 'Loading', 'Sending'].forEach(name => window.toastr.clear(window.$('.toast').filter((_, card) => card.textContent.includes(`${name} it`)))));
+        await expect(works(page)).toHaveCount(1);
+        await expect(works(page), 'the heading is no button for one task, and its focus goes to the row').toBeFocused();
     });
 
     test('a window with room for two columns has them, whatever the device is', onPhones, async ({ page }) => {

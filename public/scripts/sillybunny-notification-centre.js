@@ -102,7 +102,7 @@ const partOfCard = (card, name) => /** @type {HTMLElement|null} */ (card.querySe
  * @param {HTMLElement} parts.bar
  */
 export function createNotificationCentre({ trigger, anchor, bar }) {
-    /** @type {null | { returnFocusTo: HTMLElement|null }} */
+    /** `hasFocus` once the focus has come into the panel. @type {null | { returnFocusTo: HTMLElement|null, hasFocus: boolean }} */
     let open = null;
     let revealFrame = 0;
     let revealTimer = 0;
@@ -159,9 +159,8 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         // The foot follows its part in the document too, so that Tab reaches Clear after the list.
         (isStacked ? listFoot : sideFoot).prepend(dndPart);
         (isStacked ? content : main).append(listFoot);
+        if (hadFocus && focused !== document.activeElement) /** @type {HTMLElement} */ (focused).focus({ preventScroll: true });
         side.setStacked(isStacked);
-        if (!hadFocus || panel.contains(document.activeElement)) return;
-        /** @type {HTMLElement} */ (panel.contains(focused) ? focused : dndSwitch).focus({ preventScroll: true });
     }
 
     // The keyboard: the entries are one stop for Tab, and what is going on now is the other. The arrow keys stay in a part.
@@ -337,6 +336,16 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         else dndSwitch.focus({ preventScroll: true });
     }
 
+    /** Rows fold into their heading, the heading stops being a button, and the card of the chat goes, each with the focus in it. */
+    function keepFocus() {
+        const active = document.activeElement;
+        const isLost = active === null || active === document.body || (side.element.contains(active) && active.closest('[hidden]') !== null);
+        if (!open?.hasFocus || !isLost) return;
+        if (side.head.localName === 'button') side.head.focus({ preventScroll: true });
+        else if (current.side) focusItem(current.side);
+        else dndSwitch.focus({ preventScroll: true });
+    }
+
     /** What the cards of the running work and of the open chat do as they change. */
     function createSideMotion() {
         const easing = MOTION_EASE_OUT_QUAD;
@@ -356,11 +365,9 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             height: () => (open === null ? 0 : (isStacked ? side.element : side.work).offsetHeight),
             changed() {
                 syncSideStops();
-                // Rows can fold into their heading and the card of the chat can go, with the focus in them.
-                const active = document.activeElement;
-                if (side.element.contains(active) && active.closest('[hidden]')) (side.head.disabled ? dndSwitch : side.head).focus({ preventScroll: true });
                 // The first layout of the panel belongs to its first frame, whose sizes `sizes` reads.
                 if (open === null) return;
+                keepFocus();
                 syncRoom();
                 syncFade();
             },
@@ -570,7 +577,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         const unseen = store.entries.filter(({ seen }) => !seen);
         const lit = unseen.length < store.entries.length ? unseen.slice(0, FIRST_ENTRIES) : [];
         side.start();
-        const opened = { returnFocusTo };
+        const opened = { returnFocusTo, hasFocus: false };
         open = opened;
         // The rows of running work are a part of the first frame.
         const first = Math.max(1, FIRST_ENTRIES - side.count);
@@ -598,6 +605,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             const item = keyboard ? current.list ?? current.side : null;
             if (item) focusItem(item);
             else (keyboard ? dndSwitch : panel).focus({ preventScroll: true });
+            opened.hasFocus = true;
             lit.forEach(({ entry }) => flash(entry.element));
             scheduleReveal();
         }));

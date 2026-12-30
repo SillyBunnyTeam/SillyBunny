@@ -26,6 +26,14 @@ function element(tag, className, attributes = {}, children = []) {
     return node;
 }
 
+/** A part that a press does something with only at times is a button only then. @returns {HTMLElement} The element that stands there now. */
+function turnInto(node, tag) {
+    if (node.localName === tag) return node;
+    const next = element(tag, node.className, tag === 'button' ? { type: 'button' } : {}, [...node.childNodes]);
+    node.replaceWith(next);
+    return next;
+}
+
 /** A write of the same text would draw the row again, and a screen reader would read it again. */
 function setText(node, text) {
     if (node.textContent !== text) node.textContent = text;
@@ -96,7 +104,7 @@ export function createNotificationSide({ store, close, motion }) {
     const connection = element('span', '', { dir: 'auto' });
     const chatText = element('div', 'sb-notification-chat__text', {}, [chatName, element('div', 'sb-notification-chat__state', {}, [persona, connection])]);
     const chatArrow = element('i', 'sb-notification-chat__arrow fa-solid fa-chevron-right', { 'aria-hidden': 'true' });
-    /** It is a button only while a page lies over the chat, so its element changes. */
+    /** A button while a page lies over the chat. */
     let chatMain = element('div', 'sb-notification-chat__main', {}, [chatText]);
     const connectButton = element('button', 'sb-running-task__button', { type: 'button' }, [t`Connect`]);
     const chat = element('div', 'sb-notification-side__card sb-notification-chat', { role: 'group' }, [chatMain, connectButton, chatArrow]);
@@ -105,9 +113,10 @@ export function createNotificationSide({ store, close, motion }) {
     // The running work
     const count = element('span', 'sb-running-work__count');
     const sign = element('span', 'sb-running-work__sign');
-    const head = /** @type {HTMLButtonElement} */ (element('button', 'sb-running-work__head', { type: 'button', disabled: '' }, [
+    /** A button while the rows can fold. */
+    let head = element('div', 'sb-running-work__head', {}, [
         element('span', '', {}, [t`In Progress`]), count, sign, element('i', 'fa-solid fa-chevron-up', { 'aria-hidden': 'true' }),
-    ]));
+    ]);
     const heading = element('h2', 'sb-running-work__heading', { id: 'sb-running-work-heading' }, [head]);
     const rows = element('div', 'sb-running-work__rows', { role: 'list', 'aria-labelledby': heading.id });
     const idle = element('div', 'sb-running-work__idle', {}, [t`No Tasks`]);
@@ -128,12 +137,7 @@ export function createNotificationSide({ store, close, motion }) {
         chat.hidden = open === null || (isStacked && !open.isCovered);
         if (!open) return;
         const { name, from, model, isCovered } = open;
-        const main = isCovered ? 'button' : 'div';
-        if (chatMain.localName !== main) {
-            const next = element(main, chatMain.className, isCovered ? { type: 'button' } : {}, [...chatMain.childNodes]);
-            chatMain.replaceWith(next);
-            chatMain = next;
-        }
+        chatMain = turnInto(chatMain, isCovered ? 'button' : 'div');
         chat.classList.toggle('interactable', isCovered);
         if (drawnFrom !== JSON.stringify(from)) {
             drawnFrom = JSON.stringify(from);
@@ -252,9 +256,8 @@ export function createNotificationSide({ store, close, motion }) {
         const canFold = isStacked && drawn.size > 1;
         if (!canFold) isUnfolded = false;
         const isIdle = rows.childElementCount === 0;
-        head.disabled = !canFold;
+        head = turnInto(head, canFold ? 'button' : 'div');
         if (canFold) setAttribute(head, 'aria-expanded', String(isUnfolded));
-        else head.removeAttribute('aria-expanded');
         setText(count, canFold ? String(drawn.size) : '');
         if (canFold) fillSign();
         rows.hidden = isIdle || (canFold && !isUnfolded);
@@ -264,7 +267,8 @@ export function createNotificationSide({ store, close, motion }) {
         side.hidden = chat.hidden && work.hidden;
     }
 
-    head.addEventListener('click', () => {
+    heading.addEventListener('click', ({ target }) => {
+        if (head.localName !== 'button' || !head.contains(/** @type {Node} */ (target))) return;
         const from = motion.height();
         isUnfolded = !isUnfolded;
         settle();
@@ -322,7 +326,10 @@ export function createNotificationSide({ store, close, motion }) {
         chat,
         work,
         rows,
-        head,
+        /** The heading, or its button while the rows can fold. */
+        get head() {
+            return head;
+        },
         /** The parts that the keyboard walks through, in their order. */
         get items() {
             const hasStop = !chat.hidden && [chatMain, connectButton].some(node => node.localName === 'button' && !node.hidden);

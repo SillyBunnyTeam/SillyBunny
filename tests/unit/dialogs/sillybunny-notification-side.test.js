@@ -110,7 +110,7 @@ describe('a row of running work', () => {
 });
 
 describe('below the list', () => {
-    const head = () => [side.head.disabled, side.head.getAttribute('aria-expanded'), side.head.textContent, side.rows.hidden];
+    const head = () => [side.head.localName, side.head.getAttribute('aria-expanded'), side.head.textContent, side.rows.hidden];
 
     test('nothing stands for "nothing runs", one task has its row, and two fold into the heading until a press', async () => {
         side.setStacked(true);
@@ -118,19 +118,19 @@ describe('below the list', () => {
         const $first = toastr.info('A', 'First', runs).attr('data-sb-progress', 0.2);
         await settle();
         expect(side.element.hidden).toBe(false);
-        expect(head()).toEqual([true, null, 'In Progress', false]);
+        expect(head()).toEqual(['div', null, 'In Progress', false]);
         toastr.info('B', 'Second', runs).attr('data-sb-progress', 0.6);
         await settle();
-        expect(head()).toEqual([false, 'false', 'In Progress2', true]);
+        expect(head()).toEqual(['button', 'false', 'In Progress2', true]);
         expect(side.items).toEqual([]);
         // One sign for both: how far they are together.
         expect(side.head.querySelector('.sb-running-work__sign').style.getPropertyValue('--sb-work-share')).toBe('40%');
         side.head.click();
-        expect(head()).toEqual([false, 'true', 'In Progress2', false]);
+        expect(head()).toEqual(['button', 'true', 'In Progress2', false]);
         expect(side.items).toHaveLength(2);
         toastr.clear($first);
         await settle();
-        expect(head()).toEqual([true, null, 'In Progress', false]);
+        expect(head()).toEqual(['div', null, 'In Progress', false]);
     });
 
     test('has the spinner as its sign when one of the tasks does not say how far it is', async () => {
@@ -144,7 +144,7 @@ describe('below the list', () => {
     test('is never folded beside the list', async () => {
         ['A', 'B', 'C'].forEach(name => toastr.info(name, name, runs));
         await settle();
-        expect(head()).toEqual([true, null, 'In Progress', false]);
+        expect(head()).toEqual(['div', null, 'In Progress', false]);
     });
 });
 

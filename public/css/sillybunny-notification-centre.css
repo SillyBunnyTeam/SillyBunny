@@ -307,12 +307,12 @@
     transition: background-color var(--sb-transition-fast);
 }
 
-.sb-running-work__head:disabled > :not(:first-child) {
+div.sb-running-work__head > :not(:first-child) {
     display: none;
 }
 
 /* Below the list, a heading that folds its rows. */
-.sb-notification-centre .sb-running-work__head:enabled {
+.sb-notification-centre button.sb-running-work__head {
     min-block-size: 44px;
     padding-block: 0;
     cursor: pointer;
@@ -478,7 +478,7 @@
 }
 
 @media (hover: hover) {
-    .sb-notification-centre :is(.sb-running-task__button, .sb-running-work__head:enabled):hover,
+    .sb-notification-centre :is(.sb-running-task__button, button.sb-running-work__head):hover,
     .sb-running-task.interactable:hover:not(:has(button:hover)) {
         background: var(--sb-flat-hover-bg);
     }
@@ -488,7 +488,7 @@
     }
 }
 
-.sb-notification-centre :is(.sb-running-task__button, .sb-running-work__head:enabled):active,
+.sb-notification-centre :is(.sb-running-task__button, button.sb-running-work__head):active,
 .sb-running-task.interactable:active:not(:has(button:active)) {
     background: var(--sb-flat-active-bg);
 }
@@ -975,11 +975,6 @@
 
     .sb-notification-centre__handle.sb-dialog__handle::before {
         background: CanvasText;
-    }
-
-    /* A heading that does not fold is a disabled button, and no less readable for it. */
-    .sb-notification-centre .sb-running-work__head {
-        color: CanvasText;
     }
 
     .sb-running-task__bar {
