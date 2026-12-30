@@ -5164,6 +5164,107 @@ describe('in-chat agent post-processing runner', () => {
         })]);
     });
 
+    describe('Cancel on the card of an agent, which ends all of them,', () => {
+        /** The cards that are there, oldest first: the agent and the words of its button. */
+        let cards;
+        /** The answers that the agents wait for. */
+        let answers;
+        const show = () => cards.map(({ title, label }) => `${title}: ${label.textContent}`);
+        const answer = async () => {
+            const count = cards.length;
+            const [first] = cards;
+            answers.shift()('Rewritten');
+            await waitFor(() => cards[0] !== first || cards.length < count);
+        };
+
+        beforeEach(() => {
+            cards = [];
+            answers = [];
+            globalSettings.promptTransformShowNotifications = true;
+            globalSettings.appendAgentsExecutionMode = 'sequential';
+            generateQuietPrompt.mockImplementation(() => new Promise(resolve => answers.push(resolve)));
+            const info = (html, title) => {
+                const label = { textContent: /<span>(.*)<\/span>/.exec(html)?.[1] };
+                const $toast = [{ querySelector: () => label }];
+                if (label.textContent) cards.push({ $toast, title, label });
+                return $toast;
+            };
+            const clear = ($toast) => { cards = cards.filter(card => card.$toast !== $toast); };
+            globalThis.toastr = { info, clear, success: jest.fn(), warning: jest.fn(), error: jest.fn() };
+        });
+
+        const transform = (name, overrides = {}) => createCompanionOutputTransformAgent({ id: name, name, conditions: { runOnCompanionOutputs: false }, ...overrides, postProcess: { promptTransformShowNotifications: true } });
+
+        async function reply(agents, companions = []) {
+            enabledAgents = agents;
+            const { initAgentRunner, registerCompanionRuntime } = await import('../../../public/scripts/extensions/in-chat-agents/agent-runner.js');
+            initAgentRunner();
+            registerCompanionRuntime({ getRunnableCompanionAgents: () => companions, runCompanionStage: jest.fn(async () => {}) });
+            await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+            chat.push({ name: 'Assistant', mes: 'Original reply', is_user: false, is_system: false, extra: {} });
+            void eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+            void eventSource.emit(eventTypes.GENERATION_ENDED, chat.length);
+            await waitForDeferredFlush(() => answers.length > 0);
+        }
+
+        test('says so while another one waits behind it, and names one agent for the last', async () => {
+            await reply([transform('First'), transform('Second')]);
+            expect(show()).toEqual(['First: Cancel Agents']);
+            await answer();
+            expect(show()).toEqual(['Second: Cancel Agent']);
+            await answer();
+            expect(show()).toEqual([]);
+        });
+
+        test('counts an agent that had nothing to ask only until its turn is over', async () => {
+            await reply([transform('Empty', { prompt: ' ' }), transform('Second')]);
+            expect(show()).toEqual(['Second: Cancel Agent']);
+            await answer();
+        });
+
+        test('counts the companions that run after the reply\'s agents', async () => {
+            await reply([transform('First')], [createCompanionAgent()]);
+            expect(show()).toEqual(['First: Cancel Agents']);
+            await answer();
+        });
+
+        test.each([['sequential', ['A: Cancel Agents'], ['B: Cancel Agent']], ['parallel', ['A: Cancel Agents', 'B: Cancel Agents'], ['B: Cancel Agent']]])('counts the agents before a reply, which run in %s', async (mode, both, last) => {
+            globalSettings.patchAgentsExecutionMode = mode;
+            enabledAgents = ['A', 'B'].map(name => createPreInterceptAgent({ id: name, name, preProcess: { applyMode: 'patch' } }));
+            const { initAgentRunner } = await import('../../../public/scripts/extensions/in-chat-agents/agent-runner.js');
+            initAgentRunner();
+            await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+            const pass = eventSource.emit(eventTypes.GENERATE_AFTER_COMBINE_PROMPTS, { prompt: 'original', dryRun: false });
+            await waitFor(() => cards.length === both.length);
+            expect(show()).toEqual(both);
+            await answer();
+            await waitFor(() => cards[0]?.title === 'B');
+            expect(show()).toEqual(last);
+            await answer();
+            await pass;
+        });
+
+        test('counts a manual run that waits, and stops counting it when it has begun', async () => {
+            useManualTransformAgents();
+            enabledAgents.forEach((agent) => { agent.postProcess.promptTransformShowNotifications = true; });
+            chat.push({ name: 'Assistant', mes: 'Original reply', is_user: false, is_system: false, extra: {} });
+            const { runAgentOnMessage } = await import('../../../public/scripts/extensions/in-chat-agents/agent-runner.js');
+            const first = runAgentOnMessage('agent-manual-a', 0);
+            await waitFor(() => cards.length === 1);
+            const [{ title }] = cards;
+            expect(show()).toEqual([`${title}: Cancel Agent`]);
+            const second = runAgentOnMessage('agent-manual-b', 0);
+            await waitFor(() => show()[0].endsWith('Agents'));
+            expect(show()).toEqual([`${title}: Cancel Agents`]);
+            await answer();
+            await first;
+            await waitFor(() => cards.length === 1);
+            expect(show()[0]).toMatch(/: Cancel Agent$/);
+            await answer();
+            await second;
+        });
+    });
+
     test('queues manual agent runs while another manual agent is active in sequential mode', async () => {
         useManualTransformAgents();
         globalSettings.appendAgentsExecutionMode = 'sequential';

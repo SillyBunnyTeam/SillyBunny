@@ -89,6 +89,7 @@ import {
     createGenerationLifecycle,
     createMessageRefreshScheduler,
 } from './generation-lifecycle.js';
+import { createAgentLine } from './agent-line.js';
 
 const PROMPT_KEY_PREFIX = 'inchat_agent_';
 const PATHFINDER_AUTO_SUMMARY_PROMPT_KEY = 'pathfinder_zz_auto_summary';
@@ -279,6 +280,17 @@ function escapeToastHtml(value) {
         .replace(/'/g, '&#39;');
 }
 
+/** The text of Cancel on each card of an agent that runs. @type {Set<HTMLElement>} */
+const cancelLabels = new Set();
+const agentLine = createAgentLine(syncCancelLabels);
+
+function syncCancelLabels() {
+    const label = agentLine.size + (manualRunQueue?.waiting ?? 0) > 1 ? t`Cancel Agents` : t`Cancel Agent`;
+    for (const element of cancelLabels) {
+        if (element.textContent !== label) element.textContent = label;
+    }
+}
+
 export function isAgentGenerationActive() {
     return lifecycle.isActive();
 }
@@ -305,7 +317,10 @@ function getManualRunQueue() {
                 execute: executeManualAgentRun,
                 waitForIdle: lifecycle.waitForPromptTransformIdle,
                 isPromptTransformOrRetrievalActive: lifecycle.isPromptTransformOrRetrievalActive,
-                onChange: notifyAgentGenerationStateChanged,
+                onChange: () => {
+                    syncCancelLabels();
+                    notifyAgentGenerationStateChanged();
+                },
                 notice: message => toastr.info(message),
             });
             if (manualRunQueuePromise === loadPromise) {
@@ -2341,7 +2356,7 @@ function showPromptTransformRunningToast(agent, mode, profileId = '', options = 
             : kind === 'postMainIntercept'
                 ? `Running post-main ${applyMode} intercept…`
                 : `Running ${modeLabel} via ${targetLabel}…`;
-    const cancelLabel = skipChanges ? 'Skip Changes' : 'Cancel Agent';
+    const cancelLabel = skipChanges ? 'Skip Changes' : t`Cancel Agent`;
     const messageHtml = `
         <div>${escapeToastHtml(runningLabel)}</div>
         <div>${escapeToastHtml(`Order ${metadata.order} | Model: ${metadata.modelLabel}`)}</div>
@@ -2369,12 +2384,16 @@ function showPromptTransformRunningToast(agent, mode, profileId = '', options = 
 
     if (toast) {
         lifecycle.trackPromptTransformToast(toast);
+        const label = skipChanges ? null : toast[0]?.querySelector?.(`.${cancelButtonClass} > span`);
+        if (label) cancelLabels.add(label);
+        syncCancelLabels();
     }
 
     return toast;
 }
 
 function clearPromptTransformRunningToast(toast) {
+    cancelLabels.delete(toast?.[0]?.querySelector?.('.ica--toast-cancel-agent > span'));
     lifecycle.clearPromptTransformToast(toast);
 }
 
@@ -3206,7 +3225,16 @@ function getProtectedKimiPartialPrefill(message, messageIndex, messageText) {
     return typeof promptBias === 'string' && promptBias && messageText.startsWith(promptBias) ? promptBias : '';
 }
 
-async function runPromptTransformAgent(agent, message, generationType, messageTextOverride = null, messageIndex = null, options = {}) {
+async function runPromptTransformAgent(agent, ...details) {
+    const endRun = agentLine.start(agent);
+    try {
+        return await transformWithAgent(agent, ...details);
+    } finally {
+        endRun();
+    }
+}
+
+async function transformWithAgent(agent, message, generationType, messageTextOverride = null, messageIndex = null, options = {}) {
     const applyToMessage = options.applyToMessage !== false;
     const currentMessageText = unwrapAssistantResponseWrapper(
         messageTextOverride !== null ? messageTextOverride : message?.mes,
@@ -3916,6 +3944,7 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
     }
 
     lifecycle.addPostProcessingInFlight(inFlightKey);
+    let endPass = () => {};
     try {
         syncAssistantMessageTextToSwipe(message);
         startSwipeId = message.swipe_id;
@@ -3953,6 +3982,7 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
             })
             : null;
         const promptTransformAgents = getPromptTransformAgentsForMessage(activeAgents, generationType);
+        endPass = agentLine.expect([...promptTransformAgents, ...(companionRuntime?.getRunnableCompanionAgents?.(activeAgents, { messageIndex }) ?? [])]);
         const utilityAgents = isImpersonateGenerationType(generationType)
             ? []
             : activeAgents.filter(agent =>
@@ -4170,6 +4200,7 @@ async function processReceivedMessage(messageIndex, generationType, activationSn
             }
         }
     } finally {
+        endPass();
         lifecycle.deletePostProcessingInFlight(inFlightKey);
     }
 }
@@ -4331,7 +4362,16 @@ function onMessageEdited(messageIndex) {
     saveChatDebouncedForAgent();
 }
 
-async function runPromptTransformAgentsForText(promptTransformAgents, initialText, generationType, { messageContext = {}, cancelRevision = null, stopOnFailure = false } = {}) {
+async function runPromptTransformAgentsForText(promptTransformAgents, ...details) {
+    const endPass = agentLine.expect(promptTransformAgents);
+    try {
+        return await transformTextWithAgents(promptTransformAgents, ...details);
+    } finally {
+        endPass();
+    }
+}
+
+async function transformTextWithAgents(promptTransformAgents, initialText, generationType, { messageContext = {}, cancelRevision = null, stopOnFailure = false } = {}) {
     const message = {
         mes: initialText,
         name: getUserMessageName(),
@@ -4532,7 +4572,16 @@ export async function runCompanionOutputPostPasses(companionAgent, initialText, 
     return { text: currentText, changed };
 }
 
-async function runContextInterceptAgent(agent, currentContextText, generationType, contextFormat, options = {}) {
+async function runContextInterceptAgent(agent, ...details) {
+    const endRun = agentLine.start(agent);
+    try {
+        return await interceptWithAgent(agent, ...details);
+    } finally {
+        endRun();
+    }
+}
+
+async function interceptWithAgent(agent, currentContextText, generationType, contextFormat, options = {}) {
     const timing = options.timing === POST_MAIN_GENERATION_INTERCEPT_TIMING
         ? POST_MAIN_GENERATION_INTERCEPT_TIMING
         : PRE_GENERATION_INTERCEPT_TIMING;
@@ -4722,67 +4771,72 @@ async function runPreGenerationInterceptorsOnText(initialContextText, generation
     });
 
     const runs = [];
-    const batches = partitionInterceptAgentBatches(interceptAgents);
-    outer: for (const batch of batches) {
-        if (lifecycle.isStopRequested()) {
-            break;
-        }
+    const endPass = agentLine.expect(interceptAgents);
+    try {
+        const batches = partitionInterceptAgentBatches(interceptAgents);
+        outer: for (const batch of batches) {
+            if (lifecycle.isStopRequested()) {
+                break;
+            }
 
-        if (batch.parallel) {
-            const batchInputText = currentContextText;
-            const batchResults = await Promise.all(batch.agents.map(async (agent) => {
-                try {
-                    return await runContextInterceptAgent(agent, batchInputText, activationSnapshot.generationType, contextFormat);
-                } catch (error) {
-                    console.warn(`[InChatAgents] Pre-generation intercept agent "${agent.name}" failed. Leaving context unchanged for this agent.`, error);
-                    return makeTextErrorRun(agent, batchInputText, error);
-                }
-            }));
+            if (batch.parallel) {
+                const batchInputText = currentContextText;
+                const batchResults = await Promise.all(batch.agents.map(async (agent) => {
+                    try {
+                        return await runContextInterceptAgent(agent, batchInputText, activationSnapshot.generationType, contextFormat);
+                    } catch (error) {
+                        console.warn(`[InChatAgents] Pre-generation intercept agent "${agent.name}" failed. Leaving context unchanged for this agent.`, error);
+                        return makeTextErrorRun(agent, batchInputText, error);
+                    }
+                }));
 
-            for (let i = 0; i < batch.agents.length; i++) {
-                const agent = batch.agents[i];
-                const result = batchResults[i];
-                if (lifecycle.isStopRequested() || result.status === 'cancelled') {
-                    runs.push({ ...result, status: 'cancelled', changed: false, beforeText: currentContextText, afterText: currentContextText });
-                    break outer;
-                }
-                if (result.status !== 'changed') {
+                for (let i = 0; i < batch.agents.length; i++) {
+                    const agent = batch.agents[i];
+                    const result = batchResults[i];
+                    if (lifecycle.isStopRequested() || result.status === 'cancelled') {
+                        runs.push({ ...result, status: 'cancelled', changed: false, beforeText: currentContextText, afterText: currentContextText });
+                        break outer;
+                    }
+                    if (result.status !== 'changed') {
+                        result.beforeText = currentContextText;
+                        result.afterText = currentContextText;
+                        runs.push(result);
+                        continue;
+                    }
+
                     result.beforeText = currentContextText;
+                    currentContextText = applyContextInterceptText(currentContextText, result.outputText, agent.preProcess);
                     result.afterText = currentContextText;
+                    result.changed = result.afterText !== result.beforeText;
+                    result.status = result.changed ? 'changed' : 'unchanged';
                     runs.push(result);
+                }
+                continue;
+            }
+
+            const agent = batch.agents[0];
+            try {
+                const result = await runContextInterceptAgent(agent, currentContextText, activationSnapshot.generationType, contextFormat);
+                if (result.status !== 'changed') {
+                    runs.push(result);
+                    if (result.status === 'cancelled') {
+                        break;
+                    }
                     continue;
                 }
 
-                result.beforeText = currentContextText;
                 currentContextText = applyContextInterceptText(currentContextText, result.outputText, agent.preProcess);
                 result.afterText = currentContextText;
                 result.changed = result.afterText !== result.beforeText;
                 result.status = result.changed ? 'changed' : 'unchanged';
                 runs.push(result);
+            } catch (error) {
+                console.warn(`[InChatAgents] Pre-generation intercept agent "${agent.name}" failed. Leaving context unchanged for this agent.`, error);
+                runs.push(makeTextErrorRun(agent, currentContextText, error));
             }
-            continue;
         }
-
-        const agent = batch.agents[0];
-        try {
-            const result = await runContextInterceptAgent(agent, currentContextText, activationSnapshot.generationType, contextFormat);
-            if (result.status !== 'changed') {
-                runs.push(result);
-                if (result.status === 'cancelled') {
-                    break;
-                }
-                continue;
-            }
-
-            currentContextText = applyContextInterceptText(currentContextText, result.outputText, agent.preProcess);
-            result.afterText = currentContextText;
-            result.changed = result.afterText !== result.beforeText;
-            result.status = result.changed ? 'changed' : 'unchanged';
-            runs.push(result);
-        } catch (error) {
-            console.warn(`[InChatAgents] Pre-generation intercept agent "${agent.name}" failed. Leaving context unchanged for this agent.`, error);
-            runs.push(makeTextErrorRun(agent, currentContextText, error));
-        }
+    } finally {
+        endPass();
     }
 
     return { text: currentContextText, runs };
@@ -4897,67 +4951,72 @@ async function runPreGenerationInterceptorsOnChat(initialChatMessages, generatio
     };
 
     const runs = [];
-    const batches = partitionInterceptAgentBatches(interceptAgents);
-    outer: for (const batch of batches) {
-        if (lifecycle.isStopRequested()) {
-            break;
-        }
-
-        if (batch.parallel) {
-            const batchContextText = serializeChatContext(currentChatMessages);
-            const batchResults = await Promise.all(batch.agents.map(async (agent) => {
-                try {
-                    return await runContextInterceptAgent(agent, batchContextText, activationSnapshot.generationType, 'chat');
-                } catch (error) {
-                    console.warn(`[InChatAgents] Pre-generation intercept agent "${agent.name}" failed. Leaving chat context unchanged for this agent.`, error);
-                    return makeChatErrorRun(agent, batchContextText, error);
-                }
-            }));
-
-            for (let i = 0; i < batch.agents.length; i++) {
-                const agent = batch.agents[i];
-                const result = batchResults[i];
-                const currentText = serializeChatContext(currentChatMessages);
-                if (lifecycle.isStopRequested() || result.status === 'cancelled') {
-                    runs.push({ ...result, status: 'cancelled', changed: false, beforeText: currentText, afterText: currentText });
-                    break outer;
-                }
-                if (result.status !== 'changed') {
-                    result.beforeText = currentText;
-                    result.afterText = currentText;
-                    runs.push(result);
-                    continue;
-                }
-
-                try {
-                    applyChatInterceptResult(agent, result, currentText);
-                } catch (error) {
-                    console.warn(`[InChatAgents] Pre-generation intercept agent "${agent.name}" failed. Leaving chat context unchanged for this agent.`, error);
-                    runs.push(makeChatErrorRun(agent, currentText, error, result));
-                }
+    const endPass = agentLine.expect(interceptAgents);
+    try {
+        const batches = partitionInterceptAgentBatches(interceptAgents);
+        outer: for (const batch of batches) {
+            if (lifecycle.isStopRequested()) {
+                break;
             }
-            continue;
-        }
 
-        const agent = batch.agents[0];
-        const contextText = serializeChatContext(currentChatMessages);
-        let result = null;
+            if (batch.parallel) {
+                const batchContextText = serializeChatContext(currentChatMessages);
+                const batchResults = await Promise.all(batch.agents.map(async (agent) => {
+                    try {
+                        return await runContextInterceptAgent(agent, batchContextText, activationSnapshot.generationType, 'chat');
+                    } catch (error) {
+                        console.warn(`[InChatAgents] Pre-generation intercept agent "${agent.name}" failed. Leaving chat context unchanged for this agent.`, error);
+                        return makeChatErrorRun(agent, batchContextText, error);
+                    }
+                }));
 
-        try {
-            result = await runContextInterceptAgent(agent, contextText, activationSnapshot.generationType, 'chat');
-            if (result.status !== 'changed') {
-                runs.push(result);
-                if (result.status === 'cancelled') {
-                    break;
+                for (let i = 0; i < batch.agents.length; i++) {
+                    const agent = batch.agents[i];
+                    const result = batchResults[i];
+                    const currentText = serializeChatContext(currentChatMessages);
+                    if (lifecycle.isStopRequested() || result.status === 'cancelled') {
+                        runs.push({ ...result, status: 'cancelled', changed: false, beforeText: currentText, afterText: currentText });
+                        break outer;
+                    }
+                    if (result.status !== 'changed') {
+                        result.beforeText = currentText;
+                        result.afterText = currentText;
+                        runs.push(result);
+                        continue;
+                    }
+
+                    try {
+                        applyChatInterceptResult(agent, result, currentText);
+                    } catch (error) {
+                        console.warn(`[InChatAgents] Pre-generation intercept agent "${agent.name}" failed. Leaving chat context unchanged for this agent.`, error);
+                        runs.push(makeChatErrorRun(agent, currentText, error, result));
+                    }
                 }
                 continue;
             }
 
-            applyChatInterceptResult(agent, result, contextText);
-        } catch (error) {
-            console.warn(`[InChatAgents] Pre-generation intercept agent "${agent.name}" failed. Leaving chat context unchanged for this agent.`, error);
-            runs.push(makeChatErrorRun(agent, contextText, error, result));
+            const agent = batch.agents[0];
+            const contextText = serializeChatContext(currentChatMessages);
+            let result = null;
+
+            try {
+                result = await runContextInterceptAgent(agent, contextText, activationSnapshot.generationType, 'chat');
+                if (result.status !== 'changed') {
+                    runs.push(result);
+                    if (result.status === 'cancelled') {
+                        break;
+                    }
+                    continue;
+                }
+
+                applyChatInterceptResult(agent, result, contextText);
+            } catch (error) {
+                console.warn(`[InChatAgents] Pre-generation intercept agent "${agent.name}" failed. Leaving chat context unchanged for this agent.`, error);
+                runs.push(makeChatErrorRun(agent, contextText, error, result));
+            }
         }
+    } finally {
+        endPass();
     }
 
     return { chat: currentChatMessages, runs };
@@ -4986,62 +5045,67 @@ async function runPostMainGenerationInterceptorsOnText(initialOutputText, genera
     }
 
     const runs = [];
-    for (const agent of interceptAgents) {
-        if (lifecycle.isStopRequested()) {
-            return { text: currentOutputText, runs, cancelled: true };
-        }
-
-        try {
-            const result = await runContextInterceptAgent(
-                agent,
-                currentOutputText,
-                activationSnapshot.generationType,
-                'text',
-                {
-                    timing: POST_MAIN_GENERATION_INTERCEPT_TIMING,
-                    skipChanges: Boolean(options?.skipChanges),
-                    onCancel: options?.onCancel,
-                },
-            );
-
-            if (lifecycle.isStopRequested() || result.status === 'cancelled') {
-                runs.push({ ...result, status: 'cancelled', changed: false, afterText: currentOutputText });
-                return { text: currentOutputText, runs, cancelled: true };
-            }
-
-            if (result.status !== 'changed') {
-                runs.push(result);
-                continue;
-            }
-
-            currentOutputText = applyContextInterceptText(currentOutputText, result.outputText, agent.preProcess);
-            result.afterText = currentOutputText;
-            result.changed = result.afterText !== result.beforeText;
-            result.status = result.changed ? 'changed' : 'unchanged';
-            runs.push(result);
-        } catch (error) {
-            console.warn(`[InChatAgents] Post-main intercept agent "${agent.name}" failed. Leaving generated output unchanged for this agent.`, error);
-            runs.push({
-                agentId: agent.id,
-                agentName: agent.name,
-                applyMode: ['wrap', 'patch'].includes(String(agent?.preProcess?.applyMode)) ? String(agent.preProcess.applyMode) : 'replace',
-                timing: POST_MAIN_GENERATION_INTERCEPT_TIMING,
-                contextFormat: 'text',
-                changed: false,
-                status: 'error',
-                error: error instanceof Error ? error.message : String(error),
-                beforeText: currentOutputText,
-                afterText: currentOutputText,
-                outputText: '',
-                profileId: '',
-                runner: 'error',
-                timestamp: new Date().toISOString(),
-            });
-
+    const endPass = agentLine.expect(interceptAgents);
+    try {
+        for (const agent of interceptAgents) {
             if (lifecycle.isStopRequested()) {
                 return { text: currentOutputText, runs, cancelled: true };
             }
+
+            try {
+                const result = await runContextInterceptAgent(
+                    agent,
+                    currentOutputText,
+                    activationSnapshot.generationType,
+                    'text',
+                    {
+                        timing: POST_MAIN_GENERATION_INTERCEPT_TIMING,
+                        skipChanges: Boolean(options?.skipChanges),
+                        onCancel: options?.onCancel,
+                    },
+                );
+
+                if (lifecycle.isStopRequested() || result.status === 'cancelled') {
+                    runs.push({ ...result, status: 'cancelled', changed: false, afterText: currentOutputText });
+                    return { text: currentOutputText, runs, cancelled: true };
+                }
+
+                if (result.status !== 'changed') {
+                    runs.push(result);
+                    continue;
+                }
+
+                currentOutputText = applyContextInterceptText(currentOutputText, result.outputText, agent.preProcess);
+                result.afterText = currentOutputText;
+                result.changed = result.afterText !== result.beforeText;
+                result.status = result.changed ? 'changed' : 'unchanged';
+                runs.push(result);
+            } catch (error) {
+                console.warn(`[InChatAgents] Post-main intercept agent "${agent.name}" failed. Leaving generated output unchanged for this agent.`, error);
+                runs.push({
+                    agentId: agent.id,
+                    agentName: agent.name,
+                    applyMode: ['wrap', 'patch'].includes(String(agent?.preProcess?.applyMode)) ? String(agent.preProcess.applyMode) : 'replace',
+                    timing: POST_MAIN_GENERATION_INTERCEPT_TIMING,
+                    contextFormat: 'text',
+                    changed: false,
+                    status: 'error',
+                    error: error instanceof Error ? error.message : String(error),
+                    beforeText: currentOutputText,
+                    afterText: currentOutputText,
+                    outputText: '',
+                    profileId: '',
+                    runner: 'error',
+                    timestamp: new Date().toISOString(),
+                });
+
+                if (lifecycle.isStopRequested()) {
+                    return { text: currentOutputText, runs, cancelled: true };
+                }
+            }
         }
+    } finally {
+        endPass();
     }
 
     return { text: currentOutputText, runs, cancelled: false };
@@ -5800,7 +5864,16 @@ export async function runAgentOnTarget(agentId, target) {
     return await enqueueManualAgentRun(agentId, target);
 }
 
-export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = lifecycle.getCancelRevision() } = {}) {
+export async function runTrackerFixOnMessage(messageIndex, options = {}) {
+    const endPasses = [];
+    try {
+        await fixTrackersOnMessage(messageIndex, { ...options, expectAgents: agents => endPasses.push(agentLine.expect(agents)) });
+    } finally {
+        endPasses.forEach(end => end());
+    }
+}
+
+async function fixTrackersOnMessage(messageIndex, { cancelRevision = lifecycle.getCancelRevision(), expectAgents }) {
     resetChatBackupSequence();
     if (!areAgentsGloballyEnabled()) {
         toastr.warning('In-Chat Agents are disabled');
@@ -5847,6 +5920,7 @@ export async function runTrackerFixOnMessage(messageIndex, { cancelRevision = li
         agent.postProcess?.promptTransformEnabled &&
         String(agent.prompt ?? '').trim(),
     );
+    expectAgents([...trackerTransformAgents, ...trackerExtractAgents.filter(agent => inspectTrackerState(agent, message.mes).status !== 'valid')]);
 
     let regexSnapshotChanged = false;
     for (const agent of trackerAgents) {

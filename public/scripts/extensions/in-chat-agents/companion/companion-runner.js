@@ -2059,6 +2059,7 @@ export function initCompanionRunner() {
     companionRunnerInitialized = true;
     registerCompanionRuntime({
         runCompanionStage,
+        getRunnableCompanionAgents,
         injectCompanionFeedbackPrompts,
         stripAuxiliaryTrackerEchoes,
         runCompanionAgentOnMessage,
