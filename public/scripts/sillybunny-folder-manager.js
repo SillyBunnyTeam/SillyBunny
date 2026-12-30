@@ -18,7 +18,7 @@ import { DEFAULT_FOLDER_COLOR, confirmFolderDelete, createFolderColorPicker, ope
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-editor-shell.css?v=ef34ad8f25', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=7570edc10a', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-folder-manager.css?v=14718a2f29', id: 'deferred-folder-manager-css' },
 ];
