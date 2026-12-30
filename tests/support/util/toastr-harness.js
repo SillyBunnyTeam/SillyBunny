@@ -23,7 +23,8 @@ export function useToastrHarness() {
         animations: [],
         /** What the width rule reads, because jsdom has no layout. */
         measured: { width: 0, em: 16 },
-        shown: $toast => $toast[0].isConnected && $toast[0].style.display !== 'none',
+        /** On screen: a card in the notification centre is in the page too. */
+        shown: $toast => $toast[0].isConnected && $toast[0].closest('#sb-toast-overlay, #toast-container') !== null && $toast[0].style.display !== 'none',
         leavingOrGone: $toast => !$toast[0].isConnected || $toast[0].classList.contains('sb-toast-leaving'),
         inOverlay: $toast => $toast.closest('#sb-toast-overlay').length === 1,
         inNotifications: $toast => $toast.closest('#toast-container').length === 1,

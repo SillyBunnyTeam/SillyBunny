@@ -689,7 +689,7 @@ describe('no banner shows', () => {
         store.open(view());
         await finishAnimations();
         expect(titles()).toEqual(['Waiting', 'Critical', 'Leaving']);
-        expect([$leaving, $critical, $waiting].every($toast => shown($toast) && !leavingOrGone($toast))).toBe(true);
+        expect([$leaving, $critical, $waiting].every($toast => $toast[0].style.display !== 'none' && !leavingOrGone($toast))).toBe(true);
         expect(banner()).toBeNull();
 
         notice('error', 'New');
@@ -717,6 +717,17 @@ describe('a message that the server kept', () => {
         expect(store.indicator).toBe('unseen');
     });
 
+    test('is not said as news, which a message without a banner is', async () => {
+        const said = () => [...document.querySelectorAll('body > .sr-only[aria-live]')].map(voice => voice.textContent).filter(Boolean);
+        store.setDoNotDisturb(true);
+        kept('Older', 30);
+        await advance(1000);
+        expect(said()).toEqual([]);
+        notice('error', 'Failed');
+        await advance(1000);
+        expect(said()).toEqual([expect.stringContaining('Failed message')]);
+    });
+
     test('lights the dot until it is loaded, which takes longer than the opening of the list', () => {
         store.expectUnloaded()(true);
         expect(store.indicator).toBe('unseen');
@@ -724,6 +735,16 @@ describe('a message that the server kept', () => {
         expect(store.indicator).toBe('unseen');
         store.expectUnloaded()(false);
         expect(store.indicator).toBe('none');
+    });
+
+    test('lights the dot as the list closes before it has drawn an entry, and the title hears of it', () => {
+        store.open(view());
+        notice('error', 'Came in');
+        expect(store.indicator).toBe('none');
+        const seen = [];
+        store.subscribe(() => seen.push(store.indicator));
+        store.close();
+        expect(seen).toEqual(['unseen']);
     });
 
     test('lights no dot from an answer that a later one has overtaken', () => {

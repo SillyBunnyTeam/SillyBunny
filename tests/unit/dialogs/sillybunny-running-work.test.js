@@ -3,7 +3,7 @@
  */
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { readCaller } from '../../../public/scripts/sillybunny-toast-form.js';
-import { asExtension } from '../../support/util/notification-model.js';
+import { asExtension, callFrom } from '../../support/util/notification-model.js';
 import { useToastrHarness } from '../../support/util/toastr-harness.js';
 
 // An info message with a timeOut of 0 stands for work that its caller ends. Its banner leaves as any other, and its card stays in the
@@ -187,6 +187,43 @@ describe('the end of running work', () => {
         expect(store.running.count).toBe(0);
         expect(onHidden).toHaveBeenCalledTimes(1);
         expect(() => toastr.clear($card)).not.toThrow();
+    });
+
+    test('is Dismiss for a caller that the browser does not name, and not for a bundled extension', async () => {
+        const { stackTraceLimit } = Error;
+        // WebKit leaves out a caller whose call is the last thing that it does.
+        Error.stackTraceLimit = 1;
+        const $unknown = work('Unknown');
+        Error.stackTraceLimit = stackTraceLimit;
+        const $bundled = callFrom('vectors')(toastr, 'info', 'Working', 'Bundled', runs);
+        store.setDoNotDisturb(true);
+        await letGo();
+        expect([$unknown, $bundled].map($card => dismiss($card).hidden)).toEqual([false, true]);
+        expect(store.works.map(({ from }) => from)).toEqual([{ extension: 'vectors' }, null]);
+    });
+
+    test('is not a press on its card, which can have an action of its own', async () => {
+        const onclick = jest.fn();
+        const $card = work('Vectorizing', { onclick });
+        await letGo();
+        $card.trigger('click');
+        await advance(1000);
+        expect(onclick).toHaveBeenCalledTimes(1);
+        expect(isRunning($card)).toBe(true);
+    });
+
+    test('takes it from the ring at once, and gives the focus to the work beside it', async () => {
+        const $banner = work('Banner');
+        toastr.clear($banner);
+        expect(store.running.count).toBe(0);
+        toastr.error('Failed', 'Failure');
+        const [$first, $second] = [work('First'), work('Second')];
+        const leave = jest.fn((element, remove) => remove());
+        store.open({ ...view(), leave });
+        toastr.clear($first);
+        expect(leave).toHaveBeenCalledWith($first[0], expect.any(Function), { animate: true, next: $second[0] });
+        toastr.clear($second);
+        expect(leave).toHaveBeenLastCalledWith($second[0], expect.any(Function), { animate: true, next: null });
     });
 
     test('is Dismiss when its call says that nobody knows whether it ends', async () => {

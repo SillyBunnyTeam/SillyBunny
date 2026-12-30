@@ -112,12 +112,13 @@ const CONTROLS = {
     field: '<label><input type="checkbox" class="do"> Again</label>',
 };
 
-/** Calls toastr from a script that has the address of a third-party extension. */
-export const asExtension = window.eval(`(toastr, type, ...call) => {
+/** Calls toastr from a script that has the address of an extension. @param {string} folder */
+export const callFrom = folder => window.eval(`(toastr, type, ...call) => {
     const $toast = toastr[type](...call);
     return $toast;
 }
-//# sourceURL=http://localhost/scripts/extensions/third-party/Some-Extension/index.js`);
+//# sourceURL=http://localhost/scripts/extensions/${folder}/index.js`);
+export const asExtension = callFrom('third-party/Some-Extension');
 
 /** Observers that watch an element now, so that a rule can ask whether a card that is gone still has one. */
 export function trackObservers() {
