@@ -354,6 +354,8 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             height: () => (open === null ? 0 : (isStacked ? side.element : side.work).offsetHeight),
             changed() {
                 syncSideStops();
+                // The first layout of the panel belongs to its first frame, whose sizes `sizes` reads.
+                if (open === null) return;
                 syncRoom();
                 syncFade();
             },
@@ -513,8 +515,8 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         panel.toggleAttribute('data-empty', isEmpty);
         clearButton.hidden = isEmpty;
         clearButton.disabled = isEmpty;
-        syncRoom();
         if (!isNew || from === 0) return;
+        syncRoom();
         empty.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_FAST, easing: MOTION_EASE_OUT_QUAD });
         if (!prefersReducedMotion()) {
             panel.animate([{ height: `${from}px`, overflow: 'hidden' }, { height: `${panel.offsetHeight}px`, overflow: 'hidden' }], { duration: MOTION_FAST, easing: MOTION_EASE_OUT_QUAD });
@@ -552,7 +554,6 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     function markOpen(isOpen) {
         trigger.setAttribute('aria-expanded', String(isOpen));
         document.documentElement.toggleAttribute(OPEN_ATTRIBUTE, isOpen);
-        syncBackGesture();
     }
 
     /** @param {{ keyboard?: boolean, returnFocusTo?: HTMLElement|null }} [options] `keyboard` puts the focus on the newest entry. */
@@ -560,12 +561,12 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         closeActionMenu({ animate: false });
         place();
         store.open(view);
-        const opened = { returnFocusTo };
-        open = opened;
         // The dot stood for these. When all of them are new, that tells nothing.
         const unseen = store.entries.filter(({ seen }) => !seen);
         const lit = unseen.length < store.entries.length ? unseen.slice(0, FIRST_ENTRIES) : [];
         side.start();
+        const opened = { returnFocusTo };
+        open = opened;
         // The rows of running work are a part of the first frame.
         const first = Math.max(1, FIRST_ENTRIES - side.count);
         store.entries.forEach((record, index) => {
@@ -573,12 +574,10 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             else record.entry.element.classList.add(LATER_CLASS);
         });
         setCurrent('list', cards()[0] ?? null);
-        syncSideStops();
         dndSwitch.checked = store.doNotDisturb;
         stopMotion(panel);
         panel.hidden = false;
         syncEmpty();
-        syncFade();
         markOpen(true);
         animateIn(panel, [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], {
             duration: MOTION_FAST,
@@ -586,9 +585,11 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             // The bridge takes a layer at opacity 0 for a closed one, and this layer starts there.
             onFinish: syncBackGesture,
         });
-        // The first frame draws the panel. The focus restyles the page once more, so it has the second frame, and the other entries follow.
+        // The first frame draws the panel. The bridge reads its layout and the focus restyles the page, so they have the second frame, and
+        // the other entries follow.
         requestAnimationFrame(() => requestAnimationFrame(() => {
             if (open !== opened) return;
+            syncBackGesture();
             const item = keyboard ? current.list ?? current.side : null;
             if (item) focusItem(item);
             else (keyboard ? dndSwitch : panel).focus({ preventScroll: true });
@@ -610,6 +611,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         side.stop();
         store.close();
         markOpen(false);
+        syncBackGesture();
         const keyframes = swipedBy > 0
             ? [{ translate: `0 ${-swipedBy}px`, opacity: 1 }, { translate: '0 -100%', opacity: 0 }]
             : [{ opacity: 1 }, { opacity: 0 }];

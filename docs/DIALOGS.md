@@ -310,9 +310,14 @@ The list under the top bar's title is a surface of its own. What it looks like i
   loads at start: it keeps the live cards in a hidden element of the page and tells the title what to show.
   `sillybunny-notification-centre.js` and its stylesheet load on the first open and draw the panel around those cards.
   `toggleNotificationCentre()` in `sillybunny-tabs.js` opens and closes it.
-- **Parts:** the way back to the chat (`createReturnToChat()`), running work, the entries, Do Not Disturb and Clear are elements that do
-  not look for each other. `createNotificationCentre()` puts them together in one place, and the stylesheet arranges them. The picture
-  of an entry comes from `pictureOf()`.
+- **Parts:** `createNotificationCentre()` has the panel, the entries, the keyboard and the motion. `createNotificationSide()`
+  (`sillybunny-notification-side.js`) has the open chat's card and the rows of running work, and does not know where they stand:
+  `arrange()` in the centre puts the parts into two columns or one, and the stylesheet does the rest.
+- **A row is drawn from its card:** the live card of running work stays in a hidden element, and a press on a control of the row presses
+  the control of the card. A caller changes its card as before, and the row follows. The row shows the title, the first line of the text,
+  the progress and the buttons; anything else in such a card is not shown.
+- **The first open:** the task of the press reads no size, because the first read lays out the whole panel there. A `ResizeObserver` and
+  the second frame read what they need.
 - **What a message is about:** a `toastr` call takes the option `about`, which toastr ignores. It is a string that names the one
   thing the message is about, such as `chat:Maren.png/2026-12-29`. The newest message about a thing takes the place of the
   older one, whatever its type, words and buttons are, and two messages with the same words about two things stay two. Without
@@ -320,11 +325,11 @@ The list under the top bar's title is a surface of its own. What it looks like i
   of its own (`onclick`, `onShown`, `onHidden`, `onCloseClick`), because its caller waits for this message. It works the same for
   a toast.
 - **Who or what it is from:** the option `from` names it by an id of the app: `{ avatar }`, `{ group }`, `{ persona }`,
-  `{ conversation }`, `{ page }` (one of `SHELL_TARGETS`) or `{ extension }`, the folder of a bundled one. The state of the message holds
-  it, and the picture of an entry will come from it. A message of an extension needs no `from`: `readCaller()` reads the folder from the
+  `{ conversation }`, `{ page }` (one of `SHELL_TARGETS`) or `{ extension }`, the folder of a bundled one. The card gets its picture from it
+  (`sillybunny-notification-picture.js`). A message of an extension needs no `from`: `readCaller()` reads the folder from the
   call's stack. `raiseNotice()` takes the owner of its `chat`. Leave it out when a message is about neither a person nor a feature.
-- **Running work:** an info call with `timeOut: 0`. Its card is in `notificationStore.workshop`, an element of the centre apart from
-  the list, once its banner is over. End it on every path, in a `finally`, with `toastr.clear($toast)`: nothing else does, and its
+- **Running work:** an info call with `timeOut: 0`. Its card is in `notificationStore.workshop`, a hidden element of the centre, once its
+  banner is over. End it on every path, in a `finally`, with `toastr.clear($toast)`: nothing else does, and its
   card has no Dismiss.
   - Write how far the work is on the card, as a number from 0 to 1: `$toast.attr('data-sb-progress', done / all)`. Without it the
     centre reads a text such as "13/40" or "33%".
