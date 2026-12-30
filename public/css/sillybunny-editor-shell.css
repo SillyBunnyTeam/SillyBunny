@@ -626,7 +626,8 @@ body.reduced-motion .sb-spinner--delayed {
 }
 
 /* The bar of every list header: the 60px height and 6px inset and gap that header bars share (DESIGN.md Header Bars). A list may add to it. */
-.sb-list-header {
+.sb-list-header,
+.ica-agents-editor .sb-list-header {
     display: flex;
     align-items: center;
     flex: none;
@@ -643,6 +644,31 @@ body.reduced-motion .sb-spinner--delayed {
 :is(.sb-wi-list-header, .sb-prompt-list-header) {
     overflow: hidden;
     background: transparent;
+}
+
+:is(.sb-wi-list-header, .sb-prompt-list-header, .ica-agents-editor) .sb-list-header__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    box-sizing: border-box;
+    width: var(--sb-control-icon-physical-size);
+    min-width: var(--sb-control-icon-physical-size);
+    height: var(--sb-control-icon-physical-size);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--sb-icon-control-radius);
+    font-size: var(--sb-type-control);
+    line-height: 1;
+    cursor: pointer;
+}
+
+@media (pointer: coarse), (any-pointer: coarse) {
+    .ica-agents-editor .sb-list-header__button {
+        min-width: 44px;
+        min-height: 44px;
+    }
 }
 
 .sb-list-header__titles {

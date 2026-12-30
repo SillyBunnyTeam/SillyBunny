@@ -71,24 +71,6 @@
     display: none;
 }
 
-.sb-wi-list-header .sb-list-header__button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    box-sizing: border-box;
-    width: var(--sb-control-icon-physical-size);
-    min-width: var(--sb-control-icon-physical-size);
-    height: var(--sb-control-icon-physical-size);
-    margin: 0;
-    padding: 0;
-    border: 0;
-    border-radius: var(--sb-icon-control-radius);
-    font-size: var(--sb-type-control);
-    line-height: 1;
-    cursor: pointer;
-}
-
 .sb-wi-detail-header {
     flex: none;
     min-width: 0;

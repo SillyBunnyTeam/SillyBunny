@@ -29,7 +29,7 @@ const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=761857e
 
 const AGENT_EDITOR_STYLESHEETS = [
     'css/sillybunny-persona-detail.css?v=b098693f06',
-    'css/sillybunny-prompt-editor.css?v=066992967b',
+    'css/sillybunny-prompt-editor.css?v=d52126db61',
     'scripts/extensions/in-chat-agents/ui/agent-editor.css',
 ];
 
