@@ -507,11 +507,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Messages with a click action that the app raises again. |
 | Divergence reason | The notification centre keeps a message with an action, and a repeat of it is an entry of its own, because its words do not say what the action is about. A script that fails on every message would fill the list. |
 | Target seam | The option `about` of a `toastr` call, read in `public/scripts/sillybunny-toast-notification.js` (`docs/DIALOGS.md` § The Notification Centre). |
-| Adapter shape | One option for each call, marked `SillyBunny:`. The key holds the details that the click shows, so two different errors stay two. |
-| Protecting tests | `tests/e2e/dialogs/notification-centre.e2e.js` (`a failure of the app that offers its details…`). |
+| Adapter shape | One option for each call, marked `SillyBunny:`. The key holds the details that the click shows, so two different errors stay two. The reload request calls `reloadSafely()`, which asks first about work that is not saved. |
+| Protecting tests | `tests/e2e/dialogs/notification-centre.e2e.js` (`a failure of the app that offers its details…`); `tests/unit/settings/macro-engine-reload.test.js`. |
 | Validation | 2026-12-29: root and tests lint; the spec above; unit suite. |
-| Rollback path | Remove the `about` lines. |
-| Last reviewed | 2026-12-29, SillyTavern 1.20.0 sync |
+| Rollback path | Remove the `about` lines, and restore `window.location.reload()` for the reload request. |
+| Last reviewed | 2026-12-30, notification centre, phase 4 |
 | Owner | The toast and notification forms work. |
 
 ### `public/scripts/action-loader.js`, `public/scripts/action-loader-slashcommands.js`, `public/scripts/slash-commands.js`, `public/scripts/backgrounds.js`, `public/scripts/extensions.js`, `public/scripts/power-user.js`, `public/scripts/extensions/expressions/index.js`, `public/scripts/extensions/memory/index.js`, `public/scripts/extensions/stable-diffusion/index.js` and `public/scripts/extensions/vectors/index.js` - what runs, and how far it is
