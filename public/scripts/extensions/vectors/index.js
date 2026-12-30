@@ -220,7 +220,12 @@ function syncVectorizingWork(work) {
     void import('../../sillybunny-running-work.js').then(({ syncWork }) => syncWork('vectorize', work && { ...work, from: { extension: 'vectors' }, hasRing: true })).catch(error => console.warn('Running work did not load:', error));
 }
 
+let isVectorizingAll = false; // SillyBunny: see onVectorizeAllClick().
+
 async function onVectorizeAllClick() {
+    // SillyBunny: a second run waits a second for the first one, gives up, and would take the progress of the first with it.
+    if (isVectorizingAll) return;
+    isVectorizingAll = true;
     try {
         if (!settings.enabled_chats) {
             return;
@@ -303,6 +308,7 @@ async function onVectorizeAllClick() {
     } catch (error) {
         console.error('Vectors: Failed to vectorize all', error);
     } finally {
+        isVectorizingAll = false; // SillyBunny: see the start.
         $('#vectorize_progress').hide();
         syncVectorizingWork(null); // SillyBunny: see there.
     }

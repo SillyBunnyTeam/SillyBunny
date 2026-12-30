@@ -655,13 +655,13 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/extensions/memory/index.js` [`forceSummarizeChat()`, `summarizeChat()` and its three sources, `onChatEvent()`]; `public/scripts/extensions/vectors/index.js` [`onVectorizeAllClick()`, `synchronizeChat()`, the files job]; `public/scripts/extensions/expressions/index.js` [`onClickGenerateMissingSprites()`, `onClickExpressionUploadPackButton()`] |
 | Area | Results of long extension jobs in the notification centre. |
-| Divergence reason | A failed summary left its progress message on screen for good, a vectorization that stopped looked like one that ended, and a sprite pack without images said nothing. The result of a job of several minutes left after a few seconds. |
+| Divergence reason | A failed summary left its progress message for good, a vectorization that stopped looked like one that ended, a second press ended the progress of the first run, and a sprite pack without images said nothing. The result of a job of several minutes left after a few seconds. |
 | Target seam | `raiseNotice()` and `noteAutomaticSummary()` in `public/scripts/sillybunny-request-errors.js`; `openExtensionSettings()` in `public/scripts/sillybunny-home/shell-targets.js`; `describeOpenChat()` in `public/scripts/server-generations.js`. |
-| Adapter shape | The sources of a summary return it, throw `EmptySummaryError` on an empty one and return nothing when there is nothing to do. `forceSummarizeChat()` clears its progress in `finally`, throws a failed request on and answers an empty text for `EmptySummaryError`. `synchronizeChat()` answers `undefined`, not `-1`, when another process blocks it or its chat is no longer open. Results of the vectors and sprites jobs open the extension's settings on a click. Each job reads the key and the name of its chat before it starts. A pack of 0 images is a warning. |
+| Adapter shape | The sources of a summary return it, throw `EmptySummaryError` on an empty one and return nothing when there is nothing to do. `forceSummarizeChat()` clears its progress in `finally`, throws a failed request on and answers an empty text for `EmptySummaryError`. `synchronizeChat()` answers `undefined`, not `-1`, when another process blocks it or its chat is no longer open. Results of the vectors and sprites jobs open the extension's settings on a click. `isVectorizingAll` keeps a second press from starting. Each job reads the key and the name of its chat before it starts. A pack of 0 images is a warning. |
 | Protecting tests | `tests/unit/extensions/job-kept-notices.test.js`; `tests/unit/conversation/conversation-mode-scoped-profile.test.js` (Conversation mode's summaries). |
 | Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
-| Rollback path | Restore upstream's `toastr` calls, the `-1` of a blocked `synchronizeChat()`, and the warnings with an empty `return` in the three sources of a summary, and remove the marked imports. |
-| Last reviewed | 2026-12-29, notification centre, phase 3. |
+| Rollback path | Restore upstream's `toastr` calls, the `-1` of a blocked `synchronizeChat()`, and the warnings with an empty `return` in the three sources of a summary, and remove `isVectorizingAll` and the marked imports. |
+| Last reviewed | 2026-12-30, notification centre, phase 4. |
 | Owner | The toast and notification forms work. |
 
 ### `public/scripts/chats.js` and `public/scripts/extensions/shared.js` - warnings without a `timeOut` of 0

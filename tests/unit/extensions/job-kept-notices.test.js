@@ -25,8 +25,8 @@ describe('Vectorize All', () => {
     const DONE = 'success | Vectorization successful | All messages of “Chat A” vectorized';
     const STOPPED = 'warning | Vectorization of “Chat A” stopped | Open the chat and run Vectorize All again';
 
-    /** @param {(number|undefined|null)[]} steps What each step of the synchronisation answers: what is left, or undefined when it was blocked. */
-    async function vectorize(steps, { leave = false, leaveOwner = false, switchOff = false, skipped = [] } = {}) {
+    /** @param {(number|undefined|null|Promise<number>)[]} steps What each step of the synchronisation answers: what is left, or undefined when it was blocked. */
+    function load(steps, { leave = false, leaveOwner = false, switchOff = false, skipped = [] } = {}) {
         let chatId = 'Chat A';
         let owner = 'Nova';
         const settings = { enabled_chats: true };
@@ -49,9 +49,11 @@ describe('Vectorize All', () => {
                 return steps.shift();
             },
         });
-        loadDeclarations(context, 'scripts/extensions/vectors/index.js', ['onVectorizeAllClick']);
-        await context.onVectorizeAllClick();
+        loadDeclarations(context, 'scripts/extensions/vectors/index.js', ['isVectorizingAll', 'onVectorizeAllClick']);
+        return context.onVectorizeAllClick;
     }
+
+    const vectorize = (steps, options) => load(steps, options)();
 
     test('that finished says so once, and a click opens the settings of Vector Storage', async () => {
         await vectorize([4, -1]);
@@ -75,6 +77,21 @@ describe('Vectorize All', () => {
         const works = syncVectorizingWork.mock.calls.map(([work]) => work);
         expect(works.pop()).toBeNull();
         expect(works.map(({ title, progress = 0 }) => [title, progress])).toEqual(shares.map(share => ['Vectorizing “Chat A”', share]));
+    });
+
+    test('pressed again while a batch is slow starts nothing, and works again after the run', async () => {
+        syncVectorizingWork.mockClear();
+        let finish;
+        const press = load([new Promise((resolve) => { finish = resolve; }), undefined, -1]);
+        const run = press();
+        await press();
+        expect(syncVectorizingWork.mock.calls).toEqual([[{ title: 'Vectorizing “Chat A”' }]]);
+        expect(toastr.live).toEqual([]);
+        finish(-1);
+        await run;
+        expect(toastr.lines()).toEqual([DONE]);
+        await press();
+        expect(toastr.lines()).toEqual([STOPPED]);
     });
 
     test('that skipped messages is no success', async () => {
