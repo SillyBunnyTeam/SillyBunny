@@ -316,6 +316,12 @@ The list under the top bar's title is a surface of its own. What it looks like i
 - **A row is drawn from its card:** the live card of running work stays in a hidden element, and a press on a control of the row presses
   the control of the card. A caller changes its card as before, and the row follows. The row shows the title, the first line of the text,
   the progress and the buttons; anything else in such a card is not shown.
+- **Swipes:** `sillybunny-notification-swipe.js` follows a finger or a pen on a card, as a banner and as an entry. It loads with the first
+  card, and listens on the document, so a card needs nothing for it. `createSwipe()` decides from points and times. Sideways the swipe
+  presses the card's own Dismiss, so its caller hears what it always hears. While a finger has a card, `drawSwipe()` holds it in an
+  inline `transform` and `opacity`; `takeSwipe()` takes both away and gives the motion with which the card leaves from there.
+  `sheet-gestures.js` stays a gesture of its own: a sheet has one direction and a scrim, and takes the pointer at the press. A card
+  cannot do that, because it scrolls, is pressed and has text to select.
 - **The first open:** the task of the press reads no size, because the first read lays out the whole panel there. A `ResizeObserver` and
   the second frame read what they need.
 - **What a message is about:** a `toastr` call takes the option `about`, which toastr ignores. It is a string that names the one

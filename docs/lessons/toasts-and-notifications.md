@@ -1,6 +1,6 @@
 # Toasts and in-app notifications
 
-**Read this when you change:** `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, `public/scripts/sillybunny-toast-notification.js`, `public/scripts/sillybunny-toast-placement.js`, `public/scripts/sillybunny-notification-centre.js`, `public/scripts/sillybunny-notification-storage.js`, `public/scripts/sillybunny-notification-kept.js`, `public/scripts/sillybunny-server-notifications.js`, `src/sillybunny-notifications.js`, `public/css/sillybunny-notification-centre.css`, `public/css/sillybunny-theme.css` (toast rules), `public/scripts/sillybunny-connection-notices.js`, `public/scripts/sillybunny-prompt-editor.js`, `public/scripts/sillybunny-request-errors.js`, `public/scripts/chats.js`, `public/scripts/sillybunny-conversation/reply-events.js`, `tests/unit/dialogs/toast-sheet-css.test.js`, `tests/unit/dialogs/toast-theme-contrast.test.js`.
+**Read this when you change:** `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, `public/scripts/sillybunny-toast-notification.js`, `public/scripts/sillybunny-toast-placement.js`, `public/scripts/sillybunny-notification-centre.js`, `public/scripts/sillybunny-notification-storage.js`, `public/scripts/sillybunny-notification-kept.js`, `public/scripts/sillybunny-notification-swipe.js`, `public/scripts/sillybunny-server-notifications.js`, `src/sillybunny-notifications.js`, `public/css/sillybunny-notification-centre.css`, `public/css/sillybunny-theme.css` (toast rules), `public/scripts/sillybunny-connection-notices.js`, `public/scripts/sillybunny-prompt-editor.js`, `public/scripts/sillybunny-request-errors.js`, `public/scripts/chats.js`, `public/scripts/sillybunny-conversation/reply-events.js`, `tests/unit/dialogs/toast-sheet-css.test.js`, `tests/unit/dialogs/toast-theme-contrast.test.js`.
 
 ## Toast rules keyed on the form marker
 
@@ -37,6 +37,12 @@
 - **Rule:** Change `state` only in the functions under "The life of a message" in `sillybunny-toast-motion.js`. Set it before you stop a motion, because a cancelled motion runs its end. Run a caller's function through `runForCaller()`, after the change.
 - **Why:** A second flag or counter for the same fact drifts: a removed card came back into the list, and an error in `onHidden` stopped every later banner.
 - **Guard:** `tests/unit/dialogs/sillybunny-notification-lifecycle.test.js`
+
+## A card in the hand of a finger
+
+- **Rule:** Code that takes a card to another place, animates it or lets it go calls `takeSwipe(card)` first, as `settleOnScreen()` and `leave()` of the list do, and starts its motion from the two keyframes that this returns.
+- **Why:** A message ends or moves at any moment, also while a finger has its card. The inline `transform` and `opacity` of the swipe then stay, and the card is half way for good.
+- **Guard:** partial: `tests/unit/dialogs/sillybunny-notification-model.test.js` (`a card that no finger has is in its place`, in random sequences); a new motion that starts elsewhere is not found.
 
 ## A notification has two homes
 

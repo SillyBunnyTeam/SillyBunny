@@ -1,6 +1,6 @@
 # Menus, popovers and pickers
 
-**Read this when you change:** `public/scripts/sillybunny-action-menu.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-world-info-filter-names.js`, `public/scripts/sillybunny-editor/selection-mode.js`, `public/scripts/sillybunny-editor/sheet-gestures.js`, `public/scripts/sillybunny-sheet.js`, `public/scripts/sillybunny-conversation/pickers.js`, `public/scripts/sillybunny-conversation/conversation-list-controls.js`, `public/scripts/sillybunny-conversation/reactions-ui.js`, `public/scripts/sillybunny-message-actions.js`, `public/scripts/sillybunny-notification-centre.js`, `public/css/sillybunny-home.css`, `public/css/sillybunny-theme.css`, any handler that opens a menu on a `ContextMenu` or `Shift+F10` keydown.
+**Read this when you change:** `public/scripts/sillybunny-action-menu.js`, `public/scripts/sillybunny-editor/picker.js`, `public/scripts/sillybunny-world-info-filter-names.js`, `public/scripts/sillybunny-editor/selection-mode.js`, `public/scripts/sillybunny-editor/sheet-gestures.js`, `public/scripts/sillybunny-sheet.js`, `public/scripts/sillybunny-conversation/pickers.js`, `public/scripts/sillybunny-conversation/conversation-list-controls.js`, `public/scripts/sillybunny-conversation/reactions-ui.js`, `public/scripts/sillybunny-message-actions.js`, `public/scripts/sillybunny-notification-centre.js`, `public/scripts/sillybunny-notification-swipe.js`, `public/css/sillybunny-home.css`, `public/css/sillybunny-theme.css`, any handler that opens a menu on a `ContextMenu` or `Shift+F10` keydown.
 
 ## Wide glyphs in action-menu icon boxes
 
@@ -70,9 +70,9 @@
 
 ## The tap after a flick
 
-- **Rule:** A surface that a swipe closes cancels the `touchstart` of its drag area, in a listener with `passive: false`, except on a control (`base` in `sillybunny-notification-centre.js`).
-- **Why:** After a flick on an element with `touch-action: none`, Chromium drops the next tap anywhere in the page for about a second.
-- **Guard:** none: the emulated finger of a spec does not lose the tap, so try it by hand on a touch screen. The bottom sheets of `bindSheetGestures()` do not follow the rule yet.
+- **Rule:** A surface that a swipe closes cancels the `touchstart` of its drag area, in a listener with `passive: false`, except on a control. One that also scrolls or is pressed cancels each `touchmove` of the swipe instead (`holdSwipedTouch()` in `sillybunny-toast-notification.js`).
+- **Why:** After a flick that the page has not cancelled, Chromium drops the next tap anywhere in the page for about a second.
+- **Guard:** partial: `tests/e2e/dialogs/notification-swipe.e2e.js` (`the tap after a flick reaches the page`, with touch input over CDP), for the cards of notifications only. The bottom sheets of `bindSheetGestures()` do not follow the rule yet.
 
 ## A field for a stored ID
 
