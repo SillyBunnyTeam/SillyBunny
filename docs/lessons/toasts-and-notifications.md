@@ -52,9 +52,9 @@
 
 ## Layout reads for each message
 
-- **Rule:** Code that runs for every message, a global `onHidden` too, reads no layout or style after it has changed the page. The open list takes the cards of a burst together (`placeArrivals()`), and the oldest entry of a full list leaves without motion.
+- **Rule:** Code that runs for every message, a global `onHidden` too, reads no layout or style after it has changed the page, and appends no element that is there already, such as a live region. The open list takes the cards of a burst together (`placeArrivals()`).
 - **Why:** A card that comes into the list makes every entry's style stale, so each read restyles all of them, and a burst freezes the page.
-- **Guard:** none: the time depends on the machine.
+- **Guard:** partial: `tests/unit/dialogs/sillybunny-notification-queue.test.js` (`are said in the same place`); no test measures the time.
 
 ## A pointer that has not moved
 

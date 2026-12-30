@@ -876,37 +876,50 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
 
 // What assistive technology hears
 
-/** Where a message is said, by how it asks to be heard. @type {Record<string, HTMLElement>} */
-const voices = {};
+/** Where a message is said, by how it asks to be heard. @type {Map<string, HTMLElement>} */
+const voices = new Map();
+/** The last message of a burst is said, this long after it, so that the ones before it cost nothing. */
+const VOICE_PAUSE = 50;
 /** A live region says what changes in it once it is in the page, so the words come a moment after it. */
 const VOICE_DELAY = 100;
 let speaking = 0;
 
-/**
- * Says a message that shows no banner, because the list is open or Do Not Disturb is on. toastr has set on the card how a message of
- * its kind asks to be heard. In a burst the last one is said.
- * @param {HTMLElement} element
- */
-export function announceMessage(element) {
-    const kind = element.getAttribute('aria-live') ?? 'polite';
-    let voice = voices[kind];
-    if (!voice) {
-        voice = voices[kind] = document.createElement('div');
+/** An element that comes into the page or moves in it restyles all of the page, so a voice moves only between the page and a dialog. */
+function placeVoice(kind) {
+    const voice = voices.get(kind) ?? document.createElement('div');
+    if (!voices.has(kind)) {
+        voices.set(kind, voice);
         voice.className = 'sr-only';
         voice.setAttribute('aria-live', kind);
     }
     // A modal dialog silences everything outside it.
-    (getTopmostDialog() ?? document.body).append(voice);
-    voice.replaceChildren();
-    const lines = ['toast-title', 'toast-message'].map(name => childWithClass(element, name)?.textContent.trim()).filter(Boolean);
+    const host = getTopmostDialog() ?? document.body;
+    if (voice.parentElement !== host) {
+        host.append(voice);
+    }
+    return voice;
+}
+
+/**
+ * Says a message that shows no banner, because the list is open or Do Not Disturb is on. toastr has set on the card how a message of
+ * its kind asks to be heard.
+ * @param {HTMLElement} element
+ */
+export function announceMessage(element) {
+    const kind = element.getAttribute('aria-live') ?? 'polite';
     clearTimeout(speaking);
     speaking = window.setTimeout(() => {
-        voice.replaceChildren(...lines.map((line) => {
-            const paragraph = document.createElement('p');
-            paragraph.textContent = line;
-            return paragraph;
-        }));
-    }, VOICE_DELAY);
+        const voice = placeVoice(kind);
+        voice.replaceChildren();
+        speaking = window.setTimeout(() => {
+            const lines = ['toast-title', 'toast-message'].map(name => childWithClass(element, name)?.textContent.trim()).filter(Boolean);
+            voice.replaceChildren(...lines.map((line) => {
+                const paragraph = document.createElement('p');
+                paragraph.textContent = line;
+                return paragraph;
+            }));
+        }, VOICE_DELAY);
+    }, VOICE_PAUSE);
 }
 
 // The motion

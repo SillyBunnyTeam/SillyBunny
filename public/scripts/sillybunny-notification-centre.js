@@ -311,7 +311,8 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             const isListed = !workshop.contains(card);
             passFocusFrom(card, next);
             const finish = () => {
-                const height = panel.offsetHeight;
+                // The height is a layout of the whole list, and only the empty page starts from it.
+                const height = store.entries.length === 0 ? panel.offsetHeight : 0;
                 remove();
                 syncEmpty({ from: height });
             };
@@ -409,7 +410,8 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         closeActionMenu({ animate: false });
         place();
         store.open(view);
-        open = { returnFocusTo };
+        const opened = { returnFocusTo };
+        open = opened;
         // The dot stood for these. When all of them are new, that tells nothing.
         const unseen = store.entries.filter(({ seen }) => !seen);
         const lit = unseen.length < store.entries.length ? unseen.slice(0, FIRST_ENTRIES) : [];
@@ -430,14 +432,14 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             // The bridge takes a layer at opacity 0 for a closed one, and this layer starts there.
             onFinish: syncBackGesture,
         });
-        // focus() needs the style of the page, so it waits for the frame that has it, and the other entries wait for the next.
-        requestAnimationFrame(() => {
-            if (!open) return;
+        // The first frame draws the panel. The focus restyles the page once more, so it has the second frame, and the other entries follow.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            if (open !== opened) return;
             if (keyboard && current) focusEntry(current);
             else (keyboard ? dndSwitch : panel).focus({ preventScroll: true });
             lit.forEach(({ entry }) => flash(entry.element));
             scheduleReveal();
-        });
+        }));
     }
 
     /** @param {{ restoreFocus?: boolean, animate?: boolean, swipedBy?: number }} [options] `swipedBy` is how far a swipe has moved the panel, in px. */

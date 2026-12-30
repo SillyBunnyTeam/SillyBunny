@@ -728,6 +728,31 @@ describe('a message that the server kept', () => {
         expect(said()).toEqual([expect.stringContaining('Failed message')]);
     });
 
+    test('and the next ones are said in the same place, because an element that moves in the page restyles all of it', async () => {
+        const voices = () => [...document.querySelectorAll('.sr-only[aria-live]')];
+        store.setDoNotDisturb(true);
+        notice('error', 'First');
+        await advance(1000);
+        const moved = [];
+        const observer = new MutationObserver(records => moved.push(...records.flatMap(({ addedNodes }) => [...addedNodes]).filter(node => voices().includes(node))));
+        observer.observe(document.body, { childList: true });
+        ['Second', 'Third'].forEach(name => notice('error', name));
+        await advance(1000);
+        observer.disconnect();
+        expect(moved).toEqual([]);
+        expect(voices().map(voice => voice.textContent).filter(Boolean)).toEqual([expect.stringContaining('Third message')]);
+
+        // A modal dialog silences everything outside it.
+        const dialog = document.createElement('dialog');
+        dialog.setAttribute('data-sb-modal', '');
+        dialog.setAttribute('open', '');
+        document.body.append(dialog);
+        notice('error', 'Fourth');
+        await advance(1000);
+        expect(dialog.querySelector('.sr-only[aria-live]').textContent).toContain('Fourth message');
+        dialog.remove();
+    });
+
     test('lights the dot until it is loaded, which takes longer than the opening of the list', () => {
         store.expectUnloaded()(true);
         expect(store.indicator).toBe('unseen');
