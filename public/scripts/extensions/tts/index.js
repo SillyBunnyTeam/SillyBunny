@@ -571,10 +571,8 @@ function prepareTtsText(message, byParagraph = false) {
     }
 
     if (extension_settings.tts.skip_tags) {
-        // SillyBunny: with only quotes, a formatting tag keeps its content, so that the dialogue in it is narrated.
-        text = extension_settings.tts.narrate_quoted_only
-            ? stripTtsTaggedBlocks(text).trim()
-            : text.replace(/<.*?>[\s\S]*?<\/.*?>/g, '').trim();
+        // SillyBunny: strip paired tagged blocks repeatedly so nested or split tags cannot survive, and keep formatting tag text when only quotes are narrated.
+        text = stripTtsTaggedBlocks(text, { preserveFormatting: extension_settings.tts.narrate_quoted_only }).trim();
     }
 
     if (!extension_settings.tts.pass_asterisks) {
@@ -1016,8 +1014,8 @@ function parseMessageSegments(text) {
     return segments;
 }
 
-// SillyBunny: discard semantic blocks before quote extraction without dropping dialogue wrapped in presentation tags.
-function stripTtsTaggedBlocks(text) {
+// SillyBunny: discard paired tagged blocks repeatedly so nested or split tags cannot survive, while keeping dialogue in presentation tags when requested.
+function stripTtsTaggedBlocks(text, { preserveFormatting = false } = {}) {
     const formattingTags = new Set([
         'b', 'big', 'em', 'font', 'i', 'mark', 's', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'u',
     ]);
@@ -1028,7 +1026,7 @@ function stripTtsTaggedBlocks(text) {
         previousText = filteredText;
         filteredText = filteredText.replace(
             /<([a-z][\w:-]*)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi,
-            (_block, tagName, content) => formattingTags.has(tagName.toLowerCase()) ? content : '',
+            (_block, tagName, content) => preserveFormatting && formattingTags.has(tagName.toLowerCase()) ? content : '',
         );
     } while (filteredText !== previousText);
 

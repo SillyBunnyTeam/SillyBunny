@@ -4285,13 +4285,13 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/extensions/tts/index.js` [`prepareTtsText()`: the "Skip tags" step; `stripTtsTaggedBlocks()`; `processTtsQueue()`: the markup step before `joinQuotedBlocks()`] |
 | Area | TTS: the text that is narrated. |
-| Divergence reason | With "Only narrate quotes", upstream loses dialogue inside formatting tags when "Skip tags" is on, and otherwise also reads the quoted attributes of the tags. |
+| Divergence reason | With "Only narrate quotes", upstream loses dialogue inside formatting tags when "Skip tags" is on, and otherwise also reads the quoted attributes of the tags. Upstream's single-pass `replace(/<.*?>[\s\S]*?<\/.*?>/g, '')` also leaves nested or split tagged blocks behind. |
 | Target seam | none: permanent hook (the filters are steps inside an upstream function). |
-| Adapter shape | Upstream's functions and its order of the filters, with two marked additions. With "Only narrate quotes", "Skip tags" calls `stripTtsTaggedBlocks()`, which removes tagged blocks and keeps the content of formatting tags. Before the quotes are taken, the remaining markup is removed. |
-| Protecting tests | `tests/unit/extensions/tts-quoted-only-filtering.test.js` (formatting tags, attributes, asterisks); `tests/unit/extensions/tts-paragraph-filters.test.js` (each filter by paragraph and as one text); `tests/frontend/TtsParagraphs.e2e.js`. |
-| Validation | 2026-12-29: both unit tests. |
+| Adapter shape | Upstream's functions and its order of the filters, with two marked additions. "Skip tags" always calls `stripTtsTaggedBlocks(text, { preserveFormatting: extension_settings.tts.narrate_quoted_only })`, which loops to remove paired tagged blocks and keeps the content of formatting tags only when narrating quotes. Before the quotes are taken, the remaining markup is removed. |
+| Protecting tests | `tests/unit/extensions/tts-quoted-only-filtering.test.js` (formatting tags, attributes, asterisks); `tests/unit/extensions/tts-paragraph-filters.test.js` (each filter by paragraph and as one text, nested/split skipped blocks); `tests/frontend/TtsParagraphs.e2e.js`. |
+| Validation | 2026-12-30: both unit tests, full unit suite, lint, frontend budgets. |
 | Rollback path | Take upstream's "Skip tags" and quote steps, and remove `stripTtsTaggedBlocks()`. No stored data changes. |
-| Last reviewed | 2026-12-29, SillyTavern 1.20.2 sync |
+| Last reviewed | 2026-12-30, hotfix v2.0.1 CodeQL fix |
 | Owner | Built-in extensions and TTS integrator. |
 
 ### `public/scripts/extensions/tts/index.js` - auto narration holds a job while the voice map initialises
