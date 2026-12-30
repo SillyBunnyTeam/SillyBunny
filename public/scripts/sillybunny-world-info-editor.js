@@ -432,11 +432,15 @@ export function mountWorldInfoEditor(container) {
     function openBookMenu(trigger) {
         const action = (label, glyph, id, danger = false) => menuItem(label, glyph, () => clickTransport(id), danger, !state.data);
         menu(trigger, state.name ?? t`World Info`, [
-            [...foldedHeaderItems(filterButton, trigger, openFilterMenu), menuItem(t`Global Settings`, 'gear', toggleSettings)],
+            [
+                ...foldedHeaderItems(filterButton, trigger, openFilterMenu),
+                menuItem(t`Global Settings`, 'gear', toggleSettings),
+                menuItem(t`Batch Import Embedded Lorebooks`, 'cubes-stacked', () => clickTransport('world_batch_import_embedded')),
+            ],
             [menuItem(t`Used By…`, 'link', () => openUsedByPicker(trigger), false, !state.name)],
             [menuItem(t`Select`, 'check-double', () => selection.enter(null, trigger), false, !state.name || !Object.keys(state.data?.entries ?? {}).length)],
             [action(t`Rename World Info`, 'pencil', 'world_popup_name_button'), action(t`Duplicate World Info`, 'copy', 'world_duplicate'), action(t`Export World Info`, 'file-export', 'world_popup_export')],
-            [action(t`Batch Import Embedded Lorebooks`, 'cubes-stacked', 'world_batch_import_embedded'), action(t`Fill Empty Memo/Titles With Keywords`, 'notes-medical', 'world_backfill_memos'), action(t`Apply Current Sorting as Order`, 'arrow-down-9-1', 'world_apply_current_sorting'), action(t`Refresh`, 'arrows-rotate', 'world_refresh')],
+            [action(t`Fill Empty Memo/Titles With Keywords`, 'notes-medical', 'world_backfill_memos'), action(t`Apply Current Sorting as Order`, 'arrow-down-9-1', 'world_apply_current_sorting'), action(t`Refresh`, 'arrows-rotate', 'world_refresh')],
             [action(t`Delete World Info`, 'trash', 'world_popup_delete', true)],
         ]);
     }

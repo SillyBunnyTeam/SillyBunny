@@ -447,7 +447,7 @@ test.describe('World Info editor', () => {
         const editor = page.locator('#WorldInfo .sb-wi-editor');
         await expect(editor.locator('.sb-wi-settings-button')).toHaveCount(0);
         await editor.locator('.sb-wi-book-actions').click();
-        await expect(page.locator('.sb-action-menu [aria-disabled="true"]')).toHaveCount(10);
+        await expect(page.locator('.sb-action-menu [aria-disabled="true"]')).toHaveCount(9);
         await page.getByRole('menuitem', { name: 'Global Settings', exact: true }).click();
         const recursive = editor.locator('#world_info_recursive');
         await expect(recursive).toBeVisible();
@@ -688,6 +688,86 @@ test.describe('World Info without a book picked', () => {
         await expect(settings.locator('.sb-status-page')).toBeHidden();
         await expect(settings.locator('.sb-wi-settings-body .ds-pref-group:visible')).toHaveCount(1);
     });
+
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+        test(`Batch Import Embedded Lorebooks runs without a book selected or saved on the server at ${viewport.width}px`, async ({ page }) => {
+            await page.setViewportSize(viewport);
+            const importedNames = ['Batch Imported Reisen Lore', 'Batch Imported Tewi Lore'];
+            books.clear();
+            await page.route('**/api/worldinfo/edit', route => {
+                const buffer = route.request().postDataBuffer();
+                const payload = buffer ? JSON.parse((route.request().headers()['content-encoding'] === 'gzip' ? gunzipSync(buffer) : buffer).toString()) : {};
+                if (!importedNames.includes(payload.name)) return route.fallback();
+                books.set(payload.name, structuredClone(payload.data));
+                return route.fulfill({ json: { ok: true, name: payload.name } });
+            });
+            const seededAvatars = await page.evaluate(async names => {
+                const { characters } = await import('./script.js');
+                const { updateWorldInfoList } = await import('./scripts/world-info.js');
+                await updateWorldInfoList();
+                for (const character of characters) {
+                    if (character?.data) delete character.data.character_book;
+                }
+                const targets = characters.filter(character => character?.avatar).slice(0, names.length);
+                targets.forEach((character, index) => {
+                    character.data ??= {};
+                    character.data.character_book = {
+                        name: names[index],
+                        entries: [{ id: 0, comment: `Entry ${index}`, content: `Lore ${index}`, keys: [`key${index}`], insertion_order: 100, enabled: true }],
+                    };
+                });
+                return targets.map(character => character.avatar);
+            }, importedNames);
+            expect(seededAvatars).toHaveLength(importedNames.length);
+
+            await openPage(page, 'characters:world-info');
+            const editor = page.locator('#WorldInfo .sb-wi-editor');
+            await expect(editor.locator('.sb-wi-list-status')).toContainText('--- Pick to Edit ---');
+
+            await editor.locator('.sb-wi-book-actions').click();
+            const openMenu = page.locator(OPEN_ACTION_MENU).locator('.sb-action-menu');
+            await expect(openMenu).toBeVisible();
+            const firstSectionLabels = await openMenu.evaluate(menu => {
+                const labels = [];
+                for (const child of menu.children) {
+                    if (child.getAttribute('role') === 'separator') break;
+                    if (child.getAttribute('role') === 'menuitem') labels.push(child.textContent.trim());
+                }
+                return labels;
+            });
+            const settingsIndex = firstSectionLabels.indexOf('Global Settings');
+            expect(settingsIndex).toBeGreaterThanOrEqual(0);
+            expect(firstSectionLabels[settingsIndex + 1]).toBe('Batch Import Embedded Lorebooks');
+
+            const batchItem = openMenu.getByRole('menuitem', { name: 'Batch Import Embedded Lorebooks', exact: true });
+            await expect(batchItem).not.toHaveAttribute('aria-disabled', 'true');
+            await batchItem.click();
+
+            const confirmDialog = page.locator('dialog.popup[open]:not([closing])').last();
+            await expect(confirmDialog.locator('input.batch_wi_import_candidate')).toHaveCount(importedNames.length);
+            await confirmDialog.locator('.popup-button-ok').click();
+
+            const summaryDialog = page.locator('dialog.popup[open]:not([closing])').last();
+            await expect(summaryDialog).toContainText('Batch import complete');
+            await expect(summaryDialog).toContainText(`${importedNames.length} imported`);
+            await summaryDialog.locator('.popup-button-ok').click();
+            await expect(page.locator('dialog.popup[open]')).toHaveCount(0);
+
+            expect([...books.keys()].sort()).toEqual([...importedNames].sort());
+            const auxLinks = await page.evaluate(async () => (await import('./scripts/world-info.js')).world_info.charLore);
+            for (let index = 0; index < seededAvatars.length; index++) {
+                const fileName = seededAvatars[index].replace(/\.[^/.]+$/, '');
+                expect(auxLinks).toEqual(expect.arrayContaining([
+                    expect.objectContaining({ name: fileName, extraBooks: expect.arrayContaining([importedNames[index]]) }),
+                ]));
+            }
+
+            await editor.locator('.sb-wi-book-switcher').click();
+            const picker = openPicker(page, viewport.width <= 768);
+            for (const name of importedNames) await expect(picker.getByRole('option', { name, exact: true })).toBeVisible();
+            await page.keyboard.press('Escape');
+        });
+    }
 });
 
 test.describe('World Info editor on mobile', () => {
