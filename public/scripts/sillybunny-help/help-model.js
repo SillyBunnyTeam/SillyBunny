@@ -91,12 +91,16 @@ export const HELP_MODEL = [
     {
         id: 'getting-around',
         icon: 'compass',
-        groups: null,
+        groups: [
+            { key: 'the-interface', topics: ['find-your-way-around', 'find-a-setting', 'check-your-notifications', 'use-sillybunny-on-a-phone', 'keyboard-shortcuts'] },
+            { key: 'modes-and-assistants', topics: ['how-chat-modes-differ', 'switch-chat-mode', 'ask-an-assistant'] },
+        ],
         topics: [
             topic('find-your-way-around', 'concept', ['switch-chat-mode', 'find-a-setting']),
             topic('how-chat-modes-differ', 'concept', ['switch-chat-mode', 'start-a-conversation', 'start-a-chat']),
             topic('switch-chat-mode', 'task', ['start-a-chat', 'start-a-conversation'], { target: 'mode-menu' }),
             topic('find-a-setting', 'task', ['find-your-way-around']),
+            topic('check-your-notifications', 'task', ['find-your-way-around', 'arrange-the-interface', 'change-conversation-preferences']),
             topic('ask-an-assistant', 'task', ['use-a-temporary-chat', 'start-a-chat', 'get-more-help']),
             topic('use-sillybunny-on-a-phone', 'concept', ['find-your-way-around', 'the-page-does-not-load-on-iphone-or-ipad', 'arrange-the-interface']),
             topic('keyboard-shortcuts', 'reference', ['find-a-setting', 'find-your-way-around'], { target: 'shortcuts' }),
