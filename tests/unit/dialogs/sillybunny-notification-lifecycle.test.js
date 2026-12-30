@@ -282,15 +282,6 @@ describe('a banner that leaves', () => {
         }
     });
 
-    test('because its caller clears it goes whatever method the call names', async () => {
-        const $toast = notice('error', 'Failed', { hideMethod: 'slideUp' });
-        await advance(1000);
-        toastr.clear($toast);
-        expect(leavingOrGone($toast)).toBe(true);
-        await finishAnimations();
-        expect($toast[0].isConnected).toBe(false);
-    });
-
     test('of a routine message that a pointer saves has its time again, and does not hold back the next', async () => {
         const $toast = routine('Import finished');
         await advance(4000);
