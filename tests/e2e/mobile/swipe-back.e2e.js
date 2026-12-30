@@ -18,17 +18,19 @@ const PAGES = {
     characters: ['characters', 'groups', 'editor', 'world-info', 'persona', 'import'],
 };
 
-async function boot(page) {
-    await bootApp(page, { writes: 'stubbed' });
-    await allowMotion(page);
-}
-
-async function allowMotion(page) {
+/** Starts the app with `start`, and waits until it has loaded the swipe by itself, which it does when it is idle. */
+async function bootWith(page, start) {
+    const requests = [];
+    page.on('request', request => requests.push(request.url()));
+    await start();
+    await expect.poll(() => requests.some(url => url.includes('/scripts/sillybunny-swipe-back.js')), { timeout: 30_000 }).toBe(true);
+    // The module graph is complete once this import of the same module ends.
+    await page.evaluate(() => import('/scripts/sillybunny-swipe-back.js').then(() => undefined));
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.evaluate(() => document.body.classList.remove('reduced-motion'));
-    // The module loads when the page is idle, and a second call does nothing.
-    await page.evaluate(async () => (await import('/scripts/sillybunny-swipe-back.js')).initSwipeBack());
 }
+
+const boot = page => bootWith(page, () => bootApp(page, { writes: 'stubbed' }));
 
 const showsPage = page => page.evaluate(() => document.getElementById('sb-settings-page').classList.contains('sb-settings-page--content'));
 
@@ -148,12 +150,11 @@ test.describe('with a finger', { tag: [EXCLUDED_FROM.firefox, EXCLUDED_FROM.webk
     }
 
     test('a Conversation chat goes back to the list, and the hidden Roleplay chat hears no swipe', async ({ page, baseURL }) => {
-        await bootConversationPage(page, baseURL);
+        await bootWith(page, () => bootConversationPage(page, baseURL));
         const { seraphina: avatar } = await getCharacterAvatars(page);
         await seedConversation(page, { avatar, replace: true, chats: [{ messages: alternatingMessages(Array.from({ length: 24 }, (_, index) => `Message ${index} with some words in it.`)) }] });
         await page.evaluate(async () => (await import('/scripts/sillybunny-conversation/conversation-data-browser.js')).conversationData.refresh());
         await openConversationList(page);
-        await allowMotion(page);
         // A message of the app can lie over the header, where the swipe starts.
         await page.addStyleTag({ content: '#toast-container, #sb-toast-overlay { display: none !important; }' });
         const shown = () => page.evaluate(() => document.getElementById('sheld').dataset.sbConversationPage);

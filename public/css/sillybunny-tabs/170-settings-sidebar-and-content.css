@@ -206,6 +206,8 @@
     justify-content: center;
     width: max(var(--sb-density-floor), calc(36px - 4px * var(--sb-density-t)));
     height: max(var(--sb-density-floor), calc(36px - 4px * var(--sb-density-t)));
+    /* A narrow window gives every button a taller floor, which would make the circle an oval. */
+    min-height: 0;
     flex-shrink: 0;
     border: 0;
     border-radius: var(--sb-radius-pill);
