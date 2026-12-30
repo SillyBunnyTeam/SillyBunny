@@ -479,6 +479,8 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         width: ({ columns }) => harness.setColumns(columns),
         /** Presses a control of a row of running work, which does what the control of its card does. */
         async row({ row: at }) {
+            // The user presses what a frame has drawn.
+            await pass(20);
             const [row, card] = [rows()[at], runningCards()[at]];
             const button = /** @type {HTMLButtonElement|undefined} */ (row?.querySelector('.sb-running-task__controls > button'));
             const call = world.calls.find(({ element }) => element === card);
