@@ -355,6 +355,9 @@ The list under the top bar's title is a surface of its own. What it looks like i
     is withdrawn by its key and settled by `holds` of its action, as any other. `isNews: false` leaves one that is there with the
     same words as it is.
   - While a temporary chat is open, only a message whose `from` names a conversation or a page is stored.
+  - A page that goes breaks its running requests between `beforeunload` and `pagehide`, in every engine, and their messages come
+    in that moment. The storage stays as it was at `beforeunload`, and goes on when the page is still there after 10 seconds.
+    Safari on iOS has no `beforeunload`; there the messages of the last second are left out.
 - **Not a menu:** it does not use `openPopover()`, because that turns into a bottom sheet in the mobile layout and this
   list stays a panel under the top bar at every width. It is not modal: it has `role="dialog"` without `aria-modal`, and
   the page behind it stays usable.

@@ -453,6 +453,10 @@ export const NOTIFICATION_LIMIT = 50;
 const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
 /** How long, in ms, the changes of a burst wait for each other before the browser's storage gets them. */
 const WRITE_DELAY = 100;
+/** How long, in ms, after it said that it goes the page has to be there to count as one that stays: the user can decide to, and a download is no other page. */
+const LEAVE_TIME = 10_000;
+/** What a page that did not say so (Safari on iOS) reports in its last moment, in ms, comes from its end. */
+const LAST_MOMENT = 1000;
 
 /**
  * @typedef {object} Message One message, from its call to its end.
@@ -703,6 +707,12 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, revive, ta
     /** The records whose copy in the storage can be out of date. @type {Set<NotificationRecord>} */
     const changed = new Set();
     let writeTimer = 0;
+    /**
+     * The page has said that it goes. Its requests fail because of that, so what it reports from now on is over with it, and the storage
+     * stays as it is.
+     */
+    let isLeaving = false;
+    let leaveTimer = 0;
 
     const find = element => records.find(record => record.entry.element === element);
     const listed = () => records.filter(isListed);
@@ -713,6 +723,12 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, revive, ta
     function noteChange(record) {
         if (record && storage.isOpen) {
             changed.add(record);
+            scheduleWrite();
+        }
+    }
+
+    function scheduleWrite() {
+        if (!isLeaving && changed.size > 0) {
             writeTimer ||= window.setTimeout(writeChanges, WRITE_DELAY);
         }
     }
@@ -723,6 +739,31 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, revive, ta
         const current = new Set(records);
         changed.forEach(record => storage.save(record, current.has(record) ? describe(record) : null));
         changed.clear();
+    }
+
+    function leave() {
+        writeChanges();
+        isLeaving = true;
+        clearTimeout(leaveTimer);
+        leaveTimer = window.setTimeout(stay, LEAVE_TIME);
+    }
+
+    function stay() {
+        clearTimeout(leaveTimer);
+        isLeaving = false;
+        scheduleWrite();
+    }
+
+    /** The page goes. The browser can bring it back as it was. */
+    function hide() {
+        if (!isLeaving) {
+            writeChanges();
+            records.filter(({ time }) => time > Date.now() - LAST_MOMENT).forEach((record) => {
+                storage.save(record, null);
+                changed.add(record);
+            });
+            isLeaving = true;
+        }
     }
 
     /** @param {NotificationRecord} record @param {{ isLast?: boolean }} [options] `isLast` puts it after the ones of the same moment. */
@@ -790,7 +831,9 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, revive, ta
         /** Puts the list into the page and follows Do Not Disturb of the browser's other tabs. */
         start() {
             getList();
-            window.addEventListener('pagehide', writeChanges);
+            window.addEventListener('beforeunload', leave);
+            window.addEventListener('pagehide', hide);
+            window.addEventListener('pageshow', stay);
             window.addEventListener('storage', ({ key }) => {
                 if (key === DO_NOT_DISTURB_KEY) {
                     applyDoNotDisturb(readDoNotDisturb());
@@ -994,7 +1037,9 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, revive, ta
         },
         reset() {
             clearTimeout(writeTimer);
+            clearTimeout(leaveTimer);
             writeTimer = 0;
+            isLeaving = false;
             changed.clear();
             storage = createNotificationStorage();
             records = [];

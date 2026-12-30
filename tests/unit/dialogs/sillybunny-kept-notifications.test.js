@@ -427,6 +427,57 @@ describe('two tabs of one browser', () => {
     });
 });
 
+describe('a page that goes', () => {
+    const event = name => window.dispatchEvent(new Event(name));
+    const fail = () => harness.toastr.error('Check the server connection', 'Settings could not be saved');
+
+    test('leaves nothing of the requests that its end has broken', async () => {
+        harness.toastr.error('It failed.', 'Before');
+        event('beforeunload');
+        fail();
+        await advance(3000);
+        event('pagehide');
+        harness.load(PAGE, { isKilled: true });
+        expect(titles()).toEqual(['Before']);
+    });
+
+    test('keeps the earlier message that such a report took the place of', async () => {
+        const start = Date.now();
+        fail();
+        await settle();
+        event('beforeunload');
+        fail();
+        event('pagehide');
+        harness.load(PAGE, { isKilled: true });
+        expect(store().entries.map(({ time }) => time)).toEqual([start]);
+    });
+
+    test('and does not say so leaves nothing of its last second', async () => {
+        harness.toastr.error('It failed.', 'Before');
+        await advance(1500);
+        fail();
+        await advance(300);
+        expect(stored()).toHaveLength(2);
+        load(PAGE, { isSudden: true });
+        expect(titles()).toEqual(['Before']);
+    });
+
+    test.each([
+        ['the user stays', async () => { await advance(10_100); }],
+        ['the browser brings it back', async () => { event('pagehide'); event('pageshow'); await advance(100); }],
+    ])('has all of its messages when %s', async (_name, stay) => {
+        harness.toastr.error('It failed.', 'Dismissed');
+        await settle();
+        event('beforeunload');
+        fail();
+        store().entries[0].entry.dismiss();
+        await advance(500);
+        expect(stored().map(({ title }) => title)).toEqual(['Dismissed']);
+        await stay();
+        expect(stored().map(({ title }) => title)).toEqual(['Settings could not be saved']);
+    });
+});
+
 describe('the writes', () => {
     test('of a burst are one for each entry that stays', async () => {
         await advance(200);

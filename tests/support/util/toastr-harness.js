@@ -48,9 +48,11 @@ export function useToastrHarness() {
         /**
          * Another load of the page: what the browser's storage has is all that is left of the messages.
          * @param {{ handle: string, created?: number, run: string }} page
-         * @param {{ isKilled?: boolean }} [how] The page got no chance to write as it went.
+         * @param {{ isKilled?: boolean, isSudden?: boolean }} [how] The page got no chance to write as it went, or did not say that it goes, as in
+         *     Safari on iOS.
          */
-        load(page, { isKilled = false } = {}) {
+        load(page, { isKilled = false, isSudden = false } = {}) {
+            if (!isKilled && !isSudden) window.dispatchEvent(new Event('beforeunload'));
             if (!isKilled) window.dispatchEvent(new Event('pagehide'));
             harness.toastQueue.resetToastQueue();
             document.querySelectorAll('#toast-container, #sb-toast-overlay').forEach(node => node.remove());

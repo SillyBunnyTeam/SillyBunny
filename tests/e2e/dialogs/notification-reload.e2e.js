@@ -90,6 +90,23 @@ inEngines(() => {
         });
     }
 
+    test('what fails because the page goes is not in the list of the next one', async ({ page }) => {
+        await start(page);
+        await list(page, ['Before']);
+        await page.route('**/a-slow-save', () => {});
+        await page.evaluate(() => {
+            window.addEventListener('beforeunload', () => sessionStorage.setItem('sb-qa-failed', 'no'));
+            fetch('/a-slow-save', { method: 'POST' }).catch(() => {
+                sessionStorage.setItem('sb-qa-failed', 'yes');
+                window.toastr.error('Check the server connection', 'It could not be saved');
+            });
+        });
+        await reload(page);
+        expect(await page.evaluate(() => sessionStorage.getItem('sb-qa-failed')), 'the reload has broken the request').toBe('yes');
+        await title(page).click();
+        await expect(entries(page)).toHaveText([/Before/]);
+    });
+
     test('Dismiss and Clear hold for the next load', async ({ page }) => {
         await start(page);
         await list(page, ['First', 'Second', 'Third']);
@@ -152,9 +169,13 @@ inEngines(() => {
 test('a tab that was closed has its list when it is opened again', async ({ page, context }) => {
     await start(page);
     await list(page, ['First']);
-    await page.evaluate(() => window.toastr.error('It is still on screen.', 'Second'));
-    // The browser gives a tab that it kills no chance to write.
-    await expect.poll(() => stored(page)).toBe(2);
+    // A page that goes without a word, as this one does, leaves out what it reported in its last second.
+    await page.evaluate(async () => {
+        window.toastr.error('It is still on screen.', 'Second');
+        await new Promise(resolve => setTimeout(resolve, 1100));
+    });
+    await expect(banner(page)).toHaveText([/Second/]);
+    expect(await stored(page)).toBe(2);
     await page.close();
     const other = await context.newPage();
     await other.setViewportSize(DESKTOP);
