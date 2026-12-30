@@ -45,10 +45,11 @@ async function openLoginPage(context) {
     return page;
 }
 
-/** Picks an account on a login page, as the user does, and closes the tab once it has left the login page. */
+/** Picks an account on a login page, as the user does, and closes the tab once the home page has loaded. */
 async function pickAccount(page, handle) {
     await page.locator('#userList .userSelect').filter({ has: page.locator('.userHandle').getByText(handle, { exact: true }) }).click();
-    await page.waitForURL(url => url.pathname !== '/login', { waitUntil: 'commit', timeout: 20_000 });
+    // A close that lands while the home page is still loading can leave the tab open for the rest of the test.
+    await page.waitForURL(url => url.pathname !== '/login', { timeout: 20_000 });
     await page.close();
 }
 
@@ -77,7 +78,7 @@ const changeAndSave = (page, names) => page.evaluate(async ({ book, value }) => 
     ]);
     chat.push({ name: 'User', is_user: true, mes: value, send_date: new Date().toISOString(), extra: {} });
     accountStorage.setItem('sb-account-switch-spec', value);
-    // The lorebook save goes first, so it must get a fresh CSRF token by itself rather than from the group save before it.
+    // The lorebook save goes first, so it is the save that must refresh the token by itself; the saves after it reuse that token.
     const saved = await saveWorldInfo(book, { entries: {} }, true).then(Boolean, () => false);
     // Settings that reach the other account can meet its newer ones, and that save waits for an answer to a dialog.
     const asks = new Promise(resolve => setTimeout(() => resolve('asks'), 30_000));

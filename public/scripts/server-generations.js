@@ -322,7 +322,14 @@ function startedIsoText(value) {
             : typeof value === 'string' && value
                 ? Date.parse(value)
                 : NaN;
-    return Number.isFinite(time) ? new Date(time).toISOString() : null;
+    if (!Number.isFinite(time)) {
+        return null;
+    }
+    try {
+        return new Date(time).toISOString();
+    } catch {
+        return null;
+    }
 }
 
 /**

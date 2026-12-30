@@ -61,22 +61,28 @@ async function getUserList() {
  * @returns {Promise<void>}
  */
 async function sendRecoveryPart1(handle) {
-    csrfToken = await getCsrfToken(); // SillyBunny: a sign-in in another tab has ended the token that this page loaded.
-    const response = await fetch('/api/users/recover-step1', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': csrfToken,
-        },
-        body: JSON.stringify({ handle }),
-    });
+    try {
+        csrfToken = await getCsrfToken(); // SillyBunny: a sign-in in another tab has ended the token that this page loaded.
+        const response = await fetch('/api/users/recover-step1', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': csrfToken,
+            },
+            body: JSON.stringify({ handle }),
+        });
 
-    if (!response.ok) {
-        const errorData = await response.json();
-        return displayError(errorData.error || 'An error occurred');
+        if (!response.ok) {
+            const errorData = await response.json();
+            return displayError(errorData.error || 'An error occurred');
+        }
+
+        showRecoveryBlock();
+    } catch (error) {
+        // SillyBunny: a failed token read or recovery request shows the error on the form, as a failed sign-in does.
+        console.error('Error requesting a recovery code:', error);
+        displayError(String(error));
     }
-
-    showRecoveryBlock();
 }
 
 /**
@@ -93,23 +99,29 @@ async function sendRecoveryPart2(handle, code, newPassword) {
         newPassword,
     };
 
-    csrfToken = await getCsrfToken(); // SillyBunny: a sign-in in another tab has ended the token that this page loaded.
-    const response = await fetch('/api/users/recover-step2', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': csrfToken,
-        },
-        body: JSON.stringify(recoveryData),
-    });
+    try {
+        csrfToken = await getCsrfToken(); // SillyBunny: a sign-in in another tab has ended the token that this page loaded.
+        const response = await fetch('/api/users/recover-step2', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': csrfToken,
+            },
+            body: JSON.stringify(recoveryData),
+        });
 
-    if (!response.ok) {
-        const errorData = await response.json();
-        return displayError(errorData.error || 'An error occurred');
+        if (!response.ok) {
+            const errorData = await response.json();
+            return displayError(errorData.error || 'An error occurred');
+        }
+
+        console.log(`Successfully recovered password for ${handle}!`);
+        await performLogin(handle, newPassword);
+    } catch (error) {
+        // SillyBunny: a failed token read or recovery request shows the error on the form, as a failed sign-in does.
+        console.error('Error resetting the password:', error);
+        displayError(String(error));
     }
-
-    console.log(`Successfully recovered password for ${handle}!`);
-    await performLogin(handle, newPassword);
 }
 
 /**
