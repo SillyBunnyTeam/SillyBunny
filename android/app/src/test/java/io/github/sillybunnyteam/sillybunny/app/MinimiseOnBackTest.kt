@@ -5,7 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -17,8 +16,7 @@ class MinimiseOnBackTest {
     /** Records the calls instead of asking the system, whose answer Robolectric makes up. */
     class RecordingActivity : ComponentActivity() {
         var movedToBack = 0
-        var root = true
-        override fun isTaskRoot() = root
+        override fun isTaskRoot() = !intent.getBooleanExtra(ABOVE_ANOTHER_TASK, false)
         override fun moveTaskToBack(nonRoot: Boolean): Boolean {
             movedToBack += 1
             return true
@@ -31,7 +29,7 @@ class MinimiseOnBackTest {
     private val launcher get() = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
 
     @Test
-    @Config(sdk = [29])
+    @Config(sdk = [29, 31, 35])
     fun backMinimisesTheAppThatTheLauncherStarted() {
         val activity = start(launcher)
         activity.onBackPressedDispatcher.onBackPressed()
@@ -67,20 +65,23 @@ class MinimiseOnBackTest {
     }
 
     @Test
-    @Config(sdk = [29])
+    @Config(sdk = [29, 35])
     fun anActivityThatAnotherAppStartedReturnsToIt() {
         val shared = start(Intent(Intent.ACTION_SEND))
         assertFalse(shared.onBackPressedDispatcher.hasEnabledCallbacks())
 
-        val aboveAnotherTask = start(launcher).apply { root = false }
-        aboveAnotherTask.onBackPressedDispatcher.onBackPressed()
-        assertEquals(0, aboveAnotherTask.movedToBack)
-        assertTrue(aboveAnotherTask.isFinishing)
+        val aboveAnotherTask = start(launcher.putExtra(ABOVE_ANOTHER_TASK, true))
+        assertFalse(aboveAnotherTask.onBackPressedDispatcher.hasEnabledCallbacks())
     }
 
     @Test
-    @Config(sdk = [31, 37])
-    fun android12AndLaterMinimiseByThemselves() {
+    @Config(sdk = [36, 37])
+    fun android16MinimisesWithTheSystemsOwnCallbackSoThatItsPreviewStays() {
+        // A callback of AndroidX would replace the preview of the home screen.
         assertFalse(start(launcher).onBackPressedDispatcher.hasEnabledCallbacks())
+    }
+
+    private companion object {
+        const val ABOVE_ANOTHER_TASK = "aboveAnotherTask"
     }
 }
