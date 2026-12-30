@@ -97,7 +97,7 @@ export async function isAccountRefusal(response) {
 }
 
 /** The token that a request had. A request that was compressed has a `Headers` object. @param {RequestInit} [request] */
-export const getSentToken = request => (request ? new Headers(request.headers).get('X-CSRF-Token') ?? undefined : undefined);
+const getSentToken = request => (request ? new Headers(request.headers).get('X-CSRF-Token') ?? undefined : undefined);
 
 /** The saves that have no answer yet, the oldest first. @type {object[]} */
 const openSaves = [];

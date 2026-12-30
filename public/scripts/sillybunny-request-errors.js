@@ -1,4 +1,4 @@
-import { getSentToken, hasHeldSaves, isAccountRefusal } from './csrf-token-refresh.js';
+import { hasHeldSaves, isAccountRefusal } from './csrf-token-refresh.js';
 import { importOrReport } from './deferred-module.js';
 import { MODEL_FAILURE_REASON } from './generation-commit-plan.js';
 import { t } from './i18n.js';
@@ -161,16 +161,15 @@ export function noteSignedOut() {
  * Notes that the server refused to save the settings or a chat because of the account of this page. One message about the account
  * stands for all of them, and the page saves them again after the sign-in.
  * @param {Response} response
- * @param {RequestInit} [request] The request, when its token can be older than the one of this page.
  * @param {string} [what] What the save is of. The settings, unless it says something else.
  * @returns {Promise<boolean>} Whether that was the reason, so that the caller has no message of its own.
  */
-export async function noteRefusedSave(response, request, what) {
+export async function noteRefusedSave(response, what) {
     if (!await isAccountRefusal(response)) {
         return false;
     }
     const signedOut = await loadSignedOut();
-    return Boolean(await signedOut?.holdRefusedSave({ hasNoAccount: Boolean(response.headers.get('X-Signed-Out')), usedToken: getSentToken(request), what }));
+    return Boolean(await signedOut?.holdRefusedSave({ hasNoAccount: Boolean(response.headers.get('X-Signed-Out')), what }));
 }
 
 /**

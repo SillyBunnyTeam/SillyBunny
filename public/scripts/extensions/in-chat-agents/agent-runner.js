@@ -86,10 +86,10 @@ import {
     TRACKER_REPAIR_INSTRUCTION,
 } from './tracker-state.js';
 import {
+    createAgentLine,
     createGenerationLifecycle,
     createMessageRefreshScheduler,
 } from './generation-lifecycle.js';
-import { createAgentLine } from './agent-line.js';
 
 const PROMPT_KEY_PREFIX = 'inchat_agent_';
 const PATHFINDER_AUTO_SUMMARY_PROMPT_KEY = 'pathfinder_zz_auto_summary';

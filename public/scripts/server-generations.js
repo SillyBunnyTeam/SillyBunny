@@ -508,7 +508,9 @@ async function regenerateLostReply(item, target, key) {
     if (!retry || isGenerating()) {
         return;
     }
-    if (item.kind !== 'append' && document.getElementById('curEditTextarea')) {
+    // The next reply can be written during an edit of an earlier message, or of the user's own.
+    const edit = captureOpenEdit();
+    if (edit && (item.kind !== 'append' || (edit.mesId === chat.length - 1 && !chat[edit.mesId].is_user))) {
         toastr.warning(t`Finish the edit before starting a generation.`, t`You cannot regenerate the message you are editing.`);
         return;
     }

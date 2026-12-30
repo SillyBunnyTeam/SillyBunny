@@ -118,15 +118,14 @@ async function saveOpenPage() {
  * The server refused the settings or a chat because of the account. The page holds them until it has saved again.
  * @param {object} refusal
  * @param {boolean} refusal.hasNoAccount The server said that nobody is signed in.
- * @param {string} [refusal.usedToken] The CSRF token that the save had, when it can be older than the one of this page.
  * @param {string} [refusal.what] What the save was of
  * @returns {Promise<boolean>} Whether the message about the account stands for this save. It does not when the server refuses the
  *     new token as well, because then no sign-in will help.
  */
-export async function holdRefusedSave({ hasNoAccount, usedToken = getToken(), what = 'settings' }) {
+export async function holdRefusedSave({ hasNoAccount, what = 'settings' }) {
     if (hasNoAccount) {
         showSignedOut();
-    } else if (isSavingAgain && !isSignedOut && usedToken === getToken()) {
+    } else if (isSavingAgain && !isSignedOut) {
         return false;
     }
     refused.add(what);

@@ -171,6 +171,24 @@ describe('the notice of a lost reply', () => {
         expect(toastr.lines()).toEqual([LOST('Chat A'), LOST('Chat B')]);
     });
 
+    test.each([
+        ['the reply that it would go on with waits', { kind: 'continue', index: 2, is_user: false }, 0, [LOST('Chat A'), expect.stringContaining('Finish the edit before starting a generation')]],
+        ['the last reply waits', { kind: 'append', is_user: false }, 0, [LOST('Chat A'), expect.stringContaining('Finish the edit before starting a generation')]],
+        ['the user\'s own message writes the reply', { kind: 'append', is_user: true }, 1, []],
+        ['an earlier message writes the reply', { kind: 'append', is_user: false, edited: 0 }, 1, []],
+    ])('pressed during an edit of %s', async (name, { kind, index, is_user, edited = 2 }, replies, lines) => {
+        const { app, Generate, toastr, open, lose, press } = await startApp();
+        app.files['Chat A'][2].is_user = is_user;
+        await open('Chat A');
+        const target = getMessageIdentity(app.files['Chat A'][2]);
+        await lose(kind === 'append' ? append(app) : { kind, index, target });
+        const row = { getAttribute: () => String(edited) };
+        globalThis.document.getElementById = id => (id === 'curEditTextarea' ? { value: 'My own words', closest: () => row } : null);
+        await press();
+        expect(Generate).toHaveBeenCalledTimes(replies);
+        expect(toastr.lines()).toEqual(lines);
+    });
+
     test('has no button when its chat had moved on before it was raised', async () => {
         const { toastr, open, lose } = await startApp();
         await open('Chat A');

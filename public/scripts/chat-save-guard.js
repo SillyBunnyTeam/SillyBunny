@@ -151,11 +151,10 @@ export function reportUnsavedChat(target, { wouldShrink = false } = {}) {
  * that had a message of its own.
  * @param {SavedChat} target
  * @param {Response} response
- * @param {RequestInit} [request] As in `noteRefusedSave()`
  * @returns {Promise<boolean>} Whether it was the account.
  */
-export async function isChatHeldForSignIn(target, response, request) {
-    const isHeld = await noteRefusedSave(response, request, saveNoticeOf(target));
+export async function isChatHeldForSignIn(target, response) {
+    const isHeld = await noteRefusedSave(response, saveNoticeOf(target));
     if (isHeld) {
         unsavedChats.add(saveNoticeOf(target));
         withdrawNotice(saveNoticeOf(target));
