@@ -645,7 +645,7 @@ export function createNotificationModel({ harness, centre, observers, app, write
 
     const cardOf = index => (world.calls.length > 0 ? world.calls[world.calls.length - 1 - (index % world.calls.length)] : undefined);
     /** The user can press the parts of a message that is on screen, on its way out, or in the open list. */
-    const isReachable = ({ place }) => place === 'screen' || (centre.isOpen ? ['list', 'running'].includes(place) : place === 'leaving');
+    const isReachable = ({ place, element }) => element !== null && (place === 'screen' || (centre.isOpen ? ['list', 'running'].includes(place) : place === 'leaving'));
 
     function openCentre() {
         // It lies over the title.
