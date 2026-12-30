@@ -171,11 +171,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     /** @param {Node} node @returns {'list'|'side'} */
     const partOf = node => (side.element.contains(node) ? 'side' : 'list');
     /** The entries from the top, without the ones that are on their way out. */
-    const cards = () => {
-        drawKept(store.entries);
-        return store.entries.map(({ entry }) => entry.element);
-    };
-    const newest = () => store.entries[0]?.entry.element ?? null;
+    const cards = () => store.entries.map(({ entry }) => entry.element);
     const itemsOf = part => (part === 'list' ? cards() : side.items);
 
     /** Only the controls of the current item of a part are Tab stops, so the list is one stop however long it is. */
@@ -253,17 +249,12 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         stamp.textContent = [isNamed ? '' : extension, formatTimeSpan(time)].filter(Boolean).join(' · ');
     }
 
-    /** Draws the cards of those entries that have none, because they are from before the last load of the page. */
-    function drawKept(records) {
-        const withoutCard = records.filter(({ entry }) => !entry.element);
-        // The oldest first, because each one looks for the place of the next one.
-        for (const record of withoutCard.reverse()) {
+    /** Draws the cards of the entries from before the last load of the page, the oldest first, because each one looks for the place of the next one. */
+    function drawKept() {
+        for (const record of store.entries.filter(({ entry }) => !entry.element).reverse()) {
             drawKeptCard(record.entry);
-            record.entry.element.classList.add(LATER_CLASS);
             store.placeInOrder(record);
         }
-        // The pictures come with it.
-        if (open && withoutCard.length > 0) store.announce();
     }
 
     function reveal(record) {
@@ -290,7 +281,6 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     function revealLater() {
         revealFrame = 0;
         const arrived = placeArrivals();
-        drawKept(store.entries);
         const isFirst = performance.now() - lastPlacedAt > 2 * BURST_PAUSE;
         if (arrived.size > 0) lastPlacedAt = performance.now();
         const later = store.entries.filter(({ entry }) => entry.element.classList.contains(LATER_CLASS));
@@ -452,7 +442,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     /** The cards below the list take its room down to its first entry, which stays whole. Then they scroll. */
     function syncRoom() {
         if (isRowGoing || open === null) return;
-        const first = newest();
+        const [first] = cards();
         const height = isStacked && first && !side.work.hidden ? `${Math.round(roomOfList(first))}px` : '';
         if (main.style.minHeight !== height) main.style.minHeight = height;
     }
@@ -591,7 +581,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     function show({ keyboard = false, returnFocusTo = null } = {}) {
         closeActionMenu({ animate: false });
         place();
-        drawKept(store.entries.slice(0, FIRST_ENTRIES));
+        drawKept();
         store.open(view);
         // The dot stood for these. When all of them are new, that tells nothing.
         const unseen = store.entries.filter(({ seen }) => !seen);
@@ -603,9 +593,9 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         const first = Math.max(1, FIRST_ENTRIES - side.count);
         store.entries.forEach((record, index) => {
             if (index < first) reveal(record);
-            else record.entry.element?.classList.add(LATER_CLASS);
+            else record.entry.element.classList.add(LATER_CLASS);
         });
-        setCurrent('list', newest());
+        setCurrent('list', cards()[0] ?? null);
         dndSwitch.checked = store.doNotDisturb;
         stopMotion(panel);
         panel.hidden = false;
@@ -621,7 +611,6 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         // the other entries follow.
         requestAnimationFrame(() => requestAnimationFrame(() => {
             if (open !== opened) return;
-            drawKept(store.entries);
             syncBackGesture();
             const item = keyboard ? current.list ?? current.side : null;
             if (item) focusItem(item);
@@ -764,6 +753,9 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     panel.addEventListener('focusout', ({ relatedTarget }) => {
         if (open && isOutside(relatedTarget)) close();
     });
+
+    // While the panel is hidden, and not in the task that opens it.
+    drawKept();
 
     return {
         get isOpen() {

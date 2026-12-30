@@ -153,6 +153,18 @@ async function run(action, key) {
     await loaded?.run();
 }
 
+/** @type {HTMLElement|null} */
+let dismissButton = null;
+function createDismissButton() {
+    if (!dismissButton) {
+        const holder = document.createElement('div');
+        holder.innerHTML = dismissButtonHtml(translate);
+        dismissButton = /** @type {HTMLElement} */ (holder.firstElementChild);
+        dismissButton.className = 'toast-close-button';
+    }
+    return /** @type {HTMLElement} */ (dismissButton.cloneNode(true));
+}
+
 /**
  * Draws the card of an entry from before the last load of the page, with the parts that toastr gives a message.
  * @param {any} entry
@@ -164,10 +176,9 @@ export function drawKeptCard(entry) {
     const press = () => void run(action, entry.about);
     const card = document.createElement('div');
     card.className = `toast toast-${type} ${NOTIFICATION_FORM_CLASS}`;
-    card.innerHTML = dismissButtonHtml(translate);
-    const dismiss = /** @type {HTMLElement} */ (card.firstElementChild);
-    dismiss.classList.add('toast-close-button');
+    const dismiss = createDismissButton();
     dismiss.addEventListener('click', () => entry.dismiss());
+    card.append(dismiss);
     if (title) {
         const heading = document.createElement('div');
         heading.className = 'toast-title';
@@ -195,7 +206,7 @@ export function drawKeptCard(entry) {
         card.dataset.sbPicture = '';
     }
     markFirstWord(card);
-    Object.assign(entry, { element: card, $toast: jQuery(card), options: isUsable && !action.label ? { onclick: press } : {} });
+    Object.assign(entry, { element: card, $toast: jQuery(card), options: isUsable && !action.label ? { onclick: press } : { tapToDismiss: false } });
     bindPresses(entry.$toast, {
         options: entry.options,
         endsWithButton: !action?.stays,
