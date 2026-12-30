@@ -72,6 +72,8 @@ describe('the swipe back as points and times', () => {
 
     test.each([
         ['a long way, and at rest', [[180, 100], [250, 200], [250, 600]], true],
+        ['a flick that a busy page gets as one move', [[170, 90]], true],
+        ['a short way in one move, but slowly', [[170, 340]], false],
         ['a long way, but thrown back to the left', [[180, 100], [330, 200], [260, 240]], false],
         ['a short way, and slow', [[130, 100], [160, 300], [190, 600]], false],
         ['a short way, and quick', [[130, 30], [160, 50], [180, 65]], true],

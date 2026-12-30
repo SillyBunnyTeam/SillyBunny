@@ -10,6 +10,7 @@
  * for each of them, and on a box that is not in that list the browser takes the touch and nothing happens.
  */
 
+import { CHARACTER_EDITOR_BACK_SELECTOR, CONVERSATION_CHAT_BACK_SELECTOR } from './sillybunny-android-bridge.js';
 import { createBackSwipe } from './sillybunny-editor/back-swipe.js';
 import { LAYOUT_MOBILE_QUERY } from './sillybunny-editor/breakpoints.js';
 import { prefersReducedMotion } from './sillybunny-motion.js';
@@ -71,9 +72,8 @@ function findBackPages() {
                 hasLeft: () => editor.dataset.open !== 'true' || detail.classList.contains('sb-list-editor__detail--travelling'),
             });
         }
-        for (const id of ['sb_character_editor_back', 'sb_group_editor_back']) {
-            const back = document.getElementById(id);
-            const panel = back?.closest('#right-nav-panel');
+        for (const back of content.querySelectorAll(CHARACTER_EDITOR_BACK_SELECTOR)) {
+            const panel = back.closest('#right-nav-panel');
             if (!panel || !isShown(back)) continue;
             pages.push({ back, areas: [panel], hold: dx => [[panel, { translate: `${dx * GIVE_WAY_RATIO}px 0` }]] });
         }
@@ -91,9 +91,9 @@ function findBackPages() {
         }
     }
 
-    const chat = document.querySelector('#sheld[data-sb-conversation-mode="on"][data-sb-conversation-layout="pages"][data-sb-conversation-page="chat"]');
-    const back = chat?.querySelector('.sb-conversation-header-back');
+    const back = document.querySelector(CONVERSATION_CHAT_BACK_SELECTOR);
     if (isShown(back)) {
+        const chat = back.closest('#sheld');
         const header = chat.querySelector('#sb_conversation_header');
         const stage = chat.querySelector('#sb_conversation_stage');
         const list = chat.querySelector('#sb_conversation_list');

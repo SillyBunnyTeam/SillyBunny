@@ -31,7 +31,8 @@ export function createBackSwipe({ getWidth, onLock, onMove, onRelease }) {
 
     return {
         start(x, y, time) {
-            touch = { x, y, time, locked: false, dx: 0, samples: [] };
+            // A busy page gets a whole flick as one move, so the speed counts from where the finger landed.
+            touch = { x, y, time, locked: false, dx: 0, samples: [{ x, time }] };
         },
         move(x, y, time) {
             if (!touch) return;

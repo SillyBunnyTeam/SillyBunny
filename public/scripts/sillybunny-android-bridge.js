@@ -34,6 +34,10 @@ const POPUP_LAYER_SELECTOR = [
 
 const FLOATING_DRAWER_SELECTOR = '#top-settings-holder .drawer-content.openDrawer:not(.fillLeft):not(.fillRight)';
 
+/** The Back buttons of phone pages that the device's Back and the swipe back both press. */
+export const CHARACTER_EDITOR_BACK_SELECTOR = '#sb_character_editor_back, #sb_group_editor_back';
+export const CONVERSATION_CHAT_BACK_SELECTOR = '#sheld[data-sb-conversation-mode="on"][data-sb-conversation-layout="pages"][data-sb-conversation-page="chat"] .sb-conversation-header-back';
+
 // A `.draggable` is a window that the user opened on top of the page (zoomed avatar, gallery, image, summary and
 // group member popouts). Pinned panels (Author's Note, CFG, World Info) never carry the class. The Quick Reply
 // popout stays out because its open state is a saved layout choice, so Back must not undo it.
@@ -322,9 +326,26 @@ export function resolveTopmostBackTarget(doc = document, visibilityOptions = { r
             };
         }
 
-        // 6d. Phone split-view Settings content pane -> navigate back to Settings sidebar.
+        const onPhoneContentPane = settingsPage.classList.contains('sb-settings-page--content');
+
+        // 6d. Phone character or group editor -> back to the list it was opened from.
+        const editorBackBtn = onPhoneContentPane
+            ? [...settingsPage.querySelectorAll(CHARACTER_EDITOR_BACK_SELECTOR)].find(button => isVisibleSurface(button, visibilityOptions))
+            : null;
+        if (editorBackBtn) {
+            return {
+                kind: 'settings-character-editor',
+                element: editorBackBtn,
+                dismiss() {
+                    editorBackBtn.click();
+                    return true;
+                },
+            };
+        }
+
+        // 6e. Phone split-view Settings content pane -> navigate back to Settings sidebar.
         const settingsBackBtn = doc.getElementById('sb-settings-back');
-        if (settingsPage.classList.contains('sb-settings-page--content')
+        if (onPhoneContentPane
             && settingsBackBtn
             && isVisibleSurface(settingsBackBtn, visibilityOptions)) {
             return {
@@ -337,7 +358,7 @@ export function resolveTopmostBackTarget(doc = document, visibilityOptions = { r
             };
         }
 
-        // 6e. Close Settings page itself.
+        // 6f. Close Settings page itself.
         return {
             kind: 'settings-page',
             element: settingsPage,
@@ -406,6 +427,19 @@ export function resolveTopmostBackTarget(doc = document, visibilityOptions = { r
                     return true;
                 }
                 return dispatchEscape(activeInlineEditor, doc);
+            },
+        };
+    }
+
+    // 10. Phone Conversation chat -> back to the conversation list.
+    const chatBackBtn = doc.querySelector(CONVERSATION_CHAT_BACK_SELECTOR);
+    if (chatBackBtn && isVisibleSurface(chatBackBtn, visibilityOptions)) {
+        return {
+            kind: 'conversation-chat',
+            element: chatBackBtn,
+            dismiss() {
+                chatBackBtn.click();
+                return true;
             },
         };
     }
@@ -942,7 +976,7 @@ export function initAndroidHostBridge({
             observe(doc.getElementById('sb-universal-search'), { attributes: true, attributeFilter: ['hidden', 'class'] });
             observe(doc.getElementById('sb-mode-menu'), { attributes: true, attributeFilter: ['hidden', 'class'] });
             observe(doc.getElementById('sb-settings-search-row'), { attributes: true, attributeFilter: ['class', 'aria-hidden'] });
-            observe(doc.getElementById('sheld'), { attributes: true, attributeFilter: ['data-sb-message-editing', 'data-sb-conversation-editing'] });
+            observe(doc.getElementById('sheld'), { attributes: true, attributeFilter: ['data-sb-message-editing', 'data-sb-conversation-editing', 'data-sb-conversation-mode', 'data-sb-conversation-layout', 'data-sb-conversation-page'] });
 
             // Every class change inside a drawer reaches this observer, so its callback keeps out the ones that
             // leave the drawer's open state alone before they cost a scan.

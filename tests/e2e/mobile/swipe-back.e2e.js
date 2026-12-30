@@ -32,6 +32,9 @@ async function bootWith(page, start) {
 
 const boot = page => bootWith(page, () => bootApp(page, { writes: 'stubbed' }));
 
+/** What the phone's own Back does. */
+const pressBack = page => page.evaluate(() => window.SillyBunnyShell.handleBackGesture());
+
 const showsPage = page => page.evaluate(() => document.getElementById('sb-settings-page').classList.contains('sb-settings-page--content'));
 
 const SURFACES = {
@@ -177,7 +180,58 @@ test.describe('with a finger', { tag: [EXCLUDED_FROM.firefox, EXCLUDED_FROM.webk
             await expectAtRest(page);
         }
         expect(await page.evaluate(() => window.__replySwipes)).toBe(0);
+
+        // The phone's own Back goes to the same place, and from the list it leaves the page.
+        await page.locator('.sb-conversation-list-item').first().click();
+        await expect.poll(shown).toBe('chat');
+        expect(await pressBack(page)).toBe(true);
+        await expect.poll(shown).toBe('list');
+        expect(await pressBack(page)).toBe(false);
     });
+
+    for (const [name, tab, item, editor] of [
+        ['character', 'characters', '.sb-character-list .character_select', '#sb_character_editor_header'],
+        ['group', 'groups', '.sb-character-list .group_select', '#sb_group_editor_header'],
+    ]) {
+        test(`the ${name} editor goes back to its list, by a swipe and by the phone's own Back`, async ({ page }) => {
+            await boot(page);
+            await page.evaluate(async () => {
+                const { characters } = await import('/script.js');
+                const { groups } = await import('/scripts/group-chats.js');
+                groups.push({
+                    id: 'swipe-back-group', name: 'Swipe back', members: characters.slice(0, 2).map(({ avatar }) => avatar),
+                    disabled_members: [], member_models: {}, avatar_url: '', chat_id: 'swipe-back-chat', chats: ['swipe-back-chat'],
+                    activation_strategy: 0, generation_mode: 0, allow_self_responses: false, hideMutedSprites: false, fav: false,
+                });
+            });
+            const touch = await finger(page);
+            const steps = {
+                swipe: async () => { await touch.drag({ x: 80, y: 420 }, 200); },
+                back: async () => { expect(await pressBack(page)).toBe(true); },
+            };
+            for (const goBack of Object.values(steps)) {
+                await openPage(page, `characters:${tab}`);
+                await expect(page.locator(item).first()).toBeVisible();
+                await page.evaluate(async kind => {
+                    const app = await import('/script.js');
+                    const { openGroupEditor } = await import('/scripts/group-chats.js');
+                    if (kind === 'group') return openGroupEditor('swipe-back-group');
+                    app.setCharacterId(0);
+                    app.select_selected_character(0);
+                }, name);
+                await expect(page.locator(editor)).toBeVisible();
+                await expectAtRest(page);
+                await goBack();
+                await expect(page.locator(editor)).toBeHidden();
+                await expect(page.locator(item).first()).toBeInViewport();
+                expect(await showsPage(page)).toBe(true);
+                await expectAtRest(page);
+                await goBack();
+                await expect.poll(() => showsPage(page)).toBe(false);
+                await expectAtRest(page);
+            }
+        });
+    }
 
     test('an editor with unsaved changes asks first and stays in its place', async ({ page }) => {
         await boot(page);

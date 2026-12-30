@@ -299,6 +299,8 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
         openChatSearch = null,
         chatSearchToggle = null,
         inlineEditors = [],
+        settingsEditorBackBtn = null,
+        conversationChatBackBtn = null,
     } = {}) {
         const docListeners = new Map();
         const byId = new Map();
@@ -313,6 +315,7 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
             settingsPage.querySelectorAll = selector => {
                 if (selector.includes('sb-subpage--open')) return settingsSubpages;
                 if (selector.includes('sb-list-editor')) return settingsListEditors;
+                if (selector.includes('#sb_character_editor_back')) return settingsEditorBackBtn ? [settingsEditorBackBtn] : [];
                 return [];
             };
         }
@@ -329,6 +332,7 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
             querySelector: selector => {
                 if (selector === '.sb-bottom-chat-search-open') return openChatSearch;
                 if (selector === '.sb-bottom-chat-search-toggle') return chatSearchToggle;
+                if (selector.includes('.sb-conversation-header-back')) return conversationChatBackBtn;
                 return null;
             },
             querySelectorAll: selector => {
@@ -413,6 +417,22 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
         const subpage = createFakeElement({ classes: ['sb-subpage', 'sb-subpage--open'] });
         subpage.querySelector = s => (s === '.sb-subpage-back' ? subpageBack : null);
 
+        const settingsEditorBackBtn = createFakeElement({
+            id: 'sb_character_editor_back',
+            tagName: 'BUTTON',
+            onClick: () => {
+                calls.push('settings-character-editor');
+                settingsEditorBackBtn.hidden = true;
+            },
+        });
+        const conversationChatBackBtn = createFakeElement({
+            tagName: 'BUTTON',
+            classes: ['sb-conversation-header-back'],
+            onClick: () => {
+                calls.push('conversation-chat');
+                conversationChatBackBtn.hidden = true;
+            },
+        });
         const settingsBackBtn = createFakeElement({
             id: 'sb-settings-back',
             tagName: 'BUTTON',
@@ -442,8 +462,10 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
             sidePanels: [sidePanel],
             settingsPage,
             settingsSubpages: [subpage],
+            settingsEditorBackBtn,
             settingsBackBtn,
             settingsCloseBtn,
+            conversationChatBackBtn,
         });
         doc.addEventListener('keydown', e => {
             if (e.key === 'Escape' && universalSearch.classList.contains('is-open')) {
@@ -469,10 +491,16 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
         expect(resolveTopmostBackTarget(doc)?.kind).toBe('settings-subpage');
         expect(handleBackGesture(doc)).toBe(true);
 
+        expect(resolveTopmostBackTarget(doc)?.kind).toBe('settings-character-editor');
+        expect(handleBackGesture(doc)).toBe(true);
+
         expect(resolveTopmostBackTarget(doc)?.kind).toBe('settings-mobile-content');
         expect(handleBackGesture(doc)).toBe(true);
 
         expect(resolveTopmostBackTarget(doc)?.kind).toBe('settings-page');
+        expect(handleBackGesture(doc)).toBe(true);
+
+        expect(resolveTopmostBackTarget(doc)?.kind).toBe('conversation-chat');
         expect(handleBackGesture(doc)).toBe(true);
 
         expect(hasBackTarget(doc)).toBe(false);
@@ -483,8 +511,10 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
             'universal-search',
             'side-panel',
             'settings-subpage',
+            'settings-character-editor',
             'settings-mobile-content',
             'settings-page',
+            'conversation-chat',
         ]);
     });
 
