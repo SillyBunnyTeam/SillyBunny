@@ -92,8 +92,8 @@ function readTask(entry) {
 export function createNotificationSide({ store, close, motion }) {
     // The open chat
     const chatName = element('div', 'sb-running-task__title');
-    const persona = element('span', '');
-    const connection = element('span', '');
+    const persona = element('span', '', { dir: 'auto' });
+    const connection = element('span', '', { dir: 'auto' });
     const chatText = element('div', 'sb-notification-chat__text', {}, [chatName, element('div', 'sb-notification-chat__state', {}, [persona, connection])]);
     const chatArrow = element('i', 'sb-notification-chat__arrow fa-solid fa-chevron-right', { 'aria-hidden': 'true' });
     /** It is a button only while a page lies over the chat, so its element changes. */
@@ -166,8 +166,9 @@ export function createNotificationSide({ store, close, motion }) {
     });
 
     function createRow() {
+        // `dir`: only one line shows, and in a right-to-left page it would cut the start of a left-to-right text.
         const title = element('div', 'sb-running-task__title', { id: `sb-running-task-${nextId += 1}` });
-        const state = element('div', 'sb-running-task__state', {}, [element('span', '')]);
+        const state = element('div', 'sb-running-task__state', {}, [element('span', '', { dir: 'auto' })]);
         const row = element('div', 'sb-running-task', { role: 'listitem', tabindex: '-1', 'aria-labelledby': title.id }, [
             element('div', 'sb-running-task__text', {}, [title, state]),
             element('div', 'sb-running-task__controls'),

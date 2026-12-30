@@ -249,7 +249,7 @@
 
 .sb-notification-centre[data-place='stack'] .sb-notification-chat:not([data-offline]) .sb-notification-chat__state > span + span:not([hidden])::before {
     content: '·';
-    margin-inline: 6px;
+    margin-inline: 3px;
 }
 
 .sb-notification-centre[data-place='stack'] .sb-notification-chat .sb-notification-picture {
@@ -552,7 +552,11 @@
     font-weight: 700;
 }
 
-/* Clear ends the list and Do Not Disturb ends the second column, on one line. */
+/* Clear ends the list and Do Not Disturb ends the second column, on one line, so both are as high as the switch with its target. */
+.sb-notification-centre[data-place='columns'] .sb-notification-centre__foot {
+    min-block-size: calc(var(--sb-density-floor) + 18px);
+}
+
 .sb-notification-centre[data-place='columns'] .sb-notification-centre__main > .sb-notification-centre__foot {
     justify-content: flex-end;
     margin-block-start: auto;
@@ -649,6 +653,7 @@
 
     .sb-notification-centre__handle.sb-dialog__handle {
         display: grid;
+        flex: none;
         place-content: center;
         inline-size: 80px;
         block-size: 20px;
@@ -899,7 +904,7 @@
     color: inherit;
     font: inherit;
     font-weight: 700;
-    line-height: 20px;
+    line-height: max(20px, 1.3em);
     text-align: center;
     text-shadow: none;
     box-shadow: none;
