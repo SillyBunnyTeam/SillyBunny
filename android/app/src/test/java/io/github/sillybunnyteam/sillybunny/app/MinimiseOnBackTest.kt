@@ -41,19 +41,24 @@ class MinimiseOnBackTest {
 
     @Test
     @Config(sdk = [29])
-    fun aScreenThatHandlesBackGoesFirst() {
-        val activity = start(launcher)
+    fun aScreenThatHandlesBackGoesFirstAlsoAfterTheAppWasInTheBackground() {
+        val controller = Robolectric.buildActivity(RecordingActivity::class.java, launcher).create()
+        val activity = controller.get().apply { minimiseOnBackAtTopLevel() }
         var handled = 0
+        // Like the Back handlers of the Compose screens, this one belongs to the lifecycle, which adds it again at each start.
         val screen = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 handled += 1
             }
         }
         activity.onBackPressedDispatcher.addCallback(activity, screen)
-        // A callback with an owner is added again at each start, as those of the Compose screens are.
-        activity.onBackPressedDispatcher.addCallback(screen)
+        controller.start().resume()
         activity.onBackPressedDispatcher.onBackPressed()
         assertEquals(1, handled)
+
+        controller.pause().stop().restart().start().resume()
+        activity.onBackPressedDispatcher.onBackPressed()
+        assertEquals(2, handled)
         assertEquals(0, activity.movedToBack)
 
         screen.isEnabled = false

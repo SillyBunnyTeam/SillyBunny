@@ -161,6 +161,30 @@ test('desktop opening a page does not preselect the mobile content pane', async 
     await expect(settings).not.toHaveClass(/sb-settings-page--content/);
 });
 
+test('a desktop opens Characters without a named page on its list of characters, as before', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'A phone opens the section on its list of pages.');
+    await bootApp(page, { writes: 'stubbed' });
+    await openPage(page, 'characters:groups');
+    await page.locator('#sb-settings-close').click();
+    await expect(page.locator('#sb-settings-page')).toHaveAttribute('hidden', '');
+    // eslint-disable-next-line no-restricted-syntax -- This proves what the public opener does without a tab.
+    await page.evaluate(() => window.SillyBunnyShell.openTab('characters'));
+    await expect(page.locator('.sb-settings-tab[data-sb-settings-tab="characters"]')).toHaveAttribute('aria-selected', 'true');
+});
+
+test('a section that opens over another one from the keyboard keeps the focus in Settings', async ({ page }) => {
+    await bootApp(page, { writes: 'stubbed' });
+    const settings = page.locator('#sb-settings-page');
+    await page.locator('#sb-left-shell-toggle').click();
+    const tab = page.locator('#sb-settings-tab-list .sb-settings-tab[aria-selected="true"]');
+    await tab.focus();
+    await page.keyboard.press('Control+i');
+    await expect(page.locator('#sb-settings-sidebar-title')).toHaveText('Customize');
+    await expect.poll(() => settings.evaluate(element => element.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(settings).toHaveAttribute('hidden', '');
+});
+
 test('desktop Characters settings page opens from its top-bar trigger', async ({ page, isMobile }) => {
     test.skip(isMobile, 'The trigger-origin animation is desktop-only.');
     const kept = await keepSavesInPage(page);

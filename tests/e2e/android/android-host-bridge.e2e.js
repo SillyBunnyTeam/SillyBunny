@@ -217,6 +217,19 @@ test.describe('Android APK WebView host bridge', () => {
         await expect.poll(latestBackState).toBe(true);
         expect(await sendNativeBack()).toBe(true);
         await expect(notice).toBeVisible();
+
+        // Other code clears every toast, which toastr reports to nobody.
+        await expect.poll(latestBackState).toBe(false);
+        await page.evaluate(() => window.toastr.clear());
+        await expect(notice).toHaveCount(0);
+        await expect.poll(latestBackState).toBe(true);
+
+        // A newer message with a button takes its place at once.
+        expect(await sendNativeBack()).toBe(true);
+        await expect.poll(latestBackState).toBe(false);
+        await page.evaluate(() => { window.toastr.info('Deleted <button>Undo</button>', '', { escapeHtml: false }); });
+        await expect(notice).toBeHidden();
+        await expect.poll(latestBackState).toBe(true);
     });
 
     test('streams native IME insets to --sb-keyboard-inset without triggering root position:fixed flash', async ({ page, baseURL }) => {

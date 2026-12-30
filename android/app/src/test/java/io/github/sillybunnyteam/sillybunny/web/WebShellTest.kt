@@ -546,6 +546,25 @@ class WebShellTest {
     }
 
     @Test
+    fun backOnTheMainPageIsTheSystemsWhateverLiesBehindIt() {
+        val shell = loaded()
+        val view = platform.views.single()
+        // A sign-in that came back to the app leaves the pages before it in the history.
+        shadowOf(view).pushEntryToHistory("$origin/login")
+        shadowOf(view).pushEntryToHistory("$origin/")
+        view.client.doUpdateVisitedHistory(view, "$origin/", false)
+        assertFalse(shell.canGoBack)
+        assertFalse(shell.onBack())
+        assertEquals(0, shadowOf(view).goBackInvocations)
+
+        shadowOf(view).pushEntryToHistory("$origin/page2.html")
+        view.client.doUpdateVisitedHistory(view, "$origin/page2.html", false)
+        assertTrue(shell.canGoBack)
+        assertTrue(shell.onBack())
+        assertEquals(1, shadowOf(view).goBackInvocations)
+    }
+
+    @Test
     fun backPrioritizesFullscreenThenWebOverlayThenHistoryAndResetsOnExternalOrigin() {
         var capturedListener: HostBridgeListener? = null
         val hostPlatform = object : WebHostBridgePlatform {

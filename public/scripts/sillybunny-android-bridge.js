@@ -15,6 +15,7 @@
 
 import { setHostKeyboardInset } from './viewport-coordinator.js';
 import { isCoarseTouchDevice, isTextEntryElement } from './sillybunny-editor/touch-focus.js';
+import { TOAST_LEAVING_CLASS } from './sillybunny-toast-motion.js';
 
 export const ANDROID_HOST_SYMBOL = Symbol.for('sillybunny.androidHost');
 export const BACK_STATE_DIRTY_EVENT = 'sb-host-back-state-dirty';
@@ -714,30 +715,40 @@ export async function handleIncomingAndroidShare(payload, {
  * @param {object} options
  * @param {Window|typeof globalThis} options.win
  * @param {() => string} options.getText
- * @param {() => void} options.onLeave Runs when the notice has left the screen by itself or was dismissed.
+ * @param {() => void} options.onChange Runs when the notice may have left the screen or come back to it.
  */
-function createMinimiseNotice({ win, getText, onLeave }) {
+function createMinimiseNotice({ win, getText, onChange }) {
     let toast = null;
+    let observer = null;
+
+    // A toast can time out, be cleared by other code, or make room for a newer one and come back later, and toastr reports
+    // only the first. The element says which it is.
+    const isShown = () => {
+        const element = toast?.[0];
+        return Boolean(element?.isConnected) && !element.classList.contains(TOAST_LEAVING_CLASS) && element.style.display !== 'none';
+    };
+    const clear = () => {
+        observer?.disconnect();
+        observer = null;
+        const leaving = toast;
+        toast = null;
+        if (leaving) win.toastr.clear(leaving, { force: true });
+    };
+
     return {
-        isShown: () => toast !== null,
+        isShown,
+        clear,
         /** @returns {boolean} False when there is nothing to show it with; Back then stays Android's. */
         show() {
-            // A toast that waited behind another one would arm the next Back before the user has read it.
-            const shown = win?.toastr?.info?.(getText(), '', {
-                priority: 'high',
-                onHidden: () => {
-                    if (toast !== shown) return;
-                    toast = null;
-                    onLeave();
-                },
-            }) ?? null;
-            toast = shown;
-            return toast !== null;
-        },
-        clear() {
-            const leaving = toast;
-            toast = null;
-            if (leaving) win.toastr.clear(leaving, { force: true });
+            clear();
+            // High priority: a toast that waited behind another one would not be read before the next Back.
+            toast = win?.toastr?.info?.(getText(), '', { priority: 'high' }) ?? null;
+            const element = toast?.[0];
+            if (!element) return false;
+            observer = new win.MutationObserver(onChange);
+            observer.observe(element, { attributes: true, attributeFilter: ['class', 'style'] });
+            if (element.parentElement) observer.observe(element.parentElement, { childList: true });
+            return true;
         },
     };
 }
@@ -869,7 +880,7 @@ export function initAndroidHostBridge({
 
     // Only the native host minimises. In a browser, Back at the top level leaves the page.
     const minimiseNotice = activeHost && getMinimiseNotice
-        ? createMinimiseNotice({ win, getText: getMinimiseNotice, onLeave: syncNowAndNextFrame })
+        ? createMinimiseNotice({ win, getText: getMinimiseNotice, onChange: scheduleSync })
         : null;
 
     const shellApi = {

@@ -5103,7 +5103,7 @@ function openCharacterPanelTab(tabId) {
         return;
     }
 
-    openSettingsPage('characters', tabId ? normalizeCharacterPanelTab(tabId) : null);
+    openSettingsPage('characters', normalizeCharacterPanelTab(tabId), { pane: tabId ? 'content' : null });
 }
 
 function activateCharacterPanelTabInPlace(tabId) {
@@ -5387,7 +5387,7 @@ function toggleCharacterPanel({ preferredTab = null } = {}) {
     }
 
     // SillyBunny: the floating drawer is retired; Characters opens in the settings page.
-    openSettingsPage('characters', normalizedPreferredTab || null);
+    openSettingsPage('characters', normalizedPreferredTab || sbCharacterDrawerState.lastTab || SB_CHARACTER_PANEL_DEFAULT_TAB, { pane: normalizedPreferredTab ? 'content' : null });
 }
 
 function closeAllDropdowns({ except = '', closeSurfaces = true } = {}) {
@@ -8221,8 +8221,14 @@ function holdSettingsUntilStyled(page) {
     return load;
 }
 
-/** @param {string} shellKey @param {string|null} [tabId] */
-function openSettingsPage(shellKey, tabId = null) {
+/**
+ * @param {string} shellKey
+ * @param {string|null} [tabId] The page to select; the one that was last selected without it.
+ * @param {object} [options]
+ * @param {'content'|'list'|null} [options.pane] What a phone shows: the page, or the list of pages. A caller that gives a page
+ *     asks for that page. Null shows what the user left.
+ */
+function openSettingsPage(shellKey, tabId = null, { pane = tabId ? 'content' : null } = {}) {
     const page = getSettingsPage();
     if (!(page instanceof HTMLElement)) {
         return;
@@ -8241,8 +8247,8 @@ function openSettingsPage(shellKey, tabId = null) {
     if (isSettingsPageHosting(shellKey)) {
         if (resolvedTab && resolvedTab !== sbSettingsState.activeTabId) {
             activateSettingsTab(shellKey, resolvedTab);
-        } else if (tabId && isMobileViewport()) {
-            setSettingsMobileContentView(true);
+        } else if (pane && isMobileViewport()) {
+            setSettingsMobileContentView(pane === 'content');
         }
         return;
     }
@@ -8277,9 +8283,8 @@ function openSettingsPage(shellKey, tabId = null) {
     mountShellRootInSettingsPage(shellKey, resolvedTab);
     syncSettingsPageActiveButton();
 
-    // On a phone, a caller that names a page gets that page. Otherwise a section opens on its list first, so that the user meets
-    // its other pages, and later where the user left it.
-    const showContent = isMobileViewport() && Boolean(tabId || sbSettingsState.mobilePaneByShell[shellKey] === 'content');
+    // On a phone a section opens on its list first, so that the user meets its other pages, and later where the user left it.
+    const showContent = isMobileViewport() && (pane ?? sbSettingsState.mobilePaneByShell[shellKey]) === 'content';
     if (showContent) sbSettingsState.mobilePaneByShell[shellKey] = 'content';
     page.classList.toggle('sb-settings-page--content', showContent);
     sbSettingsState.mobileContentView = showContent;
@@ -8287,23 +8292,22 @@ function openSettingsPage(shellKey, tabId = null) {
     document.documentElement.dataset.sbSettingsOpen = 'true';
     scheduleBackgroundGalleryMount();
 
-    if (wasOpen) {
-        // Switching sections while open: no page-level animation, just swap content.
-        page.hidden = false;
-        syncSettingsPaneInert();
-        if (showContent) dispatchSettingsContentRevealed(shellKey, resolvedTab);
-        return;
-    }
-
     page.hidden = false;
     syncSettingsPaneInert();
     if (showContent) dispatchSettingsContentRevealed(shellKey, resolvedTab);
-    animateSettingsPage(page, 'in', () => page.classList.remove('sb-settings-page--opening'));
 
     // The pane that is off screen on a phone is inert and cannot take focus, so a restored page shows content and focuses Close.
     const entry = () => (isMobileViewport() && !sbSettingsState.mobileContentView
         ? document.querySelector('.sb-settings-tab[aria-selected="true"]') ?? document.querySelector('.sb-settings-tab')
         : document.getElementById('sb-settings-close'));
+    if (wasOpen) {
+        // Switching sections while open: no page-level animation, just swap content. A focused tab of the section before is gone.
+        if (document.activeElement === document.body) entry()?.focus({ preventScroll: true });
+        return;
+    }
+
+    animateSettingsPage(page, 'in', () => page.classList.remove('sb-settings-page--opening'));
+
     entry()?.focus({ preventScroll: true });
     // WebKit can drop a focus() made in the frame that unhides its target, which leaves focus on the opener or on the body and
     // Escape unheard. One retry after the first frame lands it; a focus the user has since moved inside the page stays.
@@ -8787,7 +8791,14 @@ function initSettingsPageClose() {
 
     if (!settingsPaneInertBound) {
         settingsPaneInertBound = true;
-        window.matchMedia(SB_MOBILE_MEDIA_QUERY).addEventListener('change', syncSettingsPaneInert);
+        window.matchMedia(SB_MOBILE_MEDIA_QUERY).addEventListener('change', () => {
+            syncSettingsPaneInert();
+            // A wider window shows the page beside the list that covered it.
+            if (sbSettingsState.open && !isMobileViewport()) {
+                scheduleBackgroundGalleryMount();
+                dispatchSettingsContentRevealed(sbSettingsState.activeShell, sbSettingsState.activeTabId);
+            }
+        });
     }
 
     const page = getSettingsPage();
@@ -8947,7 +8958,7 @@ function showOtherSettingsResults(shellKey, tabId, count) {
         createElement('span', { className: 'sb-settings-tab-badge', text: String(count), attrs: { 'aria-hidden': 'true' } }),
     );
     button.addEventListener('click', () => {
-        openSettingsPage(shellKey, tabId);
+        openSettingsPage(shellKey, tabId, { pane: 'list' });
         document.querySelector('#sb-settings-tab-list [aria-selected="true"]')?.focus();
     });
     document.getElementById('sb-settings-tab-list')?.after(button);

@@ -542,31 +542,62 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
     describe('the notice before Back minimises the app', () => {
         const NOTICE = 'Go back again to minimise SillyBunny';
 
-        function bootNotice({ host = {}, toastr = true, popups = [] } = {}) {
-            const reported = [];
+        /** A toast as the page sees it: an element that is in the document, on its way out, or held back. */
+        function createToastr(observers) {
             const toasts = [];
+            const change = () => observers.forEach(callback => callback());
+            const info = jest.fn((message, title, options) => {
+                const element = createFakeElement({ classes: ['toast'] });
+                element.style = { display: '' };
+                element.isConnected = true;
+                const toast = [element];
+                toasts.push({
+                    toast,
+                    message,
+                    options,
+                    leaves() {
+                        element.classList.add('sb-toast-leaving');
+                        change();
+                        element.isConnected = false;
+                        change();
+                    },
+                    makesRoom() {
+                        element.classList.add('sb-toast-leaving');
+                        change();
+                    },
+                    comesBack() {
+                        element.classList.remove('sb-toast-leaving');
+                        change();
+                    },
+                });
+                return toast;
+            });
+            return { toasts, toastr: { info, clear: jest.fn() } };
+        }
+
+        function bootNotice({ withToastr = true, popups = [] } = {}) {
+            const reported = [];
+            let observers = [];
             let back = null;
             const doc = makeMockDoc({ popups });
-            const win = toastr ? {
-                toastr: {
-                    info: jest.fn((message, title, options) => {
-                        const toast = { message, title, options };
-                        toasts.push(toast);
-                        return toast;
-                    }),
-                    clear: jest.fn(),
+            const { toasts, toastr } = createToastr({ forEach: callback => observers.forEach(callback) });
+            const win = {
+                ...(withToastr ? { toastr } : {}),
+                MutationObserver: class {
+                    constructor(callback) { this.callback = callback; }
+                    observe() { if (!observers.includes(this.callback)) observers.push(this.callback); }
+                    disconnect() { observers = observers.filter(callback => callback !== this.callback); }
                 },
-            } : {};
+            };
             const controller = initAndroidHostBridge({
                 win,
                 doc,
-                host: host && {
+                host: {
                     reportBackState: state => reported.push(state),
                     onBack: callback => {
                         back = callback;
                         return () => {};
                     },
-                    ...host,
                 },
                 getMinimiseNotice: () => NOTICE,
             });
@@ -580,13 +611,16 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
             expect(pressBack()).toBe(true);
             expect(toasts).toHaveLength(1);
             expect(toasts[0].message).toBe(NOTICE);
+            // It shows at once and leaves by itself.
+            expect(toasts[0].options).toEqual({ priority: 'high' });
             expect(reported.at(-1)).toBe(false);
 
             // Android sent this one before the new state reached it.
             expect(pressBack()).toBe(false);
             expect(toasts).toHaveLength(1);
 
-            toasts[0].options.onHidden();
+            // toastr tells nobody when other code clears a toast, so only the element says that it is gone.
+            toasts[0].leaves();
             expect(reported.at(-1)).toBe(true);
             expect(pressBack()).toBe(true);
             expect(toasts).toHaveLength(2);
@@ -594,11 +628,13 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
             controller.dispose();
         });
 
-        test('shows at once and leaves by itself', () => {
-            const { controller, toasts, pressBack } = bootNotice();
+        test('a newer toast that takes its place arms it again, until it is back on screen', () => {
+            const { controller, toasts, reported, pressBack } = bootNotice();
             pressBack();
-            expect(toasts[0].options.priority).toBe('high');
-            expect(toasts[0].options).not.toHaveProperty('timeOut');
+            toasts[0].makesRoom();
+            expect(reported.at(-1)).toBe(true);
+            toasts[0].comesBack();
+            expect(reported.at(-1)).toBe(false);
             controller.dispose();
         });
 
@@ -623,20 +659,21 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
             pressBack();
             doc.visibilityState = 'hidden';
             doc.dispatchEvent(new FakeEvent('visibilitychange'));
-            expect(win.toastr.clear).toHaveBeenCalledWith(toasts[0], { force: true });
+            expect(win.toastr.clear).toHaveBeenCalledWith(toasts[0].toast, { force: true });
             expect(reported.at(-1)).toBe(true);
 
             doc.visibilityState = 'visible';
             doc.dispatchEvent(new FakeEvent('visibilitychange'));
             expect(pressBack()).toBe(true);
             expect(toasts).toHaveLength(2);
-            toasts[0].options.onHidden();
+            toasts[0].leaves();
+            expect(reported.at(-1)).toBe(false);
             expect(pressBack()).toBe(false);
             controller.dispose();
         });
 
         test('leaves Back to Android when no toast can be shown', () => {
-            const { controller, pressBack } = bootNotice({ toastr: false });
+            const { controller, pressBack } = bootNotice({ withToastr: false });
             expect(pressBack()).toBe(false);
             controller.dispose();
         });
