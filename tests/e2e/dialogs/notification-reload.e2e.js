@@ -133,6 +133,20 @@ inEngines(() => {
         await reload(page);
         expect(await stored(page)).toBe(0);
     });
+
+    test('the details of an error open in a window after a reload, as text', async ({ page }) => {
+        await start(page);
+        await page.evaluate(async () => {
+            const { ToolManager } = await import('/scripts/tool-calling.js');
+            ToolManager.showToolCallError([new Error('<b>No answer</b>', { cause: 'weather' }), new Error('Too late', { cause: 'dice' })]);
+        });
+        await reload(page);
+        await title(page).click();
+        await entry(page, 'An error occurred while invoking function tools').getByText('Click here').click();
+        const details = page.locator('dialog[open]').last();
+        await expect(details).toContainText('Tool Calling Errors');
+        await expect(details.locator('samp')).toHaveText('weather: <b>No answer</b>\ndice: Too late');
+    });
 });
 
 test('a tab that was closed has its list when it is opened again', async ({ page, context }) => {

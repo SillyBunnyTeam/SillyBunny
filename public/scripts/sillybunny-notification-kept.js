@@ -114,11 +114,16 @@ const ACTIONS = {
 /** @param {string} title @param {string} text */
 async function showDetails(title, text) {
     const { Popup } = await import('./popup.js');
-    const content = document.createElement('samp');
-    content.className = 'justifyLeft';
-    content.style.whiteSpace = 'pre-wrap';
-    content.textContent = text;
-    await Popup.show.text(title, content, { allowVerticalScrolling: true });
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    const details = document.createElement('samp');
+    details.className = 'justifyLeft';
+    details.style.whiteSpace = 'pre-wrap';
+    details.textContent = text;
+    const content = document.createElement('div');
+    content.append(...(title ? [heading] : []), details);
+    // Its own heading would turn the element into text.
+    await Popup.show.text(null, content, { allowVerticalScrolling: true });
 }
 
 /** @param {string} text @returns {Node[]} */

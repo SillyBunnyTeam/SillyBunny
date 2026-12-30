@@ -118,9 +118,9 @@ describe('an action', () => {
         const { element } = draw({ action: { name: 'show-details', values: { title: 'Errors', text: '<img src=x>\n  at line 5' } } });
         await press(element);
         const [[title, content]] = /** @type {any} */ (popupText.mock.calls);
-        expect(title).toBe('Errors');
-        expect(content.textContent).toBe('<img src=x>\n  at line 5');
-        expect(content.childElementCount).toBe(0);
+        // The popup joins a title of its own with the content as text.
+        expect(title).toBeNull();
+        expect([...content.children].map(({ localName, textContent, childElementCount }) => [localName, textContent, childElementCount])).toEqual([['h3', 'Errors', 0], ['samp', '<img src=x>\n  at line 5', 0]]);
     });
 
     test.each([
