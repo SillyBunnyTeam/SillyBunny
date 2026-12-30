@@ -48,7 +48,7 @@ import { avoidsAutoTextFocus, createFieldFocusWatch, focusForTyping, isCoarseTou
 // SillyBunny: mobile inline message edit framing, composer hiding, and Android Back dismissal.
 import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from './scripts/sillybunny-mobile-message-edit.js';
 // SillyBunny: enqueueChatSave bounds each queued chat save by upstream's hard timeout.
-import { enqueueChatSave, getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason, isChatHeldForSignIn, reportSavedChat, reportUnsavedChat } from './scripts/chat-save-guard.js';
+import { enqueueChatSave, getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason, isChatHeldForSignIn, leaveChat, reportSavedChat, reportUnsavedChat } from './scripts/chat-save-guard.js';
 import {
     commitChatStaging,
     fetchChatRaw,
@@ -405,7 +405,7 @@ import {
 import { formatMobileStreamingPreview, getStreamingUpdateInterval, isAndroidStreamingPlatform, shouldReduceStreamingDomWork, shouldUsePlainTextStreamingPreview } from './scripts/mobile-streaming.js';
 import { fetchResumable, registerGenerationCommitPlan, settleGenerationCommit } from './scripts/resumable-generation.js';
 import { GENERATION_PLACEHOLDER_KEY, getMessageIdentity } from './scripts/generation-commit-plan.js';
-import { createGenerationCommitPlan, initServerGenerations, reloadServerCommittedReply } from './scripts/server-generations.js';
+import { createGenerationCommitPlan, describeOpenChat, initServerGenerations, reloadServerCommittedReply } from './scripts/server-generations.js';
 import { applyGenerationRequestControls, isGenerationLengthFinish, limitGenerationProse, warnsOnGenerationLengthFinish } from './scripts/generation-request-controls.js';
 // SillyBunny: generations with a temporary response length can overlap, so each one keeps its own override.
 import { createResponseLengthOverrides } from './scripts/generation-response-length-overrides.js';
@@ -12221,7 +12221,7 @@ async function waitForQueuedChatSaves() {
     }
 }
 
-export async function flushPendingChatSavesForNavigation({ staying = false } = {}) {
+export async function flushPendingChatSavesForNavigation({ staying = false, asks = true } = {}) {
     // SillyBunny: nothing is flushed for a temporary chat, because nothing is saved. Leaving it asks first when the user wrote in it.
     if (isTemporaryChat()) {
         if (staying) {
@@ -12248,7 +12248,8 @@ export async function flushPendingChatSavesForNavigation({ staying = false } = {
     // SillyBunny: let queued saves land instead of refusing to navigate while one is in flight.
     await waitForQueuedChatSaves();
     await waitForQueuedGroupChatSaves();
-    return true;
+    // SillyBunny: a chat that could not be saved exists only in this page, so leaving it asks first.
+    return staying || getCurrentChatId() === undefined || await leaveChat(describeOpenChat().chat, { save: () => flushPendingChatSaves({ silent: true }), asks });
 }
 
 /**

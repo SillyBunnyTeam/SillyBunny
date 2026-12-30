@@ -848,7 +848,7 @@ async function bootRealScriptAndPowerUser({
             settleGenerationCommit: jest.fn(),
         },
         'scripts/server-generations.js': {
-            createGenerationCommitPlan: jest.fn(() => null),
+            describeOpenChat: jest.fn(), createGenerationCommitPlan: jest.fn(() => null),
             initServerGenerations: jest.fn(),
             reloadServerCommittedReply: jest.fn(async () => false),
         },

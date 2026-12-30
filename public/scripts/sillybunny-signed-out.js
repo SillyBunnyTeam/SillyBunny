@@ -19,10 +19,9 @@ let isSignedOut = false;
 let stopFollowingSignIns = () => {};
 /** @type {Promise<void>|null} */
 let checking = null;
-/** The settings or a chat were refused, and the page has not saved them since. */
-let isPageUnsaved = false;
+/** The settings and the chats that were refused, and that the page has not saved since. @type {Set<string>} */
+const refused = new Set();
 let isSavingAgain = false;
-const OPEN_PAGE = 'the settings and the open chat';
 /** Saves that wait for the sign-in. @type {(() => void)[]} */
 const waiting = [];
 
@@ -89,7 +88,7 @@ async function renewToken() {
         return;
     }
     // The token was good, so the refusal had another cause, unless something else has renewed it since.
-    if (!isSignedOut && token === staleToken && !isPageUnsaved) {
+    if (!isSignedOut && token === staleToken && refused.size === 0) {
         return;
     }
     isSignedOut = false;
@@ -110,8 +109,8 @@ async function saveOpenPage() {
         if (getCurrentChatId() !== undefined) await saveChatConditional();
     } finally {
         isSavingAgain = false;
-        isPageUnsaved = false;
-        releaseSave(OPEN_PAGE);
+        refused.forEach(releaseSave);
+        refused.clear();
     }
 }
 
@@ -120,17 +119,18 @@ async function saveOpenPage() {
  * @param {object} refusal
  * @param {boolean} refusal.hasNoAccount The server said that nobody is signed in.
  * @param {string} [refusal.usedToken] The CSRF token that the save had, when it can be older than the one of this page.
+ * @param {string} [refusal.what] What the save was of
  * @returns {Promise<boolean>} Whether the message about the account stands for this save. It does not when the server refuses the
  *     new token as well, because then no sign-in will help.
  */
-export async function holdRefusedSave({ hasNoAccount, usedToken = getToken() }) {
+export async function holdRefusedSave({ hasNoAccount, usedToken = getToken(), what = 'settings' }) {
     if (hasNoAccount) {
         showSignedOut();
     } else if (isSavingAgain && !isSignedOut && usedToken === getToken()) {
         return false;
     }
-    isPageUnsaved = true;
-    holdSave(OPEN_PAGE);
+    refused.add(what);
+    holdSave(what);
     if (!hasNoAccount) await checkSignIn();
     return true;
 }

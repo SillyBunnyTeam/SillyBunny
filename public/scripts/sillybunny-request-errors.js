@@ -162,14 +162,15 @@ export function noteSignedOut() {
  * stands for all of them, and the page saves them again after the sign-in.
  * @param {Response} response
  * @param {RequestInit} [request] The request, when its token can be older than the one of this page.
+ * @param {string} [what] What the save is of. The settings, unless it says something else.
  * @returns {Promise<boolean>} Whether that was the reason, so that the caller has no message of its own.
  */
-export async function noteRefusedSave(response, request) {
+export async function noteRefusedSave(response, request, what) {
     if (!await isAccountRefusal(response)) {
         return false;
     }
     const signedOut = await loadSignedOut();
-    return Boolean(await signedOut?.holdRefusedSave({ hasNoAccount: Boolean(response.headers.get('X-Signed-Out')), usedToken: getSentToken(request) }));
+    return Boolean(await signedOut?.holdRefusedSave({ hasNoAccount: Boolean(response.headers.get('X-Signed-Out')), usedToken: getSentToken(request), what }));
 }
 
 /**

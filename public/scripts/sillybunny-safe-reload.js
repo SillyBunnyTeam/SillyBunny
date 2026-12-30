@@ -11,7 +11,7 @@ import { isWorkHeld, withdrawNotices } from './sillybunny-request-errors.js';
  * @returns {Promise<boolean>} False when the user stays, or when the open chat could not be saved.
  */
 export async function reloadSafely({ reload = () => window.location.reload() } = {}) {
-    if (!await confirmActiveEditorLeave() || !await flushPendingChatSavesForNavigation()) {
+    if (!await confirmActiveEditorLeave() || !await flushPendingChatSavesForNavigation({ asks: false })) {
         return false;
     }
     if (isWorkHeld()) {

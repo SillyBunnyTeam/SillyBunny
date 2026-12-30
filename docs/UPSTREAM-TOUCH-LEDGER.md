@@ -548,15 +548,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`saveChatImmediately()`: a save, the refusal and the general failure; the `beforeunload` handler]; `public/scripts/group-chats.js` [`saveGroupChatImmediately()`: a save, no answer, and a refused save] |
+| File | `public/script.js` [`saveChatImmediately()`: a save, the refusal and the general failure; the `beforeunload` handler; the end of `flushPendingChatSavesForNavigation()`]; `public/scripts/group-chats.js` [`saveGroupChatImmediately()`: a save, no answer, and a refused save] |
 | Area | Failed saves of a Roleplay chat. |
-| Divergence reason | Upstream's message asks for a reload, which loses the messages that are not saved yet, and a group says nothing when the server does not answer. SillyBunny's message stays on screen until that chat file is saved, and leaving the page asks first. |
-| Target seam | `reportUnsavedChat()` and `reportSavedChat()` in `public/scripts/chat-save-guard.js`; `raiseNotice()` and `isWorkHeld()` in `public/scripts/sillybunny-request-errors.js`. |
-| Adapter shape | Each save builds a `saveTarget` (owner and file). Each `toastr.error()` about a failed save is one marked `reportUnsavedChat(saveTarget)` call, with `{ wouldShrink: true }` where the server answers `destructive`. A flag keeps the `catch` from reporting that refusal again. A save that worked calls `reportSavedChat(saveTarget)`, also for a branch or a checkpoint. The group save catches a request without an answer, reports it and throws it on. `beforeunload` also asks while `isWorkHeld()`. |
-| Protecting tests | `tests/unit/chat/unsaved-chat-notice.test.js`; `tests/unit/chat/unsaved-group-chat-notice.test.js`; `tests/e2e/dialogs/notification-events.e2e.js` (the message leaves after a save, and Reload asks). |
-| Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
-| Rollback path | Restore upstream's `toastr.error()` calls, with their texts in the locale files. Remove the `saveTarget` lines, the `.catch()` of the group request, the `isWorkHeld()` condition, both functions of the seam and their tests. |
-| Last reviewed | 2026-12-29, notification centre, phase 3. |
+| Divergence reason | Upstream's message asks for a reload, which loses the messages that are not saved yet, and a group says nothing when the server does not answer. SillyBunny's message stays on screen until that chat file is saved, and leaving the page or the chat asks first. |
+| Target seam | `reportUnsavedChat()`, `reportSavedChat()` and `leaveChat()` in `public/scripts/chat-save-guard.js`; `raiseNotice()` and `isWorkHeld()` in `public/scripts/sillybunny-request-errors.js`. |
+| Adapter shape | Each save builds a `saveTarget` (owner and file). Each `toastr.error()` about a failed save is one marked `reportUnsavedChat(saveTarget)` call, with `{ wouldShrink: true }` where the server answers `destructive`. A flag keeps the `catch` from reporting that refusal again. A save that worked calls `reportSavedChat(saveTarget)`, also for a branch or a checkpoint. The group save catches a request without an answer, reports it and throws it on. `beforeunload` also asks while `isWorkHeld()`. `flushPendingChatSavesForNavigation()` ends in `leaveChat()`, which saves an unsaved chat once more and then asks; `{ asks: false }` is for `reloadSafely()`, which asks itself, and `{ staying: true }` for a caller that leaves nothing. |
+| Protecting tests | `tests/unit/chat/unsaved-chat-notice.test.js`; `tests/unit/chat/unsaved-group-chat-notice.test.js`; `tests/e2e/dialogs/notification-events.e2e.js` (the message leaves after a save, and Reload asks). Leaving a chat: the last group of the first file. |
+| Validation | 2026-12-30: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Restore upstream's `toastr.error()` calls, with their texts in the locale files. Remove the `saveTarget` lines, the `.catch()` of the group request, the `isWorkHeld()` condition, the functions of the seam and their tests. |
+| Last reviewed | 2026-12-30, notification centre, phase 4. |
 | Owner | The toast and notification forms work. |
 
 ### `public/script.js` and `public/scripts/personas.js` - what `saveSettings()` answers after a failure
@@ -1103,7 +1103,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`Generate()`; `StreamingProcessor.onStartStreaming`, `finalizeIntermediaryMessage`, `finalizeStoppedMessage`; `pagehide` and `beforeunload` handlers; `generateRaw()`, `generateRawData()` `commit` option; `updateChatRecords()`/`trySaveChat()`]; `public/scripts/group-chats.js` [`generateGroupWrapper`, `getGroupRoundRemaining`, `resumeGroupRound`]; `public/scripts/reasoning.js` [`parseAutoReasoningFromString`]; `src/endpoints/chats.js` [`trySaveChat` `integrity` option] |
+| File | `public/script.js` [`Generate()`; `StreamingProcessor.onStartStreaming`, `finalizeIntermediaryMessage`, `finalizeStoppedMessage`; `pagehide` and `beforeunload` handlers; `generateRaw()`, `generateRawData()` `commit` option; `updateChatRecords()`/`trySaveChat()`]; `public/scripts/group-chats.js` [`generateGroupWrapper`, `getGroupRoundRemaining`, `findGroupSpeakers`, `resumeGroupRound`]; `public/scripts/reasoning.js` [`parseAutoReasoningFromString`]; `src/endpoints/chats.js` [`trySaveChat` `integrity` option] |
 | Area | Generation lifecycle and chat persistence. |
 | Divergence reason | The server finishes a chat reply when the page that asked for it goes away, because phones freeze and close background tabs. `Generate()` sends a commit plan, marks its streaming message, and skips its own save when the server kept its copy. Stop and hand-off run on `pagehide`. A group reply carries the rest of its round. The server saves with the same locking, integrity and backup handling. |
 | Target seam | `public/scripts/server-generations.js`; `public/scripts/resumable-generation.js`; `public/scripts/generation-commit-plan.js`; `src/generation-commit.js`; conversation replies: `public/scripts/conversation-commit-plan.js`, `src/conversation-generation-commit.js`, and `reply-commit-plan.js`, `reply-steps.js`, `reply-finalizer.js`, `reply-finalizer-browser.js`, `rounds.js`, `round-resume.js`, `round-resume-browser.js`, `reply-events.js`, `reply-events-browser.js` in `public/scripts/sillybunny-conversation/`. |

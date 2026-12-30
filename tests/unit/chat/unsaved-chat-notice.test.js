@@ -34,6 +34,7 @@ beforeEach(() => {
     toastr = createToastrRecorder();
     account = 'alice';
     onSave = () => answer(200, { integrity: 'next' });
+    ask.mockReset().mockResolvedValue('cancel');
     jest.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -44,8 +45,17 @@ afterEach(() => {
 
 const noAnswer = () => { throw new TypeError('Failed to fetch'); };
 
+const ask = jest.fn();
+
 async function openSoloChat() {
     const loaded = await importScriptModule({
+        mocks: {
+            'scripts/server-generations.js': {
+                createGenerationCommitPlan: jest.fn(() => null), initServerGenerations: jest.fn(), reloadServerCommittedReply: jest.fn(async () => false),
+                describeOpenChat: () => ({ chat: { chat: { avatar: 'bunny.png' }, file: 'story' } }),
+            },
+            'scripts/sillybunny-editor/leave-dialog.js': { askLeaveEditor: ask },
+        },
         fetch: async (url) => {
             if (String(url) === '/csrf-token') return answer(200, { token: `token of ${account}`, ...(account && { handle: account }) });
             return String(url) === '/api/chats/save' ? onSave() : answer(200);
@@ -57,7 +67,7 @@ async function openSoloChat() {
     loaded.script.setCharacterId(0);
     await loaded.script.refreshCsrfToken();
     loaded.script.chat.push({ name: 'Bunny', mes: 'Hello', extra: {} });
-    return { save: options => loaded.script.saveChat(options), cleanup: loaded.cleanup };
+    return { save: options => loaded.script.saveChat(options), leave: loaded.script.flushPendingChatSavesForNavigation, cleanup: loaded.cleanup };
 }
 
 describe('a Roleplay chat with one character that cannot be saved', () => {
@@ -140,6 +150,56 @@ describe('a Roleplay chat with one character that cannot be saved', () => {
 
         await chat.save({ chatName: 'story - Checkpoint #1' });
         expect(toastr.live).toEqual([]);
+        chat.cleanup();
+    });
+});
+
+describe('leaving a chat that only this page holds', () => {
+    test.each([
+        ['could not be saved', () => answer(500, { error: 'http' })],
+        ['would lose most of its messages', () => answer(409, { error: 'destructive', reason: 'shrink' })],
+        ['waits for a sign-in', () => { account = null; return refusal(); }],
+    ])('asks when the chat %s and still cannot be saved, also once its message was dismissed', async (name, refuse) => {
+        const chat = await openSoloChat();
+        await expect(chat.leave()).resolves.toBe(true);
+        onSave = refuse;
+        await chat.save();
+        await settle();
+        expect(ask).not.toHaveBeenCalled();
+
+        await expect(chat.leave()).resolves.toBe(false);
+        expect(ask).toHaveBeenLastCalledWith({ save: false });
+        toastr.live.splice(0);
+        await expect(chat.leave()).resolves.toBe(false);
+        expect(ask).toHaveBeenCalledTimes(2);
+
+        // The caller that asks itself, and one that leaves nothing.
+        await expect(chat.leave({ asks: false })).resolves.toBe(true);
+        await expect(chat.leave({ staying: true })).resolves.toBe(true);
+        expect(ask).toHaveBeenCalledTimes(2);
+        chat.cleanup();
+    });
+
+    test('saves once more, and asks nothing when that works', async () => {
+        const chat = await openSoloChat();
+        onSave = noAnswer;
+        await chat.save();
+        onSave = () => answer(200, { integrity: 'later' });
+        await expect(chat.leave()).resolves.toBe(true);
+        expect(ask).not.toHaveBeenCalled();
+        expect(toastr.live).toEqual([]);
+        chat.cleanup();
+    });
+
+    test('takes the message about the chat away when the user leaves without it', async () => {
+        const chat = await openSoloChat();
+        onSave = noAnswer;
+        await chat.save();
+        ask.mockResolvedValue('discard');
+        await expect(chat.leave()).resolves.toBe(true);
+        expect(toastr.live).toEqual([]);
+        await expect(chat.leave()).resolves.toBe(true);
+        expect(ask).toHaveBeenCalledTimes(1);
         chat.cleanup();
     });
 });

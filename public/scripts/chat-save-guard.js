@@ -1,3 +1,4 @@
+import { releaseSave } from './csrf-token-refresh.js';
 import { getCommitChatKey } from './generation-commit-plan.js';
 import { t } from './i18n.js';
 import { noteRefusedSave, raiseNotice, withdrawNotice } from './sillybunny-request-errors.js';
@@ -117,6 +118,9 @@ export function enqueueChatSave(queue, runSave, { timeoutMs = CHAT_SAVE_HARD_TIM
 
 const saveNoticeOf = ({ chat, file }) => `chat-save:${getCommitChatKey(chat, file)}`;
 
+/** The chats whose last save failed, also when the user has dismissed the message about it. @type {Set<string>} */
+const unsavedChats = new Set();
+
 /**
  * Tells the user that a chat is not saved, until a save of that chat file works. The newest messages exist only in this page
  * then, so the message stays on screen, and it does not ask for a reload, which would lose them.
@@ -125,6 +129,7 @@ const saveNoticeOf = ({ chat, file }) => `chat-save:${getCommitChatKey(chat, fil
  * @param {boolean} [options.wouldShrink] The server refused the save, because it would have removed most of the chat file.
  */
 export function reportUnsavedChat(target, { wouldShrink = false } = {}) {
+    unsavedChats.add(saveNoticeOf(target));
     raiseNotice(saveNoticeOf(target), {
         type: 'error',
         ...(wouldShrink
@@ -150,12 +155,38 @@ export function reportUnsavedChat(target, { wouldShrink = false } = {}) {
  * @returns {Promise<boolean>} Whether it was the account.
  */
 export async function isChatHeldForSignIn(target, response, request) {
-    const isHeld = await noteRefusedSave(response, request);
+    const isHeld = await noteRefusedSave(response, request, saveNoticeOf(target));
     if (isHeld) {
+        unsavedChats.add(saveNoticeOf(target));
         withdrawNotice(saveNoticeOf(target));
     }
     return isHeld;
 }
 
-/** The chat file holds everything now. @param {SavedChat} target */
-export const reportSavedChat = target => withdrawNotice(saveNoticeOf(target));
+/** The chat file holds everything now, or the user has given up what it lacks. @param {SavedChat} target */
+export function reportSavedChat(target) {
+    unsavedChats.delete(saveNoticeOf(target));
+    withdrawNotice(saveNoticeOf(target));
+    releaseSave(saveNoticeOf(target));
+}
+
+/**
+ * Lets the user leave the open chat. One that only this page holds is saved once more, and when that fails, the user decides: no
+ * later save can reach a chat that is not open.
+ * @param {SavedChat} target
+ * @param {object} options
+ * @param {() => Promise<boolean>} options.save Saves the chat now
+ * @param {boolean} options.asks False when the caller asks itself
+ * @returns {Promise<boolean>} False when the user stays
+ */
+export async function leaveChat(target, { save, asks }) {
+    if (!unsavedChats.has(saveNoticeOf(target)) || await save() || !asks) {
+        return true;
+    }
+    const { askLeaveEditor } = await import('./sillybunny-editor/leave-dialog.js');
+    if (await askLeaveEditor({ save: false }) !== 'discard') {
+        return false;
+    }
+    reportSavedChat(target);
+    return true;
+}
