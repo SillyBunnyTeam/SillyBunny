@@ -5192,6 +5192,8 @@ function syncCharacterShellTabs(activeTab = null) {
             });
             renderSettingsPageHeading(settingsTab);
             void settingsSidebarSearch?.activate(normalizedTab);
+            // An extension can open Characters and then a card. A phone shows that page, and not the list of pages over it.
+            if (isMobileViewport() && !sbSettingsState.mobileContentView) setSettingsMobileContentView(true);
         }
     }
 

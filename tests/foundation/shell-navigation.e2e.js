@@ -161,6 +161,21 @@ test('desktop opening a page does not preselect the mobile content pane', async 
     await expect(settings).not.toHaveClass(/sb-settings-page--content/);
 });
 
+test('a card that code opens in Characters shows its editor on a phone, not the list of pages', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'A desktop shows both.');
+    await bootApp(page, { writes: 'stubbed' });
+    const settings = page.locator('#sb-settings-page');
+    await page.locator('#sb-character-toggle').click();
+    await expect(settings).not.toHaveClass(/sb-settings-page--content/);
+    await page.evaluate(async () => {
+        const app = await import('/script.js');
+        app.setCharacterId(0);
+        app.select_selected_character(0);
+    });
+    await expect(settings).toHaveClass(/sb-settings-page--content/);
+    await expect(page.locator('#sb_character_editor_header')).toBeInViewport();
+});
+
 test('a desktop opens Characters without a named page on its list of characters, as before', async ({ page, isMobile }) => {
     test.skip(isMobile, 'A phone opens the section on its list of pages.');
     await bootApp(page, { writes: 'stubbed' });
