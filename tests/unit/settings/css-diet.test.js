@@ -80,6 +80,7 @@ describe('CSS diet regressions', () => {
     const mobileShellCss = readPublic('css', 'sillybunny-mobile-shell.css');
     const bgGalleryCss = readPublic('css', 'sillybunny-background-gallery.css');
     const wiEditorCss = readPublic('css', 'sillybunny-world-info-editor.css');
+    const editorShellCss = readPublic('css', 'sillybunny-editor-shell.css');
     const streamingDisplayCss = readPublic('css', 'streaming-display.css');
 
     test('removes universal * pointer-events: auto rules and narrows #top-bar to direct children', () => {
@@ -94,12 +95,14 @@ describe('CSS diet regressions', () => {
     test('replaces O(N^2) :has(~ ...) last-visible-row selectors with forward sibling borders', () => {
         expect(stripComments(tabsCss)).not.toMatch(/:has\(\s*~/);
         expect(stripComments(wiEditorCss)).not.toMatch(/:has\(\s*~/);
+        expect(stripComments(editorShellCss)).not.toMatch(/:has\(\s*~/);
 
         expect(tabsCss).toContain('.sb-data-security-group > .ds-pref-group > .ds-row:not([hidden]) ~ .ds-row:not([hidden])');
         expect(tabsCss).toContain('.sb-sampling-control-card:not([hidden]) ~ .sb-sampling-control-card:not([hidden])');
         expect(tabsCss).toContain('.sb-subpage-row:not([hidden]) ~ .sb-subpage-row:not([hidden])');
         expect(wiEditorCss).toContain('.sb-wi-settings-book:not([hidden]) ~ .sb-wi-settings-book:not([hidden])');
-        expect(wiEditorCss).toContain('.sb-wi-property:not([hidden]) ~ .sb-wi-property:not([hidden])');
+        const propertyRow = ':is(.sb-wi-property, .sb-persona-property, .sb-prompt-property):not([hidden])';
+        expect(editorShellCss).toContain(`${propertyRow} ~ ${propertyRow}`);
     });
 
     test('replaces body:has(...) with explicit body classes and drops :root interpolate-size', () => {
