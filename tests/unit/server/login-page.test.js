@@ -100,6 +100,40 @@ describe('the login page', () => {
         expect(document.getElementById('errorMessage').textContent).toBe('Invalid credentials');
     });
 
+    test('reads a new CSRF token before a recovery request, because a sign-in in another tab ended the one the page loaded', async () => {
+        jest.resetModules();
+        jest.spyOn(console, 'log').mockImplementation(() => {});
+        (0, eval)(jquerySource);
+        document.body.innerHTML = extractBodyHtml(html);
+
+        let tokenRequests = 0;
+        const recoverRequests = [];
+        globalThis.fetch = jest.fn(async (url, options = {}) => {
+            if (url === '/csrf-token') {
+                return { ok: true, status: 200, json: async () => ({ token: `csrf-${++tokenRequests}` }) };
+            }
+            if (url === '/api/users/list') {
+                return { ok: true, status: 200, json: async () => ([{ handle: 'alice', name: 'Alice', avatar: '/img/alice.png', password: true }]) };
+            }
+            if (url === '/api/users/recover-step1') {
+                recoverRequests.push(options.headers['X-CSRF-Token']);
+                return { ok: true, status: 200, json: async () => ({}) };
+            }
+            throw new Error(`Unexpected fetch: ${url}`);
+        });
+        await jest.unstable_mockModule(fileURLToPath(new URL('../../../public/scripts/a11y.js', import.meta.url)), () => ({
+            initAccessibility: jest.fn(),
+        }));
+
+        await import('../../../public/scripts/login.js');
+        await flushMicrotasks();
+        document.querySelector('#userList .userSelect').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        document.getElementById('recoverPassword').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await flushMicrotasks();
+
+        expect(recoverRequests).toEqual(['csrf-2']);
+    });
+
     describe('when the art cannot start', () => {
         const artModule = fileURLToPath(new URL('../../../public/scripts/sillybunny-login-art.js', import.meta.url));
 

@@ -61,6 +61,7 @@ async function getUserList() {
  * @returns {Promise<void>}
  */
 async function sendRecoveryPart1(handle) {
+    csrfToken = await getCsrfToken(); // SillyBunny: a sign-in in another tab has ended the token that this page loaded.
     const response = await fetch('/api/users/recover-step1', {
         method: 'POST',
         headers: {
@@ -92,6 +93,7 @@ async function sendRecoveryPart2(handle, code, newPassword) {
         newPassword,
     };
 
+    csrfToken = await getCsrfToken(); // SillyBunny: a sign-in in another tab has ended the token that this page loaded.
     const response = await fetch('/api/users/recover-step2', {
         method: 'POST',
         headers: {

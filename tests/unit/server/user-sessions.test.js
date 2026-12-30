@@ -134,7 +134,7 @@ describe('isSessionExpired', () => {
     });
 });
 
-// SillyBunny: a session gets another CSRF token when its account changes.
+// SillyBunny: setSessionUser drops the CSRF token when the account of the session changes, so the pages of the old account cannot save.
 describe('setSessionUser', () => {
     const user = handle => ({ handle, password: 'hash', salt: 'salt' });
 

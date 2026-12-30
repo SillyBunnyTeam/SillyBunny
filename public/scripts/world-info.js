@@ -1,6 +1,6 @@
 import { Fuse, lodash } from '../lib.js';
 
-import { saveSettings, substituteParams, getRequestHeaders, chat_metadata, this_chid, characters, saveCharacterDebounced, menu_type, eventSource, event_types, getExtensionPromptByName, saveMetadata, getCurrentChatId, extension_prompt_roles, create_save, createOrEditCharacter, name1, getOneCharacter, select_selected_character, getEntitiesList } from '../script.js';
+import { saveSettings, substituteParams, getRequestHeaders, chat_metadata, this_chid, characters, saveCharacterDebounced, menu_type, eventSource, event_types, getExtensionPromptByName, saveMetadata, getCurrentChatId, extension_prompt_roles, create_save, createOrEditCharacter, name1, getOneCharacter, select_selected_character, getEntitiesList, refreshCsrfToken } from '../script.js'; // SillyBunny: a save that another account's sign-in refused fetches the token of this page again.
 import { download, debounce, initScrollHeight, resetScrollHeight, parseJsonFile, extractDataFromPng, getFileBuffer, getCharaFilename, getSortableDelay, escapeRegex, PAGINATION_TEMPLATE, navigation_option, waitUntilCondition, isTrueBoolean, setValueByPath, flashHighlight, select2ModifyOptions, getSelect2OptionId, dynamicSelect2DataViaAjax, highlightRegex, select2ChoiceClickSubscribe, isFalseBoolean, getSanitizedFilename, checkOverwriteExistingData, getStringHash, parseStringArray, cancelDebounce, findChar, onlyUnique, equalsIgnoreCaseAndAccents, uuidv4, normalizeArray, getUniqueName, logSlashCommandWarn, addLongPressEvent, escapeHtml } from './utils.js';
 import { getContext } from './extensions.js';
 import { setNoteWorldInfo, shouldWIAddPrompt } from './authors-note.js'; // SillyBunny: the note is composed from its parts, so a scan adds its entries through setNoteWorldInfo()
@@ -23,6 +23,7 @@ import { getWorldInfoExportText } from './sillybunny-world-info-export.js'; // S
 import { StructuredCloneMap } from './util/StructuredCloneMap.js';
 import { renderTemplateAsync } from './templates.js';
 import { t } from './i18n.js';
+import { fetchWithCsrfRetry } from './csrf-token-refresh.js'; // SillyBunny: a save that another account's sign-in refused tries again with the token of this page.
 // SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
 import { importOrReport } from './deferred-module.js';
 import { accountStorage } from './util/AccountStorage.js';
@@ -5173,11 +5174,12 @@ async function _save(name, data, { snapshot, notify = true } = {}) {
     const save = previousSave.catch(() => undefined).then(async () => {
         let savedName;
         try {
-            const response = await fetch('/api/worldinfo/edit', {
+            // SillyBunny: a save that another account's sign-in refused tries again with the token of this page, so a tab that is back in its account saves again.
+            const response = await fetchWithCsrfRetry('/api/worldinfo/edit', () => ({
                 method: 'POST',
                 headers: getRequestHeaders(),
                 body: JSON.stringify({ name: name, data: data }),
-            });
+            }), { refreshCsrfToken });
             if (!response.ok) {
                 throw new Error(`World Info save failed with status ${response.status}`);
             }
