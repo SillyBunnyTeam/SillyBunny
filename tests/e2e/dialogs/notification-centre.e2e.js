@@ -371,10 +371,13 @@ inEngines(() => {
         await expect(works(page)).toHaveCount(3);
         const place = await boxOf(works(page).nth(0).getByRole('button', { name: 'Stop' }));
         const middle = [place.x + place.width / 2, place.y + place.height / 2];
+        // The rule holds for half a second, which a slow machine lets pass between the two presses.
+        await page.evaluate(() => { const at = performance.now(); performance.now = () => at; });
         await page.mouse.click(...middle);
         await expect(works(page)).toHaveCount(2);
         await page.mouse.click(...middle);
         expect(await pressed(page), 'the next Stop has come under the pointer').toEqual(['Reading']);
+        await page.evaluate(() => { delete performance.now; });
         await expect(async () => {
             await page.mouse.click(...middle);
             expect(await pressed(page), 'and it takes a press a moment later').toEqual(['Reading', 'Writing']);
