@@ -657,12 +657,14 @@ export function repeats(newer, older) {
  * @returns {import('./sillybunny-notification-storage.js').KeptNotification|null} Null for a message that has no place there.
  */
 function describe({ entry, time, seen }) {
-    const { type, about, from, critical, work, isAside, isReplaced, words, texts, kept } = /** @type {any} */ (entry);
+    const { type, about, from, critical, work, isAside, isReplaced, isFromBefore, texts, kept } = /** @type {any} */ (entry);
     if (!kept || work || isAside || isReplaced || isOver(entry) || (entry.state !== MESSAGE.LISTED && entry.routine)) {
         return null;
     }
     const { title, text } = texts();
-    return title || text ? { type, title, text, time, ...kept, ...(seen && { seen }), ...(critical && { critical }), ...(words === null && { hasOwn: true }), ...(about && { about }), ...(from && { from }) } : null;
+    // A caller can add a button to its card after the call.
+    const hasOwn = (isFromBefore ? entry.words : wordsOf(/** @type {any} */ (entry))) === null;
+    return title || text ? { type, title, text, time, ...kept, ...(seen && { seen }), ...(critical && { critical }), ...(hasOwn && { hasOwn }), ...(about && { about }), ...(from && { from }) } : null;
 }
 
 /**
@@ -723,9 +725,9 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, revive, ta
         changed.clear();
     }
 
-    /** @param {NotificationRecord} record */
-    function addInOrder(record) {
-        const place = records.findIndex(({ time }) => time <= record.time);
+    /** @param {NotificationRecord} record @param {{ isLast?: boolean }} [options] `isLast` puts it after the ones of the same moment. */
+    function addInOrder(record, { isLast = false } = {}) {
+        const place = records.findIndex(({ time }) => time < record.time || (time === record.time && !isLast));
         records.splice(place === -1 ? records.length : place, 0, record);
     }
 
@@ -802,7 +804,8 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, revive, ta
          */
         follow(page) {
             const isFirst = !storage.isOpen;
-            storage.open(page);
+            writeChanges();
+            storage.open(page, records);
             if (!isFirst) {
                 return;
             }
@@ -814,7 +817,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, revive, ta
                 if (records.some(({ entry: newer }) => repeats(/** @type {any} */ (newer), /** @type {any} */ (entry)))) {
                     noteChange(record);
                 } else {
-                    addInOrder(record);
+                    addInOrder(record, { isLast: true });
                 }
             }
             announce({ hasLoaded: true });

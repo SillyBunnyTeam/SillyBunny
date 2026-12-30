@@ -5,7 +5,9 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { useToastrHarness } from '../../support/util/toastr-harness.js';
 
-const { followNotificationStore, hasNotice, isWorkHeld, raiseNotice, withdrawNotice } = await import('../../../public/scripts/sillybunny-request-errors.js');
+const loadAction = jest.fn();
+jest.unstable_mockModule('../../../public/scripts/sillybunny-notification-kept.js', () => ({ loadAction }));
+const { followNotificationStore, hasNotice, isWorkHeld, raiseNotice, settleNotices, withdrawNotice, withdrawNotices } = await import('../../../public/scripts/sillybunny-request-errors.js');
 const harness = useToastrHarness();
 const { advance, finishAnimations } = harness;
 let store;
@@ -92,5 +94,73 @@ describe('a notice on the real notification store', () => {
         await finishAnimations();
         expect(hasNotice(stays)).toBe(true);
         expect(cards()).toHaveLength(1);
+    });
+});
+
+describe('a notice from before the last load of the page', () => {
+    const PAGE = { handle: 'robin', run: 'run-1' };
+    const LOST = { type: 'warning', title: 'Reply in “Main” was lost', text: 'The server stopped' };
+    const load = async (...notices) => {
+        store.follow(PAGE);
+        notices.forEach(([key, notice]) => raiseNotice(key, notice));
+        await advance(20000);
+        await finishAnimations();
+        harness.load(PAGE);
+    };
+    const titles = () => store.entries.map(({ entry }) => entry.texts().title);
+
+    test('is known, holds no work of this page, and ends with its state', async () => {
+        await load(['reply:nova', { ...LOST, critical: true }], ['reply:orion', LOST]);
+        expect([hasNotice('reply:nova'), isWorkHeld()]).toEqual([true, false]);
+        withdrawNotice('reply:nova');
+        expect(hasNotice('reply:nova')).toBe(false);
+        expect(titles()).toEqual([LOST.title]);
+        harness.load(PAGE);
+        expect(titles()).toEqual([LOST.title]);
+    });
+
+    test('is known also when the page found it before it followed the list', async () => {
+        await load(['reply:nova', LOST]);
+        followNotificationStore(store);
+        expect(hasNotice('reply:nova')).toBe(true);
+    });
+
+    test('is forgotten when the user dismisses it', async () => {
+        await load(['reply:nova', LOST]);
+        store.entries[0].entry.dismiss();
+        expect(hasNotice('reply:nova')).toBe(false);
+    });
+
+    test('ends when its chat is gone', async () => {
+        const chat = { chat: { avatar: 'nova.png' }, file: 'Main' };
+        await load(['reply:nova', { ...LOST, chat }], ['reply:orion', LOST]);
+        withdrawNotices(({ chat: owner }) => owner?.chat.avatar === 'nova.png');
+        expect([hasNotice('reply:nova'), hasNotice('reply:orion')]).toEqual([false, true]);
+    });
+
+    test('ends when its action says that its state is over, and loads that action only for this', async () => {
+        const action = { name: 'open-conversation', values: { conversation: 'a', chat: 'b' } };
+        let holds = true;
+        loadAction.mockImplementation(async () => ({ holds: () => holds }));
+        await load(['message', { ...LOST, action, onclick: () => {}, holds: () => true }], ['other', { ...LOST, action, onclick: () => {} }]);
+        expect(loadAction).not.toHaveBeenCalled();
+        settleNotices();
+        await new Promise(resolve => process.nextTick(resolve));
+        await harness.flush();
+        expect(loadAction.mock.calls).toEqual([[{ ...action, ends: true }, 'message']]);
+        expect(hasNotice('message')).toBe(true);
+        holds = false;
+        settleNotices();
+        expect([hasNotice('message'), hasNotice('other')]).toEqual([false, true]);
+    });
+
+    test('stays as it is when the state that it is about says the same again, and has no banner', async () => {
+        await load(['extensions', { type: 'warning', title: '2 extensions could not be loaded', text: 'Dice, Timelines' }]);
+        raiseNotice('extensions', { type: 'warning', title: '2 extensions could not be loaded', text: 'Dice, Timelines', isNews: false });
+        expect(harness.toastQueue.getNotificationQueue().shown).toEqual([]);
+        expect(titles()).toEqual(['2 extensions could not be loaded']);
+        raiseNotice('extensions', { type: 'warning', title: '1 extension could not be loaded', text: 'Dice', isNews: false });
+        expect(harness.toastQueue.getNotificationQueue().shown).toHaveLength(1);
+        expect(titles()).toEqual([]);
     });
 });

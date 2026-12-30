@@ -1093,6 +1093,7 @@ function replace(older) {
         return;
     }
     older.isReplaced = true;
+    notificationStore.noteChange(older);
     older.$toast.on('mouseleave focusout', () => setTimeout(dropReplaced));
 }
 

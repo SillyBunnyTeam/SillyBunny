@@ -145,7 +145,9 @@ export function forgetNotificationsOf(handle) {
 export function createNotificationStorage() {
     /** What the keys of this account and this start of the server begin with. Empty until both are known. */
     let base = '';
-    const createKey = () => `${base}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    let count = 0;
+    /** In the order in which they are written, for the entries of one moment. */
+    const createKey = () => `${base}${Date.now().toString(36)}-${String(count += 1).padStart(6, '0')}-${Math.random().toString(36).slice(2, 10)}`;
 
     return {
         get isOpen() {
@@ -154,8 +156,12 @@ export function createNotificationStorage() {
         /**
          * From now on new entries belong to this account and this start of the server.
          * @param {{ handle: string, created?: number, run: string }} page `created` tells an account from a deleted one with the same name.
+         * @param {{ key?: string }[]} [records] The entries that there are. They belong to the start that they came under.
          */
-        open({ handle, created, run }) {
+        open({ handle, created, run }, records = []) {
+            if (base) {
+                records.forEach((record) => { record.key ??= createKey(); });
+            }
             base = `${PREFIX}${encodeURIComponent(run)}:${encodeURIComponent(handle)}@${created ?? ''}:`;
         },
         /**
@@ -176,7 +182,7 @@ export function createNotificationStorage() {
                     storage.removeItem(key);
                 }
             }
-            found.sort((a, b) => b.notification.time - a.notification.time);
+            found.sort((a, b) => b.notification.time - a.notification.time || (a.key < b.key ? 1 : -1));
             const critical = found.filter(({ notification }) => notification.critical).slice(0, MOST_CRITICAL);
             const ordinary = found.filter(({ notification }) => !notification.critical).slice(0, Math.max(1, limit - critical.length));
             const kept = found.filter(entry => critical.includes(entry) || ordinary.includes(entry));

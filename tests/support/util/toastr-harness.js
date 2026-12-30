@@ -45,6 +45,17 @@ export function useToastrHarness() {
             jest.advanceTimersByTime(ms);
             await harness.flush();
         },
+        /**
+         * Another load of the page: what the browser's storage has is all that is left of the messages.
+         * @param {{ handle: string, created?: number, run: string }} page
+         * @param {{ isKilled?: boolean }} [how] The page got no chance to write as it went.
+         */
+        load(page, { isKilled = false } = {}) {
+            if (!isKilled) window.dispatchEvent(new Event('pagehide'));
+            harness.toastQueue.resetToastQueue();
+            document.querySelectorAll('#toast-container, #sb-toast-overlay').forEach(node => node.remove());
+            harness.toastQueue.notificationStore.follow(page);
+        },
         async finishAnimations() {
             harness.animations.filter(animation => !animation.done).forEach(animation => animation.finish());
             await harness.flush();

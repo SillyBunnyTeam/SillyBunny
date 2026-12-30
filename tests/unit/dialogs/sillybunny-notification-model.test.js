@@ -129,6 +129,16 @@ const FOUND = {
     'the row of a task had no place for a button beside its text': [
         { do: 'raise', type: 'info', text: 'other', timeOut: 0, late: 'card', isForeign: true }, { do: 'open' }, { do: 'row', row: 0 },
     ],
+    'a held banner that a newer message replaced came back with the next load': [
+        { do: 'raise', type: 'error', text: 'other', timeOut: 0, about: 'y' }, { do: 'focus', card: 0 }, { do: 'wait', ms: 1000 },
+        { do: 'raise', type: 'error', text: 'other', about: 'y' }, { do: 'wait', ms: 5000 }, { do: 'load' },
+    ],
+    'an entry that got its button after the call gave its place to a message with its words, after a load': [
+        { do: 'raise', type: 'error', text: 'same', blocks: true, late: 'card' }, { do: 'load' }, { do: 'raise', type: 'error', text: 'same', blocks: true },
+    ],
+    'a message that came before another start of the server was kept with the ones after it': [
+        { do: 'raise', type: 'error', text: 'same', control: 'field' }, { do: 'raise', type: 'info', text: 'same', blocks: true }, { do: 'restart' }, { do: 'quiet', on: true }, { do: 'wait', ms: 300 }, { do: 'load' },
+    ],
 };
 
 const observers = trackObservers();
