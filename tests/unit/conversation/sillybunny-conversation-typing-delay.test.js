@@ -31,7 +31,10 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     getTalkativeness: avatar => cards.get(avatar) ?? 0.5,
 }));
 
-const { getConversationActivityContext, getReplyDelayMs, waitForReplyDelay } = await import('../../../public/scripts/sillybunny-conversation/typing.js');
+const syncTyping = jest.fn();
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-running-work.js', () => ({ syncTyping }));
+
+const { getActiveTypingParticipants, getConversationActivityContext, getReplyDelayMs, waitForReplyDelay, withTypingParticipant } = await import('../../../public/scripts/sillybunny-conversation/typing.js');
 const { waitForDelay } = await import('../../../public/scripts/sillybunny-conversation/reply-delay.js');
 
 const HUNDRED = 'x'.repeat(100);
@@ -97,5 +100,49 @@ describe('what a character is doing', () => {
 
         expect(getConversationActivityContext({}, 'worker.png')).toEqual({ status: 'dnd', activity: 'working', source: 'schedule' });
         expect(getConversationActivityContext({}, 'traveller.png')).toEqual({ status: 'idle', activity: 'commuting', source: 'override' });
+    });
+});
+
+describe('who is writing', () => {
+    const MAREN = { avatar: 'maren.png', name: 'Maren' };
+    const ADA = { avatar: 'ada.png', name: 'Ada' };
+    /** A reply that ends when the test says so. */
+    const write = (participant) => {
+        let end;
+        const reply = withTypingParticipant(participant, () => new Promise((resolve) => { end = resolve; }));
+        return async () => {
+            end();
+            await reply;
+        };
+    };
+    const typing = () => getActiveTypingParticipants().map(({ name }) => name).sort();
+    /** The rows of the notification centre, from what each was told last. */
+    const rows = async () => {
+        await new Promise(resolve => setTimeout(resolve));
+        return [...new Map(syncTyping.mock.calls)].filter(([, participant]) => participant).map(([, { name }]) => name).sort();
+    };
+
+    test.each([
+        ['in the order in which they began', [0, 1, 2]],
+        ['the last one first', [2, 1, 0]],
+        ['the other character in between', [0, 2, 1]],
+    ])('is a character until the last of its replies has ended, when they end %s', async (name, order) => {
+        const speakers = [MAREN, MAREN, ADA];
+        const ends = speakers.map(write);
+        expect(typing()).toEqual(['Ada', 'Maren']);
+        const left = new Set([0, 1, 2]);
+        for (const index of order) {
+            await ends[index]();
+            left.delete(index);
+            const names = [...new Set([...left].map(rest => speakers[rest].name))].sort();
+            expect(typing()).toEqual(names);
+            expect(await rows()).toEqual(names);
+        }
+    });
+
+    test('is nobody after a reply that failed', async () => {
+        await expect(withTypingParticipant(MAREN, async () => { throw new Error('offline'); })).rejects.toThrow('offline');
+        expect(typing()).toEqual([]);
+        expect(await rows()).toEqual([]);
     });
 });

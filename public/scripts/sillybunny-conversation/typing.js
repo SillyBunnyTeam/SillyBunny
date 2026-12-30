@@ -57,6 +57,9 @@ export async function waitForReplyDelay(messageText, settings, avatar, { chatId 
     await waitForDelay(delay);
 }
 
+/** How many replies each participant writes now, by conversation and avatar. The same character can write several at once. @type {Map<string, number>} */
+const replyCounts = new Map();
+
 /** The key of a conversation in `activeTypingParticipants`. @returns {string} Empty when there is none. */
 function getTypingKey(anchorAvatar, { chatId, groupId, personaId }) {
     if (!anchorAvatar) {
@@ -98,8 +101,9 @@ export async function withTypingParticipant(participant, task, avatar = getCurre
         participantMap = new Map();
         activeTypingParticipants.set(conversationKey, participantMap);
     }
-    const previousTypingParticipant = participantMap?.get(participantAvatar) || null;
+    const countKey = `${conversationKey}:${participantAvatar}`;
     if (participantMap && participantAvatar) {
+        replyCounts.set(countKey, (replyCounts.get(countKey) ?? 0) + 1);
         participantMap.set(participantAvatar, participant || { avatar: participantAvatar, name: 'Character' });
         syncTypingWork(conversationKey, participantAvatar);
     }
@@ -112,9 +116,11 @@ export async function withTypingParticipant(participant, task, avatar = getCurre
         return await task();
     } finally {
         if (participantMap && participantAvatar) {
-            if (previousTypingParticipant) {
-                participantMap.set(participantAvatar, previousTypingParticipant);
+            const left = replyCounts.get(countKey) - 1;
+            if (left > 0) {
+                replyCounts.set(countKey, left);
             } else {
+                replyCounts.delete(countKey);
                 participantMap.delete(participantAvatar);
             }
             if (!participantMap.size) {
