@@ -6,6 +6,7 @@ This is a small hotfix for v2.0.0. Alongside fixing some major bugs, it synchron
 
 ### Fixed
 
+- **Overwritten or deleted data.** Using two accounts in one browser can no longer mix up their data, and regenerating a lost reply no longer deletes other messages. (#1265)
 - **Chats that wouldn't save.** You should no longer see "Chat integrity check failed" when your antivirus, backup, or file sync software touches a chat file. (#1257)
 - **Mobile on-screen keyboards no longer accidentally cover the message box.** This affected Safari on iOS, and our Android app on tablets. (#1238, #1241)
 - **Importing your data.** You can now import backup ZIPs larger than 500 MB, and folder imports now work in our Android app. (#1250)
