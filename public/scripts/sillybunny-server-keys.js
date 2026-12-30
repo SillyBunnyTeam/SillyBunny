@@ -1,3 +1,4 @@
+import { settingsReady } from '../script.js';
 import { event_types, eventSource } from './events.js';
 import { getContext } from './extensions.js';
 import { custom_endpoint_presets, getEndpointSecretId, isCustomConnectionTransition, oai_settings, selected_custom_endpoint_preset } from './openai.js';
@@ -180,16 +181,17 @@ const hasNoKey = (/** @type {ServerConnection | undefined} */ live, /** @type {{
  * @param {{ key: string, url: string, id: string }} values The stored key, the server, and the ID of the key that was used with it before
  */
 export function createServerKeyAction({ key, url, id }) {
-    const holds = () => hasNoKey(readServers().live, { key, url });
+    const isCurrent = () => hasNoKey(readServers().live, { key, url });
     return {
         async run() {
             // A notice that fades out still takes a click, after the connection went to another server.
-            if (!holds() || !getEntry(key, id)) return;
+            if (!isCurrent() || !getEntry(key, id)) return;
             clearTypedSecret(key);
             await rotateSecret(key, id, { reconnect: false });
             startStatusCheck();
         },
-        holds,
+        // Before the settings are there, no server is.
+        holds: () => !settingsReady || isCurrent(),
     };
 }
 

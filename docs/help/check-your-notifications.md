@@ -2,7 +2,7 @@
 description: Catch up on messages that you missed, see what SillyBunny is working on, and keep pop-ups away
 ---
 
-*Notifications* tell you when something needs your attention, such as a lost reply or a new message from one of your characters. They only stay on your screen for a few seconds, though, and it's easy to miss one when you're in the middle of a story. Don't worry! SillyBunny also keeps them in a list for you. Think of it as your letterbox: your notifications wait there until you have the time to read them.
+*Notifications* tell you when something needs your attention, such as a lost reply or a new message from one of your characters. They only stay on your screen for a few seconds, though, and it's easy to miss one when you're in the middle of a story. Don't worry! SillyBunny also keeps them in a list for you. Think of it as your letterbox: your notifications wait there until you have the time to read them. They're even there after you reload the page or close your browser.
 
 ## Steps
 
@@ -28,7 +28,9 @@ On a phone, you'll find these cards under your notifications instead. The chat's
 
 ## Troubleshooting
 
-- If the list is empty after you reload the page, that's intended. Only a few notifications survive a reload, such as a Roleplay reply that finished after you left its chat.
+- If the list is empty after you restart SillyBunny, that's intended. A reload doesn't touch your notifications, but every restart gives you a fresh list.
+- If you can't find a notification that you saw on another device, look for it there. Each browser keeps its own list, so your phone doesn't show what your computer told you.
+- If a notification has lost its button, you probably reloaded the page in the meantime. Most buttons still work after a reload, but a few of them can't, such as the ones that come from an extension you installed.
 - If an old notification is missing, you probably had more than 50 of them. The list makes room for new ones by dropping the oldest.
 - If you never hear from a conversation, check that you haven't muted it in its **Details**. SillyBunny also stays silent during **Quiet Hours**.
 - If you can't find the title in a narrow window, look for a bell in the same place. It opens the same list.

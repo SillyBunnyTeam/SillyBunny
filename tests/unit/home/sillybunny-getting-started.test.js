@@ -992,7 +992,8 @@ describe('the completion toast', () => {
             const stepToast = showWith(planCompletionToast({ steps, state: stateWith({ done: ['connect'] }), finishedId: 'connect' })).toast.success.mock.calls[0][2];
             const finishedToast = showWith(finishedPlan()).toast.success.mock.calls[0][2];
 
-            expect(finishedToast).toEqual({ ...stepToast, onHidden: expect.any(Function) });
+            expect(stepToast.kept).toEqual({ action: { name: 'open-page', values: { page: 'presets' }, label: 'Show Me' } });
+            expect(finishedToast).toEqual({ ...stepToast, kept: { action: { name: 'open-getting-started', values: {}, label: 'Show Me' } }, onHidden: expect.any(Function) });
         });
 
         test('moves into the top dialog like the toast of a step, and replaces the toast that is on screen', () => {

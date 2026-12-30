@@ -3,7 +3,7 @@ import { t } from '../../i18n.js';
 import { custom_endpoint_presets, getEndpointSecretId, oai_settings, restoreCustomEndpointPresetSelection, selected_custom_endpoint_preset } from '../../openai.js';
 import { findCustomEndpointPresetByName, isSameServer, resolveNamedCustomEndpointProfile } from '../../openai-preset-utils.js';
 import { clearTypedSecret, readSecretState, secret_state } from '../../secrets.js';
-import { withdrawNotice } from '../../sillybunny-request-errors.js';
+import { withdrawNotice, withdrawNotices } from '../../sillybunny-request-errors.js';
 import { SERVER_LIMIT, activate, activateNoKey, confirmServerKey, findRememberedKey, hasStoredKey, isManaged, readServers, rememberServerInUse } from '../../sillybunny-server-keys.js';
 import { accountStorage } from '../../util/AccountStorage.js';
 import { describeAppliedContent } from './profile-dirty-read.js';
@@ -129,7 +129,8 @@ function closeNotice(id) {
     withdrawNotice(aboutOf(id));
 }
 
-const aboutOf = id => `profile-credentials:${id}`;
+const ABOUT = 'profile-credentials:';
+const aboutOf = id => ABOUT + id;
 
 // The notice asks for an Update, which records the choice. A new name or folder is an update too, and leaves it open.
 eventSource.on(event_types.CONNECTION_PROFILE_UPDATED, (/** @type {object} */ before, /** @type {object} */ after) => {
@@ -279,6 +280,8 @@ export function followProfileCredentials() {
          */
         notify(profile) {
             if (appliedId !== profile.id) closeNotice(appliedId);
+            // After a load of the page nobody knows which profile was applied last.
+            withdrawNotices((_notice, key) => key.startsWith(ABOUT) && key !== aboutOf(profile.id));
             appliedId = profile.id;
             showNotice(profile, dropped);
         },

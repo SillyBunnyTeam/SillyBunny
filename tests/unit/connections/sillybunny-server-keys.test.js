@@ -36,6 +36,7 @@ await jest.unstable_mockModule(pub('events.js'), () => ({
     event_types: { SECRET_ROTATED: 'secret_rotated', SECRET_WRITTEN: 'secret_written' },
     eventSource: { on: (name, listener) => listeners.set(name, listener) },
 }));
+await jest.unstable_mockModule('../../../public/script.js', () => ({ settingsReady: true }));
 await jest.unstable_mockModule(pub('extensions.js'), () => ({ getContext: () => ({ mainApi: app.mainApi }) }));
 await jest.unstable_mockModule(pub('openai.js'), () => ({
     custom_endpoint_presets: endpointProfiles,
@@ -191,6 +192,27 @@ describe('the key of a server that replaces another one', () => {
 
         expect(activeId(VLLM)).toBe('empty-2');
         expect(click).not.toHaveBeenCalled();
+    });
+
+    test('comes from the notice after a reload of the page too, for as long as the connection goes to that server without a key', async () => {
+        await connectTo(URL_A);
+        await connectTo(URL_B);
+        const [[{ about, values }]] = notifyNoServerKey.mock.calls;
+        expect([about, values]).toEqual([`server-key:${VLLM}`, { key: VLLM, url: URL_B, id: 'ka' }]);
+        await reload();
+
+        const { run, holds } = serverKeys.createServerKeyAction(values);
+        await connectTo(URL_C);
+        expect(holds()).toBe(false);
+        await run();
+        expect(activeId(VLLM)).toBe('empty-2');
+
+        await connectTo(URL_B);
+        expect(holds()).toBe(true);
+        await run();
+        expect(activeId(VLLM)).toBe('ka');
+        expect(click.mock.calls).toEqual([['#api_button_textgenerationwebui', 'click']]);
+        expect(holds()).toBe(false);
     });
 
     test('is none for another path of the same host, where another server can answer', async () => {

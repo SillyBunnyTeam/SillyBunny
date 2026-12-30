@@ -31,6 +31,7 @@ await jest.unstable_mockModule('../../../public/scripts/events.js', () => ({
     event_types: { CONNECTION_PROFILE_UPDATED: 'connection_profile_updated', SECRET_ROTATED: 'secret_rotated', SECRET_WRITTEN: 'secret_written' },
     eventSource: { on: (name, listener) => listeners.set(name, listener) },
 }));
+await jest.unstable_mockModule('../../../public/script.js', () => ({ settingsReady: true }));
 await jest.unstable_mockModule('../../../public/scripts/extensions.js', () => ({ extension_settings: {}, getContext: () => ({ mainApi: app.mainApi }) }));
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({
@@ -513,6 +514,27 @@ describe('the notice', () => {
         profile['secret-id'] = 'empty';
         updated({}, profile);
         expect(toastr.clear).toHaveBeenCalledTimes(1);
+    });
+
+    test('from before a load of the page goes for the same reasons', async () => {
+        const { followNotificationStore } = await import('../../../public/scripts/sillybunny-request-errors.js');
+        /** An entry that the page found at its start. */
+        const find = (id) => {
+            const entry = { isFromBefore: true, about: `profile-credentials:${id}`, state: 'listed', texts: () => ({ title: id, text: '' }), kept: {}, dismiss: jest.fn(() => { entry.state = 'gone'; }) };
+            return entry;
+        };
+        const entries = ['pa', 'pb', 'pc'].map(id => ({ entry: find(id) }));
+        followNotificationStore({ has: () => true, subscribe: () => {}, entries });
+        const states = () => entries.map(({ entry }) => entry.state);
+        const updated = listeners.get('connection_profile_updated');
+        const before = { id: 'pa', name: 'Server A', 'api-url': URL_A };
+
+        updated(before, { ...before, name: 'New name' });
+        expect(states()).toEqual(['listed', 'listed', 'listed']);
+        updated(before, { ...before, 'secret-id': 'ka' });
+        expect(states()).toEqual(['gone', 'listed', 'listed']);
+        followProfileCredentials().notify({ id: 'pb', name: 'Server B' });
+        expect(states()).toEqual(['gone', 'listed', 'gone']);
     });
 
     test('goes when another profile is applied, and stays when the same one is applied again or another apply fails', async () => {

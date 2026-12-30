@@ -340,6 +340,21 @@ The list under the top bar's title is a surface of its own. What it looks like i
     input, a select, a text area or an editable element stays too, without the option, because a row has no place for a field.
   - `canDismiss: true` gives the card a Dismiss, and its row one beside the buttons of the message. It is for a call whose end
     depends on a user's script. A third-party extension's card has it without the option.
+- **After a load of the page:** `sillybunny-notification-storage.js` keeps the entries in `localStorage`, one key for each:
+  `sb-notification:<start of the server>:<account>:<id>`. The store writes an entry a moment after it changes, and reads all of
+  them at the start, where they are records without a card. `drawKeptCard()` (`sillybunny-notification-kept.js`) makes the cards
+  when the list opens for the first time. The page takes the start of the server from `/version` and from the ping
+  (`followServerRun()` in `csrf-token-refresh.js`); the entries of another start go unread.
+  - The words come back as text, without markup, buttons and fields. The option `kept` of a call says what else there is.
+  - `kept: false` is for a message that means nothing after a load ("keep this page open"), or that comes back by itself.
+  - `kept: { action: { name, values, label } }` names what a press does, in the table `ACTIONS`, with plain values that the table
+    checks. `label` is the text of its button; without it the whole entry is pressed. Let the message before the load and the table run the same function.
+    A message without a name for its action keeps its words only.
+  - `kept: { text }` replaces a text that offers what ends with the page, such as "Click here to undo".
+  - `raiseNotice()` takes `action: { name, values }` beside its button or click, and `kept: false`. A notice from before the load
+    is withdrawn by its key and settled by `holds` of its action, as any other. `isNews: false` leaves one that is there with the
+    same words as it is.
+  - While a temporary chat is open, only a message whose `from` names a conversation or a page is stored.
 - **Not a menu:** it does not use `openPopover()`, because that turns into a bottom sheet in the mobile layout and this
   list stays a panel under the top bar at every width. It is not modal: it has `role="dialog"` without `aria-modal`, and
   the page behind it stays usable.

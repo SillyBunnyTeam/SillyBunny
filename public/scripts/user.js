@@ -433,9 +433,10 @@ async function deleteUser(handle, callback) {
             throw new Error('Failed to delete user');
         }
 
-        forgetNotificationsOf(handle); // SillyBunny: this browser can hold what the account was told.
         toastr.success(t`User deleted successfully`, 'User Deleted');
         callback();
+
+        forgetNotificationsOf(handle); // SillyBunny: this browser can hold what the account was told.
     } catch (error) {
         console.error('Error deleting user:', error);
     }

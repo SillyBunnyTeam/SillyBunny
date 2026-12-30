@@ -1,6 +1,6 @@
 # Toasts and in-app notifications
 
-**Read this when you change:** `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, `public/scripts/sillybunny-toast-notification.js`, `public/scripts/sillybunny-toast-placement.js`, `public/scripts/sillybunny-notification-centre.js`, `public/scripts/sillybunny-server-notifications.js`, `src/sillybunny-notifications.js`, `public/css/sillybunny-notification-centre.css`, `public/css/sillybunny-theme.css` (toast rules), `public/scripts/sillybunny-connection-notices.js`, `public/scripts/sillybunny-prompt-editor.js`, `public/scripts/sillybunny-request-errors.js`, `public/scripts/chats.js`, `public/scripts/sillybunny-conversation/reply-events.js`, `tests/unit/dialogs/toast-sheet-css.test.js`, `tests/unit/dialogs/toast-theme-contrast.test.js`.
+**Read this when you change:** `public/scripts/sillybunny-toast-form.js`, `public/scripts/sillybunny-toast-motion.js`, `public/scripts/sillybunny-toast-notification.js`, `public/scripts/sillybunny-toast-placement.js`, `public/scripts/sillybunny-notification-centre.js`, `public/scripts/sillybunny-notification-storage.js`, `public/scripts/sillybunny-notification-kept.js`, `public/scripts/sillybunny-server-notifications.js`, `src/sillybunny-notifications.js`, `public/css/sillybunny-notification-centre.css`, `public/css/sillybunny-theme.css` (toast rules), `public/scripts/sillybunny-connection-notices.js`, `public/scripts/sillybunny-prompt-editor.js`, `public/scripts/sillybunny-request-errors.js`, `public/scripts/chats.js`, `public/scripts/sillybunny-conversation/reply-events.js`, `tests/unit/dialogs/toast-sheet-css.test.js`, `tests/unit/dialogs/toast-theme-contrast.test.js`.
 
 ## Toast rules keyed on the form marker
 
@@ -103,6 +103,12 @@
 - **Rule:** A message that says what the app will keep or do ("until the chat saves", Restore, Regenerate) holds against every later action of the user: leaving the chat, typing, another save. Each of these asks first, keeps what was promised apart, or ends the message.
 - **Why:** The user relies on the words, and what they name is gone: the unsaved chat with its page, the offered draft under a newer backup.
 - **Guard:** partial: `tests/unit/chat/unsaved-chat-notice.test.js` (`leaving a chat that only this page holds`), `tests/unit/editors/character-editor-draft-persistence.test.js` (`an offer of a stored draft`). A new message has no test.
+
+## What a load of the page leaves of a message
+
+- **Rule:** A call with a button or a click says what a load of the page leaves of it: a name in `ACTIONS` (`sillybunny-notification-kept.js`) with plain values, or `kept: false`. The function behind the name checks its target, and holds while its data has not loaded.
+- **Why:** The words come back alone: "Click here to undo" then offers nothing, and "keep this page open" is wrong.
+- **Guard:** partial: `tests/unit/dialogs/sillybunny-notification-kept.test.js` (`the callers`) reads calls with `onclick` or `button`; no test judges a button in the markup of a message, or its words.
 
 ## A retry that presses a button of the app
 
