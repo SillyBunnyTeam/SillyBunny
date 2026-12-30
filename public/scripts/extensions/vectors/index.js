@@ -242,6 +242,7 @@ async function onVectorizeAllClick() {
         const { key, name } = describeOpenChat();
         const notice = `vectorize:${key}`;
         withdrawNotice(notice); // SillyBunny: a new run replaces the result of the last one.
+        const reportStop = () => raiseNotice(notice, { type: 'warning', title: t`Vectorization of “${name}” stopped`, text: t`Open the chat and run Vectorize All again` });
 
         // Clear all cached summaries to ensure that new ones are created
         // upon request of a full vectorise
@@ -259,7 +260,9 @@ async function onVectorizeAllClick() {
 
         while (!finished) {
             if (is_send_press) {
-                toastr.info(t`Message generation is in progress.`, 'Vectorization aborted');
+                // SillyBunny: a reply that starts during the run stops it, as other causes do.
+                if (elapsedLog.length > 0) reportStop();
+                else toastr.info(t`Message generation is in progress.`, 'Vectorization aborted');
                 throw new Error('Message generation is in progress.');
             }
 
@@ -270,7 +273,7 @@ async function onVectorizeAllClick() {
 
             // SillyBunny: the progress line goes the same way at the end, so a run that stops says so.
             if (remaining === undefined || !isStillOpen()) {
-                raiseNotice(notice, { type: 'warning', title: t`Vectorization of “${name}” stopped`, text: t`Open the chat and run Vectorize All again` });
+                reportStop();
                 throw new Error(remaining === undefined ? 'Another process blocked the vectorization' : 'Chat changed');
             }
 

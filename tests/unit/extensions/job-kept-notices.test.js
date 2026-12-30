@@ -27,7 +27,7 @@ describe('Vectorize All', () => {
     const STOPPED = 'warning | Vectorization of “Chat A” stopped | Open the chat and run Vectorize All again';
 
     /** @param {(number|undefined|null|Promise<number>)[]} steps What each step of the synchronisation answers: what is left, or undefined when it was blocked. */
-    function load(steps, { leave = false, leaveOwner = false, switchOff = false, skipped = [] } = {}) {
+    function load(steps, { leave = false, leaveOwner = false, switchOff = false, skipped = [], reply = null } = {}) {
         let chatId = 'Chat A';
         let owner = 'Nova';
         const settings = { enabled_chats: true };
@@ -40,13 +40,14 @@ describe('Vectorize All', () => {
             describeOpenChat: () => ({ key: `${owner} ${chatId}`, name: chatId }),
             getBatchSize: () => 5,
             getCurrentChatId: () => chatId,
-            is_send_press: false,
+            is_send_press: reply === 'before',
             settings,
             synchronizeChat: async () => {
                 skipped.forEach(hash => skippedHashes.add(hash));
                 chatId = leave ? 'Chat B' : chatId;
                 owner = leaveOwner ? 'Orion' : owner;
                 settings.enabled_chats = !switchOff;
+                context.is_send_press = reply === 'during';
                 return steps.shift();
             },
         });
@@ -64,12 +65,17 @@ describe('Vectorize All', () => {
         expect(openExtensionSettings).toHaveBeenCalledWith('.vectors_settings');
     });
 
-    test.each([['was blocked', [4, undefined], {}], ['lost its chat', [4], { leave: true }], ['lost its chat to one of another character with the same name', [4], { leaveOwner: true }], ['was switched off', [-1], { switchOff: true }]])('that %s says that it stopped, until it is run again', async (name, steps, options) => {
+    test.each([['was blocked', [4, undefined], {}], ['lost its chat', [4], { leave: true }], ['lost its chat to one of another character with the same name', [4], { leaveOwner: true }], ['was switched off', [-1], { switchOff: true }], ['met a reply that started in it', [4, 0], { reply: 'during' }]])('that %s says that it stopped, until it is run again', async (name, steps, options) => {
         await vectorize([...steps], options);
         await vectorize([...steps], options);
         expect(toastr.lines()).toEqual([STOPPED]);
         await vectorize([-1]);
         expect(toastr.lines()).toEqual([DONE]);
+    });
+
+    test('that was pressed during a reply starts nothing and says why', async () => {
+        await vectorize([4], { reply: 'before' });
+        expect(toastr.lines()).toEqual(['info | Vectorization aborted | Message generation is in progress.']);
     });
 
     test.each([['to its end', [5, 0], [0, 0.5, 1]], ['until it was blocked', [5, undefined], [0, 0.5]]])('runs %s as work that says how far it is', async (_name, steps, shares) => {

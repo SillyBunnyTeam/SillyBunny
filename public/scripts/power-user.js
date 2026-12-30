@@ -5128,7 +5128,8 @@ jQuery(async () => {
                 t`Click here to reload.`,
                 t`Toggling the Experimental Macro Engine requires a reload.`,
                 {
-                    onclick: () => window.location.reload(),
+                    // SillyBunny: the message can stand in the notification centre for hours, so it asks about work that is not saved.
+                    onclick: async () => void (await import('./sillybunny-safe-reload.js')).reloadSafely(),
                     timeOut: 10000,
                     preventDuplicates: true,
                     about: 'page-reload', // SillyBunny: one entry in the notification centre
