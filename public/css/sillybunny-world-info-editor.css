@@ -556,42 +556,8 @@ body.reduced-motion #WorldInfo .sb-wi-editor .menu_button:not(.sb-header-icon-bu
 }
 
 .sb-wi-property-popover {
-    position: fixed;
-    z-index: calc(var(--sb-z-modal) + 1);
-    max-height: min(440px, calc(100dvh - 16px));
-    overflow: auto;
-    padding: 4px;
-    border: 0;
-    border-radius: var(--sb-radius-overlay);
-    background: var(--sb-layer-popover);
     color: var(--SmartThemeBodyColor);
     font-family: var(--mainFontFamily);
-    box-shadow: var(--sb-shadow-popover);
-    transform-origin: top left;
-}
-
-.sb-wi-property-option {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 40px;
-    padding: 6px 9px;
-    border-radius: var(--sb-radius-control);
-    cursor: pointer;
-}
-
-.sb-wi-property-option > i {
-    width: 16px;
-    visibility: hidden;
-}
-
-.sb-wi-property-option[aria-selected='true'] > i {
-    visibility: visible;
-    color: var(--sb-accent);
-}
-
-.sb-wi-property-option.is-active {
-    background: var(--sb-flat-selected-bg);
 }
 
 :is(.sb-wi-property-sheet, .sb-wi-sheet-backdrop)[hidden] {
@@ -617,8 +583,7 @@ body.reduced-motion #WorldInfo .sb-wi-editor .menu_button:not(.sb-header-icon-bu
 
 @media (pointer: coarse) {
     #sb-settings-page .sb-wi-entry :is(.sb-wi-dropdown, .sb-wi-entry-expand, .sb-wi-property input),
-    :is(.sb-wi-property-sheet, .sb-dialog.sb-world-info-properties-dialog) :is(.menu_button, .sb-wi-property input),
-    .sb-wi-property-option {
+    :is(.sb-wi-property-sheet, .sb-dialog.sb-world-info-properties-dialog) :is(.menu_button, .sb-wi-property input) {
         min-height: 44px;
     }
 

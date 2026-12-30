@@ -13,7 +13,7 @@ import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-editor-shell.css?v=43131a02a4', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=ef34ad8f25', id: 'deferred-editor-shell-css' },
     { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-tag-manager.css?v=ecb20f3d9e', id: 'deferred-tag-manager-css' },
 ];

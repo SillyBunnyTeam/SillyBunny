@@ -194,42 +194,8 @@
 }
 
 .sb-persona-property-popover {
-    position: fixed;
-    z-index: calc(var(--sb-z-modal) + 1);
-    max-height: min(440px, calc(100dvh - 16px));
-    overflow: auto;
-    padding: 4px;
-    border: 0;
-    border-radius: var(--sb-radius-overlay);
-    background: var(--sb-layer-popover);
     color: var(--sb-shell-text);
     font-family: inherit;
-    box-shadow: var(--sb-shadow-popover);
-    transform-origin: top left;
-}
-
-.sb-persona-property-option {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 40px;
-    padding: 6px 9px;
-    border-radius: var(--sb-radius-control);
-    cursor: pointer;
-}
-
-.sb-persona-property-option > i {
-    width: 16px;
-    visibility: hidden;
-}
-
-.sb-persona-property-option[aria-selected='true'] > i {
-    visibility: visible;
-    color: var(--sb-accent);
-}
-
-.sb-persona-property-option.is-active {
-    background: var(--sb-flat-selected-bg);
 }
 
 :is(.sb-persona-property-sheet, .sb-persona-sheet-backdrop)[hidden],
@@ -494,8 +460,7 @@
 @media (pointer: coarse) {
     #sb-settings-page .sb-persona-entry :is(.menu_button, input:not(.sb-switch), textarea:not(.ds-row-textarea__input)),
     #sb-settings-page .sb-persona-entry .ds-row-entry:not(.ds-row-entry--floating) input,
-    :is(.sb-persona-property-sheet, .sb-dialog.sb-persona-properties-dialog) :is(.menu_button, .sb-persona-property input),
-    .sb-persona-property-option {
+    :is(.sb-persona-property-sheet, .sb-dialog.sb-persona-properties-dialog) :is(.menu_button, .sb-persona-property input) {
         min-height: 44px;
     }
 

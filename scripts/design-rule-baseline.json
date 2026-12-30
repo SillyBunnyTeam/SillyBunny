@@ -41,7 +41,7 @@
         "public/css/sillybunny-editor-shell.css": {
             "radius-literal": 2,
             "important": 10,
-            "spacing-off-scale": 23,
+            "spacing-off-scale": 25,
             "spacing-off-scale-fallback": 1
         },
         "public/css/sillybunny-entity-list.css": {
@@ -87,7 +87,7 @@
         "public/css/sillybunny-persona-detail.css": {
             "radius-literal": 3,
             "important": 4,
-            "spacing-off-scale": 15
+            "spacing-off-scale": 13
         },
         "public/css/sillybunny-persona-editor.css": {
             "important": 1
@@ -357,7 +357,7 @@
         },
         "public/css/sillybunny-world-info-editor.css": {
             "important": 13,
-            "spacing-off-scale": 20
+            "spacing-off-scale": 18
         },
         "public/scripts/extensions/guided-generations/style.css": {
             "important": 11,

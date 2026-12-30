@@ -1093,6 +1093,50 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
     transition: none;
 }
 
+.sb-wi-property-popover,
+.sb-persona-property-popover {
+    position: fixed;
+    z-index: calc(var(--sb-z-modal) + 1);
+    max-height: min(440px, calc(100dvh - 16px));
+    overflow: auto;
+    padding: 4px;
+    border: 0;
+    border-radius: var(--sb-radius-overlay);
+    background: var(--sb-layer-popover);
+    box-shadow: var(--sb-shadow-popover);
+    transform-origin: top left;
+}
+
+:is(.sb-wi-property-option, .sb-persona-property-option) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 6px 9px;
+    border-radius: var(--sb-radius-control);
+    cursor: pointer;
+}
+
+:is(.sb-wi-property-option, .sb-persona-property-option) > i {
+    width: 16px;
+    visibility: hidden;
+}
+
+:is(.sb-wi-property-option, .sb-persona-property-option)[aria-selected='true'] > i {
+    visibility: visible;
+    color: var(--sb-accent);
+}
+
+:is(.sb-wi-property-option, .sb-persona-property-option).is-active {
+    background: var(--sb-flat-selected-bg);
+}
+
+@media (pointer: coarse) {
+    :is(.sb-wi-property-option, .sb-persona-property-option) {
+        min-height: 44px;
+    }
+}
+
 /* --- Searchable picker (picker.js) and selection mode (selection-mode.js) --- */
 
 .sb-action-popover.sb-picker {
