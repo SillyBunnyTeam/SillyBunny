@@ -63,6 +63,7 @@ await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => (
     groups: [],
     openGroupById: jest.fn(),
     openGroupChat: jest.fn(),
+    findGroupSpeakers: avatars => avatars,
     resumeGroupRound: jest.fn(async () => {}),
     selected_group: null,
 }));
@@ -145,7 +146,7 @@ globalThis.document = {
     getElementById: (id) => (id === 'curEditTextarea' ? dom.editor : null),
 };
 globalThis.EventSource = FakeEventSource;
-const toast = { append: () => toast, text: () => toast, on: () => toast };
+const toast = { append: () => toast, text: () => toast, on: (_event, listener) => { toast.press = () => listener({ stopPropagation() {} }); return toast; } };
 globalThis.$ = () => toast;
 globalThis.toastr = { info: jest.fn(() => ({})), warning: jest.fn(() => ({})), error: jest.fn(() => ({})), clear: jest.fn() };
 globalThis.fetch = jest.fn(async () => new Response(null, { status: 204 }));
@@ -253,6 +254,19 @@ describe('server-generations event stream', () => {
         await settle();
         expect(script.reloadCurrentChat).toHaveBeenCalledTimes(1);
         expect(acknowledged()).toEqual([id]);
+    });
+
+    test('stops the reply that is being written now, also when another one was first', async () => {
+        const reply = (id, state) => ({ id, state, page: 'another-page' });
+        FakeEventSource.open[0].push([reply('first', 'running')]);
+        await settle();
+        FakeEventSource.open[0].push([reply('first', 'running'), reply('second', 'running')]);
+        FakeEventSource.open[0].push([reply('second', 'running')]);
+        await settle();
+        globalThis.fetch.mockClear();
+        toast.press();
+        const cancelled = globalThis.fetch.mock.calls.filter(([url]) => String(url).includes('cancel')).map(([, { body }]) => JSON.parse(body).id);
+        expect(cancelled).toEqual(['second']);
     });
 
     test('reloads the chat this page reads its own reply from once the server kept that reply', async () => {

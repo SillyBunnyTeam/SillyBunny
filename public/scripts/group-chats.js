@@ -750,6 +750,15 @@ export function getGroupRoundRemaining() {
 }
 
 /**
+ * SillyBunny: the members of the open group, of the ones given, who can speak: still in it, not muted, and with a card.
+ * @param {string[]} avatars
+ */
+export function findGroupSpeakers(avatars) {
+    const enabledMembers = getGroupEnabledMembers(groups.find(x => x.id === selected_group));
+    return avatars.filter(avatar => enabledMembers.includes(avatar) && getCharacterIdByAvatar(avatar) !== -1);
+}
+
+/**
  * Lets the members left in a round that was cut short take their turns, in order. Members no longer
  * in the group, or muted, are skipped.
  * @param {string[]} avatars Members still to speak
@@ -760,11 +769,7 @@ export async function resumeGroupRound(avatars) {
     if (!group || is_group_generating) {
         return;
     }
-    const enabledMembers = getGroupEnabledMembers(group);
-    const chids = avatars
-        .filter(avatar => enabledMembers.includes(avatar))
-        .map(avatar => getCharacterIdByAvatar(avatar))
-        .filter(chid => chid !== -1);
+    const chids = findGroupSpeakers(avatars).map(avatar => getCharacterIdByAvatar(avatar));
     if (!chids.length) {
         return;
     }
@@ -4012,7 +4017,7 @@ export async function openGroupById(groupId, { switchMenu = true, onAccepted } =
     if (selected_group === groupId) {
         // SillyBunny: opt-in acceptance preserves save-before-dismissal order.
         if (onAccepted) {
-            if (!await flushPendingChatSavesForNavigation()) return false;
+            if (!await flushPendingChatSavesForNavigation({ staying: true })) return false;
             if (isOpenOutdated()) return false;
             onAccepted();
         }

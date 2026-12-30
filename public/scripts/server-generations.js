@@ -39,7 +39,7 @@ import {
     updateMessageTokenAccounting,
 } from '../script.js';
 import { SWIPE_DIRECTION } from './constants.js';
-import { getGroupRoundRemaining, group_generation_id, groups, openGroupById, openGroupChat, resumeGroupRound, selected_group } from './group-chats.js';
+import { findGroupSpeakers, getGroupRoundRemaining, group_generation_id, groups, openGroupById, openGroupChat, resumeGroupRound, selected_group } from './group-chats.js';
 import { getKnownChatName } from './chat-label.js';
 import { getPageHandle } from './csrf-token-refresh.js';
 import { GENERATION_COMMIT_PLAN_VERSION, GENERATION_PLACEHOLDER_KEY, getMessageIdentity, hashCommitText } from './generation-commit-plan.js';
@@ -82,6 +82,8 @@ const pendingReloadIds = new Set();
 const reloadedIds = new Set();
 /** @type {JQuery<HTMLElement>|null} */
 let runningToast = null;
+/** The replies that it stands for now, which change while it is there. @type {string[]} */
+let runningIds = [];
 /** Ids of server-written replies already present in the loaded chat. */
 const loadedCommitIds = new Set();
 /** Ids whose outcome this page already showed; the server can repeat them until the acknowledgement lands. */
@@ -276,6 +278,7 @@ function clearRunningToast() {
  * @param {string[]} ids Running generations
  */
 function showRunningToast(ids) {
+    runningIds = ids;
     if (runningToast) {
         return;
     }
@@ -283,7 +286,7 @@ function showRunningToast(ids) {
         .append($('<div></div>').text(t`A reply for this chat is still being written. It will appear here when it is done.`))
         .append($('<a href="javascript:void(0)"></a>').text(t`Stop and keep what is written`).on('click', (event) => {
             event.stopPropagation();
-            for (const id of ids) {
+            for (const id of runningIds) {
                 post(CANCEL_URL, { id, commitPartial: true }).catch(() => undefined);
             }
         }));
@@ -318,9 +321,10 @@ function getLostReplyRetry(item) {
             return null;
         }
         if (selected_group) {
-            const speakers = [item.member, ...(Array.isArray(item.round) ? item.round : [])];
-            return item.member ? async () => {
-                if (isUnfinishedReply) {
+            const speakers = findGroupSpeakers([item.member, ...(Array.isArray(item.round) ? item.round : [])]);
+            return item.member && speakers.length > 0 ? async () => {
+                // The rest of the round can go on without a member who was muted, whose part then stays.
+                if (isUnfinishedReply && speakers[0] === item.member) {
                     await deleteLastMessage();
                 }
                 return resumeGroupRound(speakers);

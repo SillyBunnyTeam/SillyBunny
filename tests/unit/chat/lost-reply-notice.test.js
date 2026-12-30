@@ -19,6 +19,8 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
  * @param {{ group?: string|null, online?: string }} options A module mock copies its exports once, so these are fixed for each app.
  */
 async function startApp({ group = null, online = 'Valid' } = {}) {
+    /** The members of the group who can speak. */
+    const speakers = new Set(['Nova.png', 'Kit.png']);
     jest.resetModules();
     const files = {
         [UNNAMED]: [message('You', 'Hi')],
@@ -43,7 +45,7 @@ async function startApp({ group = null, online = 'Valid' } = {}) {
         characters,
         chat,
         cleanUpMessage: ({ getMessage }) => getMessage,
-        deleteLastMessage: jest.fn(),
+        deleteLastMessage: (...options) => deleteLastMessage(...options),
         event_types: new Proxy({}, { get: (_target, name) => String(name) }),
         eventSource: { on: (name, listener) => events.on(name, listener), once: (name, listener) => events.once(name, listener), emit: async () => {} },
         Generate,
@@ -68,13 +70,16 @@ async function startApp({ group = null, online = 'Valid' } = {}) {
         updateMessageBlock: jest.fn(),
         updateMessageTokenAccounting: jest.fn(),
     }));
+    const resumeGroupRound = jest.fn(async () => {});
+    const deleteLastMessage = jest.fn();
     await jest.unstable_mockModule(`${scripts}/group-chats.js`, () => ({
+        findGroupSpeakers: avatars => avatars.filter(avatar => speakers.has(avatar)),
         getGroupRoundRemaining: () => [],
         group_generation_id: null,
         groups,
         openGroupById: async () => true,
         openGroupChat: (_id, file) => open(file),
-        resumeGroupRound: jest.fn(async () => {}),
+        resumeGroupRound,
         selected_group: group,
     }));
     const notifyNotConnected = jest.fn();
@@ -114,12 +119,15 @@ async function startApp({ group = null, online = 'Valid' } = {}) {
 
     return {
         app,
+        deleteLastMessage,
         describeOpenChat,
         Generate,
         hasNotice,
         notifyNotConnected,
         openRoleplayChat,
         reportClosedEdit,
+        resumeGroupRound,
+        speakers,
         toastr,
         open,
         emit: async (name, ...details) => {
@@ -303,6 +311,51 @@ test('chats that the user has not named share the name of their character, and e
     const crew = await startApp({ group: 'group' });
     await crew.open('Chat A');
     expect(new Set([first.key, named.key, crew.describeOpenChat().key]).size).toBe(3);
+});
+
+describe('an unfinished reply of a group that a restart lost', () => {
+    const STARTED = 'noon';
+    async function loseInGroup({ round = [], muted = [] } = {}) {
+        const run = await startApp({ group: 'group' });
+        run.app.files['Chat A'].push({ ...message('Nova', 'Half of an answer'), extra: { server_generation_placeholder: STARTED } });
+        muted.forEach(avatar => run.speakers.delete(avatar));
+        await run.open('Chat A');
+        await run.lose({ kind: 'append', index: 3, anchor: 'what came before', started: STARTED, member: 'Nova.png', round });
+        return run;
+    }
+
+    test('makes room for the new one only when its member can still speak', async () => {
+        const run = await loseInGroup({ round: ['Kit.png'] });
+        await run.press();
+        expect(run.deleteLastMessage).toHaveBeenCalledTimes(1);
+        expect(run.resumeGroupRound).toHaveBeenCalledWith(['Nova.png', 'Kit.png']);
+    });
+
+    test('stays, with its notice, when its member was muted since and nobody else is left to speak', async () => {
+        const run = await loseInGroup();
+        run.speakers.clear();
+        await run.press();
+        expect(run.deleteLastMessage).not.toHaveBeenCalled();
+        expect(run.resumeGroupRound).not.toHaveBeenCalled();
+        expect(run.toastr.lines()).toEqual([LOST('Chat A')]);
+
+        run.speakers.add('Nova.png');
+        await run.press();
+        expect(run.resumeGroupRound).toHaveBeenCalledWith(['Nova.png']);
+    });
+
+    test('stays while the rest of its round goes on without its member', async () => {
+        const run = await loseInGroup({ round: ['Kit.png'], muted: ['Nova.png'] });
+        await run.press();
+        expect(run.deleteLastMessage).not.toHaveBeenCalled();
+        expect(run.resumeGroupRound).toHaveBeenCalledWith(['Kit.png']);
+    });
+
+    test('has no button when nobody can speak', async () => {
+        const { toastr } = await loseInGroup({ muted: ['Nova.png'] });
+        expect(toastr.lines()).toEqual([LOST('Chat A')]);
+        expect(typeof toastr.live[0].message).toBe('string');
+    });
 });
 
 describe('the notice of a message edit that was closed', () => {
