@@ -33,6 +33,7 @@ import { macros, MacroCategory } from '../../macros/macro-system.js';
 import { countWebLlmTokens, generateWebLlmChatPrompt, getWebLlmContextSize, isWebLlmSupported } from '../shared.js';
 import { commonEnumProviders } from '../../slash-commands/SlashCommandCommonEnumsProvider.js';
 import { removeReasoningFromString } from '../../reasoning.js';
+import { isStopError } from '../../util/abort-error.js'; // SillyBunny: a summary that the user stopped is no failure.
 import { MacrosParser } from '/scripts/macros.js';
 import { adoptSummarizeSettings } from '../../sillybunny-editor/adapters/utility-dialogs.js'; // SillyBunny: the summary box, the prompt builder and the injection position are shared rows.
 export { MODULE_NAME };
@@ -501,7 +502,7 @@ async function onChatEvent() {
         .then(summary => summary && noteAutomaticSummary(key, name, true))
         .catch((error) => {
             console.error(error);
-            if (error?.name !== 'AbortError') noteAutomaticSummary(key, name, false);
+            if (!isStopError(error)) noteAutomaticSummary(key, name, false);
         })
         .finally(() => {
             lastMessageId = context.chat?.length ?? null;
@@ -541,7 +542,7 @@ async function forceSummarizeChat(quiet) {
     } catch (error) {
         console.error('Failed to summarize chat', error);
         // A quiet command tells its script alone.
-        if (!quiet && error?.name !== 'AbortError') raiseNotice(summaryNoticeOf(key), {
+        if (!quiet && !isStopError(error)) raiseNotice(summaryNoticeOf(key), {
             type: 'error',
             title: t`Your chat could not be summarized`,
             text: t`Check the connection, then summarize “${name}” again`,
@@ -554,7 +555,9 @@ async function forceSummarizeChat(quiet) {
     }
 
     if (!value) {
-        return ''; // SillyBunny: there was nothing to summarize.
+        // SillyBunny: nothing was done, such as during a reply or without a prompt. After null the user knows why.
+        if (value === undefined && !quiet) raiseNotice(summaryNoticeOf(key), { type: 'error', title: t`Your chat could not be summarized`, text: '', chat });
+        return '';
     }
 
     noteAutomaticSummary(key, name, true);
@@ -721,14 +724,13 @@ async function summarizeChatWebLLM(context, force) {
         inApiCall = true;
         const summary = await generateWebLlmChatPrompt(messages, params);
 
-        if (!summary) {
-            throw new EmptySummaryError('Empty summary received'); // SillyBunny: the callers tell a failure from a skip.
-        }
-
         // something changed during summarization request
         if (isContextChanged(context)) {
-            if (force) throw new EmptySummaryError('The chat changed during the summary'); // SillyBunny: the user waits for this one.
-            return;
+            return null; // SillyBunny: the user has left the chat, which is no failure.
+        }
+
+        if (!summary) {
+            throw new EmptySummaryError('Empty summary received'); // SillyBunny: the callers tell a failure from a skip.
         }
 
         setMemoryContext(summary, true, lastUsedIndex);
@@ -748,6 +750,9 @@ async function summarizeChatMain(context, force, skipWIAN) {
     console.log('sending summary prompt');
     let summary = '';
     let index = null;
+    // SillyBunny: a Stop before the request goes out ends in an empty summary and in no error.
+    let wasStopped = false;
+    const noteStop = () => { wasStopped = true; };
 
     if (prompt_builders.DEFAULT === extension_settings.memory.prompt_builder) {
         try {
@@ -758,9 +763,11 @@ async function summarizeChatMain(context, force, skipWIAN) {
                 skipWIAN: skipWIAN,
                 responseLength: extension_settings.memory.overrideResponseLength,
             };
+            eventSource.on(event_types.GENERATION_STOPPED, noteStop); // SillyBunny: as above, until the request ends.
             summary = await generateQuietPrompt(params);
         } finally {
             inApiCall = false;
+            eventSource.removeListener(event_types.GENERATION_STOPPED, noteStop);
         }
     }
 
@@ -799,13 +806,12 @@ async function summarizeChatMain(context, force, skipWIAN) {
         }
     }
 
-    if (!summary) {
-        throw new EmptySummaryError('Empty summary received'); // SillyBunny: the callers tell a failure from a skip.
+    if (isContextChanged(context) || wasStopped) {
+        return null; // SillyBunny: the user has left the chat or pressed Stop before the request, which is no failure.
     }
 
-    if (isContextChanged(context)) {
-        if (force) throw new EmptySummaryError('The chat changed during the summary'); // SillyBunny: the user waits for this one.
-        return;
+    if (!summary) {
+        throw new EmptySummaryError('Empty summary received'); // SillyBunny: the callers tell a failure from a skip.
     }
 
     setMemoryContext(summary, true, index);

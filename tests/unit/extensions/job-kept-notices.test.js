@@ -6,6 +6,7 @@ import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { loadDeclarations } from '../../support/util/load-declarations.js';
 import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 import { noteAutomaticSummary, raiseNotice, summaryNoticeOf, withdrawNotice } from '../../../public/scripts/sillybunny-request-errors.js';
+import { isAbortLikeError, isStopError } from '../../../public/scripts/util/abort-error.js';
 
 const { t } = createI18nMock();
 const openExtensionSettings = jest.fn();
@@ -110,6 +111,7 @@ describe('Summarize', () => {
             extension_settings: { memory: { source: 'main' } },
             getContext: () => ({}),
             isExtensionActive: true,
+            isStopError,
             jQuery: () => 'none',
             summarizeChatMain,
             summary_sources: { extras: 'extras', main: 'main' },
@@ -130,12 +132,91 @@ describe('Summarize', () => {
 
     test.each([
         ['had nothing to summarize', async () => null, false],
-        ['was stopped by the user', async () => { throw new DOMException('Stopped', 'AbortError'); }, false],
+        ['was stopped by the user', async () => { throw 'Clicked stop button'; }, false],
         ['ran quietly', async () => 'A summary', true],
         ['ran quietly and failed, which its script hears', async () => { throw new Error('offline'); }, true],
     ])('that %s shows nothing', async (name, summarize, quiet) => {
         await load(summarize)(quiet).catch(() => {});
         expect(toastr.live).toEqual([]);
+    });
+
+    test('that did nothing says so by its title alone when the user asked for it, until a summary works', async () => {
+        await expect(load(async () => undefined)(false)).resolves.toBe('');
+        expect(toastr.lines()).toEqual(['error | Your chat could not be summarized | ']);
+        await load(async () => 'A summary')(false);
+        expect(toastr.lines()).toEqual(['success |  | Your chat summary was updated']);
+        toastr.live.splice(0);
+        await load(async () => undefined)(true);
+        expect(toastr.live).toEqual([]);
+    });
+
+    describe('that has a request', () => {
+        /** The extension from the button or a new message down to the request, whose answer the test gives. */
+        function loadExtension(request) {
+            const app = { chat: [{ mes: 'Hello' }], chatId: 'Chat A' };
+            const listeners = new Map();
+            const context = vm.createContext({
+                ...shared(),
+                describeOpenChat: () => ({ key: app.chatId, name: app.chatId }),
+                eventSource: { on: (event, listener) => listeners.set(event, listener), removeListener: event => listeners.delete(event) },
+                event_types: { GENERATION_STOPPED: 'stopped' },
+                extension_settings: { memory: { source: 'main', prompt_builder: 0 } },
+                generateQuietPrompt: () => request({ app, stop: () => listeners.get('stopped')() }),
+                getContext: () => ({ chat: app.chat, chatId: app.chatId }),
+                getLatestMemoryFromChat: () => '',
+                getStringHash: text => text,
+                getSummaryPromptForNow: async () => 'Summarize',
+                inApiCall: false,
+                isExtensionActive: true,
+                isStopError,
+                jQuery: () => 'none',
+                lastMessageHash: null,
+                lastMessageId: null,
+                prompt_builders: { DEFAULT: 0, RAW_BLOCKING: 1, RAW_NON_BLOCKING: 2 },
+                setMemoryContext: jest.fn(),
+                streamingProcessor: null,
+                summary_sources: { extras: 'extras', main: 'main', webllm: 'webllm' },
+            });
+            loadDeclarations(context, 'scripts/extensions/memory/index.js', ['EmptySummaryError', 'forceSummarizeChat', 'isContextChanged', 'onChatEvent', 'summarizeChat', 'summarizeChatMain']);
+            return {
+                press: () => context.forceSummarizeChat(false).catch(() => {}),
+                async receive() {
+                    app.chat.push({ mes: `Message ${app.chat.length}` });
+                    await context.onChatEvent();
+                    await new Promise(resolve => setTimeout(resolve));
+                },
+            };
+        }
+
+        test.each([
+            ['Stop during it', () => { throw 'Clicked stop button'; }],
+            ['Stop before it goes out', ({ stop }) => { stop(); }],
+            ['another chat', ({ app }) => { app.chatId = 'Chat B'; app.chat = []; return 'A summary'; }],
+            ['another chat, which ends the request', ({ app }) => { app.chatId = 'Chat B'; app.chat = []; }],
+        ])('is no failure when it ends by %s, for the button and for the summaries that run by themselves', async (name, end) => {
+            await loadExtension(async answer => end(answer)).press();
+            const { receive } = loadExtension(async answer => end(answer));
+            for (let count = 0; count < 3; count++) await receive();
+            expect(toastr.live).toEqual([]);
+        });
+
+        test('and fails is a failure, also when the text of its error has the word "aborted"', async () => {
+            const fail = async () => { throw new Error('The operation was aborted due to timeout'); };
+            await loadExtension(fail).press();
+            expect(toastr.lines()).toEqual([FAILED]);
+            const { receive } = loadExtension(fail);
+            await receive();
+            await receive();
+            expect(toastr.lines()).toEqual(['warning | Your chat could not be summarized | The last 2 automatic summaries for “Chat A” failed']);
+            noteAutomaticSummary('Chat A', 'Chat A', true);
+        });
+    });
+
+    test('a request that the user stopped is known by the reason that the app gives, for each kind of request', () => {
+        const reasons = ['Clicked stop button', new Error('Cancelled by stop event'), new DOMException('Left', 'AbortError')];
+        expect(reasons.map(reason => [isStopError(reason), isAbortLikeError(reason)])).toEqual(reasons.map(() => [true, true]));
+        const failures = [new Error('Request aborted by the provider'), new Error('offline'), undefined];
+        expect(failures.map(isStopError)).toEqual([false, false, false]);
     });
 
     test('that runs by itself is reported from the second failure in a row on, for its own chat', () => {
