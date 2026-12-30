@@ -356,7 +356,7 @@
             "spacing-off-scale": 24
         },
         "public/css/sillybunny-world-info-editor.css": {
-            "important": 13,
+            "important": 12,
             "spacing-off-scale": 14
         },
         "public/scripts/extensions/guided-generations/style.css": {

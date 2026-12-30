@@ -245,7 +245,7 @@
 .sb-wi-editor .sb-wi-row-menu:active,
 #WorldInfo .sb-wi-editor .menu_button:where(:not(.sb-header-icon-button):not(.sb-status-page__action):not(.menu_button_primary):not(:disabled)):active,
 #sb-settings-page .sb-wi-entry :is(.editor_maximize[data-for], .sb-wi-entry-banner .menu_button, .sb-wi-detail-header .menu_button):not(:disabled):active,
-:is(.sb-wi-property-sheet, .sb-dialog.sb-world-info-properties-dialog) .menu_button:not(.sb-wi-dropdown):not(:disabled):active {
+.sb-dialog.sb-world-info-properties-dialog .menu_button:not(.sb-wi-dropdown):not(:disabled):active {
     background: var(--sb-flat-active-bg);
 }
 
@@ -414,7 +414,7 @@ body.reduced-motion #WorldInfo .sb-wi-editor .menu_button:not(.sb-header-icon-bu
 
 #sb-settings-page .sb-wi-entry .editor_maximize[data-for],
 #sb-settings-page .sb-wi-entry .sb-wi-dropdown,
-:is(.sb-wi-property-sheet, .sb-dialog.sb-world-info-properties-dialog) .menu_button {
+.sb-dialog.sb-world-info-properties-dialog .menu_button {
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -431,7 +431,7 @@ body.reduced-motion #WorldInfo .sb-wi-editor .menu_button:not(.sb-header-icon-bu
 }
 
 #sb-settings-page .sb-wi-entry .editor_maximize[data-for],
-:is(.sb-wi-property-sheet, .sb-dialog.sb-world-info-properties-dialog) .menu_button_icon {
+.sb-dialog.sb-world-info-properties-dialog .menu_button_icon {
     width: 40px;
     min-width: 40px;
     height: 40px;
@@ -443,7 +443,7 @@ body.reduced-motion #WorldInfo .sb-wi-editor .menu_button:not(.sb-header-icon-bu
 }
 
 #sb-settings-page .sb-wi-entry .sb-wi-dropdown,
-:is(.sb-wi-property-sheet, .sb-dialog.sb-world-info-properties-dialog) .sb-wi-dropdown {
+.sb-dialog.sb-world-info-properties-dialog .sb-wi-dropdown {
     justify-content: space-between;
     width: auto;
     min-width: 128px;
@@ -512,35 +512,31 @@ body.reduced-motion #WorldInfo .sb-wi-editor .menu_button:not(.sb-header-icon-bu
     font-family: var(--mainFontFamily);
 }
 
-:is(.sb-wi-property-sheet, .sb-wi-sheet-backdrop)[hidden] {
-    display: none !important;
-}
-
-:is(.sb-wi-entry, .sb-wi-property-sheet, .sb-wi-property-popover, .sb-dialog.sb-world-info-properties-dialog) :is(button, [role='listbox']):focus-visible {
+:is(.sb-wi-entry, .sb-wi-property-popover, .sb-dialog.sb-world-info-properties-dialog) :is(button, [role='listbox']):focus-visible {
     outline: none;
     box-shadow: var(--sb-focus-ring-inset);
 }
 
-:is(.sb-wi-property-sheet, .sb-dialog.sb-world-info-properties-dialog) input:focus-visible {
+.sb-dialog.sb-world-info-properties-dialog input:focus-visible {
     outline: none;
     border-color: var(--sb-composer-focus-border);
     box-shadow: var(--sb-composer-focus-ring);
 }
 
 @media (hover: hover) {
-    :is(.sb-wi-property-sheet, .sb-dialog.sb-world-info-properties-dialog) .menu_button:hover {
+    .sb-dialog.sb-world-info-properties-dialog .menu_button:hover {
         background: var(--sb-flat-hover-bg);
     }
 }
 
 @media (pointer: coarse) {
     #sb-settings-page .sb-wi-entry :is(.sb-wi-dropdown, .sb-wi-entry-expand, .sb-wi-property input),
-    :is(.sb-wi-property-sheet, .sb-dialog.sb-world-info-properties-dialog) :is(.menu_button, .sb-wi-property input) {
+    .sb-dialog.sb-world-info-properties-dialog :is(.menu_button, .sb-wi-property input) {
         min-height: 44px;
     }
 
     #sb-settings-page .sb-wi-entry .editor_maximize[data-for],
-    :is(.sb-wi-property-sheet, .sb-dialog.sb-world-info-properties-dialog) .menu_button_icon {
+    .sb-dialog.sb-world-info-properties-dialog .menu_button_icon {
         min-width: 44px;
     }
 }
@@ -721,7 +717,7 @@ body.reduced-motion #WorldInfo .sb-wi-editor .menu_button:not(.sb-header-icon-bu
     #sb-settings-page .sb-wi-entry :is(.sb-wi-detail-header, .sb-wi-entry-banner) .menu_button,
     #sb-settings-page .sb-wi-entry .sb-wi-entry-title,
     #sb-settings-page .sb-wi-entry .sb-wi-property input,
-    :is(.sb-wi-property-sheet, .sb-dialog.sb-world-info-properties-dialog) .sb-wi-property input {
+    .sb-dialog.sb-world-info-properties-dialog .sb-wi-property input {
         min-height: 44px;
     }
 }

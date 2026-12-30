@@ -626,8 +626,8 @@ body.reduced-motion .sb-spinner--delayed {
 }
 
 /* The bar of every list header: the 60px height and 6px inset and gap that header bars share (DESIGN.md Header Bars). A list may add to it. */
-.sb-list-header,
-.ica-agents-editor .sb-list-header {
+.ica-agents-editor .sb-list-header,
+.sb-list-header {
     display: flex;
     align-items: center;
     flex: none;
@@ -1119,9 +1119,9 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
 }
 
 #sb-settings-page .sb-wi-entry .sb-wi-property input,
-:is(.sb-wi-property-sheet, .sb-dialog.sb-world-info-properties-dialog) .sb-wi-property input,
+.sb-dialog.sb-world-info-properties-dialog .sb-wi-property input,
 #sb-settings-page .sb-persona-entry .sb-persona-property input,
-:is(.sb-persona-property-sheet, .sb-dialog.sb-persona-properties-dialog) .sb-persona-property input {
+.sb-dialog.sb-persona-properties-dialog .sb-persona-property input {
     box-sizing: border-box;
     width: 66px;
     min-height: 36px;

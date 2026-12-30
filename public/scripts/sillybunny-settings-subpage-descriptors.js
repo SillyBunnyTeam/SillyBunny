@@ -1052,39 +1052,39 @@ export const SB_DRAWER_ROUTES = Object.freeze({
 
 export const SB_PANEL_STYLESHEETS = Object.freeze({
     'left:editor': [
-        { href: 'css/sillybunny-editor-shell.css?v=7570edc10a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=30474d55f8', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
         { href: 'css/sillybunny-prompt-editor.css?v=d52126db61', id: 'deferred-prompt-editor-css' },
     ],
     // SillyBunny: Presets builds the Edit Prompts button row, which the editor shell sheet styles. NovelAI's Logit Bias entries are entity rows, which the entity list sheet styles.
     'left:prompting': [
-        { href: 'css/sillybunny-editor-shell.css?v=7570edc10a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=30474d55f8', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
     ],
     'characters:world-info': [
         { href: 'css/world-info.css?v=640a6e097b', id: 'deferred-world-info-css' },
         // SillyBunny: the rebuilt World Info shell stays deferred like the Prompt Editor.
-        { href: 'css/sillybunny-editor-shell.css?v=7570edc10a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=30474d55f8', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-world-info-editor.css?v=262727ee15', id: 'deferred-world-info-editor-css' },
+        { href: 'css/sillybunny-world-info-editor.css?v=2c40876c0d', id: 'deferred-world-info-editor-css' },
     ],
     'characters:persona': [
         { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-editor-shell.css?v=7570edc10a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=30474d55f8', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-character-list.css?v=4c76e529d9', id: 'deferred-character-list-css' },
     ],
     'characters:persona-editor': [
-        { href: 'css/sillybunny-editor-shell.css?v=7570edc10a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=30474d55f8', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
         { href: 'css/sillybunny-persona-editor.css?v=3c7b70a0a4', id: 'deferred-persona-editor-css' },
-        { href: 'css/sillybunny-persona-detail.css?v=403872fceb', id: 'deferred-persona-detail-css' },
+        { href: 'css/sillybunny-persona-detail.css?v=4ed10222b7', id: 'deferred-persona-detail-css' },
     ],
     // SillyBunny: the quick switcher, which opens over any page. The editor shell sheet styles its search field and status page.
     switcher: [
-        { href: 'css/sillybunny-editor-shell.css?v=7570edc10a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=30474d55f8', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-switcher.css?v=0ea75518f4', id: 'deferred-switcher-css' },
     ],
     'characters:characters': [
@@ -1100,7 +1100,7 @@ export const SB_PANEL_STYLESHEETS = Object.freeze({
         { href: 'css/sillybunny-character-list.css?v=4c76e529d9', id: 'deferred-character-list-css' },
     ],
     'characters:import': [
-        { href: 'css/sillybunny-editor-shell.css?v=7570edc10a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=30474d55f8', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
         { href: 'css/sillybunny-character-import.css?v=97365eb06e', id: 'deferred-character-import-css' },
     ],
@@ -1109,11 +1109,11 @@ export const SB_PANEL_STYLESHEETS = Object.freeze({
     ],
     // SillyBunny: the Extensions list builds button, entry and activatable rows, which the editor shell sheet styles. The Regex page lists its scripts as entity rows.
     'right:extensions': [
-        { href: 'css/sillybunny-editor-shell.css?v=7570edc10a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=30474d55f8', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
         { href: 'css/extensions-panel.css?v=ecd6f00167', id: 'deferred-extensions-panel-css' },
     ],
     ...Object.fromEntries([...SB_CUSTOMIZE_TABS].filter(id => id !== 'logs').map(id => [`right:${id}`, [
-        { href: 'css/sillybunny-editor-shell.css?v=7570edc10a', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=30474d55f8', id: 'deferred-editor-shell-css' },
     ]])),
 });

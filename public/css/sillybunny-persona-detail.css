@@ -48,7 +48,7 @@
 }
 
 #sb-settings-page .sb-persona-entry .menu_button,
-:is(.sb-persona-property-sheet, .sb-dialog.sb-persona-properties-dialog) .menu_button {
+.sb-dialog.sb-persona-properties-dialog .menu_button {
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -70,7 +70,7 @@
 
 #sb-settings-page .sb-persona-entry .menu_button_icon,
 #sb-settings-page .sb-persona-entry .editor_maximize[data-for],
-:is(.sb-persona-property-sheet, .sb-dialog.sb-persona-properties-dialog) .menu_button_icon {
+.sb-dialog.sb-persona-properties-dialog .menu_button_icon {
     width: 40px;
     min-width: 40px;
     height: 40px;
@@ -96,7 +96,7 @@
 }
 
 #sb-settings-page .sb-persona-entry .sb-persona-dropdown,
-:is(.sb-persona-property-sheet, .sb-dialog.sb-persona-properties-dialog) .sb-persona-dropdown {
+.sb-dialog.sb-persona-properties-dialog .sb-persona-dropdown {
     justify-content: space-between;
     width: auto;
     min-width: 128px;
@@ -150,21 +150,20 @@
     font-family: inherit;
 }
 
-:is(.sb-persona-property-sheet, .sb-persona-sheet-backdrop)[hidden],
 .sb-persona-entry [hidden] {
     display: none !important;
 }
 
 /* The first selector outranks `#sb-settings-page .sb-persona-entry .menu_button`, which sets `box-shadow: none` for the buttons of the entry. */
 #sb-settings-page .sb-persona-entry :is(button, [role='listbox']):focus-visible,
-:is(.sb-persona-entry, .sb-persona-property-sheet, .sb-persona-property-popover, .sb-dialog.sb-persona-properties-dialog) :is(button, [role='listbox']):focus-visible {
+:is(.sb-persona-entry, .sb-persona-property-popover, .sb-dialog.sb-persona-properties-dialog) :is(button, [role='listbox']):focus-visible {
     outline: none;
     box-shadow: var(--sb-focus-ring-inset);
 }
 
 /* A field that its row or its chip wrapper draws (an entry row, a chip entry) takes no ring of its own: the wrapper has it. */
 #sb-settings-page .sb-persona-entry :is(input:not([type='checkbox'], .ds-spin), textarea):not(:where(.sb-chip-entry__input, .ds-row-entry--floating .ds-row-entry__field > *)):focus-visible,
-:is(.sb-persona-property-sheet, .sb-dialog.sb-persona-properties-dialog) input:focus-visible {
+.sb-dialog.sb-persona-properties-dialog input:focus-visible {
     outline: none;
     border-color: var(--sb-composer-focus-border);
     box-shadow: var(--sb-composer-focus-ring);
@@ -343,14 +342,14 @@
 
 @media (hover: hover) {
     #sb-settings-page .sb-persona-entry .menu_button:not(:disabled):hover,
-    :is(.sb-persona-property-sheet, .sb-dialog.sb-persona-properties-dialog) .menu_button:not(:disabled):hover {
+    .sb-dialog.sb-persona-properties-dialog .menu_button:not(:disabled):hover {
         background: var(--sb-flat-hover-bg);
     }
 }
 
 /* A press shows its own fill, after the hover rules so that it wins at the same specificity. */
 #sb-settings-page .sb-persona-entry .menu_button:not(:disabled):active,
-:is(.sb-persona-property-sheet, .sb-dialog.sb-persona-properties-dialog) .menu_button:not(:disabled):active {
+.sb-dialog.sb-persona-properties-dialog .menu_button:not(:disabled):active {
     background: var(--sb-flat-active-bg);
 }
 
@@ -412,25 +411,25 @@
 @media (pointer: coarse) {
     #sb-settings-page .sb-persona-entry :is(.menu_button, input:not(.sb-switch), textarea:not(.ds-row-textarea__input)),
     #sb-settings-page .sb-persona-entry .ds-row-entry:not(.ds-row-entry--floating) input,
-    :is(.sb-persona-property-sheet, .sb-dialog.sb-persona-properties-dialog) :is(.menu_button, .sb-persona-property input) {
+    .sb-dialog.sb-persona-properties-dialog :is(.menu_button, .sb-persona-property input) {
         min-height: 44px;
     }
 
     #sb-settings-page .sb-persona-entry .menu_button_icon,
     #sb-settings-page .sb-persona-entry .editor_maximize[data-for],
-    :is(.sb-persona-property-sheet, .sb-dialog.sb-persona-properties-dialog) .menu_button_icon {
+    .sb-dialog.sb-persona-properties-dialog .menu_button_icon {
         min-width: 44px;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
     #sb-settings-page .sb-persona-entry .menu_button,
-    :is(.sb-persona-property-sheet, .sb-dialog.sb-persona-properties-dialog) .menu_button {
+    .sb-dialog.sb-persona-properties-dialog .menu_button {
         transition: none;
     }
 }
 
 body.reduced-motion #sb-settings-page .sb-persona-entry .menu_button,
-body.reduced-motion :is(.sb-persona-property-sheet, .sb-dialog.sb-persona-properties-dialog) .menu_button {
+body.reduced-motion .sb-dialog.sb-persona-properties-dialog .menu_button {
     transition: none;
 }
