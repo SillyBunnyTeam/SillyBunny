@@ -304,6 +304,7 @@ export function createNotificationSide({ store, close, motion }) {
         }
         if (!animate) return;
         if (leaving.length > 0) motion.leave(leaving, from, remove);
+        else if (!wasFolded && rows.hidden) motion.fold(from, rows);
         else if (arrived.length > 0 || wasFolded !== rows.hidden || from !== motion.height()) motion.arrive(rows.hidden ? [] : arrived, from);
     }
 

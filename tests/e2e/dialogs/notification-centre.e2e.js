@@ -6,7 +6,7 @@ import { DESKTOP, PHONE } from '../../support/helpers/matrix.js';
 import { NOTIFICATION_FORM_SELECTOR, TOAST_FORM_SELECTOR } from '../../support/helpers/toasts.js';
 import { bootApp, reloadApp } from '../../support/app/boot.js';
 import { openPage } from '../../support/app/open.js';
-import { inEngines } from '../../support/engines.js';
+import { ENGINES_TAG, EXCLUDED_FROM, inEngines } from '../../support/engines.js';
 
 test.use({ contextOptions: { reducedMotion: 'reduce' }, viewport: DESKTOP });
 // Each case boots the whole app, which can use most of the default 30 s when several workers share one server.
@@ -875,7 +875,10 @@ test.describe('on a phone', () => {
 
     const atRest = page => expect.poll(() => centre(page).evaluate(node => node.getAnimations().length)).toBe(0);
 
-    test('one task has its row below the list, and more fold into a heading that opens over the list, whose first entry stays whole', async ({ page }) => {
+    // Firefox has no `isMobile` contexts: Playwright refuses the option there.
+    const onPhones = { tag: [ENGINES_TAG, EXCLUDED_FROM.firefox] };
+
+    test('one task has its row below the list, and more fold into a heading that opens over the list, whose first entry stays whole', onPhones, async ({ page }) => {
         await start(page);
         await list(page, ['A', 'B', 'C', 'D', 'E', 'F'].map(name => ({ name: `Failure ${name}` })));
         const work = names => callFrom(page, '/scripts/sb-test-work.js', `${JSON.stringify(names)}.map(name => window.toastr.info(name + ' it<button type="button">Stop</button>', name, { timeOut: 0, escapeHtml: false }))`);
@@ -906,7 +909,7 @@ test.describe('on a phone', () => {
         await expect(works(page)).toHaveCount(0);
     });
 
-    test('a window with room for two columns has them, whatever the device is', async ({ page }) => {
+    test('a window with room for two columns has them, whatever the device is', onPhones, async ({ page }) => {
         await page.setViewportSize({ width: 844, height: 390 });
         await start(page);
         await list(page, [{ name: 'Import failed' }]);
@@ -914,6 +917,8 @@ test.describe('on a phone', () => {
         await expect(centre(page).getByText('No Tasks')).toBeVisible();
         const [first, quiet] = [await boxOf(entry(page, 'Import failed')), await boxOf(doNotDisturb(page))];
         expect(quiet.x).toBeGreaterThan(first.x + first.width);
+        const clearBox = await boxOf(clear(page));
+        expect(Math.abs(clearBox.y + clearBox.height / 2 - quiet.y - quiet.height / 2), 'the two feet are on one line').toBeLessThanOrEqual(1);
         await page.setViewportSize({ width: 390, height: 844 });
         await expect(centre(page).getByText('No Tasks')).toBeHidden();
         await expect(doNotDisturb(page)).toBeVisible();
