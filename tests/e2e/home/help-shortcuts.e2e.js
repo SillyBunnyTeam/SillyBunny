@@ -762,7 +762,7 @@ for (const { name, options } of VIEWPORTS) {
                     }));
                 });
 
-                expect(results).toHaveLength(79);
+                expect(results).toHaveLength(80);
                 for (const { id, status, text } of results) {
                     expect(status, id).toBe(200);
                     expect(text, id).toContain('<h4>');

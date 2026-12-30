@@ -1220,6 +1220,7 @@ async function processTtsQueue() {
                 name: char,
                 segmentType: segments[i].type,
                 segmentText: segments[i].text,
+                paragraphText: currentTtsJob.paragraphText, // SillyBunny: for syncNarrationWork(), because several voices can share a paragraph.
                 is_user: currentTtsJob.is_user,
                 mes: currentTtsJob.mes,
                 extra: currentTtsJob.extra,

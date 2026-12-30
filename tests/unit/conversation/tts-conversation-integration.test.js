@@ -896,7 +896,7 @@ describe('TTS Conversation integration', () => {
 
     describe('the row of a narration', () => {
         /** A narration of three paragraphs, whose sounds end, fail and load when the test says so. */
-        async function narrate(mes = 'One\nTwo\nThree') {
+        async function narrate(mes = 'One\nTwo\nThree', settings = {}) {
             const voices = [{ name: 'Voice', voice_id: 'voice', lang: 'en-US' }];
             class Provider {
                 settings = {};
@@ -911,7 +911,7 @@ describe('TTS Conversation integration', () => {
             activeHarness = await loadTtsModule({
                 chatId: 'chat', name1: 'User', name2: 'Mona', characters: [{ name: 'Mona' }],
                 chat: [{ name: 'Mona', mes, is_user: false }],
-                ttsSettings: { enabled: true, auto_generation: true, narrate_by_paragraphs: true, playback_rate: 1, currentProvider: 'CardTest', CardTest: { voiceMap: { Mona: 'Voice' } } },
+                ttsSettings: { enabled: true, auto_generation: true, narrate_by_paragraphs: true, playback_rate: 1, currentProvider: 'CardTest', CardTest: { voiceMap: { Mona: 'Voice' } }, ...settings },
             });
             const { ttsModule, syncWork, eventSource, event_types } = activeHarness;
             ttsModule.registerTtsProvider('CardTest', Provider);
@@ -928,6 +928,7 @@ describe('TTS Conversation integration', () => {
             return {
                 player,
                 row,
+                text: () => syncWork.mock.lastCall?.[1]?.text ?? null,
                 pass,
                 sound: () => new URL(player.src).pathname,
                 async fire(event) { player.dispatchEvent(new Event(event)); await pass(); },
@@ -944,6 +945,32 @@ describe('TTS Conversation integration', () => {
             activeHarness?.cleanup();
             activeHarness = null;
             jest.useRealTimers();
+        });
+
+        test('shows the paragraph that is read, and the one that a pause holds', async () => {
+            const { fire, press, sound, text } = await narrate();
+            expect([sound(), text()]).toEqual(['/One.wav', 'One']);
+            await fire('ended');
+            expect([sound(), text()]).toEqual(['/Two.wav', 'Two']);
+            await press('Pause');
+            await fire('error');
+            expect(text()).toBe('Three');
+        });
+
+        test('shows the whole paragraph while two voices share it', async () => {
+            const voices = { voiceMap: { 'Mona ("Quotes")': 'Voice', 'Mona (*Text inside asterisks*)': 'Voice', 'Mona (Other text)': 'Voice' } };
+            const { fire, sound, text } = await narrate('She smiled. "Hello"\nThen she left.', { multi_voice_enabled: true, CardTest: voices });
+            const read = [];
+            for (let count = 0; count < 3; count++) {
+                read.push([decodeURI(sound()), text()]);
+                await fire('ended');
+            }
+            expect(read).toEqual([['/She smiled..wav', 'She smiled. "Hello"'], ['/Hello.wav', 'She smiled. "Hello"'], ['/Then she left..wav', 'Then she left.']]);
+        });
+
+        test('shows the message when it is read in one piece', async () => {
+            const { text } = await narrate('One\nTwo', { narrate_by_paragraphs: false });
+            expect(text()).toBe('One\nTwo');
         });
 
         test('goes on to the next paragraph after a sound that the browser cannot play, and ends after the last one', async () => {
