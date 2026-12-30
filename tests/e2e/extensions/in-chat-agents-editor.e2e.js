@@ -606,6 +606,8 @@ test('390px phone property sheet matches Prompt pills, controls, title and summa
                 title: read(sheet.querySelector('h2'), [
                     'color', 'font-family', 'font-size', 'font-weight', 'margin', 'padding',
                 ]),
+                list: read(sheet.querySelector('.sb-prompt-properties'), ['background-color', 'border-radius', 'padding']),
+                row: read(sheet.querySelector('.sb-prompt-property ~ .sb-prompt-property'), ['border-top-width', 'min-height', 'padding', 'font-size']),
                 select: read(sheet.querySelector('.sb-prompt-dropdown'), [
                     'color', 'background-color', 'height', 'width', 'min-height', 'padding',
                     'font-size', 'font-weight', 'line-height', 'border-radius', 'border-color',
@@ -673,6 +675,8 @@ test('390px phone property sheet matches Prompt pills, controls, title and summa
     expect(execution.selected).toEqual(promptStyles.selected);
     expect(execution.unselected).toEqual(promptStyles.unselected);
     expect(agent.title).toEqual(promptStyles.title);
+    expect(agent.list).toEqual(promptStyles.list);
+    expect(agent.row).toEqual(promptStyles.row);
     expect(agent.select).toEqual(promptStyles.select);
     expect(agent.switch).toEqual(promptStyles.switch);
     expect(agent.thumb).toEqual(promptStyles.thumb);

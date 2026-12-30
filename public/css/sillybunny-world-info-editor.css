@@ -479,34 +479,6 @@ body.reduced-motion #WorldInfo .sb-wi-editor .menu_button:not(.sb-header-icon-bu
     background: transparent;
 }
 
-.sb-dialog.sb-world-info-properties-dialog .sb-dialog__body {
-    padding: var(--sb-settings-inset);
-}
-
-/* The sheet holds the same controls as the bar, drawn as a boxed list: card fill, 12px radius, rows with the list's inline padding. */
-.sb-dialog.sb-world-info-properties-dialog .sb-wi-properties {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-    padding: 0;
-    overflow: hidden;
-    border: 0;
-    border-radius: var(--sb-radius-card);
-    background: var(--sb-card-fill);
-    box-shadow: var(--sb-shadow-card);
-}
-
-.sb-dialog.sb-world-info-properties-dialog .sb-wi-property {
-    min-height: 50px;
-    padding: 6px 12px;
-    justify-content: space-between;
-    font-size: var(--sb-type-body);
-}
-
-.sb-dialog.sb-world-info-properties-dialog .sb-wi-property:not([hidden]) ~ .sb-wi-property:not([hidden]) {
-    border-top: 1px solid var(--SmartThemeBorderColor);
-}
-
 .sb-wi-property-popover {
     color: var(--SmartThemeBodyColor);
     font-family: var(--mainFontFamily);
