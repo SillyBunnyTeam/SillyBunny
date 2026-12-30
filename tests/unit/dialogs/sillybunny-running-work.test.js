@@ -209,13 +209,23 @@ describe('the end of running work', () => {
         expect(isRunning($card)).toBe(true);
     });
 
-    test('comes with the button of an extension\'s toast, as with any toast', async () => {
+    test.each([['on screen', 0], ['in the centre', 5000]])('comes with the button of an extension\'s toast, as with any toast: %s', async (_place, ms) => {
         const $toast = asExtension(toastr, 'info', 'Removed <button type="button">Undo</button>', '', { ...runs, escapeHtml: false });
-        await letGo(5000);
+        await letGo(ms);
         $toast.find('.toast-message button').trigger('click');
         await advance(0);
         await finishAnimations();
         expect(isGone($toast)).toBe(true);
+    });
+
+    test('that its caller has said is not taken back by a Dismiss while the banner leaves', async () => {
+        const $card = work();
+        await advance(1000);
+        toastr.clear($card);
+        dismiss($card).click();
+        await finishAnimations();
+        expect(isGone($card)).toBe(true);
+        expect(store.running.count).toBe(0);
     });
 
     test('is not Clear, a full list or a message that says the same', async () => {
