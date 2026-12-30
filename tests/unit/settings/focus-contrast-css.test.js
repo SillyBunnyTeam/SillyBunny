@@ -141,7 +141,6 @@ describe('forced colours: the edge of a surface that draws it as a shadow ring',
 
     test('the action menu sheet and popover, which edge their frames with a ring, are in the rule', () => {
         expect(edgeSelectors).toEqual(expect.arrayContaining(['.sb-action-sheet', '.sb-action-popover']));
-        expect(forcedColorsBlocks.join('\n')).toContain('.sb-settings-close-button');
     });
 
     test('the rule lists no selector that no stylesheet gives the ring', () => {
@@ -161,6 +160,10 @@ describe('Settings Close controls', () => {
         expect(baseRule).toContain('background: var(--sb-raised-bg);');
         expect(declarationsOf(css, '.sb-settings-close-button:hover')).toContain('background: var(--sb-raised-hover-bg);');
         expect(declarationsOf(css, '.sb-settings-close-button:active')).toContain('background: var(--sb-raised-active-bg);');
+    });
+
+    test('the Close buttons keep an edge in forced colours', () => {
+        expect(forcedColorsBlocks.join('\n')).toContain('.sb-settings-close-button');
     });
 });
 
