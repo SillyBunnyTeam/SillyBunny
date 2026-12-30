@@ -1841,6 +1841,15 @@ function setPullToReload(enabled, { persist = true } = {}) {
     updateThemePickerUi();
 }
 
+/** Loads the swipe back once the page is idle. A desktop makes no request for it. */
+function startSwipeBack() {
+    if (!isCoarseTouchDevice()) return;
+    const load = () => import('./sillybunny-swipe-back.js').then(({ initSwipeBack }) => initSwipeBack()).catch(error => {
+        console.warn('SillyBunny: Swipe back could not start.', error);
+    });
+    (window.requestIdleCallback?.bind(window) ?? (callback => window.setTimeout(callback, 1000)))(load, { timeout: 3000 });
+}
+
 // SillyBunny: Limit Content Width is a desktop setting. The clamp is the default and has no attribute; the unclamped view is one
 // attribute on the root, so turning it on or off restyles no more than that write does.
 function applyContentClampPreference() {
@@ -5089,13 +5098,12 @@ function setCharacterShellMode(mode) {
 
 function openCharacterPanelTab(tabId) {
     // SillyBunny: Characters lives in the full-screen settings page.
-    const normalizedTabId = normalizeCharacterPanelTab(tabId);
     if (isSettingsPageHosting('characters')) {
-        activateSettingsTab('characters', normalizedTabId);
+        activateSettingsTab('characters', normalizeCharacterPanelTab(tabId));
         return;
     }
 
-    openSettingsPage('characters', normalizedTabId);
+    openSettingsPage('characters', normalizeCharacterPanelTab(tabId), { pane: tabId ? 'content' : null });
 }
 
 function activateCharacterPanelTabInPlace(tabId) {
@@ -5184,6 +5192,8 @@ function syncCharacterShellTabs(activeTab = null) {
             });
             renderSettingsPageHeading(settingsTab);
             void settingsSidebarSearch?.activate(normalizedTab);
+            // An extension can open Characters and then a card. A phone shows that page, and not the list of pages over it.
+            if (isMobileViewport() && !sbSettingsState.mobileContentView) setSettingsMobileContentView(true);
         }
     }
 
@@ -5379,7 +5389,7 @@ function toggleCharacterPanel({ preferredTab = null } = {}) {
     }
 
     // SillyBunny: the floating drawer is retired; Characters opens in the settings page.
-    openSettingsPage('characters', normalizedPreferredTab || sbCharacterDrawerState.lastTab || SB_CHARACTER_PANEL_DEFAULT_TAB);
+    openSettingsPage('characters', normalizedPreferredTab || sbCharacterDrawerState.lastTab || SB_CHARACTER_PANEL_DEFAULT_TAB, { pane: normalizedPreferredTab ? 'content' : null });
 }
 
 function closeAllDropdowns({ except = '', closeSurfaces = true } = {}) {
@@ -6589,10 +6599,6 @@ async function revealSearchMatch(shellKey, match) {
     } else {
         openShell(shellKey, match.tabId);
     }
-    // The search result already selects a destination, so show it past the mobile sidebar.
-    if (isMobileViewport() && sbSettingsState.open && !sbSettingsState.mobileContentView) {
-        setSettingsMobileContentView(true);
-    }
 
     const jump = ++searchJumpCount;
     const targetShell = sbSettingsState.activeShell;
@@ -6776,7 +6782,7 @@ function openShell(shellKey, tabId = null) {
     }
 
     if (shellKey === 'characters') {
-        openCharacterPanelTab(tabId ?? SB_CHARACTER_PANEL_DEFAULT_TAB);
+        openCharacterPanelTab(tabId);
         return;
     }
 
@@ -7704,6 +7710,7 @@ function initializeMobileShellUi() {
 
     document.documentElement.dataset.sbMobileUi = 'chat-bar';
     initializeMobileBottomBar();
+    startSwipeBack();
     applyMobileShellUiState();
 
     window.matchMedia(BOTTOM_BAR_COMPACT_QUERY).addEventListener('change', applyMobileShellUiState);
@@ -7938,8 +7945,6 @@ function initAll() {
         openTab(shellKey, tabId) {
             if (shellKey === 'characters') {
                 openCharacterPanelTab(tabId);
-                // A named page is the page to show: on a phone the pane that is off screen is inert.
-                if (tabId && isMobileViewport()) setSettingsMobileContentView(true);
                 // SillyBunny: bridges await the atomic reveal, not just module mounting
                 if (['persona', 'world-info', 'import'].includes(tabId)) {
                     return characterPanelRevealPromise;
@@ -7952,15 +7957,12 @@ function initAll() {
 
             if (SB_SHELLS[shellKey]) {
                 openShell(shellKey, migrateTabId(shellKey, tabId));
-                // A named page is the page to show: the pane that is off screen on a phone is inert, so the page it names must not be in it.
-                if (tabId && isMobileViewport() && sbSettingsState.open) setSettingsMobileContentView(true);
             }
         },
         /** @returns {Promise<object|false>} Persona editor controller, or false when another page was opened meanwhile. */
         showPersonaEditor() {
             personaEditorRequested = true;
             openCharacterPanelTab('editor');
-            if (isMobileViewport()) setSettingsMobileContentView(true);
             return characterPanelRevealPromise;
         },
         toggleSwitcher,
@@ -8075,6 +8077,8 @@ const sbSettingsState = {
     // Mobile only: tracks whether the content pane is visible (true) or the
     // sidebar is visible (false). Always false on desktop.
     mobileContentView: false,
+    /** The pane that the user left in each section on a phone. A section that is not here opens on its list. @type {Record<string, 'content'|'list'>} */
+    mobilePaneByShell: {},
 };
 
 function getSettingsPage() {
@@ -8219,8 +8223,14 @@ function holdSettingsUntilStyled(page) {
     return load;
 }
 
-/** @param {string} shellKey @param {string|null} [tabId] */
-function openSettingsPage(shellKey, tabId = null) {
+/**
+ * @param {string} shellKey
+ * @param {string|null} [tabId] The page to select; the one that was last selected without it.
+ * @param {object} [options]
+ * @param {'content'|'list'|null} [options.pane] What a phone shows: the page, or the list of pages. A caller that gives a page
+ *     asks for that page. Null shows what the user left.
+ */
+function openSettingsPage(shellKey, tabId = null, { pane = tabId ? 'content' : null } = {}) {
     const page = getSettingsPage();
     if (!(page instanceof HTMLElement)) {
         return;
@@ -8239,6 +8249,8 @@ function openSettingsPage(shellKey, tabId = null) {
     if (isSettingsPageHosting(shellKey)) {
         if (resolvedTab && resolvedTab !== sbSettingsState.activeTabId) {
             activateSettingsTab(shellKey, resolvedTab);
+        } else if (pane && isMobileViewport()) {
+            setSettingsMobileContentView(pane === 'content');
         }
         return;
     }
@@ -8273,35 +8285,32 @@ function openSettingsPage(shellKey, tabId = null) {
     mountShellRootInSettingsPage(shellKey, resolvedTab);
     syncSettingsPageActiveButton();
 
-    page.classList.remove('sb-settings-page--content');
-    sbSettingsState.mobileContentView = false;
-
-    // On mobile, if opening with a saved tab (not explicitly requested), show content
-    // immediately to restore the exact state the user left. If the section was explicitly
-    // opened (tabId provided), show the sidebar first to let the user choose.
-    if (isMobileViewport() && !tabId && resolvedTab) {
-        page.classList.add('sb-settings-page--content');
-        sbSettingsState.mobileContentView = true;
-    }
+    // On a phone a section opens on its list first, so that the user meets its other pages, and later where the user left it.
+    const showContent = isMobileViewport() && (pane ?? sbSettingsState.mobilePaneByShell[shellKey]) === 'content';
+    if (showContent) sbSettingsState.mobilePaneByShell[shellKey] = 'content';
+    page.classList.toggle('sb-settings-page--content', showContent);
+    sbSettingsState.mobileContentView = showContent;
 
     document.documentElement.dataset.sbSettingsOpen = 'true';
     scheduleBackgroundGalleryMount();
 
-    if (wasOpen) {
-        // Switching sections while open: no page-level animation, just swap content.
-        page.hidden = false;
-        syncSettingsPaneInert();
-        return;
-    }
-
     page.hidden = false;
     syncSettingsPaneInert();
-    animateSettingsPage(page, 'in', () => page.classList.remove('sb-settings-page--opening'));
+    if (showContent) dispatchSettingsContentRevealed(shellKey, resolvedTab);
 
-    // The pane that is off screen on a phone is inert and cannot take focus, so a restored page shows content and focuses Close.
+    // The pane that is off screen on a phone is inert and cannot take focus, so the focus starts on the Close button of the
+    // page, or on the selected tab when the list is the pane that shows.
     const entry = () => (isMobileViewport() && !sbSettingsState.mobileContentView
         ? document.querySelector('.sb-settings-tab[aria-selected="true"]') ?? document.querySelector('.sb-settings-tab')
         : document.getElementById('sb-settings-close'));
+    if (wasOpen) {
+        // Switching sections while open: no page-level animation, just swap content. A focused tab of the section before is gone.
+        if (document.activeElement === document.body) entry()?.focus({ preventScroll: true });
+        return;
+    }
+
+    animateSettingsPage(page, 'in', () => page.classList.remove('sb-settings-page--opening'));
+
     entry()?.focus({ preventScroll: true });
     // WebKit can drop a focus() made in the frame that unhides its target, which leaves focus on the opener or on the body and
     // Escape unheard. One retry after the first frame lands it; a focus the user has since moved inside the page stays.
@@ -8425,6 +8434,7 @@ function buildSettingsPageFor(shellKey, tabId) {
         return;
     }
     const sectionTitle = shellKey === 'characters' ? 'Characters' : getShellConfig(shellKey).title;
+    const backLabel = t`Back to ${sectionTitle}`;
 
     const resolvedTabId = allTabs.find(t => t.id === tabId)?.id ?? allTabs[0]?.id ?? null;
     sbSettingsState.activeTabId = resolvedTabId;
@@ -8460,6 +8470,11 @@ function buildSettingsPageFor(shellKey, tabId) {
     const sidebarTitleEl = document.getElementById('sb-settings-sidebar-title');
     if (sidebarTitleEl) {
         sidebarTitleEl.textContent = sectionTitle;
+    }
+    const backButton = document.getElementById('sb-settings-back');
+    if (backButton) {
+        backButton.setAttribute('aria-label', backLabel);
+        backButton.title = backLabel;
     }
     const activeTab = allTabs.find(t => t.id === resolvedTabId);
     renderSettingsPageHeading(activeTab ?? { label: sectionTitle });
@@ -8645,13 +8660,14 @@ function setSettingsMobileContentView(showContent) {
     if (avoidsAutoTextFocus()) blurActiveTextEntry();
     const changed = page.classList.contains('sb-settings-page--content') !== showContent;
     sbSettingsState.mobileContentView = showContent;
+    if (sbSettingsState.activeShell) {
+        sbSettingsState.mobilePaneByShell[sbSettingsState.activeShell] = showContent ? 'content' : 'list';
+    }
     page.classList.toggle('sb-settings-page--content', showContent);
     syncSettingsPaneInert();
     if (showContent) {
         scheduleBackgroundGalleryMount();
-        document.dispatchEvent(new CustomEvent('sb:settings-content-revealed', {
-            detail: { shellKey: sbSettingsState.activeShell, tabId: sbSettingsState.activeTabId },
-        }));
+        dispatchSettingsContentRevealed(sbSettingsState.activeShell, sbSettingsState.activeTabId);
     } else {
         ++searchJumpCount;
         cancelScheduledBackgroundGalleryMount();
@@ -8668,6 +8684,10 @@ function setSettingsMobileContentView(showContent) {
     } else {
         focusTarget();
     }
+}
+
+function dispatchSettingsContentRevealed(shellKey, tabId) {
+    document.dispatchEvent(new CustomEvent('sb:settings-content-revealed', { detail: { shellKey, tabId } }));
 }
 
 function activateSettingsTab(shellKey, tabId) {
@@ -8774,7 +8794,14 @@ function initSettingsPageClose() {
 
     if (!settingsPaneInertBound) {
         settingsPaneInertBound = true;
-        window.matchMedia(SB_MOBILE_MEDIA_QUERY).addEventListener('change', syncSettingsPaneInert);
+        window.matchMedia(SB_MOBILE_MEDIA_QUERY).addEventListener('change', () => {
+            syncSettingsPaneInert();
+            // A wider window shows the page beside the list that covered it.
+            if (sbSettingsState.open && !isMobileViewport()) {
+                scheduleBackgroundGalleryMount();
+                dispatchSettingsContentRevealed(sbSettingsState.activeShell, sbSettingsState.activeTabId);
+            }
+        });
     }
 
     const page = getSettingsPage();
@@ -8934,7 +8961,7 @@ function showOtherSettingsResults(shellKey, tabId, count) {
         createElement('span', { className: 'sb-settings-tab-badge', text: String(count), attrs: { 'aria-hidden': 'true' } }),
     );
     button.addEventListener('click', () => {
-        openSettingsPage(shellKey, tabId);
+        openSettingsPage(shellKey, tabId, { pane: 'list' });
         document.querySelector('#sb-settings-tab-list [aria-selected="true"]')?.focus();
     });
     document.getElementById('sb-settings-tab-list')?.after(button);

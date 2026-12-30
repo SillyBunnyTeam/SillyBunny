@@ -209,8 +209,7 @@ async function expectNoDocumentOverflow(page) {
 }
 
 function openLeftShell(page) {
-    // eslint-disable-next-line no-restricted-syntax -- A plain open restores the section's saved tab (the content view on phones), which openPage() does not do.
-    return page.evaluate(() => window.SillyBunnyShell.openTab('left'));
+    return openPage(page, 'left:connections');
 }
 
 // List/persona navigation APIs reveal mobile content; request the sidebar through its Back control.
