@@ -25,9 +25,10 @@ export function createPressGuard({ now = () => performance.now() } = {}) {
             movedAt = now();
         },
         isResting: () => now() - movedAt < REST,
-        /** Remembers a press on a control of a task. @param {MouseEvent} event */
+        /** Remembers a press on a control of a task. The row presses the control of its card, without a pointer. @param {MouseEvent} event */
         press({ target, detail, clientX, clientY }) {
-            const control = detail > 0 && target instanceof Element ? target.closest('.sb-running-task__controls > button') : null;
+            if (detail === 0) return;
+            const control = target instanceof Element ? target.closest('.sb-running-task__controls > button') : null;
             pressed = control && { control, x: clientX, y: clientY, at: now() };
         },
         /** @param {MouseEvent} event A click of a key has no place, and `detail` is 0. */

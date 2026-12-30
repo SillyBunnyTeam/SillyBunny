@@ -21,6 +21,12 @@ describe('a second press after Stop', () => {
         guard.press(press(stop.firstElementChild));
     });
 
+    test('is not forgotten because the row presses the control of its card', () => {
+        guard.press(press(other, { detail: 0 }));
+        goes();
+        expect(guard.isStray(press(other))).toBe(true);
+    });
+
     const goes = () => { stop.closest('.sb-running-task').style.pointerEvents = 'none'; };
 
     test('does not count on what has come there, as a click, a press outside and the start of a swipe', () => {

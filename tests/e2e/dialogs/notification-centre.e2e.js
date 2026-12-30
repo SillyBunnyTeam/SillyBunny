@@ -146,18 +146,17 @@ inEngines(() => {
         await page.keyboard.press('ArrowUp');
         await expect(entry(page, 'Second')).toBeFocused();
 
-        // The stops are the current entry, its own controls, and the footer.
+        // The stops are the current entry, its own controls, Clear at the foot of the list, and the second column with its switch.
         const stops = [];
-        for (let press = 0; press < 5; press++) {
+        for (let press = 0; press < 6; press++) {
             await page.keyboard.press('Tab');
             stops.push(await page.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent || document.activeElement.getAttribute('role')));
         }
-        expect(stops.slice(0, 4)).toEqual(['Dismiss', 'Restore', 'switch', 'Clear All Notifications']);
+        expect(stops.slice(0, 5)).toEqual(['Dismiss', 'Restore', 'Clear All Notifications', 'Connect', 'switch']);
         await expect(entry(page, 'Second')).toBeFocused();
         await page.keyboard.press('Shift+Tab');
-        await expect(clear(page)).toBeFocused();
-        await page.keyboard.press('Shift+Tab');
-        await page.keyboard.press('Shift+Tab');
+        await expect(doNotDisturb(page)).toBeFocused();
+        for (let press = 0; press < 3; press++) await page.keyboard.press('Shift+Tab');
         await expect(entry(page, 'Second').getByRole('button', { name: 'Restore' })).toBeFocused();
 
         await page.keyboard.press('Delete');
@@ -264,7 +263,9 @@ inEngines(() => {
 
         const stop = works(page).getByRole('button', { name: 'Stop' });
         await page.keyboard.press('Tab');
-        await expect(stop, 'Tab reaches its Stop').toBeFocused();
+        await expect(works(page), 'Tab reaches its row, and then its Stop').toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(stop).toBeFocused();
         await page.keyboard.press('Enter');
         expect(await pressed(page)).toEqual(['Stop']);
         await expect(centre(page), 'the list stays open').toBeVisible();
@@ -295,10 +296,11 @@ inEngines(() => {
     test('while a page covers the chat, a button returns to it, and the ring shows the reply that is being written', async ({ page }) => {
         await start(page);
         await selectSampleCharacter(page);
-        const back = centre(page).locator('#sb-return-to-chat');
+        const name = await page.evaluate(async () => (await import('/script.js')).name2);
+        const chat = centre(page).getByRole('group', { name });
         await title(page).click();
-        await expect(centre(page)).toBeVisible();
-        await expect(back).toBeHidden();
+        await expect(chat).toContainText('Not connected');
+        await expect(chat.getByRole('button'), 'nothing lies over the chat').toHaveText(['Connect']);
 
         // What Generate() does at its start and at its end.
         await page.evaluate(async () => {
@@ -314,8 +316,7 @@ inEngines(() => {
         await openPage(page, 'right:extensions');
         await expect(mark(page)).toHaveAttribute('data-sb-work', 'runs');
         await title(page).click();
-        const name = await page.evaluate(async () => (await import('/script.js')).name2);
-        await expect(back).toHaveText(name);
+        const back = chat.getByRole('button', { name });
         await back.focus();
         await page.keyboard.press('Enter');
         await expect(centre(page)).toBeHidden();
@@ -325,6 +326,79 @@ inEngines(() => {
         await page.evaluate(() => { delete document.body.dataset.generating; });
         await title(page).click();
         await expect(works(page)).toHaveCount(0);
+    });
+
+    test('two columns: Tab stops once in each part and then at its foot, and the arrow keys stay in a part', async ({ page }) => {
+        await start(page);
+        await selectSampleCharacter(page);
+        await list(page, [{ name: 'First' }, { name: 'Second' }]);
+        await callFrom(page, '/scripts/sb-test-work.js', '[\'Reading\', \'Writing\'].map(name => window.toastr.info(`${name} it<button type="button">Stop</button>`, name, { timeOut: 0, escapeHtml: false }))');
+        await page.keyboard.press(await shortcut(page));
+        await expect(entry(page, 'Second')).toBeFocused();
+        const [entryBox, chatBox] = [await boxOf(entry(page, 'Second')), await boxOf(centre(page).getByRole('group'))];
+        expect(chatBox.x, 'the second column stands beside the list').toBeGreaterThan(entryBox.x + entryBox.width);
+        expect(Math.abs(chatBox.y - entryBox.y)).toBeLessThanOrEqual(1);
+        const [clearBox, quietBox] = [await boxOf(clear(page)), await boxOf(doNotDisturb(page))];
+        expect(Math.abs(clearBox.y + clearBox.height / 2 - quietBox.y - quietBox.height / 2), 'the two feet are on one line').toBeLessThanOrEqual(1);
+
+        const connect = centre(page).getByRole('button', { name: 'Connect' });
+        for (const stop of [entry(page, 'Second').getByRole('button', { name: 'Dismiss' }), clear(page), connect, doNotDisturb(page), entry(page, 'Second')]) {
+            await page.keyboard.press('Tab');
+            await expect(stop).toBeFocused();
+        }
+        await connect.focus();
+        await page.keyboard.press('ArrowDown');
+        await expect(works(page).nth(0)).toBeFocused();
+        await page.keyboard.press('End');
+        await expect(works(page).nth(1)).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(works(page).nth(1).getByRole('button', { name: 'Stop' })).toBeFocused();
+        await page.keyboard.press('Home');
+        await expect(connect).toBeFocused();
+        await page.keyboard.press('Shift+Tab');
+        await expect(clear(page)).toBeFocused();
+    });
+
+    test('a second press after Stop hits nothing that has moved under the pointer', async ({ page }) => {
+        await start(page);
+        await list(page, [{ name: 'Import failed', opens: 'the entry' }]);
+        await callFrom(page, '/scripts/sb-test-work.js', `['Reading', 'Writing', 'Drawing'].map((name) => {
+            const $toast = window.toastr.info(name + ' it<button type="button">Stop</button>', name, { timeOut: 0, escapeHtml: false });
+            $toast.find('.toast-message button').on('click', () => { window.sbPressed.push(name); window.toastr.clear($toast); });
+            return $toast;
+        })`);
+        await title(page).click();
+        await expect(works(page)).toHaveCount(3);
+        const place = await boxOf(works(page).nth(0).getByRole('button', { name: 'Stop' }));
+        const middle = [place.x + place.width / 2, place.y + place.height / 2];
+        await page.mouse.click(...middle);
+        await expect(works(page)).toHaveCount(2);
+        await page.mouse.click(...middle);
+        expect(await pressed(page), 'the next Stop has come under the pointer').toEqual(['Reading']);
+        await expect(async () => {
+            await page.mouse.click(...middle);
+            expect(await pressed(page), 'and it takes a press a moment later').toEqual(['Reading', 'Writing']);
+        }).toPass({ timeout: 5000 });
+
+        await works(page).getByRole('button', { name: 'Stop' }).focus();
+        await page.keyboard.press('Enter');
+        await expect(works(page)).toHaveCount(0);
+        await expect(centre(page).getByText('No Tasks')).toBeVisible();
+        await expect(doNotDisturb(page), 'the last task gives the focus to the switch').toBeFocused();
+    });
+
+    test('a message shows who it is about, with its status as a mark, as a banner and in the list', async ({ page }) => {
+        await start(page);
+        const avatar = await page.evaluate(() => window.SillyTavern.getContext().characters.find(({ name }) => /Seraphina/.test(name)).avatar);
+        await page.evaluate(from => void window.toastr.error('It was not saved.', 'Seraphina', { from: { avatar: from } }), avatar);
+        const image = card => card.locator('.sb-notification-picture > img');
+        await expect(image(banner(page))).toHaveAttribute('src', new RegExp(`type=avatar&file=${encodeURIComponent(avatar)}`));
+        const statusOf = card => card.locator('.sb-notification-picture').evaluate(node => getComputedStyle(node, '::after').content);
+        expect(await statusOf(banner(page))).not.toBe('none');
+        await title(page).click();
+        await expect(image(entry(page, 'Seraphina'))).toBeVisible();
+        expect(await statusOf(entry(page, 'Seraphina'))).not.toBe('none');
+        await expect(entry(page, 'Seraphina').locator('.sb-notification-picture')).toHaveCount(1);
     });
 
     test('a press outside, the title, a window and a menu close it, and it opens over a page', async ({ page }) => {
@@ -704,7 +778,8 @@ test.describe('a toast over the open list', () => {
         const over = (first, second) => first.left < second.right && second.left < first.right && first.top < second.bottom && second.top < first.bottom;
         const toast = box(document.querySelector('#sb-toast-overlay > .sb-form-toast'));
         const panel = box(document.getElementById('sb-notification-centre'));
-        const base = box(document.querySelector('.sb-notification-centre__base'));
+        // The feet of the two columns stand on one line.
+        const base = box([...document.querySelectorAll('.sb-notification-centre__foot')].find(foot => foot.offsetHeight > 0));
         return { overBase: over(toast, base), overPanel: over(toast, panel), aboveBase: Math.round(base.top - toast.bottom), belowPanel: Math.round(toast.top - panel.bottom), fromEdge: Math.round(innerHeight - toast.bottom) };
     });
     const rest = (page, expected) => expect.poll(() => look(page)).toMatchObject(expected);
@@ -799,6 +874,50 @@ test.describe('on a phone', () => {
     }
 
     const atRest = page => expect.poll(() => centre(page).evaluate(node => node.getAnimations().length)).toBe(0);
+
+    test('one task has its row below the list, and more fold into a heading that opens over the list, whose first entry stays whole', async ({ page }) => {
+        await start(page);
+        await list(page, ['A', 'B', 'C', 'D', 'E', 'F'].map(name => ({ name: `Failure ${name}` })));
+        const work = names => callFrom(page, '/scripts/sb-test-work.js', `${JSON.stringify(names)}.map(name => window.toastr.info(name + ' it<button type="button">Stop</button>', name, { timeOut: 0, escapeHtml: false }))`);
+        await title(page).tap();
+        await expect(centre(page).getByText('In Progress')).toBeHidden();
+        await expect(centre(page).getByText('No Tasks')).toBeHidden();
+        await work(['Reading']);
+        await expect(works(page)).toHaveCount(1);
+        const heading = centre(page).getByRole('button', { name: /^In Progress/ });
+        await expect(heading, 'one row does not fold').toBeDisabled();
+        const row = await boxOf(works(page));
+        expect(row.y).toBeGreaterThan((await boxOf(page.locator('.sb-notification-centre__view'))).y);
+
+        await page.evaluate(() => window.toastr.info('Writing it', 'Writing', { timeOut: 0 }));
+        await expect(heading).toHaveAttribute('aria-expanded', 'false');
+        await expect(heading).toContainText('2');
+        await expect(works(page)).toHaveCount(0);
+        await page.evaluate(() => ['Drawing', 'Loading', 'Sending'].forEach(name => window.toastr.info(`${name} it`, name, { timeOut: 0 })));
+        await expect(heading).toContainText('5');
+        await heading.tap();
+        await expect(works(page)).toHaveCount(5);
+        const whole = async () => {
+            const [first, view, panel] = [await boxOf(entry(page, 'Failure F')), await boxOf(page.locator('.sb-notification-centre__view')), await boxOf(centre(page))];
+            return { first: first.y >= view.y - 1 && first.y + first.height <= view.y + view.height + 1, panel: panel.y + panel.height <= PHONE.height };
+        };
+        await expect.poll(whole).toEqual({ first: true, panel: true });
+        await heading.tap();
+        await expect(works(page)).toHaveCount(0);
+    });
+
+    test('a window with room for two columns has them, whatever the device is', async ({ page }) => {
+        await page.setViewportSize({ width: 844, height: 390 });
+        await start(page);
+        await list(page, [{ name: 'Import failed' }]);
+        await title(page).tap();
+        await expect(centre(page).getByText('No Tasks')).toBeVisible();
+        const [first, quiet] = [await boxOf(entry(page, 'Import failed')), await boxOf(doNotDisturb(page))];
+        expect(quiet.x).toBeGreaterThan(first.x + first.width);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await expect(centre(page).getByText('No Tasks')).toBeHidden();
+        await expect(doNotDisturb(page)).toBeVisible();
+    });
 
     test('it is a panel under the bar with a quarter of the window free below it, and a swipe up, Back, the title and a tap outside close it', async ({ page }) => {
         await start(page);
