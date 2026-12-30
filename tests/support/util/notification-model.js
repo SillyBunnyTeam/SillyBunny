@@ -105,7 +105,8 @@ export function randomSequence(seed, length) {
         let at = random() * total;
         return others.find(([weight]) => (at -= weight) < 0)[1]();
     };
-    return Array.from({ length }, (_, index) => (index === 0 ? randomCall(random) : step()));
+    const narrow = () => (chance(0.5) ? { do: 'width', columns: false } : step());
+    return Array.from({ length }, (_, index) => (index === 0 ? randomCall(random) : index === 1 ? narrow() : step()));
 }
 
 const CONTROLS = {
@@ -484,7 +485,8 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
             if (!centre.isOpen || !button || !call || row.closest('[hidden]') || row.style.pointerEvents) return;
             let target = null;
             card.addEventListener('click', (event) => { target = event.target; }, { capture: true, once: true });
-            if (call.spec.isForeign) endedBy(call, 'user');
+            // A button of its own ends a toast alone, as in `press()`.
+            if (call.spec.isForeign && !(isNotification(call) && card.querySelector('button.do'))) endedBy(call, 'user');
             button.click();
             if (!target?.closest(card.querySelector('button.do') ? '.do' : '.toast-close-button')) world.broken ??= `a press in the row of call ${call.number} did not reach its card`;
             await pass(1);
@@ -683,7 +685,8 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         },
         'the focus stays in the open list': () => {
             if (!world.isSettled || !centre.isOpen) return null;
-            return document.activeElement === document.body && 'it is on the page';
+            if (document.activeElement === document.body) return 'it is on the page';
+            return document.activeElement.closest('[hidden]') && 'it is on something hidden';
         },
     };
 
@@ -767,6 +770,7 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
         movePointer(700, 700);
         world.nested = 0;
         harness.reducedMotion = false;
+        harness.setColumns(true);
         // An entry can be drawn and the list closed in one step.
         const { requestAnimationFrame } = window;
         if (!requestAnimationFrame.looks) {

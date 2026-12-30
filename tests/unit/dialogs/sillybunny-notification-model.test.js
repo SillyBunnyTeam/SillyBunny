@@ -88,6 +88,17 @@ const FOUND = {
     'the caller got a card back that had its button already': [
         { do: 'raise', type: 'error', text: 'same', about: 'x', late: 'message' }, { do: 'raise', type: 'error', text: 'same', about: 'x' },
     ],
+    'the last task ended as the window grew, and the focus went to the page': [
+        { do: 'width', columns: false }, { do: 'raise', type: 'info', text: 'same', timeOut: 0 }, { do: 'open' }, { do: 'wait', ms: 9000 }, { do: 'removeAll' },
+        { do: 'width', columns: true }, { do: 'wait', ms: 3000 },
+    ],
+    'a second task folded the first one with the focus in it': [
+        { do: 'width', columns: false }, { do: 'raise', type: 'info', text: 'same', timeOut: 0 }, { do: 'open' }, { do: 'wait', ms: 9000 },
+        { do: 'raise', type: 'info', text: 'other', timeOut: 0 }, { do: 'wait', ms: 3000 },
+    ],
+    'the row of a task had no place for a button beside its text': [
+        { do: 'raise', type: 'info', text: 'other', timeOut: 0, late: 'card', isForeign: true }, { do: 'open' }, { do: 'row', row: 0 },
+    ],
 };
 
 const observers = trackObservers();

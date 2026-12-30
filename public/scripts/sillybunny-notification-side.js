@@ -47,7 +47,7 @@ const tidy = text => text.replace(/\s+/g, ' ').trim().replace(/(?:\.{3}|…)$/, 
 
 /** @param {HTMLElement} card @param {boolean} canDismiss @returns {TaskControl[]} */
 function readControls(card, canDismiss) {
-    const buttons = /** @type {HTMLElement[]} */ ([...card.querySelectorAll(`.toast-message :is(${BUTTON_SELECTOR}, a[href])`)]);
+    const buttons = /** @type {HTMLElement[]} */ ([...card.querySelectorAll(`:is(${BUTTON_SELECTOR}, a[href]):not(.toast-close-button)`)]);
     const controls = buttons.filter(button => !button.parentElement.closest(`${BUTTON_SELECTOR}, a[href]`)).map((target) => {
         const label = tidy(target.textContent);
         const icon = label ? '' : target.querySelector('i')?.className ?? (/\bfa-/.test(target.className) ? target.className : '');

@@ -154,12 +154,14 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     function arrange() {
         isStacked = !hasColumns.matches;
         const focused = document.activeElement;
+        const hadFocus = panel.contains(focused);
         panel.dataset.place = isStacked ? 'stack' : 'columns';
         // The foot follows its part in the document too, so that Tab reaches Clear after the list.
         (isStacked ? listFoot : sideFoot).prepend(dndPart);
         (isStacked ? content : main).append(listFoot);
         side.setStacked(isStacked);
-        if (focused instanceof HTMLElement && focused !== document.activeElement && panel.contains(focused)) focused.focus({ preventScroll: true });
+        if (!hadFocus || panel.contains(document.activeElement)) return;
+        /** @type {HTMLElement} */ (panel.contains(focused) ? focused : dndSwitch).focus({ preventScroll: true });
     }
 
     // The keyboard: the entries are one stop for Tab, and what is going on now is the other. The arrow keys stay in a part.
@@ -354,6 +356,9 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             height: () => (open === null ? 0 : (isStacked ? side.element : side.work).offsetHeight),
             changed() {
                 syncSideStops();
+                // Rows can fold into their heading and the card of the chat can go, with the focus in them.
+                const active = document.activeElement;
+                if (side.element.contains(active) && active.closest('[hidden]')) (side.head.disabled ? dndSwitch : side.head).focus({ preventScroll: true });
                 // The first layout of the panel belongs to its first frame, whose sizes `sizes` reads.
                 if (open === null) return;
                 syncRoom();
