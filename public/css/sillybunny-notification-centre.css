@@ -554,7 +554,7 @@ div.sb-running-work__head > :not(:first-child) {
 
 /* Clear ends the list and Do Not Disturb ends the second column, on one line, so both are as high as the switch with its target. */
 .sb-notification-centre[data-place='columns'] .sb-notification-centre__foot {
-    min-block-size: calc(var(--sb-density-floor) + 18px);
+    min-block-size: max(52px, var(--sb-density-floor) + 18px);
 }
 
 .sb-notification-centre[data-place='columns'] .sb-notification-centre__main > .sb-notification-centre__foot {
