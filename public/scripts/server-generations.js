@@ -30,11 +30,12 @@ import {
     setEditedMessageId,
     setSendButtonState,
     swipe,
+    swipeState,
     this_chid,
     updateMessageBlock,
     updateMessageTokenAccounting,
 } from '../script.js';
-import { SWIPE_DIRECTION } from './constants.js';
+import { SWIPE_DIRECTION, SWIPE_STATE } from './constants.js';
 import { getGroupRoundRemaining, group_generation_id, resumeGroupRound, selected_group } from './group-chats.js';
 import { GENERATION_COMMIT_PLAN_VERSION, getMessageIdentity, hashCommitText } from './generation-commit-plan.js';
 import { t } from './i18n.js';
@@ -271,12 +272,57 @@ function showRunningToast(ids) {
 }
 
 /**
+ * Refuses a generation that the menu button of the same kind refuses, because the lost-reply Regenerate
+ * acts like that button and must not break an edit that is open.
+ * @param {'normal'|'continue'} type
+ * @returns {boolean} True when the generation may start
+ */
+function canGenerateAgain(type) {
+    if (type === 'continue' && swipeState === SWIPE_STATE.EDITING) {
+        toastr.warning(t`Confirm the edit to start a generation.`, t`You cannot send a message during a swipe-edit.`);
+        return false;
+    }
+    const edit = captureOpenEdit();
+    if (!edit || edit.mesId !== chat.length - 1) {
+        return true;
+    }
+    if (type === 'continue') {
+        toastr.warning(t`Finish the edit before starting a generation.`, t`You cannot continue the message you are editing.`);
+        return false;
+    }
+    if (chat[edit.mesId]?.is_user == false) {
+        toastr.warning(t`Finish the edit before starting a generation.`, t`You cannot regenerate the message you are editing.`);
+        return false;
+    }
+    return true;
+}
+
+/**
  * Generates without the message box, whose text is neither sent nor run.
  * @param {'normal'|'continue'} type
+ * @returns {Promise<unknown>|false} False when an open edit refuses the generation
  */
 function generateAgain(type) {
+    if (!canGenerateAgain(type)) {
+        return false;
+    }
     setSendButtonState(true);
     return Generate(type, { suppressUserMessage: true });
+}
+
+/**
+ * @param {unknown} value `gen_started` of a message, which is a Date in memory and ISO text in a saved chat
+ * @returns {string|null} ISO text of that time, or null when it is not a time
+ */
+function startedIsoText(value) {
+    const time = value instanceof Date
+        ? value.getTime()
+        : typeof value === 'number'
+            ? value
+            : typeof value === 'string' && value
+                ? Date.parse(value)
+                : NaN;
+    return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
 
 /**
@@ -293,7 +339,8 @@ function getLostReplyRetry(item) {
         return undefined;
     }
     // A save during the stream may have put the unfinished reply on disk.
-    const isOwnPlaceholder = !last.is_user && Boolean(item.started) && last.gen_started === item.started;
+    const itemStarted = startedIsoText(item.started);
+    const isOwnPlaceholder = !last.is_user && Boolean(itemStarted) && startedIsoText(last.gen_started) === itemStarted;
     const identity = getMessageIdentity(last);
 
     if (item.kind === 'append') {
@@ -327,19 +374,24 @@ function showLostToast(item) {
     if (retry) {
         content.append($('<a href="javascript:void(0)"></a>').text(t`Regenerate`).on('click', (event) => {
             event.stopPropagation();
-            if (toast) {
-                toastr.clear(toast, { force: true });
-            }
             if (isGenerating()) {
                 toastr.warning(t`Wait for the current reply to finish, then regenerate`);
                 return;
             }
             // The chat can have changed since the message was shown.
             const currentRetry = getLostReplyRetry(item);
-            if (currentRetry) {
-                currentRetry();
-            } else {
+            if (!currentRetry) {
+                if (toast) {
+                    toastr.clear(toast, { force: true });
+                }
                 showLostToast(item);
+                return;
+            }
+            if (currentRetry() === false) {
+                return;
+            }
+            if (toast) {
+                toastr.clear(toast, { force: true });
             }
         }));
     }

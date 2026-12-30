@@ -16,7 +16,7 @@ test.describe.configure({ timeout: 120_000 });
 
 const STARTED = '2026-12-29T10:00:00.000Z';
 const ANSWER = 'The new answer';
-/** A generation makes about ten requests one after another, and a server that serves other specs too answers each in seconds. */
+/** A reply takes several requests in sequence, and a server that other specs share answers each one slowly. */
 const GENERATED = { timeout: 60_000 };
 /** The message comes with the server's list, which the page asks for once the chat is open. */
 const LISTED = { timeout: 30_000 };
