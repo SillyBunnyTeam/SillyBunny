@@ -8298,7 +8298,8 @@ function openSettingsPage(shellKey, tabId = null, { pane = tabId ? 'content' : n
     syncSettingsPaneInert();
     if (showContent) dispatchSettingsContentRevealed(shellKey, resolvedTab);
 
-    // The pane that is off screen on a phone is inert and cannot take focus, so a restored page shows content and focuses Close.
+    // The pane that is off screen on a phone is inert and cannot take focus, so the focus starts on the Close button of the
+    // page, or on the selected tab when the list is the pane that shows.
     const entry = () => (isMobileViewport() && !sbSettingsState.mobileContentView
         ? document.querySelector('.sb-settings-tab[aria-selected="true"]') ?? document.querySelector('.sb-settings-tab')
         : document.getElementById('sb-settings-close'));

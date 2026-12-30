@@ -449,9 +449,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Target seam | `buildSettingsPageFor()` in `public/scripts/sillybunny-tabs.js`. |
 | Adapter shape | The marked button keeps a static Backend accessible-name seed; `buildSettingsPageFor()` sets both `aria-label` and `title` to the translated section name. |
 | Protecting tests | `tests/foundation/shell-navigation.e2e.js` (Backend, Customize and Characters labels). |
-| Validation | 2026-12-29: root lint and foundation navigation checks. |
+| Validation | 2026-12-30: root and tests lint, CSS cache keys, ledger and lexicon tests, and the foundation navigation and mobile swipe-back e2e specs. |
 | Rollback path | Restore the old Settings Navigation label and remove the `buildSettingsPageFor()` assignments. No stored data changes. |
-| Last reviewed | 2026-12-29, mobile Back navigation. |
+| Last reviewed | 2026-12-30, mobile Back navigation. |
 | Owner | UI shell integrator. |
 
 ### `public/scripts/tags.js` and `public/scripts/personas.js` - favorites and tags of personas

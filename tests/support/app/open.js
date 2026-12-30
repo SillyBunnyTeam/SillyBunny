@@ -57,8 +57,8 @@ export async function openPage(page, id) {
         await waitForPageOpened(page, id);
         return;
     }
-    // A phone shows the sidebar first, and the click is what shows the page. It is a DOM click, because the sidebar can be
-    // inert or covered while the page opens.
+    // A phone can show the sidebar first; when the content pane is not showing, a DOM click on the tab shows the page. It is a
+    // DOM click, because the sidebar can be inert or covered while the page opens.
     const settingsPage = page.locator('#sb-settings-page');
     if (!await settingsPage.evaluate(element => element.classList.contains('sb-settings-page--content'))) {
         await page.locator(`button[data-sb-settings-tab="${tab}"]`).evaluate(button => button.click());
