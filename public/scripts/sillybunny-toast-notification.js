@@ -20,6 +20,20 @@ export const ACTIONS_CLASS = 'sb-toast-actions';
 /** A click on one of these is the control's own, and not a click on the card. */
 const CONTROL_SELECTOR = `${BUTTON_SELECTOR}, a[href], input, select, textarea, label, summary, [contenteditable]`;
 
+/** The part of a text that a line can only break inside of. A script that is written without spaces can break anywhere. */
+const FIRST_WORD = /^[^\s\-\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]{1,80}-?/u;
+
+/**
+ * Tells the stylesheet the first word of a card, so that it can start below Dismiss and the time when it has no room beside them. A line
+ * beside a float is never too narrow for `overflow-wrap`, which breaks the word there.
+ * @param {HTMLElement} card
+ */
+export function markFirstWord(card) {
+    const text = childWithClass(card, 'toast-title') ?? childWithClass(card, 'toast-message');
+    const [word] = text?.textContent.trimStart().match(FIRST_WORD) ?? [];
+    if (word) text.dataset.sbFirstWord = word;
+}
+
 /** @param {Element} message @returns {Element[]} The buttons that are not inside another button, in document order. */
 function outermostButtons(message) {
     return [...message.querySelectorAll(BUTTON_SELECTOR)].filter((button) => {

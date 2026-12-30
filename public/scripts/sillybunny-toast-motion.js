@@ -60,6 +60,7 @@ import {
     createNotificationStore,
     flash,
     markClickable,
+    markFirstWord,
     playNotificationEnter,
     playNotificationLeave,
     repeats,
@@ -825,6 +826,7 @@ function placeToast(element, type, effective, options, critical) {
         removeEmptyNotificationContainer();
     } else {
         element.classList.add(NOTIFICATION_FORM_CLASS);
+        markFirstWord(element);
         // The newest notification is nearest the edge: first in the document, which a bottom position draws last.
         if (element.parentElement && element.parentElement.firstElementChild !== element) {
             element.parentElement.prepend(element);

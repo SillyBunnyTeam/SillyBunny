@@ -67,7 +67,7 @@ describe('the toast layer', () => {
         expect(ruleOf(themeCss, `${NOTIFICATION} > .toast-title + .toast-message`)).toBe('margin-top: var(--sb-n-space);');
         const close = ruleOf(themeCss, `${NOTIFICATION} > .toast-close-button`);
         expect(close).toContain('float: inline-end');
-        expect(close).toContain('margin-block: calc((var(--sb-n-line) - 34px) / 2) calc((var(--sb-n-line) - 34px) / 2 + var(--sb-n-space) - 0.5px)');
+        expect(close).toContain('margin-block: calc((var(--sb-n-line) - 34px) / 2) calc((var(--sb-n-line) - 34px) / 2 + min(var(--sb-n-space) - 0.5px, max(34px - var(--sb-n-line), 0px)))');
         // 6px at its end, and 6px between it and the text of the first row.
         expect(close).toContain('margin-inline: 6px');
     });

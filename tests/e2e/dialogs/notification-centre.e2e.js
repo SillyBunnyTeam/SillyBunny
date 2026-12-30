@@ -918,6 +918,26 @@ test.describe('on a phone', () => {
         await expect(works(page), 'the heading is no button for one task, and its focus goes to the row').toBeFocused();
     });
 
+    test('no first word breaks beside the time, and a long name of an extension leaves the time in its card', onPhones, async ({ page }) => {
+        await start(page);
+        await page.evaluate(() => {
+            document.documentElement.style.setProperty('--fontScale', '2');
+            window.toastr.error('It is over.', 'Configuration is missing', { from: { extension: 'third-party/SillyTavern-WorldInfo-Recommender' } });
+            window.toastr.error('It did not answer.', 'Couldn’t load the list');
+        });
+        await title(page).tap();
+        await expect(entry(page, 'Couldn’t load the list')).toBeVisible();
+        const look = await page.evaluate(() => [...document.querySelectorAll('#sb-notification-list > .toast')].map((card) => {
+            const text = card.querySelector('.toast-title').lastChild;
+            const word = document.createRange();
+            word.setStart(text, 0);
+            word.setEnd(text, text.data.indexOf(' '));
+            const [box, time] = [card, card.querySelector('.sb-notification-time')].map(node => node.getBoundingClientRect());
+            return { lines: new Set([...word.getClientRects()].map(({ top }) => Math.round(top))).size, isInside: time.left >= box.left && time.right <= box.right };
+        }));
+        expect(look).toEqual([{ lines: 1, isInside: true }, { lines: 1, isInside: true }]);
+    });
+
     test('a window with room for two columns has them, whatever the device is', onPhones, async ({ page }) => {
         await page.setViewportSize({ width: 844, height: 390 });
         await start(page);

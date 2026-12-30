@@ -535,3 +535,22 @@ describe('the motion', () => {
         });
     });
 });
+
+describe('the first word of a card, which the stylesheet gives its whole width', () => {
+    test.each([
+        ['Couldn’t load the model list', 'Couldn’t'],
+        [' the-lighthouse.txt failed', 'the-'],
+        ['新しいメッセージ', undefined],
+        ['Seraphinaの返信', 'Seraphina'],
+        ['12%', '12%'],
+        ['W'.repeat(200), 'W'.repeat(80)],
+    ])('of %j is %j', (title, word) => {
+        const card = toastr.error('It is over.', title, HTML)[0];
+        expect(card.querySelector('.toast-title').dataset.sbFirstWord).toBe(word);
+        expect(message([card]).dataset.sbFirstWord).toBeUndefined();
+    });
+
+    test('is that of the text when there is no title', () => {
+        expect(message(toastr.error('<div>Nothing</div><div>was saved.</div>', undefined, HTML)).dataset.sbFirstWord).toBe('Nothing');
+    });
+});

@@ -531,8 +531,21 @@ body #toast-container[class] > .sb-form-notification[data-sb-picture='drawn']::b
    The lines below use the whole column, because the float is in the text's own formatting context. */
 body #toast-container[class] > .sb-form-notification > .toast-close-button {
     float: inline-end;
-    margin-block: calc((var(--sb-n-line) - 34px) / 2) calc((var(--sb-n-line) - 34px) / 2 + var(--sb-n-space) - 0.5px);
+    margin-block: calc((var(--sb-n-line) - 34px) / 2) calc((var(--sb-n-line) - 34px) / 2 + min(var(--sb-n-space) - 0.5px, max(34px - var(--sb-n-line), 0px)));
     margin-inline: 6px;
+}
+
+/* The first word of a card has its whole width, on a banner and in the notification centre: a box that does not lie beside a float that
+   leaves it too little room moves below it, and the text follows. A word that is wider than the column still breaks. */
+.sb-form-notification > [data-sb-first-word]::before {
+    content: attr(data-sb-first-word);
+    display: flow-root;
+    overflow: hidden;
+    inline-size: max-content;
+    max-inline-size: 100%;
+    block-size: 0;
+    white-space: nowrap;
+    visibility: hidden;
 }
 
 body #toast-container[class] > .sb-form-notification > :is(.toast-title, .toast-message) {

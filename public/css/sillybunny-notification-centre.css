@@ -754,7 +754,7 @@ div.sb-running-work__head > :not(:first-child) {
     min-width: 0;
     height: 28px;
     min-height: 0;
-    margin-block: calc((var(--sb-n-line) - 28px) / 2) calc((var(--sb-n-line) - 28px) / 2 + var(--sb-n-space) - 0.5px);
+    margin-block: calc((var(--sb-n-line) - 28px) / 2) calc((var(--sb-n-line) - 28px) / 2 + min(var(--sb-n-space) - 0.5px, max(28px - var(--sb-n-line), 0px)));
     margin-inline: 9px 6px;
     padding: 0;
     border: 0;
@@ -815,12 +815,15 @@ div.sb-running-work__head > :not(:first-child) {
 /* The ink at 74%, because the 50 to 55% of GNOME Shell and of libadwaita's dim text is under 4.5:1 on an entry. */
 .sb-notification-time {
     float: inline-end;
+    /* The room between the picture and Dismiss, less its own margin. */
+    max-inline-size: calc(100% - var(--sb-n-start) - 55px);
     margin-inline-start: 12px;
     color: color-mix(in srgb, var(--SmartThemeBodyColor) 74%, transparent);
     font-size: var(--sb-type-caption);
     font-weight: 400;
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+    text-align: end;
+    overflow-wrap: anywhere;
 }
 
 #sb-notification-list > .sb-form-notification > :is(.toast-title, .toast-message) {
