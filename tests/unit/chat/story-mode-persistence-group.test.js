@@ -28,8 +28,7 @@ describe('strict group chat persistence', () => {
             chat_metadata: {},
             fetchWithCsrfRetry: jest.fn(async (url, build) => {
                 if (url === '/api/chats/group/get') return loadedGroupChat();
-                if (typeof build === 'function') await build();
-                return { ok: true, json: async () => ({ integrity: 'saved' }) };
+                return fetchMock(url, typeof build === 'function' ? await build() : build);
             }),
         });
 

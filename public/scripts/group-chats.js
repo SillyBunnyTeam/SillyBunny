@@ -700,11 +700,12 @@ let groupChatQueueOrder = new Map();
  * @param {boolean} reload Whether to reload characters after saving
  */
 async function _save(group, reload = true) {
-    const response = await fetch('/api/groups/edit', {
+    // SillyBunny: a save that another account's sign-in refused tries again with the token of this page, so a tab that is back in its account saves again.
+    const response = await fetchWithCsrfRetry('/api/groups/edit', () => ({
         method: 'POST',
         headers: getRequestHeaders(),
         body: JSON.stringify(group),
-    });
+    }), { refreshCsrfToken });
     // SillyBunny: surface metadata-save failures so chat rename can roll back consistently.
     if (!response.ok) {
         throw new Error(`Could not save group ${group.id}.`);

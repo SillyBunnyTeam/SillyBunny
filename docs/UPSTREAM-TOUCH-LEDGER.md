@@ -4894,19 +4894,19 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Server security maintainer. |
 
-### `src/server-main.js`, `src/users.js`, `public/script.js` and `public/scripts/login.js` - CSRF token of another account
+### `src/server-main.js`, `src/users.js`, `public/script.js`, `public/scripts/login.js`, `public/scripts/world-info.js` and `public/scripts/group-chats.js` - CSRF token of another account
 
 | Field | Value |
 | --- | --- |
-| File | `src/server-main.js` [`handle` in the answer of `/csrf-token`]; `src/users.js` [`setSessionUser()`]; `public/script.js` [`refreshCsrfToken()`; import]; `public/scripts/login.js` [`performLogin()`]; `tests/unit/server/user-sessions.test.js` [`setSessionUser` tests] |
+| File | `src/server-main.js` [`handle` in the answer of `/csrf-token`]; `src/users.js` [`setSessionUser()`]; `public/script.js` [`refreshCsrfToken()`; `saveChatImmediately()`; `saveSettings()`; imports]; `public/scripts/login.js` [`performLogin()`; `sendRecoveryPart1()`; `sendRecoveryPart2()`]; `public/scripts/world-info.js` [`_save()`; import]; `public/scripts/group-chats.js` [`_save()`] |
 | Area | Accounts: another account signs in while a page of the first one is open. |
 | Divergence reason | The tabs of a browser share one session. In SillyBunny a CSRF token is good for one account, and an open page writes only to the account that it was loaded for. |
-| Target seam | `isTokenForThisPage()` in `public/scripts/csrf-token-refresh.js`. |
-| Adapter shape | `setSessionUser()` drops the CSRF token when the handle of the session changes. `/csrf-token` names the signed-in handle while CSRF protection is on. `refreshCsrfToken()` asks `isTokenForThisPage()` about the prefetched and the fetched answer, and keeps the old token when it says no, so the server refuses the saves. `performLogin()` fetches a token before it signs in, because a sign-in in another tab has ended the one that the login page loaded. |
+| Target seam | `isTokenForThisPage()` and `fetchWithCsrfRetry()` in `public/scripts/csrf-token-refresh.js`. |
+| Adapter shape | `setSessionUser()` drops the CSRF token when the handle of the session changes. `/csrf-token` names the signed-in handle while CSRF protection is on. `refreshCsrfToken()` asks `isTokenForThisPage()` about the prefetched and the fetched answer, and keeps the old token when it says no, so the server refuses the saves. The login and recovery requests fetch a token before they post, because a sign-in in another tab has ended the one that the login page loaded. The chat, settings, lorebook and group saves retry once through `fetchWithCsrfRetry()`, so a tab that signs back in to its own account saves again. |
 | Protecting tests | `tests/unit/server/user-sessions.test.js` (`setSessionUser`); `tests/unit/server/csrf-token-refresh.test.js` (the account of a token); `tests/e2e/server/account-switch.e2e.js` (two accounts and an old tab with real saves; two login tabs). |
-| Validation | 2026-12-29: lint, server types, full unit suite, `account-switch` e2e spec, runtime parity checks under Bun and Node.js. |
-| Rollback path | Remove the marked lines, `isTokenForThisPage()` and the listed tests together, because each part relies on the others. |
-| Last reviewed | 2026-12-29, account isolation fix |
+| Validation | 2026-12-30: lint, server types, focused unit suites, `account-switch` and `lost-reply-message` e2e specs. |
+| Rollback path | Remove the marked lines, `isTokenForThisPage()` and the listed tests together, because each part relies on the others. Restore the removed `applyCsrfTokenHeaders(res);` entry in `tests/support/fixtures/upstream-marker-baseline.json`. |
+| Last reviewed | 2026-12-30, account isolation fix |
 | Owner | Server security maintainer. |
 
 ### `src/additional-headers.js`, `src/endpoints/tokenizers.js`, `src/prompt-converters.js`, `src/endpoints/extensions.js`, `src/endpoints/volcengine.js`, `src/endpoints/vectors.js`, `src/endpoints/image-metadata.js`, `src/endpoints/thumbnails.js`, and `src/server-main.js` - server input guards, explicit response types, safe redirects, and static log format strings

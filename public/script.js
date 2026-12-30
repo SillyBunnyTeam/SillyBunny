@@ -274,7 +274,7 @@ import {
 } from './scripts/tags.js';
 // SillyBunny: migrate the opt-in legacy tag folders after both settings stores load.
 import { convertLegacyTagFolders } from './scripts/sillybunny-folders.js';
-import { isTokenForThisPage } from './scripts/csrf-token-refresh.js'; // SillyBunny: a page takes no token of another account.
+import { fetchWithCsrfRetry, isTokenForThisPage } from './scripts/csrf-token-refresh.js'; // SillyBunny: a page takes no token of another account, and retries a refused save with the token of its own.
 import { seedQuickImageGenFirstRun, showFirstRunWelcome } from './scripts/sillybunny-first-run-defaults.js'; // SillyBunny: first-run extension defaults and the first-run Welcome dialog.
 import { extractProviderMessage, getThrownResponseFailure, showRequestError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: failed generation requests say what went wrong and what to do.
 import { checkOpenRouterAuth, initSecrets, readSecretState } from './scripts/secrets.js';
@@ -1082,7 +1082,8 @@ export function getRequestHeaders({ omitContentType = false } = {}) {
 
 /**
  * Refreshes the CSRF token used by fetch and jQuery requests.
- * @returns {Promise<string>} The refreshed CSRF token. SillyBunny: the old token while the account of this page is not signed in.
+ * @returns {Promise<string>} The refreshed CSRF token, or the token from before while another account is signed in.
+ * SillyBunny: a page takes no token of another account, so its saves are refused until its own account is signed in again.
  */
 export async function refreshCsrfToken() {
     if (!csrfTokenRefreshPromise) {
@@ -12471,7 +12472,7 @@ async function saveChatImmediately(...args) {
     };
 
     try {
-        const saveChatRequest = await compressRequest({
+        const buildSaveChatRequest = () => compressRequest({
             method: 'POST',
             cache: 'no-cache',
             headers: getRequestHeaders(),
@@ -12488,7 +12489,8 @@ async function saveChatImmediately(...args) {
             }),
             signal,
         });
-        const result = await fetch('/api/chats/save', saveChatRequest);
+        // SillyBunny: a save that another account's sign-in refused tries again with the token of this page, so a tab that is back in its account saves again.
+        const result = await fetchWithCsrfRetry('/api/chats/save', buildSaveChatRequest, { refreshCsrfToken });
         // SillyBunny: once the queue abandons this save, a newer save may already hold a newer integrity slug.
         if (signal?.aborted) throw signal.reason;
 
@@ -13746,13 +13748,14 @@ async function saveSettingsInner(loopCounter = 0) {
             return true;
         }
 
-        const saveSettingsRequest = await compressRequest({
+        const buildSaveSettingsRequest = () => compressRequest({
             method: 'POST',
             headers: getRequestHeaders(),
             body,
             cache: 'no-cache',
         });
-        const result = await fetch('/api/settings/save', saveSettingsRequest);
+        // SillyBunny: a save that another account's sign-in refused tries again with the token of this page, so a tab that is back in its account saves again.
+        const result = await fetchWithCsrfRetry('/api/settings/save', buildSaveSettingsRequest, { refreshCsrfToken });
 
         if (result.status === 409) {
             const conflict = await result.json().catch(() => ({}));

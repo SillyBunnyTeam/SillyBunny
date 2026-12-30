@@ -11,7 +11,7 @@ import { toastWithText } from '../../support/helpers/toasts.js';
 
 const hasAccounts = Boolean(process.env[SERVER_LIST_VARIABLE]) && isAccountIsolationEnabled(process.env, true);
 
-// The first start of an account copies its content and shows Welcome.
+// The first start of an account copies its content and shows Welcome, so the boot needs longer than the default timeout.
 test.describe.configure({ timeout: 180_000 });
 
 /** Sends a request with the CSRF token of the session that the cookies of the client name. */
@@ -77,11 +77,13 @@ const changeAndSave = (page, names) => page.evaluate(async ({ book, value }) => 
     ]);
     chat.push({ name: 'User', is_user: true, mes: value, send_date: new Date().toISOString(), extra: {} });
     accountStorage.setItem('sb-account-switch-spec', value);
-    const group = await saveGroupChat(selected_group, false);
+    // The lorebook save goes first, so it must get a fresh CSRF token by itself rather than from the group save before it.
     const saved = await saveWorldInfo(book, { entries: {} }, true).then(Boolean, () => false);
     // Settings that reach the other account can meet its newer ones, and that save waits for an answer to a dialog.
     const asks = new Promise(resolve => setTimeout(() => resolve('asks'), 30_000));
-    return { group, book: saved, setting: await Promise.race([saveSettings(0, { returnResult: true }), asks]) };
+    const setting = await Promise.race([saveSettings(0, { returnResult: true }), asks]);
+    const group = await saveGroupChat(selected_group, false);
+    return { group, book: saved, setting };
 }, names);
 
 const ALL = { group: true, book: true, setting: true };
