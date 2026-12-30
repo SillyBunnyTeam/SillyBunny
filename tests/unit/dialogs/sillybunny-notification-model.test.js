@@ -96,6 +96,10 @@ const FOUND = {
         { do: 'width', columns: false }, { do: 'raise', type: 'info', text: 'same', timeOut: 0 }, { do: 'open' }, { do: 'wait', ms: 9000 },
         { do: 'raise', type: 'info', text: 'other', timeOut: 0 }, { do: 'wait', ms: 3000 },
     ],
+    'a replaced toast came back once a message of high priority had pushed it aside': [
+        { do: 'raise', type: 'error', text: 'same' }, { do: 'hover', card: 0 }, { do: 'raise', type: 'error', text: 'same', timeOut: 0 },
+        { do: 'raise', type: 'info', text: 'same', priority: 'high' },
+    ],
     'the row of a task had no place for a button beside its text': [
         { do: 'raise', type: 'info', text: 'other', timeOut: 0, late: 'card', isForeign: true }, { do: 'open' }, { do: 'row', row: 0 },
     ],

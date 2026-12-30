@@ -356,6 +356,11 @@ function show(entry) {
  * @param {Message} entry
  */
 function pushBack(queue, entry) {
+    // The one that a newer message has replaced has nothing to come back for.
+    if (entry.isReplaced) {
+        entry.dismiss();
+        return;
+    }
     const { element } = entry;
     entry.timer?.stop();
     setState(entry, WAITING);
