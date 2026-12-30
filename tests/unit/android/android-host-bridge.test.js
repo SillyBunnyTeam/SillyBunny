@@ -631,11 +631,12 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
                 },
                 getMinimiseNotice: () => NOTICE,
             });
-            return { controller, doc, win, toasts, reported, pressBack: () => back() };
+            return { controller, doc, win, toasts, reported, pressBack: () => back(), countWatchers: () => observers.length };
         }
 
         test('takes the first Back, leaves the next one to Android, and arms again when the toast has left', () => {
-            const { controller, win, toasts, reported, pressBack } = bootNotice();
+            const { controller, win, toasts, reported, pressBack, countWatchers } = bootNotice();
+            const watchers = countWatchers();
             expect(reported.at(-1)).toBe(true);
 
             expect(pressBack()).toBe(true);
@@ -652,10 +653,12 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
             // toastr tells nobody when other code clears a toast, so only the element says that it is gone.
             toasts[0].leaves();
             expect(reported.at(-1)).toBe(true);
+            expect(countWatchers()).toBe(watchers);
             expect(pressBack()).toBe(true);
             expect(toasts).toHaveLength(2);
             expect(win.SillyBunnyShell.hasBackTarget()).toBe(false);
             controller.dispose();
+            expect(countWatchers()).toBe(0);
         });
 
         test('a newer toast that takes its place arms it again, until it is back on screen', () => {

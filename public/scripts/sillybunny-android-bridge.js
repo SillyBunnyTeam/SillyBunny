@@ -761,11 +761,14 @@ function createMinimiseNotice({ win, getText, onChange }) {
         const element = toast?.[0];
         return Boolean(element?.isConnected) && !element.classList.contains(TOAST_LEAVING_CLASS) && element.style.display !== 'none';
     };
-    const clear = () => {
+    const forget = () => {
         observer?.disconnect();
         observer = null;
-        const leaving = toast;
         toast = null;
+    };
+    const clear = () => {
+        const leaving = toast;
+        forget();
         if (leaving) win.toastr.clear(leaving, { force: true });
     };
 
@@ -779,7 +782,11 @@ function createMinimiseNotice({ win, getText, onChange }) {
             toast = win?.toastr?.info?.(getText(), '', { priority: 'high' }) ?? null;
             const element = toast?.[0];
             if (!element) return false;
-            observer = new win.MutationObserver(onChange);
+            observer = new win.MutationObserver(() => {
+                // A toast that made room for another one stays in the document, so this one does not come back.
+                if (!element.isConnected) forget();
+                onChange();
+            });
             observer.observe(element, { attributes: true, attributeFilter: ['class', 'style'] });
             if (element.parentElement) observer.observe(element.parentElement, { childList: true });
             return true;
@@ -1101,6 +1108,7 @@ export function initAndroidHostBridge({
         dispose() {
             if (disposed) return;
             disposed = true;
+            minimiseNotice?.clear();
             if (syncFrame && typeof win?.cancelAnimationFrame === 'function') {
                 win.cancelAnimationFrame(syncFrame);
                 syncFrame = 0;
