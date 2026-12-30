@@ -442,7 +442,9 @@ function toggleNotificationCentre({ keyboard = false, returnFocusTo = null } = {
     const server = importOrReport(import('./sillybunny-server-notifications.js'), 'the notifications of the server');
     return notificationCentreGate(
         'open',
-        () => loadControllerOrReport(() => Promise.all([notificationCentreLoader.load(), loadPanelStylesheets('notification-centre')]).then(([centre]) => centre), 'Notifications'),
+        // Building the centre and opening it are two tasks, because together they are a long one on a phone.
+        () => loadControllerOrReport(() => Promise.all([notificationCentreLoader.load(), loadPanelStylesheets('notification-centre')])
+            .then(([centre]) => new Promise(resolve => setTimeout(resolve, 0, centre))), 'Notifications'),
         (centre, latest) => {
             // A window that a key has opened meanwhile would cover it.
             if (latest.request !== notificationCentreRequest || getTopmostDialog()) return;
