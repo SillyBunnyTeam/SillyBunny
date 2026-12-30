@@ -168,3 +168,91 @@ describe('fetchSave', () => {
         expect(canSendAgain).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('two saves of the same thing', () => {
+    /** A server that has what arrived last. The test says when each request arrives and whether its token is good. */
+    function startServer() {
+        const NEWEST_FIRST = ['new', 'middle', 'old'];
+        const requests = [];
+        let stored = null;
+        globalThis.fetch = jest.fn((_url, { body }) => new Promise((resolve) => {
+            requests.push({
+                body,
+                accept() { stored = body; resolve({ status: 200 }); },
+                refuse() { resolve(new Response('Invalid CSRF token', { status: 403 })); },
+            });
+        }));
+        const pass = () => new Promise(resolve => setTimeout(resolve));
+        return {
+            requests,
+            stored: () => stored,
+            pass,
+            /** What is on its way at one time arrives in the wrong order, until nothing is left. */
+            async acceptNewestFirst() {
+                while (requests.length > 0) {
+                    requests.splice(0).sort((a, b) => NEWEST_FIRST.indexOf(a.body) - NEWEST_FIRST.indexOf(b.body)).forEach(request => request.accept());
+                    await pass();
+                }
+            },
+        };
+    }
+    const nativeFetch = globalThis.fetch;
+    afterEach(() => { globalThis.fetch = nativeFetch; });
+    const save = body => fetchSave('/api/presets/save', () => ({ method: 'POST', headers: { 'X-CSRF-Token': 'token' }, body }));
+
+    test.each(['signed-in', 'renewed'])('that the server refused arrive in their order, whichever refusal comes first: %s', async (outcome) => {
+        const server = startServer();
+        const goOn = [];
+        canSendAgain.mockImplementation(() => new Promise(resolve => goOn.push(() => resolve(outcome))));
+        const saves = ['old', 'middle', 'new'].map(save);
+        server.requests.splice(0).reverse().forEach(request => request.refuse());
+        await server.pass();
+        goOn.forEach(go => go());
+        await server.pass();
+        await server.acceptNewestFirst();
+        await Promise.all(saves);
+        expect(server.stored()).toBe('new');
+        expect(hasHeldSaves()).toBe(false);
+    });
+
+    test('of which the newer one starts while the older one waits arrive in their order, and both are held until then', async () => {
+        const server = startServer();
+        let signIn;
+        canSendAgain.mockImplementation(() => new Promise((resolve) => { signIn = () => resolve('signed-in'); }));
+        const first = save('old');
+        server.requests.shift().refuse();
+        await server.pass();
+        const second = save('new');
+        await server.pass();
+        expect(server.requests).toEqual([]);
+        signIn();
+        await server.pass();
+        expect(server.requests.map(({ body }) => body)).toEqual(['old']);
+        server.requests.shift().accept();
+        await first;
+        expect(hasHeldSaves()).toBe(true);
+        await server.pass();
+        await server.acceptNewestFirst();
+        await second;
+        expect(server.stored()).toBe('new');
+        expect(hasHeldSaves()).toBe(false);
+    });
+
+    test('and a read behind them does not wait, nor does a save after one that another cause refused', async () => {
+        const server = startServer();
+        canSendAgain.mockImplementation(async () => null);
+        const refused = save('old');
+        server.requests.shift().refuse();
+        await expect(refused).resolves.toMatchObject({ status: 403 });
+        void save('new');
+        expect(server.requests.splice(0)).toHaveLength(1);
+
+        canSendAgain.mockImplementation(() => new Promise(() => {}));
+        // It waits for good, so this is the last test.
+        void save('waits');
+        server.requests.shift().refuse();
+        await server.pass();
+        void fetchSave('/api/conversations/list', () => ({ method: 'POST', headers: {}, body: 'read' }), { isRead: true });
+        expect(server.requests.map(({ body }) => body)).toEqual(['read']);
+    });
+});

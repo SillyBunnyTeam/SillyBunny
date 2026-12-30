@@ -99,13 +99,32 @@ export async function isAccountRefusal(response) {
 /** The token that a request had. A request that was compressed has a `Headers` object. @param {RequestInit} [request] */
 export const getSentToken = request => (request ? new Headers(request.headers).get('X-CSRF-Token') ?? undefined : undefined);
 
+/** The saves that have no answer yet, the oldest first. @type {object[]} */
+const openSaves = [];
+/** @type {(() => void)[]} */
+const onSaveOver = [];
+
+function endSave(save) {
+    openSaves.splice(openSaves.indexOf(save), 1);
+    releaseSave(save);
+    onSaveOver.splice(0).forEach(resolve => resolve());
+}
+
+/** Waits for as long as an older save is such a one. A new save waits for one that is held, and a repeated one for each. */
+async function waitForOlder(save, blocks) {
+    while (openSaves.slice(0, openSaves.indexOf(save)).some(blocks)) {
+        await new Promise(resolve => onSaveOver.push(resolve));
+    }
+}
+
 /** How often a save goes out again at once with a new token. A server that refuses those too will not take the next one. */
 const MAX_RENEWALS = 3;
 
 /**
  * Sends a save. When the server refuses it because of the account of this page, the save waits as on a slow connection until that
  * account has signed in again, and is then sent with the new token. Its caller sees neither the refusal nor the wait, so nothing
- * that the user changed meanwhile is lost. A refusal with another cause comes back.
+ * that the user changed meanwhile is lost. A refusal with another cause comes back. Two saves can be of the same thing, so one that
+ * waited goes out after the older ones have arrived, and before the newer ones.
  * @param {string} resource
  * @param {() => RequestInit|Promise<RequestInit>} buildInit Builds the request for each attempt, with `getRequestHeaders()`
  * @param {{ isRead?: boolean }} [options] A read waits too, but leaving the page loses nothing with it.
@@ -113,6 +132,14 @@ const MAX_RENEWALS = 3;
  */
 export async function fetchSave(resource, buildInit, { isRead = false } = {}) {
     const save = {};
+    const isHeld = other => heldSaves.has(other);
+    if (!isRead) {
+        openSaves.push(save);
+        if (openSaves.some(isHeld)) {
+            holdSave(save);
+            await waitForOlder(save, isHeld);
+        }
+    }
     try {
         for (let renewals = 0; ;) {
             const built = buildInit();
@@ -128,8 +155,9 @@ export async function fetchSave(resource, buildInit, { isRead = false } = {}) {
             if (!outcome || (outcome === 'renewed' && ++renewals > MAX_RENEWALS)) {
                 return response;
             }
+            if (!isRead) await waitForOlder(save, () => true);
         }
     } finally {
-        releaseSave(save);
+        if (!isRead) endSave(save);
     }
 }
