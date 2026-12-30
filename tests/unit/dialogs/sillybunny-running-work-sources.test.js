@@ -13,8 +13,10 @@ const app = {
     this_chid: 2,
     name1: 'Ada',
     name2: 'Maren Holt',
+    isWriting: false,
+    isGenerating: () => app.isWriting,
     stopGeneration: jest.fn(),
-    event_types: { GENERATION_STARTED: 'started' },
+    event_types: { GENERATION_STARTED: 'started', GENERATION_ENDED: 'ended', GENERATION_STOPPED: 'stopped', GROUP_WRAPPER_FINISHED: 'round-over', CHAT_CHANGED: 'chat' },
     eventSource: { on: (event, listener) => listeners.set(event, listener) },
 };
 jest.unstable_mockModule('../../../public/script.js', () => app);
@@ -120,64 +122,112 @@ test('a character that writes in Conversation mode has a card, in any conversati
 });
 
 describe('the reply of the open chat', () => {
-    const generating = async (isOn) => {
-        if (isOn) document.body.dataset.generating = 'true';
-        else delete document.body.dataset.generating;
+    const composer = document.createElement('form');
+    composer.id = 'send_form';
+    /** The composer shows Stop, as it does for a reply and for an agent. */
+    const showStop = async (isShown) => {
+        composer.classList.toggle('sb-generating-controls', isShown);
         await flush();
     };
     const start = (type, options = {}, isDryRun = false) => listeners.get('started')(type, options, isDryRun);
+    const write = async (type) => {
+        start(type);
+        app.isWriting = true;
+        await showStop(true);
+    };
+    const end = async (event = 'ended') => {
+        app.isWriting = false;
+        await showStop(false);
+        listeners.get(event)();
+    };
+    const REPLY = ['Maren Holt', 'Writing a reply', ['Stop']];
 
     beforeAll(() => {
-        document.body.insertAdjacentHTML('beforeend', '<div id="sheld"></div><div id="right-nav-panel"></div>');
+        document.body.append(composer);
         running.followReplies('normal');
     });
 
-    test('has a card with Stop for as long as the generation holds the chat', async () => {
-        await generating(true);
-        expect(cards()).toEqual([['Maren Holt', 'Writing a reply', ['Stop']]]);
+    beforeEach(() => {
+        document.body.append(composer);
+    });
+
+    test('has a card with Stop from the time that the composer shows Stop', async () => {
+        start('normal');
+        // A command that is typed in the message box runs first, and nothing is written meanwhile.
+        expect(cards()).toEqual([]);
+        await write('normal');
+        expect(cards()).toEqual([REPLY]);
         // Two characters can have one name.
         expect(store.works[0].from).toEqual({ avatar: 'maren.png' });
         store.workshop.querySelector('button').click();
         expect(app.stopGeneration).toHaveBeenCalledTimes(1);
-        await generating(false);
+        await end();
         expect(cards()).toEqual([]);
-        start('swipe');
-        expect(cards()).toEqual([]);
-        await generating(true);
-        expect(cards()).toHaveLength(1);
-        await generating(false);
     });
 
     test('is the user\'s own message when the model writes that', async () => {
-        start('impersonate');
-        await generating(true);
+        await write('impersonate');
         expect(cards()).toEqual([['Ada', 'Writing your message', ['Stop']]]);
         expect(store.works[0].from).toEqual({ persona: 'ada.png' });
-        await generating(false);
+        await end();
+    });
+
+    test('keeps its card while an agent works before it, though the page is not marked as generating any more', async () => {
+        await write('normal');
+        delete document.body.dataset.generating;
+        // The agent gives the composer back before the request of the reply goes out.
+        await showStop(false);
+        await showStop(true);
+        expect(cards()).toEqual([REPLY]);
+        await end();
     });
 
     test.each([
         ['a quiet prompt', ['quiet']],
+        ['a quiet prompt inside it', ['quiet', { isAuxiliaryGeneration: true }]],
         ['the job of an agent', ['normal', { isAuxiliaryGeneration: true }]],
-    ])('is not %s, though it holds the chat too', async (name, call) => {
+        ['a preview of the prompt', ['normal', {}, true]],
+    ])('keeps its card with %s during it, and has none for that alone', async (name, call) => {
+        await write('swipe');
         start(...call);
-        await generating(true);
+        expect(cards()).toEqual([REPLY]);
+        await end();
+
+        start(...call);
+        await showStop(true);
         expect(cards()).toEqual([]);
-        await generating(false);
+        await end();
     });
 
-    test('is not ended by a preview of the prompt', async () => {
-        start('normal');
-        await generating(true);
-        start('normal', {}, true);
-        expect(cards()).toHaveLength(1);
-        await generating(false);
+    test('ends with the reply when an agent goes on after it and the composer still shows Stop', async () => {
+        await write('normal');
+        app.isWriting = false;
+        listeners.get('ended')();
+        expect(cards()).toEqual([]);
+        await showStop(true);
+        expect(cards()).toEqual([]);
+        await showStop(false);
+    });
+
+    test.each([['Stop', 'stopped'], ['another chat', 'chat']])('ends with %s, though the request still waits', async (name, event) => {
+        await write('normal');
+        listeners.get(event)();
+        expect(cards()).toEqual([]);
+        await end();
+    });
+
+    test('stays between two members of a group, until the round is over', async () => {
+        await write('normal');
+        await showStop(false);
+        listeners.get('ended')();
+        expect(cards()).toEqual([REPLY]);
+        await end('round-over');
+        expect(cards()).toEqual([]);
     });
 
     test('is in the ring only while something lies over the chat', async () => {
         const root = document.documentElement;
-        start('normal');
-        await generating(true);
+        await write('normal');
         expect(store.running.count).toBe(0);
         root.dataset.sbSettingsOpen = 'true';
         await flush();
@@ -185,6 +235,6 @@ describe('the reply of the open chat', () => {
         delete root.dataset.sbSettingsOpen;
         await flush();
         expect(store.running.count).toBe(0);
-        await generating(false);
+        await end();
     });
 });

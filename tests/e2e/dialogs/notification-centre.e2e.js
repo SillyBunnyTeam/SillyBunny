@@ -304,9 +304,10 @@ inEngines(() => {
 
         // What Generate() does at its start and at its end.
         await page.evaluate(async () => {
-            const { eventSource, event_types } = await import('/script.js');
+            const { deactivateSendButtons, eventSource, event_types, setSendButtonState } = await import('/script.js');
+            setSendButtonState(true);
             await eventSource.emit(event_types.GENERATION_STARTED, 'normal', {}, false);
-            document.body.dataset.generating = 'true';
+            deactivateSendButtons();
         });
         await expect(works(page)).toContainText('Writing a reply');
         await expect(works(page).getByRole('button')).toHaveText(['Stop']);
@@ -323,7 +324,7 @@ inEngines(() => {
         await expect(page.locator('#sb-settings-page')).toBeHidden();
         await expect(mark(page)).toHaveAttribute('data-sb-work', 'none');
 
-        await page.evaluate(() => { delete document.body.dataset.generating; });
+        await page.evaluate(async () => (await import('/script.js')).activateSendButtons());
         await title(page).click();
         await expect(works(page)).toHaveCount(0);
     });

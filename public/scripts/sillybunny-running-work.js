@@ -5,7 +5,7 @@
  * of these that starts.
  */
 
-import { characters, eventSource, event_types, name1, name2, stopGeneration, this_chid } from '../script.js';
+import { characters, eventSource, event_types, isGenerating, name1, name2, stopGeneration, this_chid } from '../script.js';
 import { t } from './i18n.js';
 import { user_avatar } from './personas.js';
 import { followChatCover, isChatCovered, showOpenChat } from './sillybunny-open-chat.js';
@@ -116,9 +116,15 @@ function findPerson(name) {
 /** The type of the generation that writes it, from its start to its end. @type {string|null} */
 let replyType = null;
 
+/** The composer has shown Stop for it. Before that, a command that was typed in the message box can run, and nothing is written. */
+let hasBegun = false;
+
+const hasStop = () => Boolean(document.querySelector('#send_form.sb-generating-controls'));
+
 function syncReply() {
-    // The app marks the page for as long as a generation holds the chat, whatever ends it.
-    if (replyType === null || document.body.dataset.generating !== 'true') {
+    if (replyType !== null) hasBegun ||= hasStop();
+    // Between two members of a group the composer shows no Stop, and the round goes on.
+    if (!hasBegun || !(hasStop() || isGenerating())) {
         syncWork('reply', null);
         return;
     }
@@ -133,19 +139,33 @@ function syncReply() {
     });
 }
 
-/** Keeps the card of the reply from now on. @param {string|undefined} type The reply that is being written. */
+/**
+ * Keeps the card of the reply from now on. Agents and quiet prompts work before, during and after a reply, hold the chat as well and
+ * change what the page shows of it, so only the events of the reply itself say that it is over.
+ * @param {string|undefined} type The reply that is being written.
+ */
 export function followReplies(type) {
+    const endReply = () => {
+        replyType = null;
+        hasBegun = false;
+        syncReply();
+    };
+    // The end of one member's reply is not the end of the round.
+    const endUnlessRoundGoesOn = () => (isGenerating() ? syncReply() : endReply());
     replyType = type ?? 'normal';
     eventSource.on(event_types.GENERATION_STARTED, (startedType, options, isDryRun) => {
         if (isDryRun) return;
-        // A quiet prompt and the job of an agent hold the chat too, and write nothing into it.
-        replyType = startedType === 'quiet' || options?.isAuxiliaryGeneration ? null : startedType ?? 'normal';
+        if (startedType === 'quiet' || options?.isAuxiliaryGeneration) return;
+        replyType = startedType ?? 'normal';
         syncReply();
     });
-    new MutationObserver(() => {
-        if (document.body.dataset.generating !== 'true') replyType = null;
-        syncReply();
-    }).observe(document.body, { attributes: true, attributeFilter: ['data-generating'] });
+    eventSource.on(event_types.GENERATION_ENDED, endUnlessRoundGoesOn);
+    eventSource.on(event_types.GROUP_WRAPPER_FINISHED, endUnlessRoundGoesOn);
+    eventSource.on(event_types.GENERATION_STOPPED, endReply);
+    eventSource.on(event_types.CHAT_CHANGED, endReply);
+    new MutationObserver(syncReply).observe(document.getElementById('send_form'), { attributes: true, attributeFilter: ['class'] });
     followChatCover(syncReply);
-    syncReply();
+    // It can be over before this module has loaded.
+    if (hasStop()) syncReply();
+    else endUnlessRoundGoesOn();
 }
