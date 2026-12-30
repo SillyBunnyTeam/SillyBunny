@@ -486,9 +486,10 @@ export function createNotificationModel({ harness, centre, observers, ignore = [
             let target = null;
             card.addEventListener('click', (event) => { target = event.target; }, { capture: true, once: true });
             // A button of its own ends a toast alone, as in `press()`.
-            if (call.spec.isForeign && !(isNotification(call) && card.querySelector('button.do'))) endedBy(call, 'user');
+            const own = card.querySelector(':is(button, a).do');
+            if (call.spec.isForeign && !(isNotification(call) && own)) endedBy(call, 'user');
             button.click();
-            if (!target?.closest(card.querySelector('button.do') ? '.do' : '.toast-close-button')) world.broken ??= `a press in the row of call ${call.number} did not reach its card`;
+            if (!target?.closest(own ? '.do' : '.toast-close-button')) world.broken ??= `a press in the row of call ${call.number} did not reach its card`;
             await pass(1);
         },
         /** Work without a toast: its source alone says when it ends. */
