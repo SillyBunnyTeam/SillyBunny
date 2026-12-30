@@ -949,9 +949,22 @@ test.describe('on a phone', () => {
         expect(quiet.x).toBeGreaterThan(first.x + first.width);
         const clearBox = await boxOf(clear(page));
         expect(Math.abs(clearBox.y + clearBox.height / 2 - quiet.y - quiet.height / 2), 'the two feet are on one line').toBeLessThanOrEqual(1);
+        expect(Math.abs(clearBox.x - first.x), 'Clear is at the start of the list').toBeLessThanOrEqual(1);
         await page.setViewportSize({ width: 390, height: 844 });
         await expect(centre(page).getByText('No Tasks')).toBeHidden();
         await expect(doNotDisturb(page)).toBeVisible();
+        const panel = await boxOf(centre(page));
+        const middle = panel.x + panel.width / 2;
+        const [startBox, endBox] = [await boxOf(clear(page)), await boxOf(doNotDisturb(page))];
+        expect(startBox.x + startBox.width).toBeLessThan(middle);
+        expect(endBox.x).toBeGreaterThan(middle);
+        await clear(page).focus();
+        await page.keyboard.press('Tab');
+        await expect(doNotDisturb(page), 'Tab goes from the start of the foot to its end').toBeFocused();
+        await clear(page).tap();
+        await expect(clear(page)).toBeHidden();
+        await atRest(page);
+        expect((await boxOf(doNotDisturb(page))).x, 'the switch keeps its place without Clear').toBe(endBox.x);
     });
 
     test('it is a panel under the bar with a quarter of the window free below it, and a swipe up, Back, the title and a tap outside close it', async ({ page }) => {

@@ -156,8 +156,8 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
         const focused = document.activeElement;
         const hadFocus = panel.contains(focused);
         panel.dataset.place = isStacked ? 'stack' : 'columns';
-        // The foot follows its part in the document too, so that Tab reaches Clear after the list.
-        (isStacked ? listFoot : sideFoot).prepend(dndPart);
+        // The foot follows its part in the document too, so that Tab reaches Clear after the list, and Do Not Disturb after Clear.
+        (isStacked ? listFoot : sideFoot).append(dndPart);
         (isStacked ? content : main).append(listFoot);
         if (hadFocus && focused !== document.activeElement) /** @type {HTMLElement} */ (focused).focus({ preventScroll: true });
         side.setStacked(isStacked);
