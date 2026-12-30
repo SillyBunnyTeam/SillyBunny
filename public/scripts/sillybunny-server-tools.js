@@ -67,7 +67,7 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
     }
 
     function isConsoleLogsTabActive() {
-        return isShellTabOpen('right', 'console-logs');
+        return isShellTabOpen('right', 'logs');
     }
 
     function formatConsoleLogTime(timestamp) {
