@@ -119,7 +119,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (15): start-up imports, lazy modules, names read from `import()`, held pages
 - [Stylesheet loading](lessons/stylesheet-loading.md) (10): deferred sheets, panel sheets, `media`, when a sheet is in effect, fonts, focus into the held settings body, a style read right after a control is shown
 - [UI hot paths, long lists and containment](lessons/ui-performance.md) (18): layout reads, pollers, `:has()`, long lists, containment, animated size containers
-- [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (21): specificity, `[hidden]`, upstream rules, imported sheets, quote marks, dead rules, text-shadow resets, adopted `small` text, classes of message HTML
+- [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (22): specificity, `[hidden]`, upstream rules, imported sheets, quote marks, dead rules, text-shadow resets, adopted `small` text, classes of message HTML, a scrollbar in a rounded corner
 - [CSS focus rings, forced colours and tokens](lessons/css-focus-rings-and-tokens.md) (13): focus rings, forced colours, row tokens, theme focus shadows
 - [Bars and fit decisions](lessons/bars-and-fit-decisions.md) (8): measuring fit, folded forms, top bar controls
 - [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) (13): visible viewport, keyboard, full-height layers, touch focus, side panels, a button that keeps the focus in a field

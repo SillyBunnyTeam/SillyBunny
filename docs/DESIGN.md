@@ -484,11 +484,12 @@ Flat and raised controls use fills mixed from `--SmartThemeBodyColor`, so they f
 
 ## 6. Shapes
 
-Nothing is larger than `18px`, except pills and circles.
+Nothing is larger than `18px`, except pills, circles, and a popover of cards.
 
 - **Control** (`--sb-radius-control`, `9px`, libadwaita `$button_radius`): controls in bars (destinations, section triggers, Back, actions, and fields in a bar), as libadwaita's header bar buttons, plus menu and search result rows, tooltips, and segments.
 - **Card** (`--sb-radius-card`, `12px`, libadwaita's card radius): groups inside editors, dialogs, windows, and side panels, the boxed rows of list sidebars, and the cards of a popover.
 - **Overlay** (`--sb-radius-overlay`, `15px`): popovers, menus, dialogs, windows, shell drawers, in-app notifications, and bars that float over content. Bottom sheets round their top corners only. Docked side panels are square.
+- **Popover of cards** (`30px`, the panel of GNOME Shell's date menu): a popover that shows messages as cards in a column. The cards have `18px`, which is the panel's radius less the `12px` between its edge and a card, so that both corners run parallel. Cards beside that column keep the Card radius, as Shell's.
 - **Alert** (`--sb-radius-alert`, `18px`): alert dialogs.
 - **Pill** (`999px`): a primary text button in open space (HIG Buttons). A circle is for Close, which has a tonal fill, and for an icon-only suggested action.
 - **Toast** (`999px`): a pill, as libadwaita's toast (`150px`). A toast that wraps on a narrow window takes half a one-line toast's height instead (see Toasts).

@@ -10,6 +10,9 @@
     --sb-side-fill: color-mix(in srgb, var(--SmartThemeBodyColor) 9%, var(--sb-layer-dialog));
     --sb-side-dim: color-mix(in srgb, var(--SmartThemeBodyColor) 74%, transparent);
     --sb-notification-centre-width: min(29em, 100vw - 16px);
+    /* Shell's `.datemenu-popover`. The corner of an entry runs parallel to the panel's, so it is computed from these two. */
+    --sb-notification-centre-radius: 30px;
+    --sb-notification-centre-inset: 12px;
     position: fixed;
     top: var(--sb-notification-centre-top, 60px);
     /* Under the middle of the title, 8px from the sides of the window at least. */
@@ -21,7 +24,7 @@
     box-sizing: border-box;
     inline-size: var(--sb-notification-centre-width);
     max-block-size: calc(100dvh - var(--sb-notification-centre-top, 60px) - 8px - var(--sb-safe-area-bottom, 0px));
-    border-radius: var(--sb-radius-overlay);
+    border-radius: var(--sb-notification-centre-radius);
     background: var(--sb-layer-dialog);
     color: var(--SmartThemeBodyColor);
     box-shadow: var(--sb-shadow-popover);
@@ -55,6 +58,11 @@
     flex: 1 1 auto;
     flex-direction: column;
     min-block-size: 0;
+    /* What scrolls to the top stays inside the corners of the panel. The clip is on this box, because a column does not clip its own
+       scrollbar. The handle can stand below this box, so its lower corners are not the panel's. */
+    overflow: clip;
+    border-start-start-radius: var(--sb-notification-centre-radius);
+    border-start-end-radius: var(--sb-notification-centre-radius);
 }
 
 .sb-notification-centre__main,
@@ -74,8 +82,30 @@
 
 .sb-notification-centre__view {
     flex: 0 1 auto;
-    border-start-start-radius: var(--sb-radius-overlay);
-    border-start-end-radius: var(--sb-radius-overlay);
+}
+
+/* The corner of the panel would cut the end of a scrollbar, so the track starts below the corner. Only the WebKit pseudo-elements can do
+   that, and an engine ignores them while the standard properties are set. With them, a scrollbar that takes no room would take some, so it
+   keeps its own form. The track has no fill, because its square end would show. */
+.sb-notification-centre__view,
+.sb-notification-side {
+    scrollbar-color: var(--sb-scrollbar-thumb) transparent;
+}
+
+@supports selector(::-webkit-scrollbar) {
+    .sb-notification-centre[data-sb-classic-scrollbars] :is(.sb-notification-centre__view, .sb-notification-side) {
+        scrollbar-width: auto;
+        scrollbar-color: auto;
+    }
+
+    .sb-notification-centre[data-sb-classic-scrollbars] :is(.sb-notification-centre__view, .sb-notification-side)::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    .sb-notification-centre[data-sb-classic-scrollbars] .sb-notification-centre__view::-webkit-scrollbar-track,
+    .sb-notification-centre[data-sb-classic-scrollbars][data-place='columns'] .sb-notification-side::-webkit-scrollbar-track {
+        margin-block-start: var(--sb-notification-centre-radius);
+    }
 }
 
 /* Two columns, as the date menu: one surface, and a line between them (_message-list.scss, `.message-list`). The list keeps the 29em of
@@ -125,7 +155,7 @@
     flex-direction: column;
     gap: 12px;
     /* The bottom holds the shadow of the last entry, which the view would cut. */
-    padding: 12px 12px 6px;
+    padding: var(--sb-notification-centre-inset) var(--sb-notification-centre-inset) 6px;
 }
 
 /* What is going on now: the card of the open chat, and the card of the running work with a row for each task. */
@@ -694,7 +724,7 @@ div.sb-running-work__head > :not(:first-child) {
     margin: 0;
     padding: 12px 6px;
     border: 0;
-    border-radius: var(--sb-radius-card);
+    border-radius: calc(var(--sb-notification-centre-radius) - var(--sb-notification-centre-inset));
     background: var(--sb-entry-fill);
     color: inherit;
     box-shadow: var(--sb-entry-shadow);

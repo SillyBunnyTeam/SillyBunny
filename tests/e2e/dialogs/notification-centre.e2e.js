@@ -879,6 +879,18 @@ test.describe('on a phone', () => {
 
     const atRest = page => expect.poll(() => centre(page).evaluate(node => node.getAnimations().length)).toBe(0);
 
+    /** The corner of the first entry runs parallel to the panel's when its radius is the panel's less the room between the two. */
+    async function expectParallelCorners(page) {
+        await atRest(page);
+        const { panel, entry: first, room } = await centre(page).evaluate((node) => {
+            const card = node.querySelector('#sb-notification-list > .sb-form-notification');
+            const [outer, inner] = [node, card].map(part => part.getBoundingClientRect());
+            const [ofPanel, ofEntry] = [node, card].map(part => Number.parseFloat(getComputedStyle(part).borderTopLeftRadius));
+            return { panel: ofPanel, entry: ofEntry, room: [inner.left - outer.left, inner.top - outer.top] };
+        });
+        expect(room.map(distance => Math.round(panel - distance)), 'the radius that is parallel, by the room at the side and at the top').toEqual([first, first]);
+    }
+
     // Firefox has no `isMobile` contexts: Playwright refuses the option there.
     const onPhones = { tag: [ENGINES_TAG, EXCLUDED_FROM.firefox] };
 
@@ -950,9 +962,11 @@ test.describe('on a phone', () => {
         const clearBox = await boxOf(clear(page));
         expect(Math.abs(clearBox.y + clearBox.height / 2 - quiet.y - quiet.height / 2), 'the two feet are on one line').toBeLessThanOrEqual(1);
         expect(Math.abs(clearBox.x - first.x), 'Clear is at the start of the list').toBeLessThanOrEqual(1);
+        await expectParallelCorners(page);
         await page.setViewportSize({ width: 390, height: 844 });
         await expect(centre(page).getByText('No Tasks')).toBeHidden();
         await expect(doNotDisturb(page)).toBeVisible();
+        await expectParallelCorners(page);
         const panel = await boxOf(centre(page));
         const middle = panel.x + panel.width / 2;
         const [startBox, endBox] = [await boxOf(clear(page)), await boxOf(doNotDisturb(page))];

@@ -25,6 +25,7 @@ import { drawKeptCard } from './sillybunny-notification-kept.js';
 import { getExtensionName } from './sillybunny-notification-picture.js';
 import { createNotificationSide } from './sillybunny-notification-side.js';
 import { createPressGuard } from './sillybunny-press-guard.js';
+import { syncClassicScrollbars } from './sillybunny-settings-content.js';
 import { blockUpstreamDrawerClose } from './sillybunny-sheet.js';
 import { notificationStore as store } from './sillybunny-toast-motion.js';
 import { flash } from './sillybunny-toast-notification.js';
@@ -141,6 +142,8 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', t`Notifications`);
     panel.append(content, handle, arrivals, workshop);
+    // Not at each opening, because the measure lays out the page.
+    syncClassicScrollbars(panel);
     store.watchHolder(arrivals);
     list.setAttribute('role', 'list');
     list.setAttribute('aria-label', t`Notifications`);
