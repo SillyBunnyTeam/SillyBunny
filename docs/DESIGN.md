@@ -270,7 +270,7 @@ components:
 
 **Reference version:** libadwaita 1.10.0 (stylesheet checked 2026-12-21); GNOME HIG at commit `97028ea` (2026-06-20); GNOME Shell 51.2 (the notification banner styles, `messageTray.js` and `messageList.js`, read at 51.1 on 2026-11-23; 51.2 changes no rule of the banner, checked 2026-12-05; the notification list and its indicator, `calendar.js`, `dateMenu.js` and `panel.js`, read at 51.2 on 2026-12-29), the reference for in-app notifications and the notification centre. Where SillyBunny deviates, the deviation is stated next to the value. `DESIGN.md` is authoritative; `DESIGN.json` is its companion and follows it.
 
-SillyBunny follows the HIG unless a rule below says otherwise. We mark every departure **Deviation:** next to the rule it affects, and the mark says what the reference does, what SillyBunny does, why, and when to review it. We try to minimise deviations where possible; however, liberties are sometimes needed to fit into a roleplay client's design ethos.
+SillyBunny follows the HIG unless a rule below says otherwise. We follow the newest stable versions of GNOME, GNOME Shell, and libadwaita. If a pattern changed between versions, use its newest form, and check it in GNOME's current source or documentation first. We mark every departure **Deviation:** next to the rule it affects, and the mark says what the reference does, what SillyBunny does, why, and when to review it. We try to minimise deviations where possible; however, liberties are sometimes needed to fit into a roleplay client's design ethos.
 
 This document states design patterns, roles, and conditions, never one feature of the application. Rules that describe a single feature are in [docs/FEATURE-DESIGN-RULES.md](FEATURE-DESIGN-RULES.md).
 
