@@ -30,7 +30,11 @@ const FIRST_WORD = /^[^\s\-\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\
  */
 export function markFirstWord(card) {
     const text = childWithClass(card, 'toast-title') ?? childWithClass(card, 'toast-message');
-    const [word] = text?.textContent.trimStart().match(FIRST_WORD) ?? [];
+    if (!text) return;
+    // `textContent` joins the last word of a line with the first one of the next, when each line is an element.
+    const pieces = card.ownerDocument.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+    while (pieces.nextNode() && isWhitespaceText(pieces.currentNode));
+    const [word] = pieces.currentNode.nodeValue?.trimStart().match(FIRST_WORD) ?? [];
     if (word) text.dataset.sbFirstWord = word;
 }
 

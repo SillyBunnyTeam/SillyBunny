@@ -550,6 +550,10 @@ describe('the first word of a card, which the stylesheet gives its whole width',
         expect(message([card]).dataset.sbFirstWord).toBeUndefined();
     });
 
+    test('is not there for a card without text', () => {
+        expect(message(toastr.error('<div><img alt=""></div>', undefined, HTML)).dataset.sbFirstWord).toBeUndefined();
+    });
+
     test('is that of the text when there is no title', () => {
         expect(message(toastr.error('<div>Nothing</div><div>was saved.</div>', undefined, HTML)).dataset.sbFirstWord).toBe('Nothing');
     });
