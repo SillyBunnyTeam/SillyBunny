@@ -99,7 +99,7 @@ export function createNotificationSide({ store, close, motion }) {
     /** It is a button only while a page lies over the chat, so its element changes. */
     let chatMain = element('div', 'sb-notification-chat__main', {}, [chatText]);
     const connectButton = element('button', 'sb-running-task__button', { type: 'button' }, [t`Connect`]);
-    const chat = element('div', 'sb-notification-side__card sb-notification-chat', { role: 'group' }, [chatMain, connectButton]);
+    const chat = element('div', 'sb-notification-side__card sb-notification-chat', { role: 'group' }, [chatMain, connectButton, chatArrow]);
     let drawnFrom = '';
 
     // The running work
@@ -131,11 +131,10 @@ export function createNotificationSide({ store, close, motion }) {
         const main = isCovered ? 'button' : 'div';
         if (chatMain.localName !== main) {
             const next = element(main, chatMain.className, isCovered ? { type: 'button' } : {}, [...chatMain.childNodes]);
-            if (isCovered) next.append(chatArrow);
-            else chatArrow.remove();
             chatMain.replaceWith(next);
             chatMain = next;
         }
+        chat.classList.toggle('interactable', isCovered);
         if (drawnFrom !== JSON.stringify(from)) {
             drawnFrom = JSON.stringify(from);
             chatMain.querySelector('.sb-notification-picture')?.remove();
@@ -156,7 +155,7 @@ export function createNotificationSide({ store, close, motion }) {
     }
 
     chat.addEventListener('click', ({ target }) => {
-        if (target instanceof Element && target.closest('button') === chatMain) {
+        if (chat.classList.contains('interactable') && !connectButton.contains(/** @type {Node} */ (target))) {
             close({ restoreFocus: true });
             showOpenChat();
         }

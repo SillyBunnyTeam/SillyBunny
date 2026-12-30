@@ -359,7 +359,8 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             },
             /** @param {HTMLElement[]} rows @param {number} from */
             arrive(rows, from) {
-                if (isStacked || rows.length === 0 || isStill()) {
+                // The first row takes the place of "No Tasks", so the card moves and not the row.
+                if (isStacked || rows.length === 0 || rows.length === side.count || isStill()) {
                     ease(from);
                 } else {
                     rows.filter(isInView).forEach(row => row.animate(rowKeyframes(row).reverse(), { duration: MESSAGE_TIME, easing }));
@@ -380,20 +381,23 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
                     this.changed();
                     return before;
                 };
-                const hasRowsLeft = staying.some(item => item !== side.chat);
-                const seen = rows.filter(isInView);
-                if (isStill() || seen.length === 0 || !hasRowsLeft) {
+                const isLast = side.count === 0;
+                // Below the list, the last one takes the whole part with it.
+                const closing = isLast && isStacked && side.chat.hidden ? [side.element] : rows.filter(isInView);
+                if (isStill() || closing.length === 0 || (isLast && closing[0] !== side.element)) {
                     end();
                     ease(from);
                     return;
                 }
                 guard.moved();
                 isRowGoing = true;
-                const closing = seen.map(row => row.animate(rowKeyframes(row), { duration: MESSAGE_TIME, easing, fill: 'forwards' }).finished);
-                Promise.allSettled(closing).then(() => {
+                const motions = closing.map(part => part.animate(rowKeyframes(part), { duration: MESSAGE_TIME, easing, fill: 'forwards' }));
+                Promise.allSettled(motions.map(({ finished }) => finished)).then(() => {
                     isRowGoing = false;
+                    const before = end();
+                    motions.forEach(motion => motion.cancel());
                     // The rows that stay can fold into the heading.
-                    ease(end());
+                    if (!isLast) ease(before);
                 });
             },
             fold(from, rows) {

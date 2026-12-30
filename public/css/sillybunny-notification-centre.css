@@ -156,6 +156,12 @@
     display: flex;
     align-items: center;
     padding-inline-end: 6px;
+    transition: background-color var(--sb-transition-fast);
+}
+
+.sb-notification-chat.interactable {
+    padding-inline-end: 12px;
+    cursor: pointer;
 }
 
 .sb-notification-centre .sb-notification-chat__main {
@@ -181,7 +187,6 @@
 
 .sb-notification-centre button.sb-notification-chat__main {
     cursor: pointer;
-    transition: background-color var(--sb-transition-fast);
 }
 
 .sb-notification-chat__main > .sb-notification-picture {
@@ -216,8 +221,13 @@
 
 .sb-notification-chat__arrow {
     flex: none;
+    margin-inline-start: 6px;
     font-size: 12px;
     opacity: 0.74;
+}
+
+.sb-notification-chat:not(.interactable) > .sb-notification-chat__arrow {
+    display: none;
 }
 
 .sb-notification-chat__arrow:dir(rtl) {
@@ -468,15 +478,23 @@
 }
 
 @media (hover: hover) {
-    .sb-notification-centre :is(.sb-running-task__button, button.sb-notification-chat__main, .sb-running-work__head:enabled):hover,
+    .sb-notification-centre :is(.sb-running-task__button, .sb-running-work__head:enabled):hover,
     .sb-running-task.interactable:hover:not(:has(button:hover)) {
         background: var(--sb-flat-hover-bg);
     }
+
+    .sb-notification-chat.interactable:hover:not(:has(.sb-running-task__button:hover)) {
+        background: color-mix(in srgb, var(--SmartThemeBodyColor) 6%, var(--sb-side-fill));
+    }
 }
 
-.sb-notification-centre :is(.sb-running-task__button, button.sb-notification-chat__main, .sb-running-work__head:enabled):active,
+.sb-notification-centre :is(.sb-running-task__button, .sb-running-work__head:enabled):active,
 .sb-running-task.interactable:active:not(:has(button:active)) {
     background: var(--sb-flat-active-bg);
+}
+
+.sb-notification-chat.interactable:active:not(:has(.sb-running-task__button:active)) {
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 12%, var(--sb-side-fill));
 }
 
 .sb-running-task:focus {
@@ -952,5 +970,24 @@
 
     .sb-notification-centre__handle.sb-dialog__handle::before {
         background: CanvasText;
+    }
+
+    /* A heading that does not fold is a disabled button, and no less readable for it. */
+    .sb-notification-centre .sb-running-work__head {
+        color: CanvasText;
+    }
+
+    .sb-running-task__bar {
+        outline: 1px solid CanvasText;
+    }
+
+    .sb-running-task__bar > span,
+    .sb-running-work__ring {
+        forced-color-adjust: none;
+        background-color: CanvasText;
+    }
+
+    .sb-running-work__ring {
+        background: conic-gradient(CanvasText var(--sb-work-share, 0%), GrayText 0);
     }
 }
