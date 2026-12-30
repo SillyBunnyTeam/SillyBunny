@@ -73,7 +73,6 @@ import {
     SB_USER_SETTINGS_CONTAINER_IDS,
     SB_DATA_SECURITY_CONTAINER_ID,
     SB_FLAT_SECTION_CLASS,
-    SB_FLAT_SECTION_HEADER_CLASS,
     applyPageWidth,
     syncClassicScrollbars,
     splitUserSettingsContent,
@@ -96,7 +95,6 @@ import {
     SB_COLLAPSIBLE_DRAWER_TAB_IDS,
     SB_DRAWER_ROUTES,
     SB_PANEL_STYLESHEETS,
-    SB_PERSONA_SETTINGS,
     SB_SEARCH_ENTRY_TABS,
     SB_SEARCH_NO_ROW_TABS,
     SB_SHELLS,
@@ -120,7 +118,6 @@ import { BOTTOM_BAR_COMPACT_QUERY, LAYOUT_MOBILE_QUERY } from './sillybunny-edit
 import { getTopmostDialog } from './sillybunny-editor/overlay-host.js';
 const sbMobileShellLifecycle = createMobileShellLifecycle();
 const sbPresetApiSyncLifecycle = createPresetApiSyncLifecycle();
-const sbSearchRenderRequests = new WeakMap();
 const loadDataSecurityModule = createDeferredModule(new URL('./sillybunny-data-security.js', import.meta.url));
 const loadAppearanceModule = createDeferredModule(new URL('./sillybunny-appearance.js', import.meta.url));
 const loadBackgroundGalleryModule = createDeferredModule(new URL('./sillybunny-background-gallery.js', import.meta.url));
@@ -322,24 +319,12 @@ const universalSearchLoader = createLazyController(new URL('./sillybunny-tabs/un
     module.createUniversalSearchController({
         getShells: () => sbShells,
         sbSubpageStacks,
-        sbSearchRenderRequests,
-        SB_SEARCH_TARGET_SELECTOR,
-        SB_SIDEBAR_SECTION_MATCH_SELECTOR,
         SB_CHARACTER_PANEL_TABS,
-        SB_UNIVERSAL_SEARCH_IDLE_TITLE,
-        SB_UNIVERSAL_SEARCH_IDLE_HINT,
-        SB_UNIVERSAL_SEARCH_EMPTY_HINT,
-        SB_UNIVERSAL_SEARCH_RESULT_LIMIT,
-        SB_UNIVERSAL_SEARCH_GROUP_LIMIT,
-        SB_UNIVERSAL_ENTITY_SCAN_LIMIT,
         createElement,
         getShellConfig,
         getCharacterPanel,
         getUniversalSearchState,
-        getSearchEntryDedupeKey,
-        getExtraTabSearchEntries,
-        getEntityPersonaSearchEntries,
-        createTabSearchIndex: createSearchIndex,
+        getAgentsPanelSearchEntries,
         isMobileViewport,
         prepareShellSearch,
         setUniversalSearchOpenState,
@@ -1239,63 +1224,10 @@ const SB_MESSAGE_STYLES = Object.freeze([
     { id: '2', label: 'Document', icon: 'fa-file-lines' },
 ]);
 
-const SB_SEARCH_TARGET_SELECTOR = [
-    '.ds-row-label',
-    '.ds-row-subtitle',
-    'label',
-    '.checkbox_label',
-    '.menu_button',
-    '.inline-drawer-toggle',
-    `.${SB_FLAT_SECTION_HEADER_CLASS}`,
-    '.standoutHeader',
-    '.range-block-title',
-    '.range-block-header',
-    '.extension_name',
-    'h3',
-    'h4',
-    'h5',
-    'strong',
-    '.bg-header-row-1',
-    '.bg-header-row-2',
-    '.ch_name',
-].join(', ');
-
-/**
- * Subset of `SB_SEARCH_TARGET_SELECTOR` that reads as a section name rather than a control.
- *
- * The sidebar treats a hit here as specific enough to reveal a tab, because the tab's name is
- * unlikely to be on screen while the section it holds is discoverable. Everything else the index
- * collects (individual checkboxes, selects, buttons) is a leaf control whose match says very
- * little about the tab, so it is left to the universal search panel, which is built for browsing.
- */
-const SB_SIDEBAR_SECTION_MATCH_SELECTOR = [
-    'h3',
-    'h4',
-    'h5',
-    '.standoutHeader',
-    '.range-block-title',
-    '.range-block-header',
-    '.extension_name',
-    '.inline-drawer-toggle',
-    `.${SB_FLAT_SECTION_HEADER_CLASS}`,
-    '.ch_name',
-].join(', ');
-
 const SB_UNIVERSAL_SEARCH_PLACEHOLDER = 'Type to search…';
 // The accessible name is a title (header capitalisation) while the placeholder is hint text (sentence capitalisation).
 const SB_UNIVERSAL_SEARCH_LABEL = 'Type to Search…';
-const SB_UNIVERSAL_SEARCH_IDLE_TITLE = 'Search All Settings';
-const SB_UNIVERSAL_SEARCH_IDLE_HINT = 'Jump to any workspace or customization control from one place.';
-const SB_UNIVERSAL_SEARCH_EMPTY_HINT = 'Could not find query. Try a broader term or a different setting name.';
-// The panel shows a short list and reveals the rest on request, so the ceiling belongs to the
-// rendered page rather than the match set: `collectGlobalSearchMatches` collects everything and
-// `renderUniversalSearchResults` decides how much of it to paint.
-const SB_UNIVERSAL_SEARCH_RESULT_LIMIT = 24;
-const SB_UNIVERSAL_SEARCH_GROUP_LIMIT = 5;
 const SB_UNIVERSAL_SEARCH_DEBOUNCE_MS = 140;
-// Entity results read names from data: a few thousand characters and worlds stay cheap, but the
-// index is rebuilt per keystroke, so entry bodies are only scanned for the worlds that matched.
-const SB_UNIVERSAL_ENTITY_SCAN_LIMIT = 4000;
 const SB_MOBILE_VIEWPORT_RESET_FOLLOWUP_MS = 350;
 // SillyBunny: the three section buttons of the top bar and the shell each one opens as a settings page.
 const SB_TOPBAR_SECTIONS = Object.freeze([
@@ -1928,22 +1860,6 @@ function createElement(tagName, { id = '', className = '', text = '', html = '',
 
 function wait(ms) {
     return new Promise(resolve => window.setTimeout(resolve, ms));
-}
-
-function getSearchEntryDedupeKey(tabState, sectionLabel, displayText, { avatarId = '' } = {}) {
-    const personaAvatarId = tabState.id === 'persona'
-        ? normalizeText(avatarId)
-        : '';
-
-    if (personaAvatarId) {
-        return `persona::${personaAvatarId}`;
-    }
-
-    return [
-        tabState.id,
-        normalizeText(sectionLabel),
-        normalizeText(displayText),
-    ].filter(Boolean).join('::');
 }
 
 function getUniversalSearchState() {
@@ -6350,86 +6266,6 @@ function syncShortcutButtonActiveStates() {
 
 function updateThemePickerUi() {
     interfaceSettingsUiLoader.current?.updateThemePickerUi();
-}
-
-function createSearchIndex(tabState) {
-    // Persona results come from data; hidden transports and transient editor fields are not search targets.
-    if (tabState.id === 'persona') return [];
-    return universalSearchLoader.current?.buildTabSearchIndex(tabState) ?? [];
-}
-
-/**
- * Returns synthetic search entries for all personas from power_user.personas.
- * These are not in the DOM in a searchable form (paginated list), so we read
- * the data directly and provide an action that navigates to the persona.
- */
-function getPersonaSearchEntries(tabState) {
-    const context = getSillyTavernContext();
-    const personas = context?.powerUserSettings?.personas ?? {};
-    const personaDescriptions = context?.powerUserSettings?.persona_descriptions ?? {};
-    const defaultPersona = context?.powerUserSettings?.default_persona ?? '';
-    const entries = [];
-
-    for (const [avatarId, name] of Object.entries(personas)) {
-        if (!name || name === '[Unnamed Persona]') continue;
-        const personaDescription = personaDescriptions[avatarId]?.description ?? '';
-        const personaTitle = personaDescriptions[avatarId]?.title ?? '';
-        const searchText = normalizeText([
-            name,
-            avatarId,
-            personaTitle,
-            personaDescription,
-            avatarId === defaultPersona ? 'default persona' : '',
-        ].join(' '));
-
-        if (searchText.length < 2) continue;
-
-        entries.push({
-            element: null,
-            searchText,
-            displayText: name,
-            sectionLabel: 'Persona',
-            personaDescriptor: personaDescriptions[avatarId],
-            tabId: tabState.id,
-            tabLabel: tabState.label,
-            dedupeKey: getSearchEntryDedupeKey(tabState, 'Persona', name, { avatarId }),
-            action: async () => {
-                // SillyBunny: open the exact persona without changing the list search
-                const { openPersonaEditor } = await import('./sillybunny-persona-editor.js');
-                await openPersonaEditor({ avatarId });
-            },
-        });
-    }
-
-    return entries;
-}
-
-function getPersonaSettingsSearchEntries(tabState) {
-    return SB_PERSONA_SETTINGS.map(({ label, subtitle = '' }) => ({
-        element: null,
-        searchText: normalizeText(`${translate(label)} ${translate(subtitle)}`),
-        displayText: translate(label),
-        sectionLabel: t`Persona Settings`,
-        tabId: tabState.id,
-        tabLabel: tabState.label,
-        headingMatch: false,
-        dedupeKey: getSearchEntryDedupeKey(tabState, 'Persona Settings', label),
-        action: async () => {
-            const { openPersonaSettings } = await import('./sillybunny-persona-settings.js');
-            openPersonaSettings();
-        },
-    }));
-}
-
-function getExtraTabSearchEntries(tabState) {
-    return tabState.id === 'persona'
-        ? getPersonaSearchEntries(tabState)
-        : tabState.id === 'agents' ? getAgentsPanelSearchEntries(tabState) : [];
-}
-
-function getEntityPersonaSearchEntries() {
-    const tab = getCharacterPanelTabConfig('persona');
-    return [...getPersonaSearchEntries(tab), ...getPersonaSettingsSearchEntries(tab)];
 }
 
 function collectGlobalSearchMatches(query, options = {}) {
