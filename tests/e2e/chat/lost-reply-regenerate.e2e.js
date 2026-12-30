@@ -198,6 +198,50 @@ test('it asks before it leaves a temporary chat, and a user who stays keeps it',
     expect(model.requests).toHaveLength(0);
 });
 
+test.describe('after a reload, when only the notification centre knows of it', () => {
+    /** The server tells of a lost reply once, and forgets it as soon as a page has shown it. */
+    async function reload(page) {
+        await expect(notice(page)).toHaveCount(1);
+        await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+        pending.clear();
+        await start(page);
+        await expect(notice(page)).toHaveCount(0);
+        await page.locator('#sb-topbar-title').click();
+        await expect(notice(page)).toBeVisible();
+    }
+
+    test('it opens its chat, and writes the reply there', async ({ page }) => {
+        const [seraphina] = await start(page);
+        const file = await seedChat(page, seraphina, [user('Hi'), reply('Kept'), user('Go on'), unfinished('The unfin')], { kind: 'append', index: 3 });
+        const other = await seedChat(page, seraphina, [user('Hey'), reply('The other chat')]);
+        await openChat(page, seraphina, file);
+        await expect(notice(page)).toHaveCount(1);
+        await openChat(page, seraphina, other);
+        await reload(page);
+
+        await regenerate(page);
+        await model.waitForRequests(1);
+        model.answer(0, 'The new answer');
+        await expect.poll(() => readTexts(page, seraphina, file)).toEqual(['Hi', 'Kept', 'Go on', 'The new answer']);
+        expect(await readTexts(page, seraphina, other)).toEqual(['Hey', 'The other chat']);
+        await expect(notice(page)).toHaveCount(0);
+        expect(model.requests).toHaveLength(1);
+    });
+
+    test('it goes as soon as its chat has moved on, and asks for nothing', async ({ page }) => {
+        const [seraphina] = await start(page);
+        const file = await seedChat(page, seraphina, [user('Hi'), reply('Kept')], { kind: 'append', index: 2 });
+        await openChat(page, seraphina, file);
+        await reload(page);
+        await page.locator('#sb-topbar-title').click();
+        await openChat(page, seraphina, file);
+        await expect(notice(page)).toHaveCount(1);
+        await page.evaluate(() => window.SillyTavern.getContext().executeSlashCommandsWithOptions('/send Something else'));
+        await expect(notice(page)).toHaveCount(0);
+        expect(model.requests).toHaveLength(0);
+    });
+});
+
 test('it goes once the user has edited the message that it would go on with', async ({ page }) => {
     const [seraphina] = await start(page);
     const file = await seedChat(page, seraphina, [user('Hi'), reply('Once upon')], { kind: 'continue', index: 1 });

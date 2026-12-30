@@ -377,4 +377,31 @@ test.describe('a reply that a server restart lost', () => {
         expect(model.requests).toHaveLength(1);
         await expect(toast).toHaveCount(0);
     });
+
+    test('is offered in the notification centre after a reload too, when the server has forgotten it', async ({ page }) => {
+        const lost = { id: 'lost-reply-2', state: 'lost', kind: 'reply', reason: 'server-restart', started: Date.now(), round: [], triggers: ['seed-0-1'], token: 'abcdef0123456789' };
+        let target;
+        let characters;
+        await page.route('**/api/resumable-generations/events**', async (route) => {
+            const isOurs = new URL(route.request().url()).searchParams.get('owner') === 'conversations' && target;
+            const pending = isOurs ? [{ ...lost, conversation: target.conversationId, chat: target.chatId, member: characters[0].avatar }] : [];
+            return route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body: `data: ${JSON.stringify({ pending })}\n\n` });
+        });
+        characters = await openApp(page);
+        const seeded = target = await seedConversationThatAnswers(page, characters);
+        await openConversation(page, seeded);
+        const message = page.locator('.toast', { hasText: /Reply in “.+” was lost/ });
+        await expect(message).toBeVisible({ timeout: 30_000 });
+
+        target = null;
+        await openApp(page);
+        await expect(message).toHaveCount(0);
+        await page.locator('#sb-topbar-title').click();
+        await message.getByRole('button', { name: 'Regenerate' }).click();
+        await model.waitForRequests(1);
+        model.answer(0, 'The reply, again.');
+        await expect.poll(async () => (await messagesOf(page, seeded)).some(({ mes }) => mes === 'The reply, again.'), { timeout: 30_000 }).toBe(true);
+        expect(model.requests).toHaveLength(1);
+        await expect(message).toHaveCount(0);
+    });
 });

@@ -4,7 +4,7 @@ import { openDetailsApp } from '../../support/helpers/conversation-details.js';
 import { showToasts } from '../../support/helpers/maintainer-server.js';
 import { DESKTOP, PHONE } from '../../support/helpers/matrix.js';
 import { NOTIFICATION_FORM_SELECTOR } from '../../support/helpers/toasts.js';
-import { bootApp } from '../../support/app/boot.js';
+import { bootApp, reloadApp } from '../../support/app/boot.js';
 import { openPage } from '../../support/app/open.js';
 
 /*
@@ -81,6 +81,22 @@ for (const viewport of [DESKTOP, PHONE]) {
             await message.click();
             await expect(page.locator('.vectors_settings')).toBeInViewport();
             await expect(message).toHaveCount(0);
+        });
+
+        test('a click on the result of Vectorize All opens the settings after a reload of the page too', async ({ page }) => {
+            const settings = (all) => { all.extension_settings.vectors = { ...all.extension_settings.vectors, source: 'transformers' }; };
+            await bootApp(page, { writes: 'stubbed', settings });
+            // As the extension raises it.
+            await page.evaluate(async () => {
+                const { raiseNotice } = await import('/scripts/sillybunny-request-errors.js');
+                raiseNotice('vectorize-files', { type: 'success', title: 'Vectorization successful', text: 'All files vectorized', onclick: () => {}, action: { name: 'open-extension-settings', values: { extension: 'vectors' } } });
+            });
+            await reloadApp(page);
+            await page.locator('#sb-topbar-title').click();
+            await entries(page).filter({ hasText: 'Vectorization successful' }).click();
+            await expect(page.locator('.vectors_settings')).toBeInViewport();
+            await page.locator('#sb-topbar-title').click();
+            await expect(entries(page)).toHaveCount(0);
         });
 
         test('the first message to a character, when its conversation cannot be made, stays in the box and is reported', async ({ page }) => {
