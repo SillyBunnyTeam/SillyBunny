@@ -396,7 +396,7 @@ describe('two tabs of one browser', () => {
     test('have the entries of each other after a load, whoever wrote last', async () => {
         const tab = openTab();
         harness.toastr.error('It failed.', 'Here');
-        tab.raise({ element: null, state: 'listed', type: 'error', words: null, texts: () => ({ title: 'There', text: '' }), critical: false, kept: {}, dismiss() {} });
+        tab.raise({ element: null, state: 'listed', isFromBefore: true, type: 'error', words: null, texts: () => ({ title: 'There', text: '' }), critical: false, kept: {}, dismiss() {} });
         await advance(200);
         load(PAGE);
         expect(titles().sort()).toEqual(['Here', 'There']);
