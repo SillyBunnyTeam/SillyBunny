@@ -33,6 +33,18 @@ function applySettings(settings) {
     settings.power_user.reduced_motion = false;
 }
 
+/**
+ * Calls toastr from a script of that address, which decides whether running work has a Dismiss. A call from `page.evaluate()` has no
+ * address in WebKit.
+ */
+async function callFrom(page, address, call) {
+    await page.route(`**${address}`, route => route.fulfill({
+        contentType: 'text/javascript',
+        body: `export function run() {\n    const toast = ${call};\n    return toast;\n}`,
+    }));
+    await page.evaluate(async (path) => { window.sbWork = (await import(path)).run(); }, address);
+}
+
 /** The app with an empty list and no message on screen. */
 async function start(page) {
     await bootApp(page, { writes: 'stubbed', settings: applySettings });
@@ -229,10 +241,8 @@ inEngines(() => {
     test('running work leaves its banner for a place apart from the list, and stays there with its Stop until its caller ends it', async ({ page }) => {
         await start(page);
         await list(page, [{ name: 'Import failed' }]);
-        await page.evaluate(() => {
-            window.sbWork = window.toastr.info('<div>Reading the files</div><button type="button">Stop</button>', 'Vectorizing files', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false });
-            window.sbWork.find('.toast-message button').on('click', () => window.sbPressed.push('Stop'));
-        });
+        await callFrom(page, '/scripts/sb-test-work.js', 'window.toastr.info(\'<div>Reading the files</div><button type="button">Stop</button>\', \'Vectorizing files\', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false })');
+        await page.evaluate(() => void window.sbWork.find('.toast-message button').on('click', () => window.sbPressed.push('Stop')));
         await expect(banner(page).filter({ hasText: 'Vectorizing files' })).toBeVisible();
         await expect(mark(page)).toHaveAttribute('data-sb-work', 'runs');
         await expect(title(page)).toHaveAccessibleName(/, New Notifications, In Progress$/);
@@ -267,16 +277,11 @@ inEngines(() => {
 
     test('running work of an extension has Dismiss, which takes its card and the ring away, and under Do Not Disturb it has no banner', async ({ page }) => {
         await start(page);
-        const address = '/scripts/extensions/third-party/Some-Extension/index.js';
-        await page.route(`**${address}`, route => route.fulfill({
-            contentType: 'text/javascript',
-            body: 'export function run(options) {\n    const toast = window.toastr.info(\'Step one\', \'Extension at work\', { timeOut: 0, ...options });\n    return toast;\n}',
-        }));
         await title(page).click();
         await doNotDisturb(page).check();
         await page.keyboard.press('Escape');
         await expect(centre(page)).toBeHidden();
-        await page.evaluate(async path => void (await import(path)).run(), address);
+        await callFrom(page, '/scripts/extensions/third-party/Some-Extension/index.js', 'window.toastr.info(\'Step one\', \'Extension at work\', { timeOut: 0 })');
         await expect(mark(page)).toHaveAttribute('data-sb-work', 'runs');
         await expect(page.locator('body > [aria-live="polite"].sr-only')).toHaveText('Extension at workStep one');
         await expect(banner(page)).toHaveCount(0);
