@@ -92,13 +92,15 @@ test('version checks out the remote default branch and commits the shipped files
     fs.writeFileSync(path.join(source, 'src', 'index.js'), 'upstream');
     git(source, 'add', '.');
     git(source, 'commit', '-m', 'upstream');
-    git(remote, 'fetch', source, 'stable:stable');
+    git(source, 'checkout', '-b', 'main');
+    git(source, 'commit', '--allow-empty', '-m', 'not the default branch');
+    git(remote, 'fetch', source, 'stable:stable', 'main:main');
 
     const result = await version();
 
     expect(result.currentBranchName).toBe('stable');
     expect(result.currentCommitHash).toBe(git(extension, 'rev-parse', 'HEAD'));
-    expect(git(extension, 'rev-parse', 'HEAD^')).toBe(git(source, 'rev-parse', 'HEAD'));
+    expect(git(extension, 'rev-parse', 'HEAD^')).toBe(git(source, 'rev-parse', 'stable'));
     expect(git(extension, 'show', 'HEAD:src/index.js')).toBe('shipped');
     expect(git(extension, 'show', 'HEAD:manifest.json')).toBe(manifest);
     expect(git(extension, 'status', '--porcelain')).toBe('');
@@ -125,6 +127,8 @@ test('version refuses the local remote before fetching when the private request 
     const httpAgent = http.globalAgent;
     const httpsAgent = https.globalAgent;
     try {
+        // A fetch before the check would fail with a git error instead of the refusal.
+        removeTempDir(remote);
         initPrivateRequestFilter({ mode: true, privateAddressWhitelist: [] });
         await expectRollback(expect.any(GitRemoteNotAllowedError));
     } finally {
