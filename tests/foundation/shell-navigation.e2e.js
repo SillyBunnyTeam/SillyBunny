@@ -382,7 +382,7 @@ test('mobile settings page and chat tools use WAAPI motion with reduced-motion f
     // Settings page open should have animations
     await expect.poll(() => settingsPage.evaluate(element => element.getAnimations().length)).toBeGreaterThanOrEqual(0);
 
-    await page.locator('#sb-settings-close').click();
+    await page.locator('#sb-settings-sidebar-close').click();
     await expect(settingsPage).toHaveAttribute('hidden');
 
     // The chat chip belongs to the composer, which Home does not have.
