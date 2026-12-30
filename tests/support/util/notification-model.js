@@ -154,9 +154,10 @@ export function trackObservers() {
  * @param {string[]} [parts.ignore] Rules that a run leaves out, to look for others.
  * @param {{ emit: (event: string, ...details: any[]) => void, setGenerating: (is: boolean) => void, setStop: (is: boolean) => void }} parts.app
  *     What script.js says of the reply of the open chat.
- * @param {(who: string) => () => void} parts.write A character starts a message in Conversation mode. The answer ends it.
+ * @param {(who: string) => () => Promise<void>} parts.write A character starts a message in Conversation mode. The answer ends it.
+ * @param {() => Promise<void>} parts.told Resolves when the notification centre has heard of who writes, for which it loads a module.
  */
-export function createNotificationModel({ harness, centre, observers, app, write, ignore = [] }) {
+export function createNotificationModel({ harness, centre, observers, app, write, told, ignore = [] }) {
     const { flush } = harness;
     /** @type {any} */
     let world;
@@ -542,9 +543,10 @@ export function createNotificationModel({ harness, centre, observers, app, write
             app.setStop(world.reply || world.agent);
         },
         /** Messages in Conversation mode, of which one character can write several at once. */
-        typing({ who, ends }) {
+        async typing({ who, ends }) {
             if (ends === undefined) world.typing.push({ who, end: write(who) });
-            else if (world.typing.length > 0) world.typing.splice(ends % world.typing.length, 1)[0].end();
+            else if (world.typing.length > 0) await world.typing.splice(ends % world.typing.length, 1)[0].end();
+            await told();
         },
         /** A dialog can be closed first or taken out of the page as it is, with the messages that are in it. */
         async dialog({ open, torn }) {
@@ -783,7 +785,7 @@ export function createNotificationModel({ harness, centre, observers, app, write
         if (stuck) return `every message comes to its end: call ${stuck.number} is ${stuck.place}`;
 
         for (const key of ['a', 'b']) steps.source({ key, runs: false });
-        endSources();
+        await endSources();
         for (const call of world.calls.filter(({ element }) => element.isConnected)) {
             endedBy(call, call.place === 'list' ? 'user' : 'caller');
             if (call.place === 'list') store().entries.find(({ entry }) => entry.element === call.element)?.entry.dismiss();
@@ -803,16 +805,16 @@ export function createNotificationModel({ harness, centre, observers, app, write
     }
 
     /** The app ends its own work. */
-    function endSources() {
+    async function endSources() {
         steps.reply({ does: 'end' });
         steps.reply({ does: 'agentEnd' });
-        while (world.typing.length > 0) steps.typing({ ends: 0 });
+        while (world.typing.length > 0) await steps.typing({ ends: 0 });
     }
 
     async function reset() {
         if (world) {
             world.sources.forEach(({ end }) => end());
-            endSources();
+            await endSources();
         }
         world = { calls: [], sources: new Map(), typing: [], reply: false, agent: false, raising: [], responses: new Map(), errors: [], broken: null, listener: 'nothing', nested: Infinity, hovered: null, touched: null, pointer: 0, opensIn: 0, queues: { toasts: { waiting: [] }, notifications: { shown: [], waiting: [] } } };
         movePointer(50, 50, 'pointerup', document.body, 'touch');

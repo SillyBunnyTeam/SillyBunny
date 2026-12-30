@@ -533,7 +533,8 @@ let recoveryToastOwner = null;
  * The draft-recovery toast both editors show when a session opens over a
  * stored backup that differs from the saved entity.
  * @param {{ ts: number }} draft
- * @param {{ restore: () => void, discard: () => void }} actions
+ * @param {{ restore: () => void|boolean|Promise<boolean>, discard: () => void }} actions A promise of `restore` answers false when the user
+ *     keeps what is in the editor, and the offer then stays.
  * @param {string|null} [owner] Entity-scoped owner for selective dismissal.
  */
 export function showDraftRecoveryToast(draft, actions, owner = null) {
@@ -565,8 +566,15 @@ export function showDraftRecoveryToast(draft, actions, owner = null) {
     recoveryToastOwner = owner;
 
     const dismiss = () => toastr.clear(toast, { force: true });
-    toast.find('#sb_draft_restore_btn').on('click', () => {
-        actions.restore();
+    let isAsking = false;
+    toast.find('#sb_draft_restore_btn').on('click', async () => {
+        if (isAsking) return;
+        const answer = actions.restore();
+        if (answer instanceof Promise) {
+            isAsking = true;
+            const isRestored = await answer.finally(() => { isAsking = false; });
+            if (!isRestored) return;
+        }
         dismiss();
     });
     toast.find('#sb_draft_discard_btn').on('click', () => {

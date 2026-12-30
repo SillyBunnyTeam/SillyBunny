@@ -425,6 +425,32 @@ test('entity-scoped draft dismissal leaves another editor recovery toast untouch
     }
 });
 
+test('the offer of a draft goes with Restore, and stays while Restore asks and when the user keeps the text', async () => {
+    const listeners = new Map();
+    const toast = { find: selector => ({ on: (_event, listener) => listeners.set(selector, listener) }) };
+    global.toastr = { options: {}, info: () => toast, clear: jest.fn() };
+    let answer;
+    const restore = jest.fn(() => new Promise((resolve) => { answer = resolve; }));
+    const press = () => listeners.get('#sb_draft_restore_btn')();
+    try {
+        showDraftRecoveryToast({ ts: 1 }, { restore, discard() {} });
+        const asked = press();
+        await press();
+        expect(restore).toHaveBeenCalledTimes(1);
+        answer(false);
+        await asked;
+        expect(global.toastr.clear).not.toHaveBeenCalled();
+
+        const askedAgain = press();
+        answer(true);
+        await askedAgain;
+        expect(global.toastr.clear).toHaveBeenCalledWith(toast, { force: true });
+    } finally {
+        dismissDraftRecoveryToast();
+        delete global.toastr;
+    }
+});
+
 describe('mountEditorChrome dispose', () => {
     test('removes control listeners', () => {
         makeMedia();

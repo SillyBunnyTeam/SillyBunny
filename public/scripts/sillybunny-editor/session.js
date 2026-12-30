@@ -44,7 +44,9 @@ export const DRAFT_INTERVAL_MS = 5000;
  *     a failed or aborted save simply leaves the session dirty.
  * @param {{ read: (id: string) => EditorDraft|null, write: (id: string, snapshot: object) => void, remove: (id: string) => void }} config.drafts
  * @param {(state: EditorState) => void} [config.onStateChange]
- * @param {(draft: EditorDraft, actions: { restore: () => void, discard: () => void }) => void} [config.offerDraft]
+ * @param {(draft: EditorDraft, actions: { restore: () => boolean|Promise<boolean>, discard: () => void }) => void} [config.offerDraft]
+ *     `restore` answers false when the user keeps what is in the editor, and the offer then stands.
+ * @param {() => Promise<boolean>} [config.confirmDiscard]  Asks before Restore replaces what was typed since the offer.
  * @param {{ setTimeout: typeof setTimeout, clearTimeout: typeof clearTimeout, setInterval: typeof setInterval, clearInterval: typeof clearInterval }} [config.timers]
  */
 export function createEditorSession(config) {
@@ -55,6 +57,7 @@ export function createEditorSession(config) {
         drafts,
         onStateChange = () => {},
         offerDraft = () => {},
+        confirmDiscard = async () => await (await import('./leave-dialog.js')).askLeaveEditor({ save: false }) === 'discard',
         timers = globalThis,
     } = config;
 
@@ -70,6 +73,8 @@ export function createEditorSession(config) {
     let dirtyTimerId = null;
     /** @type {{ token: number, promise: Promise<boolean> }|null} */
     let inflightSave = null;
+    /** The offer of a stored draft that stands. `kept` is that draft, once the backup of what is typed now has taken its place in the store. @type {{ kept: object|null }|null} */
+    let offer = null;
 
     function isOpen() {
         return context !== null;
@@ -119,7 +124,12 @@ export function createEditorSession(config) {
 
     function writeDraft() {
         if (!context) return;
+        keepOfferedDraft();
         drafts.write(context.entityId, captureSnapshot());
+    }
+
+    function keepOfferedDraft() {
+        if (offer && !offer.kept) offer.kept = drafts.read(context.entityId)?.snapshot ?? null;
     }
 
     function captureBaseline() {
@@ -137,6 +147,7 @@ export function createEditorSession(config) {
         clearDirtyDebounce();
         token++;
         context = { ...nextContext };
+        offer = null;
         captureBaseline();
         offerStoredDraft();
         notify();
@@ -191,6 +202,7 @@ export function createEditorSession(config) {
     function markSaved(nextContext) {
         if (!context) return;
         stopDraftTimer();
+        keepOfferedDraft();
         const previousId = context.entityId;
         if (nextContext) context = { ...context, ...nextContext };
         captureBaseline();
@@ -213,6 +225,7 @@ export function createEditorSession(config) {
             markSaved(nextContext, savedSnapshot = snapshot) {
                 if (!isCurrent()) return false;
                 const previousId = context.entityId;
+                keepOfferedDraft();
                 if (nextContext) context = { ...context, ...nextContext };
                 baseline = structuredClone(savedSnapshot);
                 baselineJson = JSON.stringify(baseline);
@@ -251,6 +264,7 @@ export function createEditorSession(config) {
     function discard() {
         if (!context || !baseline) return;
         stopDraftTimer();
+        keepOfferedDraft();
         restoreSnapshot(baseline);
         drafts.remove(context.entityId);
         notify();
@@ -307,17 +321,36 @@ export function createEditorSession(config) {
         }
 
         const offeredToken = token;
+        const offered = offer = { kept: null };
+        // markSaved() can re-key a create session without reopening it.
+        const stands = () => offer === offered && token === offeredToken && context?.entityId === entityId;
+        const restoreOffered = () => {
+            if (!stands()) return;
+            const { kept } = offered;
+            // Live actions can patch a stored backup after the recovery toast was offered.
+            const snapshot = kept ?? drafts.read(entityId)?.snapshot;
+            offer = null;
+            if (!snapshot) return;
+            restoreSnapshot(snapshot);
+            if (kept) writeDraft();
+            notify();
+        };
         offerDraft(draft, {
             restore: () => {
-                // markSaved() can re-key a create session without reopening it.
-                if (token !== offeredToken || context?.entityId !== entityId) return;
-                // Live actions can patch a stored backup after the recovery toast was offered.
-                const latest = drafts.read(entityId);
-                if (!latest) return;
-                restoreSnapshot(latest.snapshot);
-                notify();
+                if (!stands() || !isDirty()) {
+                    restoreOffered();
+                    return true;
+                }
+                return confirmDiscard().then((isDiscarded) => {
+                    if (isDiscarded) restoreOffered();
+                    return isDiscarded;
+                });
             },
-            discard: () => drafts.remove(entityId),
+            discard: () => {
+                // The store holds what was typed since, once that has been backed up.
+                if (!offered.kept) drafts.remove(entityId);
+                offer = null;
+            },
         });
     }
 

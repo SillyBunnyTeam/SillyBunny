@@ -168,9 +168,14 @@ beforeAll(async () => {
         },
         write: (name) => {
             const { promise, resolve } = Promise.withResolvers();
-            void withTypingParticipant({ avatar: `${name}.png`, name }, () => promise);
-            return resolve;
+            const message = withTypingParticipant({ avatar: `${name}.png`, name }, () => promise);
+            return () => {
+                resolve();
+                return message;
+            };
         },
+        // The same import again comes after the ones before it.
+        told: () => import('../../../public/scripts/sillybunny-running-work.js').then(() => {}),
     });
 });
 
