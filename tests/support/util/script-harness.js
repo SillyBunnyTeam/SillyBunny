@@ -177,6 +177,7 @@ const DEFAULT_SCRIPT_DOM = `
  * @param {object} [options]
  * @param {string|null} [options.dom] HTML mounted in `document.body` before import. Pass `null` to keep existing DOM.
  * @param {Iterable<string>} [options.keepReal] Relative paths under `public/` (e.g. `'scripts/utils.js'`) to import unmodified.
+ * @param {Iterable<string>} [options.importBeforeScript] Real modules under `public/` to import in order before `script.js` for circular imports.
  * @param {Record<string, object|Function>} [options.mocks] Per-module mock overrides keyed by path under `public/`.
  * @param {Function} [options.fetch] Custom `globalThis.fetch` implementation.
  * @param {object} [options.toastr] Custom toastr overrides.
@@ -208,6 +209,8 @@ export async function importScriptModule(options = {}) {
 
     const { $, runReady } = loadWrappedJQuery();
     const keepReal = new Set(options.keepReal ?? []);
+    const importBeforeScript = [...(options.importBeforeScript ?? [])];
+    for (const path of importBeforeScript) keepReal.add(path);
     const customMocks = options.mocks ?? {};
 
     const toastr = {
@@ -1190,6 +1193,13 @@ export async function importScriptModule(options = {}) {
         }));
     }
 
+    const state = { oai_settings, power_user, extension_settings, accountStorage };
+    for (const path of importBeforeScript) {
+        const peer = await import(pub(path));
+        for (const key of Object.keys(state)) {
+            if (Object.hasOwn(peer, key)) state[key] = peer[key];
+        }
+    }
     const script = await import(pub('script.js'));
     scriptRef = script;
     if (options.initMarkdown !== false) {
@@ -1203,12 +1213,7 @@ export async function importScriptModule(options = {}) {
         eventSource,
         toastr,
         mocks: resolvedMocks,
-        state: {
-            oai_settings,
-            power_user,
-            extension_settings,
-            accountStorage,
-        },
+        state,
         cleanup() {
             try {
                 $(document).off();
