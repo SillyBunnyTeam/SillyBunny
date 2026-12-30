@@ -46,7 +46,6 @@ export const DRAFT_INTERVAL_MS = 5000;
  * @param {(state: EditorState) => void} [config.onStateChange]
  * @param {(draft: EditorDraft, actions: { restore: () => boolean|Promise<boolean>, discard: () => void }) => void} [config.offerDraft]
  *     `restore` answers false when the user keeps what is in the editor, and the offer then stands.
- * @param {() => Promise<boolean>} [config.confirmDiscard]  Asks before Restore replaces what was typed since the offer.
  * @param {{ setTimeout: typeof setTimeout, clearTimeout: typeof clearTimeout, setInterval: typeof setInterval, clearInterval: typeof clearInterval }} [config.timers]
  */
 export function createEditorSession(config) {
@@ -57,7 +56,6 @@ export function createEditorSession(config) {
         drafts,
         onStateChange = () => {},
         offerDraft = () => {},
-        confirmDiscard = async () => await (await import('./leave-dialog.js')).askLeaveEditor({ save: false }) === 'discard',
         timers = globalThis,
     } = config;
 
@@ -341,9 +339,10 @@ export function createEditorSession(config) {
                     restoreOffered();
                     return true;
                 }
-                return confirmDiscard().then((isDiscarded) => {
-                    if (isDiscarded) restoreOffered();
-                    return isDiscarded;
+                return import('./leave-dialog.js').then(({ askLeaveEditor }) => askLeaveEditor({ save: false })).then((answer) => {
+                    if (answer !== 'discard') return false;
+                    restoreOffered();
+                    return true;
                 });
             },
             discard: () => {

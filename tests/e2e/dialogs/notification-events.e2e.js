@@ -181,8 +181,38 @@ test('Reload on the message of an updated extension asks while a chat is not sav
     await expect(reload).toHaveCount(1);
     await expect(banner(page, 'Your chat could not be saved')).toHaveCount(1);
 
+    // The save works again, so the reload saves the chat first and has nothing to ask.
     repair();
+    const saved = page.waitForRequest('**/api/chats/save');
     await reload.dispatchEvent('click');
-    await question.getByRole('button', { name: 'Discard' }).click();
+    await saved;
     await page.waitForFunction(() => window.sbSamePage === undefined);
+});
+
+test('a chat that could not be saved asks before another one opens, and is given up only with Discard', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await bootApp(page, { writes: 'stubbed' });
+    await failRoute(page, '**/api/chats/save', { status: 500, body: 'Internal Server Error' });
+    await showToasts(page);
+    await quietChatForSmoke(page);
+    await selectSampleCharacter(page);
+    await connect(page);
+    await page.locator('#send_textarea').fill('/send Only here');
+    await page.locator('#send_but').click();
+    const message = banner(page, 'Your chat could not be saved');
+    await expect(message).toHaveCount(1);
+    const closeChat = () => page.evaluate(() => { document.getElementById('option_close_chat').click(); });
+    const question = page.locator('dialog.popup[open]', { hasText: 'You have unsaved changes' });
+    const newest = page.locator('#chat .mes', { hasText: 'Only here' });
+
+    await closeChat();
+    await question.getByRole('button', { name: 'Cancel' }).click();
+    await expect(question).toHaveCount(0);
+    await expect(newest).toHaveCount(1);
+    await expect(message).toHaveCount(1);
+
+    await closeChat();
+    await question.locator('.sb-editor-discard').click();
+    await expect(newest).toHaveCount(0);
+    await expect(message).toHaveCount(0);
 });

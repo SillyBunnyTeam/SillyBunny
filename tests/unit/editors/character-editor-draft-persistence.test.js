@@ -3,6 +3,8 @@ import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { createEditorSession, DIRTY_DEBOUNCE_MS, DRAFT_INTERVAL_MS } from '/scripts/sillybunny-editor/session.js';
 
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
+const askLeaveEditor = jest.fn();
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/leave-dialog.js', () => ({ askLeaveEditor }));
 const { createEditorDraftStore } = await import('/scripts/sillybunny-editor/drafts.js');
 
 function createDelayedSave() {
@@ -304,10 +306,10 @@ describe('editor session dirty tracking and draft backup', () => {
 
     describe('an offer of a stored draft', () => {
         /** An editor of "Saved" that offers the stored text "Offered". */
-        function openWithOffer({ answer = true } = {}) {
+        function openWithOffer({ answer = 'discard' } = {}) {
             const store = new Map([['alice.png', { v: 1, ts: 1, snapshot: { name: 'Offered' } }]]);
             const editor = { name: 'Saved' };
-            const confirmDiscard = jest.fn(async () => answer);
+            askLeaveEditor.mockReset().mockResolvedValue(answer);
             let actions;
             let backUp;
             const session = createEditorSession({
@@ -316,12 +318,11 @@ describe('editor session dirty tracking and draft backup', () => {
                 persist: async receipt => receipt.markSaved(),
                 drafts: { read: id => store.get(id) ?? null, write: (id, snapshot) => store.set(id, { v: 1, ts: 2, snapshot }), remove: id => store.delete(id) },
                 offerDraft: (_draft, offered) => { actions = offered; },
-                confirmDiscard,
                 timers: { setTimeout: (run, ms) => { if (ms === DRAFT_INTERVAL_MS) backUp = run; return ms; }, clearTimeout() {} },
             });
             session.open({ mode: 'edit', entityId: 'alice.png' });
             return {
-                session, editor, confirmDiscard, actions,
+                session, editor, actions,
                 stored: () => store.get('alice.png')?.snapshot.name ?? null,
                 type(name, { isBackedUp }) {
                     editor.name = name;
@@ -332,29 +333,29 @@ describe('editor session dirty tracking and draft backup', () => {
         }
 
         test.each([['before', false], ['after']])('asks before Restore replaces what was typed since, %s that was backed up, and then restores the draft that it offered', async (name, isBackedUp = true) => {
-            const { type, editor, confirmDiscard, actions, stored } = openWithOffer();
+            const { type, editor, actions, stored } = openWithOffer();
             type('Typed', { isBackedUp });
             await expect(actions.restore()).resolves.toBe(true);
-            expect(confirmDiscard).toHaveBeenCalledTimes(1);
+            expect(askLeaveEditor.mock.calls).toEqual([[{ save: false }]]);
             expect([editor.name, stored()]).toEqual(['Offered', 'Offered']);
         });
 
         test('leaves the typed text, and stands, when the user keeps it', async () => {
-            const { type, editor, confirmDiscard, actions, stored } = openWithOffer({ answer: false });
+            const { type, editor, actions, stored } = openWithOffer({ answer: 'cancel' });
             type('Typed', { isBackedUp: true });
             await expect(actions.restore()).resolves.toBe(false);
             expect([editor.name, stored()]).toEqual(['Typed', 'Typed']);
-            confirmDiscard.mockResolvedValue(true);
+            askLeaveEditor.mockResolvedValue('discard');
             await actions.restore();
             expect(editor.name).toBe('Offered');
         });
 
         test('still holds its draft after a save, and asks nothing because nothing would be lost', async () => {
-            const { session, type, editor, confirmDiscard, actions } = openWithOffer();
+            const { session, type, editor, actions } = openWithOffer();
             type('Typed', { isBackedUp: false });
             await session.save();
             expect(actions.restore()).toBe(true);
-            expect(confirmDiscard).not.toHaveBeenCalled();
+            expect(askLeaveEditor).not.toHaveBeenCalled();
             expect([editor.name, session.isDirty()]).toEqual(['Offered', true]);
         });
 
