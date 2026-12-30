@@ -2035,7 +2035,7 @@ async function onClickGenerateMissingSprites(event) {
 
         if (generatedCount > 0) {
             // SillyBunny: a job can take many minutes, and a click opens the settings, so the notification centre keeps the result.
-            raiseNotice('generated-sprites', { type: 'success', title: t`Sprite generation`, text: t`Generated ${generatedCount} expression sprite(s)`, onclick: () => openExtensionSettings('.expression_settings') });
+            raiseNotice('generated-sprites', { type: 'success', title: t`Sprite generation`, text: t`Generated ${generatedCount} expression sprite(s)`, onclick: () => openExtensionSettings('.expression_settings'), action: { name: 'open-extension-settings', values: { extension: 'expressions' } } });
         }
 
         if (failedCount > 0) {

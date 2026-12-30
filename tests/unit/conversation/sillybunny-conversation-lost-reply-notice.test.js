@@ -19,7 +19,7 @@ const mode = name => `../../../public/scripts/sillybunny-conversation/${name}.js
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/script.js', () => ({ online_status: 'Valid' }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-connection-notices.js', () => ({ notifyNotConnected: jest.fn() }));
-await jest.unstable_mockModule(mode('notifications'), () => ({ hasConversationChat: ({ conversationId, chatId }) => existing.has(`${conversationId}/${chatId}`), openConversationById }));
+await jest.unstable_mockModule(mode('notifications'), () => ({ hasConversationChat: ({ conversationId, chatId }) => existing.has(`${conversationId}/${chatId}`), isListLoaded: () => true, openConversationById }));
 await jest.unstable_mockModule('../../../public/scripts/events.js', () => ({ event_types: {}, eventSource: { on: () => {} } }));
 await jest.unstable_mockModule('../../../public/scripts/resumable-generation.js', () => ({
     getActiveGenerationIds: () => [],

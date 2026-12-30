@@ -21,6 +21,7 @@ import {
     prefersReducedMotion,
     stopMotion,
 } from './sillybunny-motion.js';
+import { drawKeptCard } from './sillybunny-notification-kept.js';
 import { getExtensionName } from './sillybunny-notification-picture.js';
 import { createNotificationSide } from './sillybunny-notification-side.js';
 import { createPressGuard } from './sillybunny-press-guard.js';
@@ -251,7 +252,7 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     function reveal(record) {
         dress(record);
         record.entry.element.classList.remove(LATER_CLASS);
-        record.seen = true;
+        store.see(record);
     }
 
     /** An entry can wait for its frame, or for its place in the list, and the focus needs it drawn. @param {HTMLElement} card */
@@ -572,6 +573,11 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
     function show({ keyboard = false, returnFocusTo = null } = {}) {
         closeActionMenu({ animate: false });
         place();
+        // The oldest first, because each one looks for the place of the next one.
+        for (const record of store.entries.filter(({ entry }) => !entry.element).reverse()) {
+            drawKeptCard(record.entry);
+            store.placeInOrder(record);
+        }
         store.open(view);
         // The dot stood for these. When all of them are new, that tells nothing.
         const unseen = store.entries.filter(({ seen }) => !seen);

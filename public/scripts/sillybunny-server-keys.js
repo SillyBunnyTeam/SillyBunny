@@ -5,6 +5,7 @@ import { NO_KEY_LABEL, getServerWithoutPort, isNoKeyEntry, isSameServer } from '
 import { SECRET_KEYS, clearTypedSecret, hasTypedSecret, rotateSecret, secret_state, writeSecret } from './secrets.js';
 import { notifyNoServerKey } from './sillybunny-connection-notices.js';
 import { prepareConnection } from './sillybunny-connection-state.js';
+import { settleNotices } from './sillybunny-request-errors.js';
 import { SERVER_INPUTS, textgen_types, textgenerationwebui_settings } from './textgen-settings.js';
 import { accountStorage } from './util/AccountStorage.js';
 
@@ -164,9 +165,32 @@ let notice = null;
 /** Save binds the empty key to an endpoint profile and keeps the notice, because the press of Save can be what ends the typing of the address. */
 function closeStaleNotice() {
     const { live } = readServers();
-    if (!notice || live?.key === notice.key && isSameServer(live.url, notice.url) && isNoKeyEntry(getActive(live.key))) return;
+    // The one from before a load of the page.
+    settleNotices();
+    if (!notice || hasNoKey(live, notice)) return;
     notice.close();
     notice = null;
+}
+
+/** Whether the connection still goes to the server of a notice, and without a key. */
+const hasNoKey = (/** @type {ServerConnection | undefined} */ live, /** @type {{ key: string, url: string }} */ { key, url }) => live?.key === key && isSameServer(live.url, url) && isNoKeyEntry(getActive(key));
+
+/**
+ * What the notice does, also after a load of the page.
+ * @param {{ key: string, url: string, id: string }} values The stored key, the server, and the ID of the key that was used with it before
+ */
+export function createServerKeyAction({ key, url, id }) {
+    const holds = () => hasNoKey(readServers().live, { key, url });
+    return {
+        async run() {
+            // A notice that fades out still takes a click, after the connection went to another server.
+            if (!holds() || !getEntry(key, id)) return;
+            clearTypedSecret(key);
+            await rotateSecret(key, id, { reconnect: false });
+            startStatusCheck();
+        },
+        holds,
+    };
 }
 
 /** Settles the key of the server in use after each change of a stored key. No check has to follow a change, and the page can close before the next one. */
@@ -184,17 +208,14 @@ eventSource.on(event_types.SECRET_WRITTEN, noteKeyChange);
 function showNotice(server, { isDeleted = false } = {}) {
     notice?.close();
     const previous = isDeleted ? undefined : readServerKeys(server).map(([, id]) => getEntry(server.key, id)).find(entry => !isNoKeyEntry(entry));
+    const values = { key: server.key, url: server.url, id: previous?.id };
     const close = notifyNoServerKey({
         server: new URL(server.url).host,
         isDeleted,
         previousKey: previous?.label || previous?.value,
-        async onUse() {
-            // A notice that fades out still takes a click, after the connection went to another server.
-            if (notice?.url !== server.url) return;
-            clearTypedSecret(server.key);
-            await rotateSecret(server.key, previous.id, { reconnect: false });
-            startStatusCheck();
-        },
+        onUse: createServerKeyAction(values).run,
+        about: `server-key:${server.key}`,
+        values,
     });
     notice = { key: server.key, url: server.url, close };
 }

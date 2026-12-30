@@ -197,37 +197,78 @@ export function noteServerAnswer(response, subject) {
 
 /**
  * @typedef {object} Notice
- * @property {any} toast
+ * @property {any} [toast] Unset for one from before the last load of the page.
  * @property {string} words
- * @property {boolean} critical
- * @property {boolean} holdsWork This page alone holds what it is about.
- * @property {boolean} isStored Whether the notification centre knows it, so that its end is heard.
+ * @property {boolean} [holdsWork] This page alone holds what it is about.
+ * @property {() => boolean} isLetGo The user has dismissed it, or the list has dropped it.
+ * @property {() => void} end
  * @property {{ chat: { avatar?: string, group?: string }, file: string }} [chat] The Roleplay chat that it is about.
  * @property {() => boolean} [holds]
  */
 
 /** @type {Map<string, Notice>} */
 const notices = new Map();
-/** @type {{ has: (element: Element) => boolean }|null} */
+/** @type {{ has: (element: Element) => boolean, entries: { entry: any }[] }|null} */
 let store = null;
 
-/** The user has dismissed the notice, or the list has dropped it. */
-function isLetGo(key) {
-    const { toast, isStored } = notices.get(key);
-    return isStored && !store.has(toast[0]);
-}
+const isLetGo = key => notices.get(key).isLetGo();
+const wordsOfNotice = (title, text) => `${title}\u0000${text}`.replace(/\s+/g, ' ');
 
 /**
- * Lets go of a notice, and of all that its actions hold, once the user has dismissed it or the list has dropped it.
- * @param {{ has: (element: Element) => boolean, subscribe: (listener: () => void) => unknown }} notificationStore
+ * Lets go of a notice, and of all that its actions hold, once the user has dismissed it or the list has dropped it. The notices of the
+ * last load of the page, which the list has too, are withdrawn and settled as any other.
+ * @param {{ has: (element: Element) => boolean, subscribe: (listener: (change?: { hasLoaded?: boolean }) => void) => unknown, entries: { entry: any }[] }} notificationStore
  */
 export function followNotificationStore(notificationStore) {
     store = notificationStore;
-    notificationStore.subscribe(() => {
+    adoptNotices();
+    notificationStore.subscribe(({ hasLoaded = false } = {}) => {
+        if (hasLoaded) {
+            adoptNotices();
+        }
         for (const key of [...notices.keys()].filter(isLetGo)) {
             notices.delete(key);
         }
     });
+}
+
+function adoptNotices() {
+    for (const { entry } of store.entries.filter(({ entry: { isFromBefore, about } }) => isFromBefore && about && !notices.has(about))) {
+        const { title, text } = entry.texts();
+        const { action, chat } = entry.kept;
+        notices.set(entry.about, {
+            words: wordsOfNotice(title, text),
+            isLetGo: () => entry.state !== 'listed',
+            end: entry.dismiss,
+            chat,
+            holds: action?.ends ? followKeptState(action, entry.about) : undefined,
+        });
+    }
+}
+
+/**
+ * Whether the state of a notice from before the last load of the page still holds. What can tell loads when it is asked for the first
+ * time, and until then the state holds.
+ * @param {import('./sillybunny-notification-storage.js').KeptAction} action
+ * @param {string} key
+ * @returns {() => boolean}
+ */
+function followKeptState(action, key) {
+    let holds;
+    return () => {
+        if (!holds) {
+            holds = () => true;
+            void importOrReport(import('./sillybunny-notification-kept.js'), 'the action of a notification')
+                .then(module => module?.loadAction(action, key))
+                .then((loaded) => {
+                    if (loaded?.holds) {
+                        ({ holds } = loaded);
+                        settleNotices();
+                    }
+                });
+        }
+        return holds();
+    };
 }
 
 /**
@@ -244,6 +285,10 @@ export function followNotificationStore(notificationStore) {
  * @param {{ label: string, run: () => unknown }} [notice.button] A press on it also ends the notice.
  * @param {() => unknown} [notice.onclick] What a click on the notice does.
  * @param {boolean} [notice.staysAfterButton] A press on the button leaves the notice, for the caller to withdraw.
+ * @param {{ name: string, values: Record<string, any> }} [notice.action] What the button or the click does after a load of the page, by a name in
+ *     sillybunny-notification-kept.js and plain values. Without it the notice has its words only.
+ * @param {boolean} [notice.kept] Whether it is there after a load of the page. Not when it would mean nothing then, or comes back by itself.
+ * @param {boolean} [notice.isNews] A notice that is there already with these words stays as it is, without a banner.
  * @param {boolean} [notice.critical] It stays on screen until it is dismissed or withdrawn. Only for work that this page alone holds, or when the user cannot go on.
  * @param {boolean} [notice.holdsWork] Whether leaving the page would lose something. A critical notice says so, unless it is told otherwise.
  * @param {number} [notice.timeOut]
@@ -251,15 +296,15 @@ export function followNotificationStore(notificationStore) {
  * @param {Notice['chat']} [notice.chat]
  * @param {() => boolean} [notice.holds] Asked again by `settleNotices()`. An action that would no longer do what the notice says is over.
  */
-export function raiseNotice(key, { type, title, text, button, staysAfterButton = false, onclick, critical = false, holdsWork = critical, timeOut, raisedAt, chat, from = chat?.chat, holds }) {
+export function raiseNotice(key, { type, title, text, button, staysAfterButton = false, onclick, action, kept = true, isNews = true, critical = false, holdsWork = critical, timeOut, raisedAt, chat, from = chat?.chat, holds }) {
     const { toastr } = globalThis;
     if (!toastr) {
         return;
     }
-    const words = `${title}\u0000${text}`;
+    const words = wordsOfNotice(title, text);
     const earlier = notices.get(key);
-    if (critical && !button && earlier?.words === words && earlier.toast[0]?.closest('#toast-container')) {
-        // It is on screen already. A chat that cannot be saved fails again at each message, and the banner would come and go each time.
+    // One that is on screen already stays, too: a chat that cannot be saved fails again at each message, and the banner would come and go each time.
+    if (earlier?.words === words && (isNews ? critical && !button && earlier.toast?.[0]?.closest('#toast-container') : !earlier.isLetGo())) {
         return;
     }
     const options = {
@@ -269,11 +314,25 @@ export function raiseNotice(key, { type, title, text, button, staysAfterButton =
         ...(critical ? { timeOut: 0, extendedTimeOut: 0 } : timeOut && { timeOut }),
         ...(staysAfterButton && { tapToDismiss: false }),
         ...(raisedAt !== undefined && { raisedAt }),
+        kept: kept && {
+            ...(chat && { chat }),
+            ...(action && { action: { ...action, ...(button && { label: button.label }), ...(staysAfterButton && { stays: true }), ...(holds && { ends: true }) } }),
+        },
     };
     const toast = button
         ? toastr[type](...withButton(title, text, button), { ...options, escapeHtml: false })
         : toastr[type](text, title, { ...options, escapeHtml: true });
-    notices.set(key, { toast, words, critical, holdsWork, isStored: Boolean(store?.has(toast[0])), chat, holds });
+    const isStored = Boolean(store?.has(toast?.[0]));
+    notices.set(key, {
+        toast,
+        words,
+        holdsWork,
+        isLetGo: () => isStored && !store.has(toast[0]),
+        // A card that the user dismissed has no parent any more.
+        end: () => toast?.[0]?.parentElement && globalThis.toastr.clear(toast, { force: true }),
+        chat,
+        holds,
+    });
 }
 
 export const hasNotice = key => notices.has(key) && !isLetGo(key);
@@ -311,12 +370,9 @@ function withButton(title, text, button) {
 
 /** Ends the notice with this key, on screen or in the notification centre, because its state is over. */
 export function withdrawNotice(key) {
-    const toast = notices.get(key)?.toast;
+    const notice = notices.get(key);
     notices.delete(key);
-    // A card that the user dismissed has no parent any more.
-    if (toast?.[0]?.parentElement) {
-        globalThis.toastr.clear(toast, { force: true });
-    }
+    notice?.end();
 }
 
 /**
@@ -379,6 +435,7 @@ export function noteDraftWrite(storage, worked) {
             type: 'warning',
             title: t`Drafts could not be saved in this browser`,
             text: t`Your browser’s storage for SillyBunny is full or blocked`,
+            kept: false,
         });
     }
 }

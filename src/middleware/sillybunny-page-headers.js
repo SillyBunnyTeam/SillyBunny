@@ -3,9 +3,11 @@
  * because the bodies are the ones that SillyTavern's code and its extensions expect.
  */
 
+import { getServerBootId } from '../server-boot-marker.js';
 import { countUnseenNotifications } from '../sillybunny-notifications.js';
 
 const UNSEEN_NOTIFICATIONS_HEADER = 'X-Unseen-Notifications';
+const SERVER_RUN_HEADER = 'X-Server-Run';
 export const SIGNED_OUT_HEADER = 'X-Signed-Out';
 export const CHAT_RECOVERED_HEADER = 'X-Chat-Recovered';
 export const CONVERSATIONS_NOT_RENAMED_HEADER = 'X-Conversations-Not-Renamed';
@@ -36,13 +38,14 @@ export function markSignedOut(request, response, next) {
 }
 
 /**
- * Adds how many entries of the server's notification list the account has not seen. The page asks for the entries themselves
- * only when the user opens the notification centre.
+ * Adds how many entries of the server's notification list the account has not seen, and the id of this start of the server, which ends
+ * the notifications that the browser has stored. The page asks for the entries themselves only when the user opens the notification centre.
  * @type {import('express').RequestHandler}
  */
 export function addUnseenNotifications(request, response, next) {
     if (request.user) {
         response.set(UNSEEN_NOTIFICATIONS_HEADER, String(countUnseenNotifications(request.user.profile)));
+        response.set(SERVER_RUN_HEADER, getServerBootId());
     }
     next();
 }

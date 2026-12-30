@@ -2074,6 +2074,7 @@ async function onTagRestoreFileSelect(e) {
         toastr.warning(t`Tags restored with warnings. Check console or click on this message for details.`, 'Tag Restore', {
             timeOut: toastr.options.timeOut * 2, // Display double the time
             about: `tag-restore:${warnings}`, // SillyBunny: the same warnings stay one entry in the notification centre
+            kept: { action: { name: 'show-details', values: { title: 'Tag Restore Warnings', text: warnings.join('\n') } } }, // SillyBunny: the click works after a load of the page too.
             onclick: () => Popup.show.text('Tag Restore Warnings', `<samp class="justifyLeft">${DOMPurify.sanitize(warnings.join('\n'))}<samp>`, { allowVerticalScrolling: true }),
         });
         console.warn(`TAG RESTORE REPORT\n====================\n${warnings.join('\n')}`);

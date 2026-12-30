@@ -14,6 +14,7 @@
  */
 
 import { getPageHandle } from '../csrf-token-refresh.js';
+import { hashCommitText } from '../generation-commit-plan.js';
 import { getConversationMessageRevision } from './message-identity-utils.js';
 
 const COMMITTED_REFRESH_DELAY_MS = 500;
@@ -34,7 +35,8 @@ const addressOf = item => ({ conversationId: item.conversation, chatId: item.cha
  * @param {(address: { conversationId: string, chatId: string }) => Promise<void>} parts.page.reloadChat Reads the chat again and lands the reply.
  * @param {(generationId: string) => boolean} parts.page.wasLanded
  * @param {(generationIds: string[]) => void} parts.page.acknowledge
- * @param {(notice: { item: Record<string, any>, regenerate: (() => Promise<boolean>)|null }) => void} parts.page.showLost
+ * @param {(notice: { item: Record<string, any>, point: string|null, regenerate: (() => Promise<boolean>)|null }) => void} parts.page.showLost `point` is where the
+ *     chat ended, for `regenerate()`. Null when nobody can ask for the reply again.
  * @param {(item: Record<string, any>) => void} parts.page.showFailed
  * @param {(address: { conversationId: string, chatId: string }, options: { round: { remaining: string[], started: number }|null, tail: string }) => boolean} parts.page.regenerate Queues a forced reply.
  * @param {() => number} [parts.now]
@@ -126,25 +128,30 @@ export function createReplyEvents({
         return { trigger: getConversationMessageRevision(lastUser), tail: getConversationMessageRevision(messages.at(-1)) };
     }
 
+    /** Two points are the same only when both messages have the texts that they had. */
+    const describePoint = ({ trigger, tail }) => hashCommitText(JSON.stringify([trigger, tail]));
+
     /**
-     * The notice can be pressed long after it was raised, so the press looks at the chat again, and does nothing when it has moved on
-     * or when one of the two messages has another text.
-     * @returns {Promise<(() => Promise<boolean>)|null>} Whether the reply was asked for.
+     * Asks for a lost reply again. The notice can be pressed long after it was raised, so this looks at the chat again, and does nothing
+     * when it has moved on or when one of the two messages has another text.
+     * @param {Record<string, any>} item
+     * @param {string} point Where the chat ended when the notice was raised
+     * @returns {Promise<boolean>} Whether the reply was asked for.
      */
-    async function getRegenerate(item) {
-        const point = await getRetryPoint(item);
-        if (point === null) {
-            return null;
+    async function regenerate(item, point) {
+        const current = await getRetryPoint(item);
+        if (current === null || describePoint(current) !== point) {
+            return false;
         }
         const isGroup = data.get(item.conversation)?.kind === 'group';
         const remaining = [item.member, ...(Array.isArray(item.round) ? item.round : [])].filter(avatar => typeof avatar === 'string' && avatar);
-        return async () => {
-            const current = await getRetryPoint(item);
-            if (current?.trigger !== point.trigger || current?.tail !== point.tail) {
-                return false;
-            }
-            return page.regenerate(addressOf(item), { round: isGroup && remaining.length ? { remaining, started: now() } : null, tail: point.tail });
-        };
+        return page.regenerate(addressOf(item), { round: isGroup && remaining.length ? { remaining, started: now() } : null, tail: current.tail });
+    }
+
+    async function showLost(item) {
+        const retry = await getRetryPoint(item);
+        const point = retry && describePoint(retry);
+        page.showLost({ item, point, regenerate: point && (() => regenerate(item, point)) });
     }
 
     /** @returns {Promise<boolean>} Whether the reply is done with here. False for a chat that is not loaded: it is landed when it is opened. */
@@ -199,7 +206,7 @@ export function createReplyEvents({
                 toAcknowledge.push(item.id);
             } else if (item.state === 'lost' && !handled.has(item.id)) {
                 handled.add(item.id);
-                page.showLost({ item, regenerate: await getRegenerate(item) });
+                await showLost(item);
                 toAcknowledge.push(item.id);
             }
         }
@@ -208,5 +215,5 @@ export function createReplyEvents({
         }
     }
 
-    return Object.freeze({ sync, close, handle });
+    return Object.freeze({ sync, close, handle, regenerate });
 }

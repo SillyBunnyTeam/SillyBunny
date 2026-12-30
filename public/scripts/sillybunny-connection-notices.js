@@ -45,10 +45,12 @@ function isNoticeLive(title) {
  * @param {HTMLElement} message
  * @param {string} title
  * @param {typeof globalThis.toastr} toast
+ * @param {{ action?: import('./sillybunny-notification-storage.js').KeptAction }} [kept] What its button does after a load of the page.
  */
-function showNotice(message, title, toast) {
+function showNotice(message, title, toast, kept) {
     const shown = toast.warning(message, title, {
         about: `connection-notice:${title}`,
+        kept,
         timeOut: 8000,
         extendedTimeOut: 4000,
         closeButton: true,
@@ -85,7 +87,7 @@ export function notifyNotConnected({ toast = globalThis.toastr, openTarget = ope
     const message = document.createElement('div');
     message.append(body, showMe);
 
-    const shown = showNotice(message, title, toast);
+    const shown = showNotice(message, title, toast, { action: { name: 'open-page', values: { page: 'connections' }, label: showMe.textContent } });
     showMe.addEventListener('click', () => {
         toast.clear(shown, { force: true });
         openTarget('connections');
@@ -120,11 +122,13 @@ export function flagMissingKey(keyInput, { toast = globalThis.toastr } = {}) {
  * @param {boolean} notice.isDeleted Whether the key of the server was deleted
  * @param {string} [notice.previousKey] Label of the key that was used before. Without one there is no button.
  * @param {() => unknown} notice.onUse Uses that key with the server
+ * @param {string} notice.about Names the notice
+ * @param {Record<string, string>} [notice.values] What `onUse` needs after a load of the page
  * @param {object} [deps]
  * @param {typeof globalThis.toastr} [deps.toast]
  * @returns {() => void} Closes the notice
  */
-export function notifyNoServerKey({ server, isDeleted, previousKey, onUse }, { toast = globalThis.toastr } = {}) {
+export function notifyNoServerKey({ server, isDeleted, previousKey, onUse, about, values }, { toast = globalThis.toastr } = {}) {
     const message = document.createElement('div');
     message.append(createNoticeBody(CONNECTION_NOTICE_KINDS.noServerKey, isDeleted
         ? t`The server's API key was deleted. Choose another one in Manage API keys`
@@ -146,6 +150,8 @@ export function notifyNoServerKey({ server, isDeleted, previousKey, onUse }, { t
     title.textContent = server;
     const shown = toast.warning(message, title, {
         escapeHtml: false,
+        about,
+        kept: { action: previousKey && { name: 'use-server-key', values, label: t`Use “${previousKey}”`, ends: true } },
         // A per-toast onHidden replaces the global one, which keeps the toast container alive inside open dialogs.
         onHidden: fixToastrForDialogs,
     });

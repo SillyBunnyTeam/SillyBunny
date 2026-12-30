@@ -3,6 +3,7 @@ import { t } from '../../i18n.js';
 import { custom_endpoint_presets, getEndpointSecretId, oai_settings, restoreCustomEndpointPresetSelection, selected_custom_endpoint_preset } from '../../openai.js';
 import { findCustomEndpointPresetByName, isSameServer, resolveNamedCustomEndpointProfile } from '../../openai-preset-utils.js';
 import { clearTypedSecret, readSecretState, secret_state } from '../../secrets.js';
+import { withdrawNotice } from '../../sillybunny-request-errors.js';
 import { SERVER_LIMIT, activate, activateNoKey, confirmServerKey, findRememberedKey, hasStoredKey, isManaged, readServers, rememberServerInUse } from '../../sillybunny-server-keys.js';
 import { accountStorage } from '../../util/AccountStorage.js';
 import { describeAppliedContent } from './profile-dirty-read.js';
@@ -124,11 +125,15 @@ function closeNotice(id) {
     const notice = notices.get(id);
     if (notice) toastr.clear(notice.toast, { force: true });
     notices.delete(id);
+    // The one from before a load of the page.
+    withdrawNotice(aboutOf(id));
 }
 
+const aboutOf = id => `profile-credentials:${id}`;
+
 // The notice asks for an Update, which records the choice. A new name or folder is an update too, and leaves it open.
-eventSource.on(event_types.CONNECTION_PROFILE_UPDATED, (/** @type {object} */ _before, /** @type {object} */ after) => {
-    if (notices.has(after.id) && notices.get(after.id).content !== describeAppliedContent(after)) closeNotice(after.id);
+eventSource.on(event_types.CONNECTION_PROFILE_UPDATED, (/** @type {object} */ before, /** @type {object} */ after) => {
+    if ((notices.get(after.id)?.content ?? describeAppliedContent(before)) !== describeAppliedContent(after)) closeNotice(after.id);
 });
 
 /** @param {string} text Set as text and never read as markup, because a profile name is the user's own text */
@@ -154,7 +159,7 @@ function showNotice(profile, { key, parameters }) {
     closeNotice(profile.id);
     const message = document.createElement('div');
     message.append(...lines.map(createText));
-    const toast = toastr.warning(message, createText(profile.name ?? ''), { escapeHtml: false });
+    const toast = toastr.warning(message, createText(profile.name ?? ''), { escapeHtml: false, about: aboutOf(profile.id) });
     notices.set(profile.id, { toast, content: describeAppliedContent(profile) });
 }
 

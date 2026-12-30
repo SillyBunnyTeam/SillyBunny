@@ -44,6 +44,7 @@ export function reportReplacedModel({ source, previous, builtIn, current }) {
         text: t`${provider} no longer lists “${previous}”`,
         from: { page: 'connections' },
         onclick: () => openShellTarget('connections'),
+        action: { name: 'open-page', values: { page: 'connections' } },
     });
 }
 

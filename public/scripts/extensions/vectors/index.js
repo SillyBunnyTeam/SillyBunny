@@ -306,7 +306,7 @@ async function onVectorizeAllClick() {
             toastr.warning(`${skippedHashes.size} message(s) skipped due to errors. Click Vectorize All again to retry.`, 'Vectorization partial');
         } else {
             // SillyBunny: a run can take minutes, and a click opens the settings, so the notification centre keeps the result.
-            raiseNotice(notice, { type: 'success', title: t`Vectorization successful`, text: t`All messages of “${name}” vectorized`, onclick: () => openExtensionSettings('.vectors_settings') });
+            raiseNotice(notice, { type: 'success', title: t`Vectorization successful`, text: t`All messages of “${name}” vectorized`, onclick: () => openExtensionSettings('.vectors_settings'), action: { name: 'open-extension-settings', values: { extension: 'vectors' } } });
         }
     } catch (error) {
         console.error('Vectors: Failed to vectorize all', error);
@@ -1804,7 +1804,7 @@ async function onVectorizeAllFilesClick() {
 
         if (allSuccess) {
             // SillyBunny: as above, with the settings behind a click.
-            raiseNotice('vectorize-files', { type: 'success', title: t`Vectorization successful`, text: t`All files vectorized`, onclick: () => openExtensionSettings('.vectors_settings') });
+            raiseNotice('vectorize-files', { type: 'success', title: t`Vectorization successful`, text: t`All files vectorized`, onclick: () => openExtensionSettings('.vectors_settings'), action: { name: 'open-extension-settings', values: { extension: 'vectors' } } });
         } else {
             toastr.warning(t`Some files failed to vectorize. Check browser console for more details.`, 'Vector Storage');
         }

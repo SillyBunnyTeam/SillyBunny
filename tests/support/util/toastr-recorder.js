@@ -47,6 +47,8 @@ export function createToastrRecorder() {
         remove: jest.fn(),
         /** What the notification centre's store says of these messages, for `followNotificationStore()`. */
         store: {
+            /** The entries from before the last load of the page. A test puts its own here before the app starts. @type {{ entry: any }[]} */
+            entries: [],
             has: element => live.some(({ $toast }) => $toast[0] === element),
             subscribe: listener => listeners.add(listener),
         },

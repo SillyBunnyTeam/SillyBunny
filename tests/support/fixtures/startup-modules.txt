@@ -448,6 +448,7 @@ scripts/sillybunny-mobile-message-edit.js
 scripts/sillybunny-model-details.js
 scripts/sillybunny-model-options.js
 scripts/sillybunny-motion.js
+scripts/sillybunny-notification-storage.js
 scripts/sillybunny-persona-memory.js
 scripts/sillybunny-platform.js
 scripts/sillybunny-preset-autosave.js

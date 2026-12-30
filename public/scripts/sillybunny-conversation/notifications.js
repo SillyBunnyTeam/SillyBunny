@@ -268,20 +268,36 @@ const messageNoticeOf = conversationId => `conversation-message:${conversationId
 /** One notification for each conversation, with its newest message, however many come. It goes once the user has read or opened the chat of that message. */
 function showMessageNotice(avatar, message, { chatId = '', groupId = null, personaId = getConversationPersonaId() } = {}) {
     const conversationId = getConversationKey(avatar, groupId || '', { personaId });
-    const target = { conversationId, chatId: chatId || conversationData.get(conversationId)?.activeChatId || '' };
+    const values = { conversation: conversationId, chat: chatId || conversationData.get(conversationId)?.activeChatId || '' };
     const name = message.name || getCharacterForAvatar(avatar)?.name || 'Character';
-    let wasUnread = false;
+    const { run, holds } = createMessageAction(values);
     raiseNotice(messageNoticeOf(conversationId), {
         type: 'info',
         title: t`New message from ${name}`,
         text: stripPreviewText(message.mes) || 'New Conversation message',
-        from: groupId ? { conversation: conversationId } : { avatar },
+        from: { conversation: conversationId, ...(!groupId && { avatar }) },
         timeOut: 6000,
-        onclick: () => openConversationById(conversationId, { chatId: target.chatId }),
+        onclick: run,
+        action: { name: 'open-conversation', values },
+        holds,
+    });
+}
+
+/** Before that, nobody can say that a conversation is gone. */
+export const isListLoaded = () => conversationData.status().state === 'ready';
+
+/** What the notification of a new message does, also after a load of the page. @param {{ conversation: string, chat: string }} values */
+export function createMessageAction({ conversation, chat }) {
+    let wasUnread = false;
+    return {
+        run: () => openConversationById(conversation, { chatId: chat }),
         holds: () => {
-            const view = conversationData.get(conversationId);
-            const entry = view?.chats.find(({ id }) => id === target.chatId);
-            if (!entry || (getActiveConversationKey() === conversationId && view.activeChatId === target.chatId)) {
+            if (!isListLoaded()) {
+                return true;
+            }
+            const view = conversationData.get(conversation);
+            const entry = view?.chats.find(({ id }) => id === chat);
+            if (!entry || (getActiveConversationKey() === conversation && view.activeChatId === chat)) {
                 return false;
             }
             // A chat whose read marker names no message counts nothing as unread, so a count of 0 says only then that it was read.
@@ -289,7 +305,7 @@ function showMessageNotice(avatar, message, { chatId = '', groupId = null, perso
             wasUnread ||= entry.unread > 0;
             return !isRead;
         },
-    });
+    };
 }
 
 export function notifyNewConversationMessage(avatar, message, shouldNotify, { chatId = '', groupId = null, personaId = getConversationPersonaId() } = {}) {
@@ -316,19 +332,30 @@ export function notifyNewConversationMessage(avatar, message, shouldNotify, { ch
 export function reportMissedReminder({ id: conversationId }, reminder) {
     const name = (reminder.avatar && getCharacterForAvatar(reminder.avatar)?.name) || getConversationName(conversationId);
     const time = new Date(reminder.triggerAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+    const values = { conversation: conversationId, reminder: reminder.id };
+    const { run, holds } = createReminderAction(values);
     raiseNotice(`conversation-reminder:${conversationId}:${reminder.id}`, {
         type: 'error',
         title: t`Reminder from ${name} could not be delivered`,
         text: t`“${reminder.text}” was due at ${time}`,
         from: { conversation: conversationId },
-        onclick: async () => {
-            if (await openConversationById(conversationId)) {
+        onclick: run,
+        action: { name: 'open-reminder', values },
+        holds,
+    });
+}
+
+/** What the notification of a missed reminder does, also after a load of the page. @param {{ conversation: string, reminder: string }} values */
+export function createReminderAction({ conversation, reminder }) {
+    return {
+        async run() {
+            if (await openConversationById(conversation)) {
                 const { openConversationDetails } = await import('./chrome.js');
-                await openConversationDetails(conversationId, { page: 'behaviour' });
+                await openConversationDetails(conversation, { page: 'behaviour' });
             }
         },
-        holds: () => conversationData.get(conversationId)?.reminders.some(({ id, fired }) => id === reminder.id && !fired) === true,
-    });
+        holds: () => !isListLoaded() || conversationData.get(conversation)?.reminders.some(({ id, fired }) => id === reminder && !fired) === true,
+    };
 }
 
 /** The list is read again every few seconds while it fails, and the user is told once until it is back. */
@@ -339,7 +366,7 @@ const saveNoticeOf = ({ conversationId, chatId }) => `conversation-save:${conver
 function showListStatus(state) {
     if (state === 'failed' && !isListMissing) {
         isListMissing = true;
-        raiseNotice(LIST_NOTICE, { type: 'error', title: 'Conversations are not available', text: 'Loading is tried again automatically.' });
+        raiseNotice(LIST_NOTICE, { type: 'error', title: 'Conversations are not available', text: 'Loading is tried again automatically.', kept: false });
     } else if (state === 'ready') {
         isListMissing = false;
         withdrawNotice(LIST_NOTICE);
@@ -355,6 +382,7 @@ function showDataError({ code, address, unsaved }) {
             text: t`Check the server connection and keep this page open until the chat saves`,
             from: { conversation: address.conversationId },
             critical: true,
+            kept: false,
             holds: () => hasConversationChat(address),
         });
     } else if (address && code === 'destructive') {

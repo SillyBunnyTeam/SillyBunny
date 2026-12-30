@@ -1836,7 +1836,7 @@ function getExtensionLoadErrorsHtml() {
 /**
  * Generates the HTML strings for all extensions and displays them in a full-screen popup.
  */
-async function showExtensionsDetails() {
+export async function showExtensionsDetails() { // SillyBunny: exported for a notification that a load of the page has kept.
     const abortController = new AbortController();
     let popupPromise;
     try {
@@ -2893,7 +2893,7 @@ async function checkForExtensionUpdates(force) {
 
     if (updatesAvailable.length > 0) {
         // SillyBunny: a click opens the list, and the message stays in the notification centre because of that.
-        raiseNotice('extension-updates', { type: 'info', title: t`Extension updates are currently available`, text: updatesAvailable.map(x => `• ${x}`).join('\n'), from: { page: 'extensions' }, onclick: showExtensionsDetails });
+        raiseNotice('extension-updates', { type: 'info', title: t`Extension updates are currently available`, text: updatesAvailable.map(x => `• ${x}`).join('\n'), from: { page: 'extensions' }, onclick: showExtensionsDetails, action: { name: 'show-extensions', values: {} } });
     }
 }
 

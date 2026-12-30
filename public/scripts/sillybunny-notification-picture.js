@@ -69,7 +69,7 @@ function createGroupPicture(group) {
 function draw(from) {
     if ('conversation' in from) {
         const group = getConversationGroupById(from.conversation, { personaId: null });
-        const [avatar] = conversationData.get(from.conversation)?.characters ?? [];
+        const [avatar = from.avatar] = conversationData.get(from.conversation)?.characters ?? [];
         return group ? createGroupPicture(group) : draw({ avatar });
     }
     if ('avatar' in from) return characters.some(({ avatar }) => avatar === from.avatar) ? createImage('avatar', from.avatar) : createIcon('fa-user');

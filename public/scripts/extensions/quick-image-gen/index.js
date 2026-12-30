@@ -10652,6 +10652,8 @@ function announceChatInsert(message) {
     qigToast.success(`${message} Click here to undo.`, "Quick Image Gen", {
         timeOut: 8000,
         onclick: (event) => { void runChatInsertUndo(event, undo); },
+        // The undo ends with the page, so a notification that a reload keeps does not offer it.
+        kept: { text: message },
     });
 }
 
@@ -11062,6 +11064,7 @@ function reportAutoInsertOutcome(insertedCount, failedResults) {
             qigToast.success(`${insertedLabel} Click here to undo.`, "Quick Image Gen", {
                 timeOut: 8000,
                 onclick: (event) => { void runChatInsertUndo(event, undo); },
+                kept: { text: insertedLabel },
             });
         } else {
             qigToast.success(insertedLabel, "Quick Image Gen", { throttleKey: "auto-insert-ok" });

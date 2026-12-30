@@ -140,6 +140,8 @@ export function reportFailedExtensions(names, showDetails, storage) {
         text: names.join(', '),
         from: { page: 'extensions' },
         button: { label: t`Show Details`, run: showDetails },
+        action: { name: 'show-extensions', values: {} },
+        isNews: names.some(name => !reported.includes(name)),
     });
 }
 
@@ -157,5 +159,6 @@ export function raiseReloadNotice(extensionName, describe) {
         from: { extension: extensionName.replace(/^(?:third-party)?\/?/, 'third-party/') },
         button: { label: t`Reload`, run: async () => (await import('./sillybunny-safe-reload.js')).reloadSafely() },
         staysAfterButton: true,
+        kept: false,
     });
 }

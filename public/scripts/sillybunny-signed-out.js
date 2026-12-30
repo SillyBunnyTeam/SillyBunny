@@ -32,6 +32,7 @@ function showMessage() {
         text: t`Your changes will not be saved until the next sign-in`,
         critical: true,
         holdsWork: false, // Only a save that was refused is work, see `holdRefusedSave()`.
+        kept: false,
         button: {
             label: t`Sign In`,
             run: () => {

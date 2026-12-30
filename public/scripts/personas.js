@@ -1432,6 +1432,7 @@ async function selectCurrentPersona({ toastPersonaNameChange = true, autoLock = 
                     onclick: () => {
                         toastr.info(escapeHtml(temporary.info).replaceAll('\n', '<br />'), t`Temporary Persona`, { escapeHtml: false });
                     },
+                    kept: { action: { name: 'show-details', values: { title: t`Temporary Persona`, text: temporary.info } } }, // SillyBunny: the click works after a load of the page too.
                 });
             }
         }

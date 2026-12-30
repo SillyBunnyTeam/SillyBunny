@@ -296,7 +296,7 @@ function showRunningToast(ids) {
 /** What a retry adds to or replaces: the end of the open chat, with the text and the swipes that an identity leaves out. */
 function describeChatEnd() {
     const last = chat[chat.length - 1];
-    return JSON.stringify([chat.length, getMessageIdentity(last), last?.mes, last?.swipe_id, last?.swipes?.length]);
+    return hashCommitText(JSON.stringify([chat.length, getMessageIdentity(last), last?.mes, last?.swipe_id, last?.swipes?.length]));
 }
 
 /**
@@ -469,6 +469,9 @@ function showFailedNotice({ reason }, target) {
     }
 }
 
+/** What `getLostReplyRetry()` reads of a lost generation. */
+const RETRY_FIELDS = ['id', 'kind', 'index', 'started', 'anchor', 'target', 'member', 'round'];
+
 /**
  * The message can be pressed long after it was raised, with another chat open and the chat of the reply changed. It ends as soon
  * as that chat no longer ends the way it did, and a press opens that chat and compares again.
@@ -477,20 +480,31 @@ function showFailedNotice({ reason }, target) {
  */
 function showLostNotice(item, target) {
     const key = `lost-reply:${item.id}`;
-    const end = describeChatEnd();
     const canRetry = getLostReplyRetry(item) !== null;
+    const values = { item: Object.fromEntries(RETRY_FIELDS.map(name => [name, item[name]])), target, end: describeChatEnd() };
+    const { run, holds } = createLostReplyAction(values, key);
     raiseNotice(key, {
         type: 'warning',
         title: t`Reply in “${getChatName(target)}” was lost`,
         text: t`The server restarted before the reply was finished`,
-        button: canRetry ? { label: t`Regenerate`, run: () => regenerateLostReply(item, target, key) } : undefined,
-        staysAfterButton: canRetry,
         chat: target,
-        holds: canRetry ? () => !isOpenChat(target) || describeChatEnd() === end : undefined,
+        ...(canRetry && { button: { label: t`Regenerate`, run }, staysAfterButton: true, action: { name: 'regenerate-reply', values }, holds }),
     });
 }
 
-/** The notice stays until the reply is asked for, so that a press at the wrong time costs nothing. */
+/**
+ * What the notice of a lost reply does, also after a load of the page. It stays until the reply is asked for, so that a press at the
+ * wrong time costs nothing.
+ * @param {{ item: any, target: ChatTarget, end: string }} values `end` is where the chat ended when the reply was lost.
+ * @param {string} key
+ */
+export function createLostReplyAction({ item, target, end }, key) {
+    return {
+        run: () => regenerateLostReply(item, target, key),
+        holds: () => !isOpenChat(target) || describeChatEnd() === end,
+    };
+}
+
 async function regenerateLostReply(item, target, key) {
     if (isGenerating()) {
         toastr.warning(t`Wait for the current reply to finish, then regenerate`);
@@ -519,7 +533,7 @@ async function regenerateLostReply(item, target, key) {
 }
 
 /**
- * Tells the user that the text of a message edit was not saved and is no longer on screen. The page keeps it until the user has
+ * Tells the user that the text of a message edit was not saved and is no longer on screen. The message keeps it until the user has
  * copied it or dismisses the message. The reload that closes an edit and the draft of that edit both report it, and each edit has
  * a message of its own, because it holds the only copy of its text.
  * @param {{ mesId: number, identity: string|null, text: string }} edit The message as it was when the edit was opened
@@ -536,9 +550,15 @@ export function reportClosedEdit({ mesId, identity, text }) {
         text: t`A new reply replaced the message before your edit was saved`,
         from,
         critical: true,
-        button: { label: t`Show Text`, run: () => showClosedEdit(text, () => withdrawNotice(key)) },
+        button: { label: t`Show Text`, run: createClosedEditAction({ text }, key).run },
         staysAfterButton: true,
+        action: { name: 'show-closed-edit', values: { text } },
     });
+}
+
+/** What the notice of a closed edit does, also after a load of the page. @param {{ text: string }} values @param {string} key */
+export function createClosedEditAction({ text }, key) {
+    return { run: () => showClosedEdit(text, () => withdrawNotice(key)) };
 }
 
 /** @param {HTMLTextAreaElement} input It holds the text, and the older way to copy takes what is selected. @returns {Promise<boolean>} Whether the clipboard has it. */
@@ -824,11 +844,13 @@ async function announceLeftReply({ id, until }) {
     }
 }
 
+// Before the start of the app, whose first look at a state can end a notice of the last load.
+followNotificationStore(notificationStore);
+
 export function initServerGenerations() {
     eventSource.on(event_types.CHAT_CHANGED, () => {
         onChatChanged().catch(error => console.warn('Could not check server-side generations:', error));
     });
-    followNotificationStore(notificationStore);
     for (const type of [event_types.CHAT_CHANGED, event_types.MESSAGE_SENT, event_types.MESSAGE_RECEIVED, event_types.MESSAGE_DELETED, event_types.MESSAGE_EDITED, event_types.MESSAGE_UPDATED, event_types.MESSAGE_SWIPED, event_types.MESSAGE_SWIPE_DELETED]) {
         eventSource.on(type, settleNotices);
     }

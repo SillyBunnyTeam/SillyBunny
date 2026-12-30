@@ -143,6 +143,7 @@ export function reportUnsavedChat(target, { wouldShrink = false } = {}) {
             }),
         critical: true,
         chat: target,
+        kept: false,
     });
 }
 

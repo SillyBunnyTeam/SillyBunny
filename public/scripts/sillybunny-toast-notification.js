@@ -6,7 +6,7 @@
  * the start-up half of the notification centre: it keeps the live cards in a hidden element until the list is opened.
  */
 
-import { BUTTON_SELECTOR, afterPress, childWithClass, messageOf, runForCaller } from './sillybunny-toast-form.js';
+import { BUTTON_SELECTOR, afterPress, childWithClass, messageOf, runForCaller, textOf } from './sillybunny-toast-form.js';
 import { getTopmostDialog } from './sillybunny-editor/overlay-host.js';
 import {
     MOTION_EASE_OUT_BACK,
@@ -14,6 +14,7 @@ import {
     MOTION_NOTIFICATION,
     prefersReducedMotion,
 } from './sillybunny-motion.js';
+import { createNotificationStorage } from './sillybunny-notification-storage.js';
 
 /** The row that holds a run of buttons of the message: CSS lays it out as the button row. */
 export const ACTIONS_CLASS = 'sb-toast-actions';
@@ -112,9 +113,10 @@ export function unwatchButtons(element) {
 /**
  * Arranges the buttons of a notification now and whenever a caller changes its content.
  * @param {HTMLElement} element The notification.
+ * @param {() => void} [onChange] Hears of each change.
  * @returns {() => void} Stops observing the notification.
  */
-export function watchButtons(element) {
+export function watchButtons(element, onChange = () => {}) {
     unwatchButtons(element);
     const arrange = () => {
         const message = element.querySelector(':scope > .toast-message');
@@ -134,6 +136,7 @@ export function watchButtons(element) {
         arrange();
         // Moving the buttons into a row is a change too, and must not start the next round.
         observer.takeRecords();
+        onChange();
     });
     observer.observe(element, { childList: true, subtree: true });
     notificationButtonObservers.set(element, observer);
@@ -448,6 +451,8 @@ export const MESSAGE = Object.freeze({
 /** How many notifications the centre keeps. */
 export const NOTIFICATION_LIMIT = 50;
 const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
+/** How long, in ms, the changes of a burst wait for each other before the browser's storage gets them. */
+const WRITE_DELAY = 100;
 
 /**
  * @typedef {object} Message One message, from its call to its end.
@@ -469,6 +474,9 @@ const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
  * @property {string} [about] What the message is about, as its call says it.
  * @property {import('./sillybunny-toast-form.js').MessageSource|null} from Who or what it is about.
  * @property {string|null} words What it says. Null when it has something of its own, so that no other message is a repeat of it.
+ * @property {() => { title: string, text: string }} texts What it says, as text.
+ * @property {ReturnType<typeof import('./sillybunny-notification-storage.js').readKept>} kept What a load of the page needs beside the words, or false for a message that
+ *     would mean nothing after it.
  * @property {boolean} hasCallbacks Its call has functions that hear of this message.
  * @property {boolean} high The toast asked to show at once.
  * @property {number} urgency The place of a notification that waits: critical, then `priority: 'high'`, then the rest.
@@ -499,7 +507,7 @@ const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
 
 /**
  * @typedef {object} RaisedNotification What the store needs to know of a message.
- * @property {HTMLElement} element The live card.
+ * @property {HTMLElement|null} element The live card. Null for an entry from before the last load of the page, until the list opens.
  * @property {string} state Where it is, one of `MESSAGE`.
  * @property {string} [goesTo] Where it is when it has left: in the list, or gone.
  * @property {import('./sillybunny-toast-form.js').MessageSource|null} [from] Who or what it is about.
@@ -518,6 +526,8 @@ const DO_NOT_DISTURB_KEY = 'sb-do-not-disturb';
  * @property {RaisedNotification} entry
  * @property {number} time When it was raised or last repeated.
  * @property {boolean} [seen] The open list has drawn it.
+ * @property {string} [key] Its key in the browser's storage.
+ * @property {string} [stored] What the storage has of it.
  */
 
 /**
@@ -588,6 +598,8 @@ const isListed = ({ entry }) => entry.state === MESSAGE.LISTED;
  * @property {string|null} words `wordsOf()` the message as it was raised.
  * @property {boolean} critical
  * @property {boolean} [work] Two pieces of work are two, whatever they say.
+ * @property {string} type
+ * @property {() => { title: string, text: string }} texts What it says, as text.
  */
 
 /** @param {any} about The option of a call. A caller can pass anything. @returns {string|undefined} */
@@ -607,12 +619,18 @@ export function wordsOf({ element, type, options, hasCallbacks }) {
     return [type, ...[childWithClass(element, options.titleClass ?? 'toast-title'), messageOf(element, options)].map(part => part?.innerHTML.trim())].join('\u0000');
 }
 
+/** What a message says, as text. @param {{ element: HTMLElement, options: Record<string, any> }} message */
+export function textsOf({ element, options }) {
+    const title = textOf(childWithClass(element, options.titleClass ?? 'toast-title')).replaceAll('\n', ' ');
+    return { title, text: textOf(messageOf(element, options)) };
+}
+
 /**
  * Whether a message says again what an older one says. What the calls say that they are about decides: two states with the same
  * words are then two messages, and one state with new words is one. Without it the words decide, because the same failure again is
  * the same message, and an ordinary message is no repeat of a critical one.
  * @param {Said} newer
- * @param {Said & { state: string, goesTo?: string, isReplaced?: boolean, element: HTMLElement, type: string, options: Record<string, any>, hasCallbacks: boolean }} older
+ * @param {Said & { state: string, goesTo?: string, isReplaced?: boolean, isFromBefore?: boolean, element: HTMLElement, options: Record<string, any>, hasCallbacks: boolean }} older
  */
 export function repeats(newer, older) {
     if (isOver(older) || older.isReplaced || newer.work || older.work) {
@@ -621,23 +639,48 @@ export function repeats(newer, older) {
     if (newer.about || older.about) {
         return newer.about === older.about;
     }
+    if (newer.words === null || older.words === null || (older.critical && !newer.critical)) {
+        return false;
+    }
+    if (older.isFromBefore) {
+        // Its text is all that is left of it.
+        const [again, before] = [newer, older].map(({ type, texts }) => [type, texts().title, texts().text].join('\u0000'));
+        return again === before;
+    }
     // A caller can change its card after the call, so one with the same words is read once more.
-    return newer.words !== null && newer.words === older.words && (newer.critical || !older.critical) && wordsOf(older) === newer.words;
+    return newer.words === older.words && wordsOf(older) === newer.words;
 }
 
 /**
- * The notifications that the user has not dismissed, newest first, for as long as the page lasts. The queue raises each
- * message here and asks whether its banner may show; once the banner is over, the card goes into the list.
+ * What the browser's storage keeps of a message: what the list has of it, or will have when its banner is over.
+ * @param {NotificationRecord} record
+ * @returns {import('./sillybunny-notification-storage.js').KeptNotification|null} Null for a message that has no place there.
+ */
+function describe({ entry, time, seen }) {
+    const { type, about, from, critical, work, isAside, isReplaced, words, texts, kept } = /** @type {any} */ (entry);
+    if (!kept || work || isAside || isReplaced || isOver(entry) || (entry.state !== MESSAGE.LISTED && entry.routine)) {
+        return null;
+    }
+    const { title, text } = texts();
+    return title || text ? { type, title, text, time, ...kept, ...(seen && { seen }), ...(critical && { critical }), ...(words === null && { hasOwn: true }), ...(about && { about }), ...(from && { from }) } : null;
+}
+
+/**
+ * The notifications that the user has not dismissed, newest first. The queue raises each message here and asks whether its banner
+ * may show; once the banner is over, the card goes into the list. The browser's storage has a copy, for the next load of the page.
  * @param {object} [options]
  * @param {number} [options.limit]
+ * @param {(notification: import('./sillybunny-notification-storage.js').KeptNotification) => RaisedNotification} [options.revive] Makes an entry of
+ *     what the storage has, without a card.
  * @param {(entry: any) => void} [options.takeBanner] Ends a banner at once and puts its card into the list.
  * @param {(entry: any) => void} [options.retireBanner] Lets a banner go because Do Not Disturb is on now.
  * @param {() => void} [options.findLost] Looks for messages whose card a caller has removed.
  */
-export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner = () => {}, retireBanner = () => {}, findLost = () => {} } = {}) {
+export function createNotificationStore({ limit = NOTIFICATION_LIMIT, revive, takeBanner = () => {}, retireBanner = () => {}, findLost = () => {} } = {}) {
+    let storage = createNotificationStorage();
     /** @type {NotificationRecord[]} */
     let records = [];
-    /** @type {Set<() => void>} */
+    /** @type {Set<(change?: { hasLoaded?: boolean }) => void>} */
     const listeners = new Set();
     /** @type {NotificationView|null} */
     let view = null;
@@ -655,10 +698,36 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
     let answeredTurn = 0;
     const cardObserver = typeof MutationObserver === 'function' ? new MutationObserver(() => findLost()) : null;
 
+    /** The records whose copy in the storage can be out of date. @type {Set<NotificationRecord>} */
+    const changed = new Set();
+    let writeTimer = 0;
+
     const find = element => records.find(record => record.entry.element === element);
     const listed = () => records.filter(isListed);
     const working = () => records.filter(({ entry }) => entry.work && !isOver(entry)).map(({ entry }) => entry);
-    const announce = () => listeners.forEach(listener => listener());
+    const announce = (change = undefined) => listeners.forEach(listener => listener(change));
+
+    /** @param {NotificationRecord|undefined} record */
+    function noteChange(record) {
+        if (record && storage.isOpen) {
+            changed.add(record);
+            writeTimer ||= window.setTimeout(writeChanges, WRITE_DELAY);
+        }
+    }
+
+    function writeChanges() {
+        clearTimeout(writeTimer);
+        writeTimer = 0;
+        const current = new Set(records);
+        changed.forEach(record => storage.save(record, current.has(record) ? describe(record) : null));
+        changed.clear();
+    }
+
+    /** @param {NotificationRecord} record */
+    function addInOrder(record) {
+        const place = records.findIndex(({ time }) => time <= record.time);
+        records.splice(place === -1 ? records.length : place, 0, record);
+    }
 
     function getList() {
         if (!list) {
@@ -683,7 +752,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
     /** @param {NotificationRecord} record */
     function placeInOrder(record) {
         const parent = getList();
-        const next = records.slice(records.indexOf(record) + 1).find(other => other.entry.element.parentElement === parent);
+        const next = records.slice(records.indexOf(record) + 1).find(other => other.entry.element?.parentElement === parent);
         parent.insertBefore(record.entry.element, next?.entry.element ?? null);
     }
 
@@ -719,18 +788,52 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         /** Puts the list into the page and follows Do Not Disturb of the browser's other tabs. */
         start() {
             getList();
+            window.addEventListener('pagehide', writeChanges);
             window.addEventListener('storage', ({ key }) => {
                 if (key === DO_NOT_DISTURB_KEY) {
                     applyDoNotDisturb(readDoNotDisturb());
                 }
             });
         },
+        /**
+         * Finds the entries that this browser stored for the account under the same start of the server, and stores the new ones there from now
+         * on. A server that was started again while the page is open changes nothing in the list.
+         * @param {{ handle: string, created?: number, run: string }} page
+         */
+        follow(page) {
+            const isFirst = !storage.isOpen;
+            storage.open(page);
+            if (!isFirst) {
+                return;
+            }
+            records.forEach(noteChange);
+            for (const { key, stored, notification } of storage.load(limit - listed().length)) {
+                const entry = revive(notification);
+                const record = { entry, key, stored, time: notification.time, seen: notification.seen };
+                // Two tabs can have told the same, and this page can have told it again already.
+                if (records.some(({ entry: newer }) => repeats(/** @type {any} */ (newer), /** @type {any} */ (entry)))) {
+                    noteChange(record);
+                } else {
+                    addInOrder(record);
+                }
+            }
+            announce({ hasLoaded: true });
+        },
         /** @param {RaisedNotification} entry */
         raise(entry) {
-            const time = entry.raisedAt ?? Date.now();
-            const place = records.findIndex(record => record.time <= time);
-            records.splice(place === -1 ? records.length : place, 0, { entry, time });
+            const record = { entry, time: entry.raisedAt ?? Date.now() };
+            addInOrder(record);
+            noteChange(record);
             announce();
+        },
+        /** What the storage has to know of the entry has changed. @param {RaisedNotification} entry */
+        noteChange: entry => noteChange(records.find(record => record.entry === entry)),
+        /** The open list has drawn the entry. @param {NotificationRecord} record */
+        see(record) {
+            if (!record.seen) {
+                record.seen = true;
+                noteChange(record);
+            }
         },
         /** The message was raised again while its banner shows or waits. */
         renew(element) {
@@ -738,6 +841,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
             if (record) {
                 record.time = Date.now();
                 records = [record, ...records.filter(other => other !== record)];
+                noteChange(record);
             }
         },
         /** @param {RaisedNotification} entry */
@@ -770,16 +874,18 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         isRunning: element => working().some(entry => entry.element === element && entry.state === MESSAGE.RUNNING),
         /** Takes the card of an entry that is `LEAVING` out of the list, with the motion of the open list. */
         remove(element, remove) {
-            if (view && element.parentElement !== workshop) {
+            if (view && element && element.parentElement !== workshop) {
                 view.leave(element, remove, { animate: !isTrimming, next: neighbourOf(element) });
             } else {
                 remove();
             }
         },
-        /** The message is gone. */
-        forget(element) {
-            if (find(element)) {
-                records = records.filter(record => record.entry.element !== element);
+        /** The message is gone. @param {RaisedNotification} entry */
+        forget(entry) {
+            const record = records.find(other => other.entry === entry);
+            if (record) {
+                noteChange(record);
+                records = records.filter(other => other !== record);
                 announce();
             }
         },
@@ -796,7 +902,7 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         },
         /** The messages that name who or what they are about, and whose card has no picture of it yet. */
         get unpictured() {
-            return records.map(({ entry }) => entry).filter(({ element }) => element.dataset.sbPicture === '');
+            return records.map(({ entry }) => entry).filter(({ element }) => element?.dataset.sbPicture === '');
         },
         /** The messages of running work, also while their banner shows. */
         get works() {
@@ -874,12 +980,20 @@ export function createNotificationStore({ limit = NOTIFICATION_LIMIT, takeBanner
         /** An action of an entry shows something in the window, so the list gives way to it (GNOME Shell's `closeCalendar()`). */
         closeView: () => view?.close(),
         clear: () => listed().forEach(({ entry }) => entry.dismiss()),
-        /** @param {() => void} listener Runs when the entries, the indicator or Do Not Disturb change. @returns {() => void} */
+        /**
+         * @param {(change?: { hasLoaded?: boolean }) => void} listener Runs when the entries, the indicator or Do Not Disturb change. `hasLoaded` says that
+         *     the entries from before the last load of the page have come.
+         * @returns {() => void}
+         */
         subscribe(listener) {
             listeners.add(listener);
             return () => listeners.delete(listener);
         },
         reset() {
+            clearTimeout(writeTimer);
+            writeTimer = 0;
+            changed.clear();
+            storage = createNotificationStorage();
             records = [];
             view = null;
             hasUnloaded = false;

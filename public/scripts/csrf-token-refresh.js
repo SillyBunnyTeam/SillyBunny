@@ -12,12 +12,40 @@ let pageAccount;
  * @returns {boolean} False when that is not the account of the first answer
  */
 export function isTokenForThisPage({ handle = null, created }) {
-    pageAccount ??= { handle, created };
+    if (!pageAccount) {
+        pageAccount = { handle, created };
+        tellServerRun();
+    }
     return handle === pageAccount.handle && (created ?? pageAccount.created) === (pageAccount.created ?? created);
 }
 
 /** The handle of the account that this page was loaded for, or an empty text. */
 export const getPageHandle = () => pageAccount?.handle ?? '';
+
+/** The start of the server that answers this page, which each start of a server names anew. */
+let serverRun = '';
+/** @type {(page: { handle: string, created?: number, run: string }) => void} */
+let followRun = () => {};
+
+function tellServerRun() {
+    if (serverRun && pageAccount?.handle) {
+        followRun({ ...pageAccount, run: serverRun });
+    }
+}
+
+/** @param {typeof followRun} follow Runs once the account of this page and the start of the server are known, and when the server was started again. */
+export function followServerRun(follow) {
+    followRun = follow;
+    tellServerRun();
+}
+
+/** @param {string|null|undefined} run What an answer says of the start of the server */
+export function noteServerRun(run) {
+    if (run && run !== serverRun) {
+        serverRun = run;
+        tellServerRun();
+    }
+}
 
 const SIGN_IN_CHANNEL = 'sillybunny-sign-in';
 

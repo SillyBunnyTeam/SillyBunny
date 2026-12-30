@@ -9,6 +9,8 @@ import { t } from './i18n.js';
 // SillyBunny: what the ping says about the account and about the server's notifications.
 import { eventSource, event_types } from './events.js';
 import { noteServerAnswer, raiseNotice, withdrawNotice } from './sillybunny-request-errors.js'; // A failure has one entry, which goes when the next try works.
+import { noteServerRun } from './csrf-token-refresh.js'; // SillyBunny: see extendUserSession().
+import { forgetNotificationsOf } from './sillybunny-notification-storage.js'; // SillyBunny: see deleteUser().
 import { notificationStore } from './sillybunny-toast-motion.js';
 
 const BACKUP_NOTICE = 'user-backup';
@@ -431,6 +433,7 @@ async function deleteUser(handle, callback) {
             throw new Error('Failed to delete user');
         }
 
+        forgetNotificationsOf(handle); // SillyBunny: this browser can hold what the account was told.
         toastr.success(t`User deleted successfully`, 'User Deleted');
         callback();
     } catch (error) {
@@ -1047,6 +1050,7 @@ async function extendUserSession() {
 
         // SillyBunny: only the number comes with the ping. The entries load when the notification centre opens.
         settleUnloaded(Number(response.headers.get('X-Unseen-Notifications')) > 0);
+        noteServerRun(response.headers.get('X-Server-Run')); // SillyBunny: a page can stay open while the server is started again.
     } catch (error) {
         console.error('Failed to extend user session', error);
     }

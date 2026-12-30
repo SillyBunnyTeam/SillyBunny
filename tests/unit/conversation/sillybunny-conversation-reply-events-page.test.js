@@ -71,7 +71,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 }));
 await jest.unstable_mockModule('../../../public/script.js', () => ({ chat: [], online_status: 'Valid' }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-connection-notices.js', () => ({ notifyNotConnected: jest.fn() }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/notifications.js', () => ({ getActiveConversationKey: () => '', hasConversationChat: () => true, installConversationDataNotices: jest.fn(), openConversationById: async () => true, updateConversationNotificationIndicators: jest.fn(), updateModeToggleUnread: jest.fn() }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/notifications.js', () => ({ getActiveConversationKey: () => '', hasConversationChat: () => true, isListLoaded: () => true, installConversationDataNotices: jest.fn(), openConversationById: async () => true, updateConversationNotificationIndicators: jest.fn(), updateModeToggleUnread: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/media.js', () => ({ getCharacterForAvatar: avatar => (avatar === 'Orion.png' ? { avatar } : null) }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/reply-finalizer-browser.js', () => ({
     acknowledgeGenerations,

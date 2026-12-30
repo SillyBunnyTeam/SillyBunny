@@ -5133,6 +5133,7 @@ jQuery(async () => {
                     timeOut: 10000,
                     preventDuplicates: true,
                     about: 'page-reload', // SillyBunny: one entry in the notification centre
+                    kept: false, // SillyBunny: a load of the page ends it.
                 },
             );
         });

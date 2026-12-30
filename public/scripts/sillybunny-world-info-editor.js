@@ -208,6 +208,7 @@ function reportUnsavedLorebook(name) {
         text: t`Check the entries in “${name}”, then save again`,
         from: { page: 'world-info' },
         onclick: () => openWorldInfoEditor(name),
+        action: { name: 'open-lorebook', values: { name } },
     });
 }
 

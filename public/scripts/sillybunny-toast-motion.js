@@ -66,12 +66,15 @@ import {
     repeats,
     shiftOthersAround,
     stopNotificationMotion,
+    textsOf,
     trackPointer,
     unwatchButtons,
     watchButtons,
     watchShare,
     wordsOf,
 } from './sillybunny-toast-notification.js';
+import { followServerRun } from './csrf-token-refresh.js';
+import { readKept } from './sillybunny-notification-storage.js';
 import { edgeOf, observeToastPlacement, scheduleToastPlacement, startToastPlacement, updateToastPlacement } from './sillybunny-toast-placement.js';
 
 const TOAST_SHOW_METHOD = 'sbToastIn';
@@ -153,6 +156,7 @@ const toastWorks = () => works().filter(({ hasNoToast }) => !hasNoToast);
 
 /** The in-app notifications that the user has not dismissed. The title of the top bar and the notification centre read it. */
 export const notificationStore = createNotificationStore({
+    revive,
     takeBanner: moveToCentre,
     retireBanner(entry) {
         if (entry.state === WAITING) {
@@ -163,6 +167,7 @@ export const notificationStore = createNotificationStore({
     },
     findLost: findLostMessages,
 });
+followServerRun(notificationStore.follow);
 
 let queueEnabled = true;
 /** What `createToast()` learns of the message that toastr makes for it. @type {{ $toast?: any, response?: Record<string, any> }|null} */
@@ -328,6 +333,7 @@ function sbToastClose({ complete } = {}) {
 /** @param {Message} entry @param {string} state */
 function setState(entry, state) {
     entry.state = state;
+    notificationStore.noteChange(entry);
     if (state === LISTED || state === RUNNING || state === GONE) {
         const queue = queues[entry.form];
         queue.line = queue.line.filter(other => other !== entry);
@@ -502,9 +508,9 @@ function end(entry) {
     unwatchToastButtons(element);
     unwatchButtons(element);
     entry.unwatchShare?.();
-    notificationStore.forget(element);
+    notificationStore.forget(entry);
     if (entry.response) {
-        entry.$toast.remove();
+        entry.$toast?.remove();
         // Its way in can be cut short, and its caller hears of that first.
         if (entry.bannered) {
             tellShown(entry);
@@ -524,7 +530,7 @@ function end(entry) {
 function findLostMessages() {
     adoptOrphans();
     const lost = [...new Set([...allQueues.flatMap(queue => queue.line), ...listedMessages(), ...works()])]
-        .filter(({ element }) => !element.isConnected && !notificationStore.panel.contains(element));
+        .filter(({ element }) => element && !element.isConnected && !notificationStore.panel.contains(element));
     for (const entry of lost) {
         if (entry.state === LISTED || entry.state === RUNNING) {
             takeAway(entry, { byCaller: true });
@@ -924,7 +930,6 @@ function toastEntry(type, message, said, effective, optionsOverride, high, { $to
         element,
         options,
         response,
-        type,
         form,
         message,
         ...said,
@@ -975,11 +980,25 @@ function toastEntry(type, message, said, effective, optionsOverride, high, { $to
             dismiss: () => entry.state !== RUNNING && entry.dismiss(),
             closeList: notificationStore.closeView,
         });
-        watchButtons(element);
+        watchButtons(element, () => notificationStore.noteChange(entry));
     }
     if (work) {
         entry.unwatchShare = watchShare(element, notificationStore.announce);
     }
+    return entry;
+}
+
+/**
+ * An entry from before the last load of the page. Its card is made when the list opens (sillybunny-notification-kept.js), and its caller is
+ * gone, so nobody hears of its end.
+ * @param {import('./sillybunny-notification-storage.js').KeptNotification} notification
+ */
+function revive({ type, title, text, critical = false, hasOwn = false, about, from = null, chat, action }) {
+    const entry = /** @type {any} */ ({
+        $toast: null, element: null, form: NOTIFICATION_FORM, state: LISTED, isFromBefore: true, isUntold: true, options: {}, response: {},
+        type, critical, about, from, words: hasOwn ? null : '', texts: () => ({ title, text }), kept: { action, chat },
+        dismiss: () => takeAway(entry),
+    });
     return entry;
 }
 
@@ -1144,7 +1163,13 @@ function wrapNotifier(toastr, type) {
         // The app's own work always ends, also that of a bundled extension.
         const canDismiss = work && (Boolean(optionsOverride.canDismiss) || caller === undefined || Boolean(caller?.startsWith('third-party/')));
         const from = optionsOverride?.from ?? (caller ? { extension: caller } : null);
-        const said = { about, from, critical, work, canDismiss, hasCallbacks, words: wordsOf({ element, type, options: response.options, hasCallbacks }) };
+        const { options } = response;
+        const said = {
+            about, from, critical, work, canDismiss, hasCallbacks, type,
+            words: wordsOf({ element, type, options, hasCallbacks }),
+            texts: () => textsOf({ element, options }),
+            kept: readKept(optionsOverride?.kept, from),
+        };
         const repeated = [...allQueues.flatMap(placesIn), ...listedMessages()].filter(older => repeats(said, older));
         // A repeat that brings nothing new keeps the older message. A node can be the caller's own, which it goes on to change.
         const same = said.words !== null && typeof message === 'string' && !high && Number(effective.timeOut) > 0

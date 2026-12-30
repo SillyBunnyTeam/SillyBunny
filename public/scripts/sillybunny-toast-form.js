@@ -30,6 +30,8 @@ const BLOCK_TAGS = new Set([
     'li', 'main', 'menu', 'nav', 'ol', 'p', 'pre', 'section', 'summary', 'ul',
 ]);
 const NOT_DRAWN_TAGS = new Set(['script', 'style', 'template', 'noscript']);
+/** What else starts a line when a message is read as text. */
+const LINE_TAGS = new Set(['br', 'tr', 'td', 'th']);
 /** Layout rounds a width to a fraction of a pixel, so a message that is exactly the limit stays a toast. */
 const WIDTH_TOLERANCE_PX = 0.5;
 
@@ -227,6 +229,36 @@ export function countBlocks(messageElement) {
     const count = { blocks: 0, inRun: false };
     addBlocks(messageElement, false, count);
     return count.blocks;
+}
+
+/** A button, a field, and the words that belong to a field. @param {Element} node */
+const isControl = node => node.matches(`${BUTTON_SELECTOR}, ${FIELD_SELECTOR}`) || (node.localName === 'label' && node.querySelector(FIELD_SELECTOR) !== null);
+
+/**
+ * What a part of a message says, as text: a line for each block, and for each line of a preformatted one. Its controls say what they do
+ * and not what the message is, so they are left out.
+ * @param {Element|null|undefined} part
+ * @returns {string}
+ */
+export function textOf(part) {
+    const lines = [''];
+    const addFrom = (parent, isPreformatted) => {
+        for (const node of parent.childNodes) {
+            if (node.nodeType === Node.TEXT_NODE) {
+                const [first, ...others] = isPreformatted ? node.nodeValue.split('\n') : [node.nodeValue];
+                lines.push(lines.pop() + first, ...others);
+            } else if (node.nodeType === Node.ELEMENT_NODE && !isControl(node) && !NOT_DRAWN_TAGS.has(node.localName)) {
+                const endsLine = LINE_TAGS.has(node.localName) || BLOCK_TAGS.has(node.localName);
+                if (endsLine) lines.push('');
+                addFrom(node, isPreformatted || node.localName === 'pre');
+                if (endsLine) lines.push('');
+            }
+        }
+    };
+    if (part) {
+        addFrom(part, false);
+    }
+    return lines.map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
 }
 
 /**
@@ -468,7 +500,7 @@ export function isWork(type, optionsOverride, element) {
 /**
  * Who or what a message is about, by the ids that the app has: a page is one of `SHELL_TARGETS`, and an extension is its folder, such as
  * `vectors` or `third-party/Timelines`. A call says it with the option `from`. A message of an extension needs none, see `readCaller()`.
- * @typedef {{ avatar: string } | { group: string } | { persona: string } | { conversation: string } | { page: string } | { extension: string }} MessageSource
+ * @typedef {{ avatar: string } | { group: string } | { persona: string } | { conversation: string, avatar?: string } | { page: string } | { extension: string }} MessageSource
  */
 
 const EXTENSION_ADDRESS = /\/scripts\/extensions\/((?:third-party\/)?[^/\s]+)\//;

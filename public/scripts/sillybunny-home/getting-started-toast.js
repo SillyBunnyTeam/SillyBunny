@@ -36,10 +36,11 @@ export function planCompletionToast({ steps, state, finishedId }) {
  * @param {string} options.title
  * @param {HTMLElement[]} options.lines
  * @param {() => Promise<unknown> | unknown} options.onShowMe Runs once, after the toast has been cleared.
+ * @param {{ name: string, values: Record<string, string> }} options.action What Show Me does after a load of the page.
  * @param {Pick<typeof toastr, 'success' | 'clear'>} options.toast
  * @param {() => void} options.moveIntoDialog
  */
-function showToast({ title: titleText, lines, onShowMe, toast, moveIntoDialog }) {
+function showToast({ title: titleText, lines, onShowMe, action, toast, moveIntoDialog }) {
     const title = document.createElement('span');
     title.textContent = titleText;
 
@@ -53,6 +54,7 @@ function showToast({ title: titleText, lines, onShowMe, toast, moveIntoDialog })
 
     const shown = toast.success(message, title, {
         about: 'getting-started',
+        kept: { action: { ...action, label: showMe.textContent } },
         timeOut: 12000,
         extendedTimeOut: 6000,
         closeButton: true,
@@ -91,7 +93,7 @@ export function showCompletionToast(plan, { toast = globalThis.toastr, openTarge
         const finished = document.createElement('div');
         finished.dataset.sbHomeToast = 'finished';
         finished.textContent = t`Congrats, you've completed every step I've given you! You can dismiss it in Home whenever you'd like.`;
-        showToast({ title: getHomeDestination('getting-started').getTitle(), lines: [finished], onShowMe: openWindow, toast, moveIntoDialog });
+        showToast({ title: getHomeDestination('getting-started').getTitle(), lines: [finished], onShowMe: openWindow, action: { name: 'open-getting-started', values: {} }, toast, moveIntoDialog });
         return;
     }
 
@@ -115,6 +117,7 @@ export function showCompletionToast(plan, { toast = globalThis.toastr, openTarge
             await closeWindow();
             openTarget(plan.next.target);
         },
+        action: { name: 'open-page', values: { page: plan.next.target } },
         toast,
         moveIntoDialog,
     });

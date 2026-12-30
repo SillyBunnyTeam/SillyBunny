@@ -450,6 +450,9 @@ function throwIfInvalidModel(useReverseProxy) {
     }
 }
 
+/** SillyBunny: what a click on the message about the missing extension does, now and after a load of the page. */
+export const openWebLlmInstaller = () => openThirdPartyExtensionMenu('https://github.com/SillyTavern/Extension-WebLLM');
+
 /**
  * Check if the WebLLM extension is installed and supported.
  * @returns {boolean} Whether the extension is installed and supported
@@ -472,7 +475,8 @@ export function isWebLlmSupported() {
             toastr.error(t`WebLLM extension is not installed. Click here to install it.`, 'WebLLM', {
                 preventDuplicates: true, // SillyBunny: as above.
                 about: 'webllm-extension', // SillyBunny: one entry in the notification centre
-                onclick: () => openThirdPartyExtensionMenu('https://github.com/SillyTavern/Extension-WebLLM'),
+                onclick: openWebLlmInstaller,
+                kept: { action: { name: 'install-webllm', values: {} } }, // SillyBunny: the click works after a load of the page too.
             });
             sessionStorage.setItem(warningKey, '1');
         }

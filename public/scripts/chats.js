@@ -2368,6 +2368,7 @@ export function addDOMPurifyHooks() {
                         // SillyBunny: without upstream's timeOut of 0, because the notification centre keeps the message.
                         preventDuplicates: true,
                         onclick: () => toastr.clear(warningToast),
+                        kept: { action: { name: 'dismiss', values: {} } }, // SillyBunny: the click works after a load of the page too.
                     },
                 );
 

@@ -95,6 +95,7 @@ export function showServerNotification(notification, { banner = false } = {}) {
         ...notice,
         ...(onPress && { onclick: () => press(notification, onPress) }),
         ...(!banner && { raisedAt: time }),
+        kept: false, // The server keeps it.
     });
     if (hasNotice(keyOf(id))) {
         shown.add(id);

@@ -915,13 +915,20 @@ function reportCompanionResult({ messageIndex, agentId } = {}) {
         text: t`Please check the companion panel in “${chatName}” for details`,
         chat: target,
         from: { extension: 'in-chat-agents' },
-        // Another chat can be open by the time of the click. A temporary chat cannot be opened again.
-        onclick: isTemporaryChat() ? undefined : async () => {
+        // A temporary chat cannot be opened again.
+        ...(!isTemporaryChat() && { onclick: createCompanionAction({ target }).run, action: { name: 'open-companion-panel', values: { target } } }),
+    });
+}
+
+/** What the notice of a companion does, also after a load of the page. Another chat can be open by then. @param {{ target: import('../../../server-generations.js').ChatTarget }} values */
+export function createCompanionAction({ target }) {
+    return {
+        async run() {
             if (await openRoleplayChat(target)) {
                 await openCompanionPanel();
             }
         },
-    });
+    };
 }
 
 export function openCompanionPanel() {

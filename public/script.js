@@ -274,7 +274,7 @@ import {
 } from './scripts/tags.js';
 // SillyBunny: migrate the opt-in legacy tag folders after both settings stores load.
 import { convertLegacyTagFolders } from './scripts/sillybunny-folders.js';
-import { announceSignIn, fetchSave, fetchWithCsrfRetry, isTokenForThisPage } from './scripts/csrf-token-refresh.js'; // SillyBunny: a page takes no token of another account, and a save waits for its own.
+import { announceSignIn, fetchSave, fetchWithCsrfRetry, isTokenForThisPage, noteServerRun } from './scripts/csrf-token-refresh.js'; // SillyBunny: a page takes no token of another account, and a save waits for its own.
 import { seedQuickImageGenFirstRun, showFirstRunWelcome } from './scripts/sillybunny-first-run-defaults.js'; // SillyBunny: first-run extension defaults and the first-run Welcome dialog.
 import { extractProviderMessage, getThrownResponseFailure, isWorkHeld, noteRefusedSave, noteServerAnswer, noteSignedOut, runContinue, showRequestError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: failed generation requests say what went wrong and what to do.
 import { checkOpenRouterAuth, initSecrets, readSecretState } from './scripts/secrets.js';
@@ -907,6 +907,7 @@ async function getClientVersion() {
             ? prefetchedResponse
             : await fetch('/version');
         const data = await response.json();
+        noteServerRun(data.serverBootId); // SillyBunny: the notifications of this browser last until the server is started again.
         CLIENT_VERSION = data.agent;
         currentVersion = data.pkgVersion;
         displayVersion = SILLYBUNNY_UI_VERSION;
@@ -1552,7 +1553,7 @@ async function firstLoadInit() {
         window.addEventListener('pagehide', rememberBootSurface);
     } catch (error) {
         console.error('Application initialization failed.', error);
-        toastr.error(t`SillyBunny couldn't finish starting. Please refresh the page.`, t`Startup error`, { timeOut: 0, extendedTimeOut: 0, preventDuplicates: true }); // SillyBunny: capitalisation by DESIGN.md
+        toastr.error(t`SillyBunny couldn't finish starting. Please refresh the page.`, t`Startup error`, { timeOut: 0, extendedTimeOut: 0, preventDuplicates: true, kept: false }); // SillyBunny: capitalisation by DESIGN.md. `kept: false`: a load of the page ends it.
         throw error;
     } finally {
         restoreBootFetch?.();
@@ -13502,7 +13503,7 @@ async function promptSettingsConflictReload() {
     }
 
     if (settingsConflictPromptDismissed) {
-        toastr.warning(t`Settings saves are blocked until you reload SillyBunny`, t`Settings save blocked`, { preventDuplicates: true }); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
+        toastr.warning(t`Settings saves are blocked until you reload SillyBunny`, t`Settings save blocked`, { preventDuplicates: true, kept: false }); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md. `kept: false`: a load of the page ends it.
         return;
     }
 
@@ -13524,7 +13525,7 @@ async function promptSettingsConflictReload() {
         }
 
         settingsConflictPromptDismissed = true;
-        toastr.warning(t`Settings saves are blocked until you reload SillyBunny`, t`Settings save blocked`, { preventDuplicates: true }); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
+        toastr.warning(t`Settings saves are blocked until you reload SillyBunny`, t`Settings save blocked`, { preventDuplicates: true, kept: false }); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md. `kept: false`: a load of the page ends it.
     } finally {
         settingsConflictPromptOpen = false;
     }
@@ -17372,7 +17373,7 @@ export async function createOrEditCharacter(e, saveReceipt) {
                 );
 
                 if (confirmation !== POPUP_RESULT.AFFIRMATIVE) {
-                    toastr.warning(t`Character save cancelled to protect existing definitions. Reload the page before editing this character again.`, t`Character save blocked`); // SillyBunny: capitalisation by DESIGN.md
+                    toastr.warning(t`Character save cancelled to protect existing definitions. Reload the page before editing this character again.`, t`Character save blocked`, { kept: false }); // SillyBunny: capitalisation by DESIGN.md. `kept: false`: a load of the page ends it.
                     return;
                 }
 

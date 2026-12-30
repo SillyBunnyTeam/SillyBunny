@@ -1762,6 +1762,7 @@ function notifyReloadCurrentChat(presetName) {
             timeOut: 5000,
             escapeHtml: false,
             onclick: reload, // SillyBunny: as above.
+            kept: false, // SillyBunny: a load of the page loads the chat again too.
         });
 }
 
