@@ -341,6 +341,23 @@ describe('server-generations event stream', () => {
         expect(push('b5', { kind: 'continue', index: 0, target: anchor })).toEqual({ link: false, changed: true });
     });
 
+    test('tells about a lost reply when the unfinished message has a gen_started outside the range of a Date', () => {
+        const said = (send_date, fields) => ({ name: 'Seraphina', is_user: false, send_date, mes: send_date, extra: {}, ...fields });
+        script.chat.push(said('one'));
+        script.chat.push(said('unfinished', { gen_started: 1e20 }));
+        toast.text.mockClear();
+        FakeEventSource.open[0].push([{
+            id: 'b6'.repeat(16),
+            state: 'lost',
+            page: 'page-b',
+            started: '2026-12-29T10:00:00.000Z',
+            kind: 'append',
+            index: 1,
+            anchor: getMessageIdentity(script.chat[0]),
+        }]);
+        expect(toast.text.mock.calls.flat()).toContain('The server restarted while a reply for this chat was being written, so the reply was lost. The chat has changed since, so it cannot be regenerated in place.');
+    });
+
     test('keeps the message about a lost reply while a reply runs, and clears it only when its Regenerate starts', () => {
         const said = (send_date) => ({ name: 'Seraphina', is_user: false, send_date, mes: send_date, extra: {} });
         script.chat.push({ name: 'Test User', is_user: true, send_date: 'sent one', mes: 'one', extra: {} }, said('two'));

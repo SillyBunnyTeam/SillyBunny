@@ -115,9 +115,52 @@ describe('the login page', () => {
             if (url === '/api/users/list') {
                 return { ok: true, status: 200, json: async () => ([{ handle: 'alice', name: 'Alice', avatar: '/img/alice.png', password: true }]) };
             }
-            if (url === '/api/users/recover-step1') {
-                recoverRequests.push(options.headers['X-CSRF-Token']);
+            if (url === '/api/users/recover-step1' || url === '/api/users/recover-step2') {
+                recoverRequests.push([url, options.headers['X-CSRF-Token']]);
                 return { ok: true, status: 200, json: async () => ({}) };
+            }
+            if (url === '/api/users/login') {
+                return { ok: false, status: 400, json: async () => ({ error: 'The password was not accepted' }) };
+            }
+            throw new Error(`Unexpected fetch: ${url}`);
+        });
+        await jest.unstable_mockModule(fileURLToPath(new URL('../../../public/scripts/a11y.js', import.meta.url)), () => ({
+            initAccessibility: jest.fn(),
+        }));
+
+        await import('../../../public/scripts/login.js');
+        await flushMicrotasks();
+        document.querySelector('#userList .userSelect').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        document.getElementById('recoverPassword').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await flushMicrotasks();
+        document.getElementById('recoveryCode').value = '123456';
+        document.getElementById('newPassword').value = 'new-password';
+        document.getElementById('sendRecovery').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await flushMicrotasks();
+
+        expect(recoverRequests).toEqual([
+            ['/api/users/recover-step1', 'csrf-2'],
+            ['/api/users/recover-step2', 'csrf-3'],
+        ]);
+    });
+
+    test('shows an error when the token of a recovery request cannot be read', async () => {
+        jest.resetModules();
+        jest.spyOn(console, 'log').mockImplementation(() => {});
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        (0, eval)(jquerySource);
+        document.body.innerHTML = extractBodyHtml(html);
+
+        let tokenRequests = 0;
+        globalThis.fetch = jest.fn(async (url) => {
+            if (url === '/csrf-token') {
+                if (++tokenRequests === 1) {
+                    return { ok: true, status: 200, json: async () => ({ token: 'csrf-1' }) };
+                }
+                throw new Error('The token request failed');
+            }
+            if (url === '/api/users/list') {
+                return { ok: true, status: 200, json: async () => ([{ handle: 'alice', name: 'Alice', avatar: '/img/alice.png', password: true }]) };
             }
             throw new Error(`Unexpected fetch: ${url}`);
         });
@@ -131,7 +174,8 @@ describe('the login page', () => {
         document.getElementById('recoverPassword').dispatchEvent(new MouseEvent('click', { bubbles: true }));
         await flushMicrotasks();
 
-        expect(recoverRequests).toEqual(['csrf-2']);
+        expect(document.getElementById('errorMessage').textContent).toBe('Error: The token request failed');
+        expect(consoleError).toHaveBeenCalled();
     });
 
     describe('when the art cannot start', () => {

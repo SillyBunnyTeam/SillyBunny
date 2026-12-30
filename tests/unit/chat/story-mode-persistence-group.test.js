@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { fetchWithCsrfRetry as realFetchWithCsrfRetry } from '../../../public/scripts/csrf-token-refresh.js';
 import { importGroupChatsModule } from '../../support/util/group-chats-module-harness.js';
 
 afterEach(() => {
@@ -78,5 +79,41 @@ describe('strict group chat persistence', () => {
 
         expect(fetchMock.mock.calls.some(([url]) => url === '/api/groups/edit')).toBe(false);
         expect(mocks.popup.Popup.show.input).toHaveBeenCalledTimes(2);
+    });
+
+    test('fetches a token for this page and saves the group again when the server refuses the save for a stale CSRF token', async () => {
+        let token = 'stale-token';
+        const refreshCsrfToken = jest.fn(async () => {
+            token = 'token-of-this-page';
+        });
+        const sentTokens = [];
+        const fetchMock = jest.fn(async (url, init = {}) => {
+            if (url === '/api/groups/edit') {
+                sentTokens.push(init.headers['X-CSRF-Token']);
+                if (sentTokens.length === 1) {
+                    return {
+                        ok: false,
+                        status: 403,
+                        statusText: 'Forbidden',
+                        clone: () => ({ text: async () => 'ForbiddenError: Invalid CSRF token. Please refresh the page and try again.' }),
+                    };
+                }
+            }
+            return { ok: true, status: 200, json: async () => ({}) };
+        });
+        const { groupChats } = await importGroupChatsModule({
+            fetch: fetchMock,
+            fetchWithCsrfRetry: realFetchWithCsrfRetry,
+            script: {
+                refreshCsrfToken,
+                getRequestHeaders: () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': token }),
+            },
+        });
+        groupChats.groups.push({ id: 'group', chat_id: 'story', chats: ['story'], members: [] });
+
+        await groupChats.editGroup('group', true, false);
+
+        expect(refreshCsrfToken).toHaveBeenCalledTimes(1);
+        expect(sentTokens).toEqual(['stale-token', 'token-of-this-page']);
     });
 });
