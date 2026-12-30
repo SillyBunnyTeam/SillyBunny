@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { importScriptModule } from '../../support/util/script-harness.js';
 import { createSettingsSync as realCreateSettingsSync } from '../../../public/scripts/sillybunny-settings-sync.js';
+import { fetchWithCsrfRetry as realFetchWithCsrfRetry, isTokenForThisPage as realIsTokenForThisPage } from '../../../public/scripts/csrf-token-refresh.js';
 
 let loaded = null;
 
@@ -15,8 +16,10 @@ async function createSettingsRuntime({
     settingsSync = null,
     bootReady = true,
     initialVersion = 1,
+    realCsrf = false,
 } = {}) {
     let persistedSettings = null;
+    let csrfFetches = 0;
     let saveHandler = async (_url, request) => {
         persistedSettings = JSON.parse(request.body);
         return {
@@ -38,6 +41,14 @@ async function createSettingsRuntime({
         }
         if (url === '/api/settings/save') {
             return saveHandler(url, init);
+        }
+        if (realCsrf && url === '/csrf-token') {
+            // The token of the first answer is the one that the page loaded; the later one is the token of the account that is signed in again.
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({ token: ++csrfFetches === 1 ? 'stale-token' : 'token-of-this-page' }),
+            };
         }
         return {
             ok: true,
@@ -72,6 +83,12 @@ async function createSettingsRuntime({
                         isSynced: () => false,
                     }),
         },
+        ...(realCsrf ? {
+            'scripts/csrf-token-refresh.js': {
+                fetchWithCsrfRetry: realFetchWithCsrfRetry,
+                isTokenForThisPage: realIsTokenForThisPage,
+            },
+        } : {}),
     };
 
     loaded = await importScriptModule({
@@ -117,6 +134,30 @@ describe('Queued settings save acknowledgement', () => {
         expect(runtime.persisted()._version).toBe(prevVersion);
         expect(updates).toHaveLength(1);
         expect(await runtime.script.saveSettings()).toBeUndefined();
+    });
+
+    test('fetches a token for this page and saves once more when the server refuses the save for a stale CSRF token', async () => {
+        const runtime = await createSettingsRuntime({ realCsrf: true });
+        runtime.clearSaveTracking();
+        const sentTokens = [];
+        runtime.setSaveHandler(async (_url, request) => {
+            sentTokens.push(request.headers['X-CSRF-Token']);
+            if (sentTokens.length === 1) {
+                return {
+                    ok: false,
+                    status: 403,
+                    statusText: 'Forbidden',
+                    clone: () => ({ text: async () => 'ForbiddenError: Invalid CSRF token. Please refresh the page and try again.' }),
+                };
+            }
+            const body = JSON.parse(request.body);
+            return { ok: true, status: 200, json: async () => ({ version: body._version + 1 }) };
+        });
+
+        await expect(runtime.script.saveSettings(0, { returnResult: true })).resolves.toBe(true);
+
+        expect(sentTokens).toEqual(['stale-token', 'token-of-this-page']);
+        expect(runtime.toastr.error).not.toHaveBeenCalled();
     });
 
     test.each([

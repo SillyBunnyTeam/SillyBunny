@@ -1,5 +1,21 @@
 const INVALID_CSRF_TOKEN_TEXT = 'Invalid CSRF token';
 
+/** The account that this page was loaded for, or null on a server that names none. Undefined until the first token. */
+let pageAccount;
+
+/**
+ * Decides whether this page may use a token. The tabs of a browser share one session, so the answer can be about another
+ * account, and a page writes only to the account that it was loaded for.
+ * @param {{ handle?: string }} answer The answer of `/csrf-token`, which names the account that is signed in
+ * @returns {boolean} False when that is not the account of the first answer
+ */
+export function isTokenForThisPage({ handle = null }) {
+    if (pageAccount === undefined) {
+        pageAccount = handle;
+    }
+    return handle === pageAccount;
+}
+
 /**
  * Checks whether a response is the server's stale-CSRF rejection.
  * @param {Response} response Fetch response to inspect
