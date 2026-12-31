@@ -432,3 +432,80 @@ describe('reloadCurrentChatUnsafe data preservation', () => {
         expect(runtime.toastr.error).toHaveBeenCalled();
     });
 });
+
+describe('the character name after a reload', () => {
+    const OTHER = { name: 'Other', avatar: 'other.png', chat: 'other-chat', data: { extensions: {} } };
+
+    // The number of the character changes and the chat on screen is still the one of the last character.
+    async function setupMovedSelection() {
+        const runtime = await setupReloadRuntime();
+        runtime.script.characters.push(structuredClone(OTHER));
+        runtime.script.setCharacterId(1);
+        return runtime;
+    }
+
+    test('is the one of the character whose chat it loaded, already when the chat change is announced', async () => {
+        const runtime = await setupMovedSelection();
+        const announced = [];
+        runtime.eventSource.on(runtime.script.event_types.CHAT_CHANGED, () => announced.push(runtime.script.name2));
+
+        await runtime.script.reloadCurrentChatUnsafe();
+
+        expect(runtime.chatChangedEvents).toEqual(['other-chat']);
+        expect(announced).toEqual(['Other']);
+        expect(runtime.script.name2).toBe('Other');
+    });
+
+    test('stays with the chat on screen when the reload fails', async () => {
+        const runtime = await setupMovedSelection();
+        runtime.setFetchHandler(async (url, init) => url === '/api/chats/get' ? { ok: false, status: 500 } : runtime.defaultFetchHandler(url, init));
+
+        await runtime.script.reloadCurrentChatUnsafe();
+
+        expectPreserved(runtime);
+        expect(runtime.toastr.error).toHaveBeenCalled();
+        expect(runtime.script.name2).toBe('Bot');
+    });
+
+    test('is not changed by a reload that another chat overtook', async () => {
+        const runtime = await setupMovedSelection();
+        const fetching = deferred();
+        const response = deferred();
+        runtime.setFetchHandler((url, init) => {
+            if (url === '/api/chats/get') {
+                fetching.resolve();
+                return response.promise;
+            }
+            return runtime.defaultFetchHandler(url, init);
+        });
+
+        const reloading = runtime.script.reloadCurrentChatUnsafe();
+        await fetching.promise;
+        runtime.script.setCharacterId(0);
+        response.resolve({ ok: true, status: 200, json: async () => [{ name: 'Other', is_user: false, is_system: false, mes: 'Late turn', extra: {} }] });
+        await reloading;
+
+        expectPreserved(runtime);
+        expect(runtime.script.name2).toBe('Bot');
+    });
+
+    test('follows a character that was renamed', async () => {
+        const runtime = await setupReloadRuntime();
+        runtime.script.characters[0].name = 'Renamed Bot';
+
+        await runtime.script.reloadCurrentChatUnsafe();
+
+        expect(runtime.script.name2).toBe('Renamed Bot');
+    });
+
+    test('is left to the speaking member in a group', async () => {
+        const runtime = await setupReloadRuntime({ group: true });
+        runtime.script.setCharacterId(0);
+        runtime.script.setCharacterName('Speaker');
+
+        await runtime.script.reloadCurrentChatUnsafe();
+
+        expect(runtime.chatChangedEvents).toEqual(['branch-2']);
+        expect(runtime.script.name2).toBe('Speaker');
+    });
+});

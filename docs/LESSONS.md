@@ -104,7 +104,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Untrusted files, image bytes and URLs on the server](lessons/untrusted-files-and-urls.md) (8): upload bytes, image decode, URLs from imports and providers
 - [Untrusted text in the page](lessons/untrusted-text-in-the-page.md) (6): text, CSS and URLs from untrusted sources
 - [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) (13): stat stamps, change times, file locks, derived indexes, thumbnails
-- [Chat saves, temporary chats and server-written replies](lessons/chat-saves-and-server-replies.md) (7): chat saves, runs over several chats, backup pruning, temporary chats, server-written replies
+- [Chat saves, temporary chats and server-written replies](lessons/chat-saves-and-server-replies.md) (8): chat saves, opening a character, runs over several chats, backup pruning, temporary chats, server-written replies
 - [Conversation storage on the server](lessons/conversation-server-storage.md) (9): conversation files, ids, migration and settings
 - [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) (9): addresses, passwords, sandbox, secrets
 - [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) (11): migration markers, retired keys, boot-time state, saved arrays, lorebook card records, one normaliser per stored value, drafts kept for a reload, text that code puts in the composer, state stored under the name of a chat

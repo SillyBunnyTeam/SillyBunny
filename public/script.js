@@ -4065,6 +4065,11 @@ export async function reloadCurrentChatUnsafe() {
         return;
     }
 
+    // SillyBunny: the name changes only together with the messages, so a reload that fails keeps the name of the chat on screen. In a group it belongs to the member that speaks.
+    if (!targetGroup) {
+        setCharacterName(characters[targetChid].name);
+    }
+
     await clearChat({ clearData: false });
     chat.forEach(ensureMessageMediaIsArray);
 
