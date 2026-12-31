@@ -264,6 +264,9 @@
     --sb-flat-active-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 16%, transparent);
     --sb-flat-selected-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
     --sb-flat-selected-hover-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 13%, transparent);
+    /* A row of a menu, a picker or a drop-down list (libadwaita `popover.menu`): under the pointer or chosen with a key, and pressed. */
+    --sb-menu-hover-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
+    --sb-menu-active-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 19%, transparent);
     /* libadwaita boxed-list rows: a row that activates fills lighter than a flat button, 3% on hover and 8% pressed. */
     --sb-row-hover-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 3%, transparent);
     --sb-row-active-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);

@@ -95,11 +95,11 @@
 }
 @media (hover: hover) {
   .stih--history .stih--item:hover {
-    background-color: var(--sb-flat-hover-bg);
+    background-color: var(--sb-menu-hover-bg);
   }
 }
 .stih--history .stih--item:active {
-  background-color: var(--sb-flat-active-bg);
+  background-color: var(--sb-menu-active-bg);
 }
 @media (pointer: coarse) {
   .stih--history .stih--item {

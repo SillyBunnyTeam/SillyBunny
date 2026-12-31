@@ -64,16 +64,13 @@
     color: var(--sb-muted-fg);
 }
 
+/* The check marks a chosen option, as in libadwaita's drop-down lists, so only the option under the pointer or the keys has a fill. */
 .select2-container--default .select2-results__option[aria-selected="true"] {
-    background: var(--sb-flat-selected-bg);
+    background: transparent;
 }
 
 .select2-container--default .select2-results__option--highlighted[aria-selected] {
-    background: var(--sb-flat-hover-bg);
-}
-
-.select2-container--default .select2-results__option--highlighted[aria-selected="true"] {
-    background: var(--sb-flat-selected-hover-bg);
+    background: var(--sb-menu-hover-bg);
 }
 
 .ui-autocomplete .ui-menu-item {
@@ -96,13 +93,13 @@
 }
 
 .ui-autocomplete .ui-menu-item:has(> .ui-state-active) {
-    background: var(--sb-flat-selected-bg);
+    background: var(--sb-menu-hover-bg);
 }
 
 body[data-stscript-style='theme'] :is(.autoComplete, .autoComplete-details) {
     --ac-color-background: var(--sb-layer-popover);
-    --ac-color-hoveredBackground: var(--sb-flat-hover-bg);
-    --ac-color-selectedBackground: var(--sb-flat-selected-bg);
+    --ac-color-hoveredBackground: var(--sb-menu-hover-bg);
+    --ac-color-selectedBackground: var(--sb-menu-hover-bg);
     --ac-color-notSelectableBackground: var(--sb-flat-selected-hover-bg);
     /* On the popover layer the syntax colours fall under 4.5:1, so they take part of the body colour. */
     --ac-color-text: var(--SmartThemeBodyColor);
@@ -175,12 +172,12 @@ body[data-stscript-style='theme'] :is(.autoComplete, .autoComplete-details) {
 
 @media (hover: hover) {
     .list-group.ctx-menu .list-group-item:hover {
-        background: var(--sb-flat-hover-bg);
+        background: var(--sb-menu-hover-bg);
     }
 }
 
 .list-group.ctx-menu .list-group-item:active {
-    background: var(--sb-flat-active-bg);
+    background: var(--sb-menu-active-bg);
 }
 
 .list-group.ctx-menu .list-group-item:focus-visible {

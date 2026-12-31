@@ -2282,12 +2282,12 @@ html[data-sb-mobile-ui-mode='mobile'] #sheld[data-sb-conversation-mode='on'][dat
 /* libadwaita popover menu rows: neutral fills, no border. */
 @media (hover: hover) {
     .sb-conversation-status-option:hover {
-        background: var(--sb-flat-hover-bg);
+        background: var(--sb-menu-hover-bg);
     }
 }
 
 .sb-conversation-status-option:active {
-    background: var(--sb-flat-active-bg);
+    background: var(--sb-menu-active-bg);
 }
 
 .sb-conversation-status-option:focus-visible {

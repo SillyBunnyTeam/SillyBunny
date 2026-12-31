@@ -47,19 +47,19 @@
 
 @media (hover: hover) {
     :is(#options a, #extensionsMenu > .extension_container > div, #extensionsMenu > :not(.extension_container, .sb-dialog__handle), .actionButtonsModal > .actionButton):hover {
-        background: var(--sb-flat-hover-bg) !important;
+        background: var(--sb-menu-hover-bg) !important;
     }
 }
 
 :is(#options a, #extensionsMenu > .extension_container > div, #extensionsMenu > :not(.extension_container, .sb-dialog__handle), .actionButtonsModal > .actionButton):active {
-    background: var(--sb-flat-active-bg) !important;
+    background: var(--sb-menu-active-bg) !important;
 }
 
 /* Keyboard selection is a fill. A transparent outline is repainted by forced colours, so these rows keep a focus indicator there. */
 :is(#options a, #extensionsMenu > .extension_container > div, #extensionsMenu > :not(.extension_container, .sb-dialog__handle), .actionButtonsModal > .actionButton):focus-visible {
     outline: 2px solid transparent !important;
     outline-offset: -2px;
-    background: var(--sb-flat-selected-bg) !important;
+    background: var(--sb-menu-hover-bg) !important;
 }
 
 #options a#option_delete_mes {
