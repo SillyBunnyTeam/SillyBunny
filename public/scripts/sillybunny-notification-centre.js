@@ -497,7 +497,15 @@ export function createNotificationCentre({ trigger, anchor, bar }) {
             const keepsPlace = store.entries.length === 0 || isStill;
             const keyframes = placeKeyframes(card).map(({ transform, marginBlockEnd }, index) => ({ ...(swiped ? swiped[index] : { transform }), ...(!keepsPlace && { marginBlockEnd }) }));
             card.animate(keyframes, { duration: MESSAGE_TIME, easing: MOTION_EASE_OUT_QUAD, fill: 'forwards' })
-                .finished.catch(() => {}).then(finish);
+                .finished.catch(() => {}).then(() => {
+                    if (keepsPlace) {
+                        finish();
+                        return;
+                    }
+                    // To take a card out of a long list restyles every entry, so the frame that draws the closed gap comes before that.
+                    card.style.display = 'none';
+                    window.setTimeout(finish);
+                });
         },
         close: () => close({ restoreFocus: true }),
     };
