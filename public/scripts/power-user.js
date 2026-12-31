@@ -148,9 +148,9 @@ const defaultStoryString = '{{#if system}}{{system}}\n{{/if}}{{#if description}}
 const defaultExampleSeparator = '***';
 const defaultChatStart = '***';
 const defaultToastPosition = 'toast-top-center';
-// SillyBunny: settings files below this revision may hold the text colors of a bundled theme from before they were
-// raised to the contrast floor; sillybunny-theme-revisions.js has the revisions and the matching rule.
-const SB_THEME_TEXT_REVISION = 1;
+// SillyBunny: settings files below this revision may hold the text colors or the Custom CSS of a bundled theme from before
+// they were corrected; sillybunny-theme-revisions.js has the revisions and the matching rule.
+const SB_THEME_TEXT_REVISION = 2;
 // Preserve the legacy account-storage key; removing the drawer must not clear existing state.
 export const SB_ACCENT_PROFILES_DRAWER_KEY = 'SBAccentProfilesDrawerExpanded';
 
@@ -2312,13 +2312,14 @@ export async function loadPowerUserSettings(settings, data) {
         saveSettingsDebounced();
     }
 
-    // SillyBunny: once per settings file, a theme the user selected before its text colors and message tints were raised takes
-    // the new colors (and the new Custom CSS, when the saved CSS is the old bundled CSS). The rule is in sillybunny-theme-revisions.js.
-    if (!(Number.isInteger(savedPowerUserSettings.sb_theme_text_revision) && savedPowerUserSettings.sb_theme_text_revision >= SB_THEME_TEXT_REVISION)) {
+    // SillyBunny: once per settings file and revision, a theme the user selected before its text colors and message tints were raised, or
+    // its Custom CSS corrected, takes the new values (the CSS only when the saved CSS is an old bundled one). The rule is in sillybunny-theme-revisions.js.
+    const savedRevision = Number.isInteger(savedPowerUserSettings.sb_theme_text_revision) ? savedPowerUserSettings.sb_theme_text_revision : 0;
+    if (savedRevision < SB_THEME_TEXT_REVISION) {
         // A failed load leaves the marker unset, so the repair is tried again on the next start.
         try {
             const { planThemeTextRepair } = await import('./sillybunny-theme-revisions.js');
-            const repair = planThemeTextRepair({ themeName: power_user.theme, palette: power_user, customCss: power_user.custom_css, themes });
+            const repair = planThemeTextRepair({ themeName: power_user.theme, palette: power_user, customCss: power_user.custom_css, themes, savedRevision });
             if (repair) {
                 // The saved palette fills the keys the repair leaves alone, so applyThemeColors writes them back unchanged.
                 applyThemeColors({ ...power_user, ...repair.text });

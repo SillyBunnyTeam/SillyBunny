@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { bootApp } from '../../support/app/boot.js';
 import { themeSettings } from '../../support/helpers/theme-stub.js';
@@ -170,9 +171,15 @@ test.describe('other buttons and rows', () => {
         await page.mouse.up();
     });
 
-    for (const theme of ['Black Orange', 'Verdant']) {
-        test(`${theme}, whose own CSS colours buttons, leaves a destructive one red`, async ({ page }) => {
-            await boot(page, [themeSettings(theme)]);
+    /** The settings of a user who selected the theme in v2.0.0, which copied its CSS of that time into them. */
+    const selectedInRelease = theme => settings => {
+        const { custom_css } = JSON.parse(readFileSync(new URL(`../../support/fixtures/stale-bundled-themes/destructive-buttons/${theme}.json`, import.meta.url), 'utf8'));
+        Object.assign(settings.power_user, { custom_css, sb_theme_text_revision: 1 });
+    };
+
+    for (const [theme, when, settings] of ['Black Orange', 'Verdant'].flatMap(theme => [[theme, 'now', []], [theme, 'in v2.0.0', [selectedInRelease(theme)]]])) {
+        test(`${theme}, whose own CSS colours buttons, leaves a destructive one red when it was selected ${when}`, async ({ page }) => {
+            await boot(page, [themeSettings(theme), ...settings]);
             await openForm(page, 'Popup');
             const destructive = page.locator(`${FORMS.Popup}.is-destructive`);
             await expect(destructive).toHaveCSS('background-color', await computed(page, 'background-color', 'var(--sb-destructive-button-bg)'));

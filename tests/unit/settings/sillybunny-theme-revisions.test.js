@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { setConfigFilePath } from '../../../src/util.js';
 import { importPowerUserModule } from '../../support/util/power-user-harness.js';
 import {
+    CSS_REVISED_THEMES,
     THEME_COLOR_KEYS,
     THEME_REVISED_KEYS,
     THEME_TEXT_KEYS,
@@ -265,6 +266,80 @@ describe('revised theme text colors: the data', () => {
     });
 });
 
+describe('corrected Custom CSS: a saved copy of a theme that coloured destructive buttons', () => {
+    /** The files of v2.0.0, whose repair recorded revision 1, and those of v1.8.4, from before any revision. */
+    const release = name => readJson(new URL(`../../support/fixtures/stale-bundled-themes/destructive-buttons/${name}.json`, import.meta.url));
+    const beforeRevisions = name => (['Verdant', 'Verdant Light', 'Hacker-Terminal-Light'].includes(name)
+        ? readJson(new URL(`../../support/fixtures/stale-bundled-themes/field-focus-edge/${name} (release).json`, import.meta.url))
+        : release(name));
+    const names = Object.keys(CSS_REVISED_THEMES);
+
+    /** Loads a settings file as the page does at startup, and returns what it then holds. */
+    async function load({ saved, revision, css = saved.custom_css, palette = {}, themes = [bundled(saved.name)] }) {
+        const settings = { theme: saved.name, ...paletteOf(saved), ...palette, custom_css: css };
+        delete powerUser.power_user.sb_theme_text_revision;
+        if (revision !== undefined) settings.sb_theme_text_revision = revision;
+        await powerUser.loadPowerUserSettings({ power_user: settings }, { themes, context: [], instruct: [], sysprompt: [], reasoning: [] });
+        const { custom_css, sb_theme_text_revision } = powerUser.power_user;
+        return { palette: paletteOf(powerUser.power_user), css: custom_css, revision: sb_theme_text_revision };
+    }
+
+    test('names the five themes', () => {
+        expect(names).toEqual(['Black Orange', 'Hacker-Terminal', 'Hacker-Terminal-Light', 'Verdant', 'Verdant Light']);
+    });
+
+    test.each(names)('%s: the hashes are those of the shipped files', (name) => {
+        const { oldCss, newCss } = CSS_REVISED_THEMES[name];
+
+        expect(hashThemeCss(bundled(name).custom_css)).toBe(newCss);
+        expect([...new Set([beforeRevisions(name), release(name)].map(theme => hashThemeCss(theme.custom_css)))]).toEqual([...oldCss]);
+        expect(paletteOf(release(name))).toEqual(paletteOf(bundled(name)));
+    });
+
+    test.each(names)('%s: the copy of v2.0.0 takes the corrected CSS once and keeps its colors', async (name) => {
+        const saved = release(name);
+        const current = { palette: paletteOf(saved), css: bundled(name).custom_css, revision: THEME_TEXT_REVISION };
+
+        expect(current.css).not.toBe(saved.custom_css);
+        expect(await load({ saved, revision: 1 })).toEqual(current);
+        expect(await load({ saved })).toEqual(current);
+        expect(await load({ saved, revision: THEME_TEXT_REVISION })).toEqual({ ...current, css: saved.custom_css });
+    });
+
+    test.each(names)('%s: a copy from before revision 1 takes the colors and the corrected CSS in one step', async (name) => {
+        const theme = bundled(name);
+
+        expect(await load({ saved: beforeRevisions(name) })).toEqual({ palette: paletteOf(theme), css: theme.custom_css, revision: THEME_TEXT_REVISION });
+    });
+
+    test.each(names)('%s: CSS that the user edited stays, and so does the CSS under a palette that the user edited', async (name) => {
+        const saved = release(name);
+        const edited = `${saved.custom_css}\n#chat { gap: 2px; }`;
+        const border_color = 'rgba(1, 2, 3, 0.5)';
+
+        expect(await load({ saved, revision: 1, css: edited })).toEqual({ palette: paletteOf(saved), css: edited, revision: THEME_TEXT_REVISION });
+        expect(await load({ saved, revision: 1, palette: { border_color } })).toEqual({ palette: { ...paletteOf(saved), border_color }, css: saved.custom_css, revision: THEME_TEXT_REVISION });
+    });
+
+    test('the CSS stays when the user has a theme file of their own under that name', async () => {
+        const saved = release('Verdant');
+
+        expect((await load({ saved, revision: 1, themes: [saved] })).css).toBe(saved.custom_css);
+    });
+
+    test('Black Orange from before v1.6.3, which had another palette, keeps its colors and CSS until it is selected again', async () => {
+        const saved = readJson(new URL('../../support/fixtures/stale-bundled-themes/older-versions/Black Orange (2026-05).json', import.meta.url));
+
+        expect(await load({ saved })).toEqual({ palette: paletteOf(saved), css: saved.custom_css, revision: THEME_TEXT_REVISION });
+    });
+
+    test('a settings file that has been through revision 1 does not take its colors a second time', async () => {
+        const saved = { ...bundled('Dracula'), ...REVISED_THEMES.Dracula.old };
+
+        expect((await load({ saved, revision: 1 })).palette).toEqual(REVISED_THEMES.Dracula.old);
+    });
+});
+
 describe('revised theme text colors: running once', () => {
     test('power-user.js repairs when the saved revision is below the current one, records it, and skips once current', async () => {
         const dracula = bundled('Dracula');
@@ -276,7 +351,7 @@ describe('revised theme text colors: running once', () => {
                     theme: 'Dracula',
                     ...REVISED_THEMES.Dracula.old,
                     custom_css: dracula.custom_css,
-                    sb_theme_text_revision: THEME_TEXT_REVISION - 1,
+                    sb_theme_text_revision: 0,
                 },
             },
             loadData,

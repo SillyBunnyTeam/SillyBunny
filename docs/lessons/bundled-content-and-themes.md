@@ -28,14 +28,14 @@
 
 ## Revising a bundled theme
 
-- **Rule:** A new bundled theme reaches users in three ways. A new install seeds `default/content/themes/*.json`, and its applied palette in `default/content/settings.json` must equal the default theme's file. `reconcileManagedBundledThemes()` replaces an existing copy only when its SHA-256 is in the `staleHashes` of that theme. `planThemeTextRepair()` changes saved colours once, behind `power_user.sb_theme_text_revision`, and only for an exact earlier palette.
+- **Rule:** A new bundled theme reaches users in three ways. A new install seeds `default/content/themes/*.json`, and its applied palette in `default/content/settings.json` must equal the default theme's file. `reconcileManagedBundledThemes()` replaces an existing copy only when its SHA-256 is in the `staleHashes` of that theme. `planThemeTextRepair()` changes saved colours or CSS once per revision (`power_user.sb_theme_text_revision`), only for an exact bundled palette.
 - **Why:** A user keeps the old colours, or an edited theme is replaced.
 - **Guard:** `tests/unit/settings/bundled-theme-reconcile.test.js`, `tests/unit/settings/libadwaita-theme-migration.test.js`, `tests/unit/settings/sillybunny-theme-revisions.test.js`
 
 ## Changing a bundled theme file
 
-- **Rule:** When a bundled theme file changes, add the SHA-256 of the file it replaces, and of each pre-release revision, to `CONTRAST_REVISED_THEME_HASHES` in `src/endpoints/content-manager.js` (`git show <commit>:<path> | sha256sum`). When text colours or message tints change, also revise `public/scripts/sillybunny-theme-revisions.js` and bump `THEME_TEXT_REVISION` with its twin in `power-user.js`.
-- **Why:** Seeding never overwrites a theme file, and a user who selected the theme keeps its old colours.
+- **Rule:** When a bundled theme file changes, add the SHA-256 of the file it replaces, and of each pre-release revision, to `CONTRAST_REVISED_THEME_HASHES` in `src/endpoints/content-manager.js` (`git show <commit>:<path> | sha256sum`). When its colours or `custom_css` change, also revise `public/scripts/sillybunny-theme-revisions.js` and bump `THEME_TEXT_REVISION` with its twin in `power-user.js`.
+- **Why:** Seeding never overwrites a theme file, and a user who selected the theme keeps its old colours and CSS.
 - **Guard:** `tests/unit/settings/bundled-theme-reconcile.test.js` (the mechanism), `tests/unit/settings/bundled-theme-hashes.test.js` (a changed file needs its old hash in the stale list; the table starts at the first contrast revision, and holds the older versions of Dark V 1.0 and Black Orange).
 
 ## Removing a shipped file
