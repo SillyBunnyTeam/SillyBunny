@@ -578,15 +578,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/BulkEditOverlay.js` [`show()` and `hide()`; `#dialog` field; `openDialog` import; `sb-dialog__entry` on `#bulkTagInput`]; `public/css/character-group-overlay.css` [marked rules: the legacy bulk editor as a transparent child of the Dialog] |
+| File | `public/scripts/BulkEditOverlay.js` [`show()` and `hide()`; `#dialog` field; `openDialog` import; `sb-dialog__entry` on `#bulkTagInput`; `red_button` on `#bulk_tag_popup_reset` and `#bulk_tag_popup_remove_mutual`]; `public/css/character-group-overlay.css` [marked rules: the legacy bulk editor as a transparent child of the Dialog] |
 | Area | Bulk character and group tag editing. |
-| Divergence reason | Upstream appends the bulk tag editor to the page as a custom overlay with its own heading and close control. SillyBunny moves the same markup into the shared Dialog, so it gets the standard title, Close action and phone sheet, and the tag search input matches the other framed searches. |
+| Divergence reason | Upstream's bulk tag editor is an overlay of its own, with its own heading and close control, and solid crimson on two buttons. SillyBunny shows the same markup in the shared Dialog: standard title, Close and phone sheet, the framed search input, and the shared destructive style. |
 | Target seam | `public/scripts/sillybunny-editor/dialog.js` (`openDialog`). |
-| Adapter shape | The existing bulk-tag markup is parsed into a fragment, its wrapper moves into a Dialog that supplies the title and Close action, and the action controls and IDs stay. The tag search input carries the shared `sb-dialog__entry` class; its handlers are unchanged. |
-| Protecting tests | `tests/unit/lists/bulk-edit-overlay.test.js`; `tests/e2e/dialogs/sillybunny-overlays.e2e.js`; `tests/e2e/lists/character-list.e2e.js`. |
-| Validation | 2026-10-23: root lint, `git diff --check`, frontend budgets, full Jest, Chromium e2e of overlays, character list, mobile shell smoke, dialog tiers, popup scroll. |
-| Rollback path | In `BulkEditOverlay.js`, restore `document.body.insertAdjacentHTML('beforeend', this.#getHtml())` in `show()` and `document.body.removeChild()` in `hide()`; remove the `openDialog` import, the `#dialog` field and `sb-dialog__entry`. Revert the marked rules in `character-group-overlay.css`. Update the bulk-tag cases in the three tests. |
-| Last reviewed | 2026-10-27, PR #870. |
+| Adapter shape | The existing bulk-tag markup is parsed into a fragment, its wrapper moves into a Dialog that supplies the title and Close action, and the action controls and IDs stay. The tag search input carries the shared `sb-dialog__entry` class and the two buttons that remove tags carry `red_button`; their handlers are unchanged. |
+| Protecting tests | `tests/unit/lists/bulk-edit-overlay.test.js`; `tests/unit/settings/destructive-and-alert-buttons-css.test.js` (no crimson fill on the two buttons); `tests/e2e/dialogs/sillybunny-overlays.e2e.js`; `tests/e2e/lists/character-list.e2e.js`. |
+| Validation | 2026-12-30: root and tests lint; full unit suite; related browser specs. |
+| Rollback path | In `BulkEditOverlay.js`, restore `document.body.insertAdjacentHTML('beforeend', this.#getHtml())` in `show()` and `document.body.removeChild()` in `hide()`; remove the `openDialog` import, the `#dialog` field, `sb-dialog__entry` and the two `red_button` classes. Revert the marked rules in `character-group-overlay.css`. Update the bulk-tag cases in the three tests. |
+| Last reviewed | 2026-12-30, libadwaita destructive buttons and menu fills |
 | Owner | UI overhaul integrator. |
 
 ### Side-panel engine and MovingUI seam
@@ -2704,6 +2704,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI and shell integrator. |
 
+### `public/style.css` - destructive buttons
+
+| Field | Value |
+| --- | --- |
+| File | `public/style.css` [`:not(.menu_button)` on the four `.red_button` and `.redWarningBG` selectors; the crimson rules of `#dialogue_popup_ok` without the two bulk tag buttons; the marked `.menu_button` hover rule after them] |
+| Area | Destructive buttons: dialog responses and upstream's red buttons. |
+| Divergence reason | Upstream paints a red button solid crimson, and pure red on hover, with `!important`. SillyBunny draws every destructive button as libadwaita does: red text on a tint of the red, readable in every theme. |
+| Target seam | The destructive button rules in `public/css/sillybunny-theme/100-buttons-and-states.css`; the `--sb-destructive-button-*` tokens in `public/css/sillybunny-theme/010-tokens.css`. |
+| Adapter shape | `.red_button:not(.menu_button)`, `.redWarningBG:not(.menu_button)` and their `:hover` forms keep upstream's fills for an element that is not a button. Do not write the selectors as one `:is()` list: `dynamic-styles.js` splits a selector at each comma. |
+| Protecting tests | `tests/unit/settings/destructive-and-alert-buttons-css.test.js` (upstream's fill leaves out the buttons; no solid fill); `tests/e2e/dialogs/destructive-and-alert-buttons.e2e.js`. |
+| Validation | 2026-12-30: root and tests lint; full unit suite; related browser specs. |
+| Rollback path | Remove `:not(.menu_button)` from the four selectors, put `#bulk_tag_popup_reset` and `#bulk_tag_popup_remove_mutual` back on the crimson rules, and remove the destructive button rules and tokens from the theme parts. Run `npm run stamp:css`. No app data changes. |
+| Last reviewed | 2026-12-30, libadwaita destructive buttons and menu fills |
+| Owner | UI overhaul integrator. |
+
 ### `public/style.css` - hover gating of the drawer header
 
 | Field | Value |
@@ -3477,11 +3492,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | The composer's Options (☰) and wand menus, the image-generation drop-down, and the composer's icon controls. |
 | Divergence reason | The composer menus follow one design: Delete messages ends the Options menu in Destructive Red, rows the app hides stay hidden, and the image-generation drop-down opens beside its row on an opaque surface. The composer's icon controls get a button role and a name. |
 | Target seam | The menu row rules in `public/css/sillybunny-theme.css` (one row rule, the danger row, `--sb-menu-row-height`); `presentMenuAsSheet()` in `public/scripts/sillybunny-action-menu.js`. |
-| Adapter shape | Delete messages is the Options menu's last row, after its own separator, in Destructive Red. The row rule does not set `display` with `!important`, so jQuery `hide()` and `.displayNone` keep rows hidden. `style.css` drops the rows' `opacity: .5` and hover selectors. The image-generation drop-down opens beside its menu row (Popper `right-start` with flip and `preventOverflow`) on an opaque popover surface. The composer's `div.interactable` icon controls get `role="button"`, named by `title`. Item labels and `data-i18n` keys are unchanged. Each change carries a `SillyBunny:` marker. |
+| Adapter shape | Delete messages is the Options menu's last row, after its own separator, in Destructive Red. The row rule does not set `display` with `!important`, so jQuery `hide()` and `.displayNone` keep rows hidden. `style.css` drops the rows' `opacity: .5` and hover selectors. The image-generation drop-down opens beside its menu row (Popper `right-start` with flip and `preventOverflow`) on an opaque popover surface, with the menu fills on its rows. The composer's `div.interactable` icon controls get `role="button"`, named by `title`. Item labels and `data-i18n` keys are unchanged. Each change carries a `SillyBunny:` marker. |
 | Protecting tests | `tests/e2e/dialogs/composer-menu-sheets.e2e.js`; `tests/e2e/dialogs/window-dialogs.e2e.js`; `tests/unit/chat/composer-control-roles.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Validation | 2026-12-30: root and tests lint; full unit suite; related browser specs. |
 | Rollback path | Move `#option_delete_mes` back in `index.html` and drop its separator. Remove the composer menu row rules in `style.css`, `composerControlSelectors` in `a11y.js`, the `right-start` Popper options and the `#sd_dropdown` rules of Stable Diffusion, and the `fa-hashtag` icon of Token Counter. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-30, libadwaita destructive buttons and menu fills |
 | Owner | UI overhaul integrator. |
 
 ### `public/scripts/extensions/tts/index.js` - the `tts` body class on load
@@ -3537,11 +3552,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Select2 drop-downs, jQuery UI autocomplete lists, the slash-command list, server URL history, the Quick Reply context menu, submenu and set switcher, and the sortable rows of the regex, Quick Reply, logit bias and sampler lists. |
 | Divergence reason | Select2, jQuery UI autocomplete, the slash-command list and the Quick Reply menus take the shared popover surface, which draws its edge as a ring. Sortable Regex, Quick Reply and sampler rows take the row metrics. The Quick Reply submenu stays on screen on a phone. |
 | Target seam | The shared popover block and `--sb-typeahead-shadow` in `public/css/sillybunny-theme.css`; the row family of `docs/DESIGN.md` (Boxed Lists and Rows). |
-| Adapter shape | Marked declarations and rules in the files above. jQuery UI's autocomplete list takes SillyBunny's popover surface, which draws its edge as a ring, so `.select2-dropdown` has no `!important` border. `SubMenu.place()` has one fallback branch: with room on neither side, the submenu opens under its parent item, or above it when the window ends there. |
+| Adapter shape | Marked declarations and rules in the files above. A set switcher row takes the menu fills, and the current set is bold, with no fill. jQuery UI's autocomplete list takes SillyBunny's popover surface, which draws its edge as a ring, so `.select2-dropdown` has no `!important` border. `SubMenu.place()` has one fallback branch: with room on neither side, the submenu opens under its parent item, or above it when the window ends there. |
 | Protecting tests | `tests/e2e/extensions/quick-reply-editor.e2e.js`; `tests/e2e/dialogs/swipe-picker.e2e.js`; `tests/e2e/dialogs/sillybunny-overlays.e2e.js`; `tests/unit/lists/characters-menu-contrast-css.test.js`; `tests/audit/surface-audit.e2e.js` (`menu.select2.extension-dropdown`, `menu.autocomplete.*`, `menu.quick-reply.context`, `list.quick-replies`, `list.regex-scripts`). |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Validation | 2026-12-30: root and tests lint; full unit suite; related browser specs. |
 | Rollback path | Remove `:not(.ui-autocomplete)` from the three `body .ui-widget-content` rules, restore the `!important` border of `.select2-dropdown`, and delete the marked rules in the Quick Reply and Regex sheets. In `SubMenu.place()`, remove the fallback branch. Run `npm run stamp:css`. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-30, libadwaita destructive buttons and menu fills |
 | Owner | UI overhaul integrator. |
 
 ### `public/script.js`, `public/scripts/secrets.js`, `public/scripts/user.js`, `public/scripts/group-chats.js`, `public/css/secrets.css` and the Summarize, Quick Reply, Regex and TTS extensions - upstream windows and dialogs
@@ -5303,15 +5318,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/power-user.js` [`applyThemeColor()`: a `setProperty` of `--sb-placeholder-body-share` and one of `--sb-destructive-text-share`; `getPlaceholderBodyShare` and `getDestructiveTextShare` imports] |
+| File | `public/scripts/power-user.js` [`applyThemeColor()`: a `setProperty` of `--sb-placeholder-body-share`, of `--sb-destructive-text-share` and of `--sb-destructive-button-share`; `getPlaceholderBodyShare`, `getDestructiveTextShare` and `getDestructiveButtonShare` imports] |
 | Area | Customize, Appearance: the colours of every theme. |
-| Divergence reason | The search placeholder and the secondary text of lists use `--sb-input-placeholder`, and destructive labels on rows use `--sb-color-danger-text`. Both must keep 4.5:1 on the surfaces of any theme, including a user's own. A fixed share of the body colour, or a fixed Destructive Red, cannot do that. |
-| Target seam | `getPlaceholderBodyShare()` and `getDestructiveTextShare()` in `public/scripts/sillybunny-theme-css.js`; the tokens in `public/css/sillybunny-theme.css`. |
-| Adapter shape | After `applyAccentContrastPalette()`, `applyThemeColor()` sets both shares from the body, blur tint and chat tint colours. The stylesheet mixes the placeholder with its share and falls back to 78%, and mixes Destructive Red toward white (dark tone) or black (light tone) with its share and falls back to 0%. No new stored key. |
-| Protecting tests | `tests/unit/settings/sillybunny-theme-css.test.js`; `tests/unit/settings/destructive-text-and-nested-rows-contrast.test.js`; `tests/unit/dialogs/sillybunny-emoji-chooser-theme-contrast.test.js`; `tests/unit/conversation/sillybunny-conversation-theme-contrast.test.js`. |
-| Validation | 2026-12-21: root and tests lint; focused unit tests run; full unit suite and related browser specs run. |
-| Rollback path | Remove the two `setProperty` lines and the two imports in `power-user.js`, then the `var()` in `--sb-input-placeholder` and in `--sb-color-danger-text`. |
-| Last reviewed | 2026-12-21, SillyTavern 1.20.0 sync |
+| Divergence reason | The search placeholder and the secondary text of lists use `--sb-input-placeholder`, destructive labels on rows use `--sb-color-danger-text`, and destructive buttons `--sb-destructive-button-text`. Each must keep 4.5:1 on its surfaces in any theme, a user's own included. A fixed share or a fixed red cannot do that. |
+| Target seam | `getPlaceholderBodyShare()`, `getDestructiveTextShare()` and `getDestructiveButtonShare()` in `public/scripts/sillybunny-theme-css.js`; the tokens in `public/css/sillybunny-theme.css`. |
+| Adapter shape | After `applyAccentContrastPalette()`, `applyThemeColor()` sets the three shares from the body, blur tint and chat tint colours. The stylesheet mixes the placeholder with its share and falls back to 78%, and mixes Destructive Red toward white (dark tone) or black (light tone) with the other two and falls back to 0%. No new stored key. |
+| Protecting tests | `tests/unit/settings/sillybunny-theme-css.test.js`; `tests/unit/settings/destructive-text-and-nested-rows-contrast.test.js`; `tests/unit/settings/destructive-and-alert-buttons-css.test.js`; `tests/unit/dialogs/sillybunny-emoji-chooser-theme-contrast.test.js`; `tests/unit/conversation/sillybunny-conversation-theme-contrast.test.js`. |
+| Validation | 2026-12-30: root and tests lint; full unit suite; related browser specs. |
+| Rollback path | Remove the three `setProperty` lines and the three imports in `power-user.js`, then the `var()` in `--sb-input-placeholder`, in `--sb-color-danger-text` and in `--sb-destructive-button-text`. |
+| Last reviewed | 2026-12-30, libadwaita destructive buttons and menu fills |
 | Owner | UI overhaul integrator. |
 
 ### `public/index.html` - the settings page block

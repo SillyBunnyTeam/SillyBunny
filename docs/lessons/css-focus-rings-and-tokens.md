@@ -8,6 +8,12 @@
 - **Why:** The copy erases the inset ring, so keyboard focus shows none. Without the reset, a control shows two rings.
 - **Guard:** partial: `tests/e2e/dialogs/dialogs-accessibility.e2e.js` (every Tab stop of a registered surface shows one indicator; `the Editor Presets button shows one ring`), `tests/e2e/extensions/sillybunny-chats-archive.e2e.js` (`the drawer button shows one focus ring`).
 
+## A comma inside a `:hover` selector
+
+- **Rule:** In `public/style.css`, write the branches of a `:hover` rule as separate selectors, not as one `:is(a, b)` or `:not(a, b)`. `dynamic-styles.js` splits a selector at every comma, also inside brackets. A hover rule elsewhere that needs a list has its own `:focus-visible` rule.
+- **Why:** The halves have unbalanced brackets, so the parser drops or revives other generated copies, and a focused button takes a hover effect that nobody wrote for it.
+- **Guard:** none: no test checks which generated copies the parser keeps.
+
 ## Focus ring under forced colours
 
 - **Rule:** Never draw a focus ring only as `box-shadow`. Write `outline: 2px solid transparent !important`, not `outline: none !important`. Give a control filled with `Highlight` a `HighlightText` focus outline.

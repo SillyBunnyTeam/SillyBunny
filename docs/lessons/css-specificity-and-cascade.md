@@ -90,7 +90,7 @@
 
 - **Rule:** Write a sheet rule for the legacy OK button as `#dialogue_popup_controls > #dialogue_popup_ok` (two ids), as `public/css/sillybunny-theme.css` does.
 - **Why:** `public/style.css` paints `#dialogue_popup_ok` crimson at one id, so a rule with one id loses and the suggested action reads as destructive. `callPopup` adds `is-destructive` only for the types that delete.
-- **Guard:** partial: `tests/unit/settings/focus-contrast-css.test.js` checks the `:focus-visible` rule of this selector. Nothing checks the fill.
+- **Guard:** partial: `tests/unit/settings/focus-contrast-css.test.js` checks the `:focus-visible` rule of this selector, and `tests/unit/settings/destructive-and-alert-buttons-css.test.js` the destructive fill. Nothing checks the suggested fill.
 
 ## A rule in a sheet that `style.css` imports
 

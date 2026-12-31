@@ -201,6 +201,7 @@ An adapter takes the upstream markup and returns `Popup` options, as `utilityFor
 5. For a destructive confirmation, spread `confirmVerb(label, { destructive: true })` from
    `sillybunny-delete-confirm.js`. It sets `defaultResult: POPUP_RESULT.NEGATIVE` and adds
    `is-destructive` to `popup.okButton` in `onOpening`, so the button is red from the first frame.
+   A custom response that destroys something takes the class through its `classes`. Upstream's `red_button` gives the same style.
    Its `negative` option names the negative response, which stops the frame from renaming it "Cancel".
 6. An edit to an upstream-origin call site needs a `SillyBunny:` marker and an entry in
    [UPSTREAM-TOUCH-LEDGER.md](UPSTREAM-TOUCH-LEDGER.md).
