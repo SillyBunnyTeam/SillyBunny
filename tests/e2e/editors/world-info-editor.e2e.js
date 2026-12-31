@@ -1215,7 +1215,7 @@ test.describe('World Info spin rows on a fine pointer', () => {
         for (const { label, gap } of gaps) expect(gap, label).toBeLessThanOrEqual(12);
     });
 
-    test('keep 32px targets 6px apart', async ({ page }) => {
+    test('keep 32px targets 10px apart', async ({ page }) => {
         await openSpinRows(page);
         const rows = await measureSpinRows(page);
         const rowMinimum = await page.evaluate(() => {
@@ -1233,7 +1233,8 @@ test.describe('World Info spin rows on a fine pointer', () => {
             expect(spin.up.width, spin.title).toBeGreaterThanOrEqual(32);
             expect(spin.up.height, spin.title).toBeGreaterThanOrEqual(32);
             expect(spin.boxGap, spin.title).toBeGreaterThanOrEqual(0);
-            expect(spin.drawnGap, spin.title).toBeCloseTo(6, 0);
+            expect(spin.draw, spin.title).toBe(30);
+            expect(spin.drawnGap, spin.title).toBeCloseTo(10, 0);
             expect(spin.valueWidth, spin.title).toBeGreaterThanOrEqual(spin.placeholderWidth);
             expect(spin.rowHeight, `${spin.title} stays one line at the row minimum`).toBeLessThanOrEqual(rowMinimum + 0.5);
         }
