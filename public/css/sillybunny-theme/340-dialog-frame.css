@@ -491,7 +491,6 @@ dialog.popup.sb-dialog .popup-content .ds-pref-group-heading {
 
 .sb-dialog__responses > .sb-dialog__response {
     flex: 1 1 0;
-    min-width: 0;
 }
 
 .sb-dialog__responses.is-measuring > .sb-dialog__response {
@@ -513,7 +512,31 @@ dialog.popup.sb-dialog .popup-content .ds-pref-group-heading {
 .sb-dialog__responses.is-stacked > .sb-dialog__response {
     flex: 0 0 auto;
     width: 100%;
-    min-height: 44px;
+}
+
+/* The responses of an alert are larger and rounder than other buttons (libadwaita `.response-area > button`): at least 24px
+   by 60px inside a padding of 10px and 20px, which is 8px and 16px with no minimum width in a short view. Compact takes 6px
+   off the height, as it does from every button. `--sb-radius-button` is what the shared button rule reads for the corners.
+   The bulk tag dialog reuses the id of the legacy popup's controls, so that selector names their parent too. */
+.sb-dialog--alert > .sb-dialog__responses > .sb-dialog__response,
+dialog.popup.sb-dialog--alert > .popup-controls > .menu_button,
+#dialogue_popup_holder > #dialogue_popup_controls > .menu_button {
+    --sb-radius-button: var(--sb-radius-card);
+    --sb-response-padding-block: calc(10px - 3px * var(--sb-density-t));
+    --sb-response-padding-inline: 20px;
+    min-width: calc(60px + 2 * var(--sb-response-padding-inline));
+    min-height: max(var(--sb-density-floor), calc(24px + 2 * var(--sb-response-padding-block)));
+    padding: var(--sb-response-padding-block) var(--sb-response-padding-inline);
+}
+
+@media (max-height: 360px) {
+    .sb-dialog--alert > .sb-dialog__responses > .sb-dialog__response,
+    dialog.popup.sb-dialog--alert > .popup-controls > .menu_button,
+    #dialogue_popup_holder > #dialogue_popup_controls > .menu_button {
+        --sb-response-padding-block: calc(8px - 3px * var(--sb-density-t));
+        --sb-response-padding-inline: 16px;
+        min-width: 0;
+    }
 }
 
 /* Bottom sheets (AdwDialog under max-width 450px or max-height 360px). */

@@ -103,7 +103,6 @@ dialog.popup.sb-dialog--alert > .popup-controls {
 
 dialog.popup.sb-dialog--alert > .popup-controls > .menu_button {
     flex: 1 1 0;
-    min-width: 0;
 }
 
 dialog.popup.sb-dialog--alert > .popup-controls.is-measuring > .menu_button {
@@ -125,7 +124,6 @@ dialog.popup.sb-dialog--alert > .popup-controls.is-stacked {
 dialog.popup.sb-dialog--alert > .popup-controls.is-stacked > .menu_button {
     flex: 0 0 auto;
     width: 100%;
-    min-height: 44px;
 }
 
 /* Dialog and Window: header bar, scrolling .popup-content, inputs fixed below it. */
