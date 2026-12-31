@@ -275,14 +275,6 @@
     white-space: nowrap;
 }
 
-/* Mirrors the base .menu_button enabled-state :not() chain so the destructive fill wins on specificity. */
-.menu_button.sb-dialog__response.is-destructive:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']) {
-    border-color: transparent;
-    background: var(--sb-color-danger);
-    color: var(--sb-on-solid-accent);
-    text-shadow: none;
-}
-
 .sb-dialog .sb-dialog__response:disabled {
     opacity: var(--sb-disabled-opacity);
     cursor: not-allowed;

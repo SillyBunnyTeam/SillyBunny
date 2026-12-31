@@ -13,18 +13,10 @@
     .sb-dialog :is(.sb-dialog__icon-button, .sb-dialog__close):hover {
         background: var(--sb-flat-hover-bg);
     }
-
-    .menu_button.sb-dialog__response.is-destructive:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):hover {
-        background: color-mix(in srgb, var(--sb-color-danger) 90%, var(--sb-shell-text));
-    }
 }
 
 .sb-dialog :is(.sb-dialog__icon-button, .sb-dialog__close):active {
     background: var(--sb-flat-active-bg);
-}
-
-.menu_button.sb-dialog__response.is-destructive:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):active {
-    background: color-mix(in srgb, var(--sb-color-danger) 80%, var(--sb-shell-text));
 }
 
 @media (pointer: coarse) {

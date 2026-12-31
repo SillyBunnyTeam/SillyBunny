@@ -33,7 +33,7 @@ export async function askLeaveEditor({ save = true, detail = '' } = {}) {
         ...(title ? { title } : {}),
         okButton: save ? t`Save` : false,
         cancelButton: t`Cancel`,
-        customButtons: [{ text: t`Discard`, result: LEAVE_DISCARD_RESULT, classes: ['sb-editor-discard'] }],
+        customButtons: [{ text: t`Discard`, result: LEAVE_DISCARD_RESULT, classes: ['sb-editor-discard', 'is-destructive'] }],
         defaultResult: save ? POPUP_RESULT.AFFIRMATIVE : POPUP_RESULT.NEGATIVE,
     });
     const result = await popup.show();

@@ -711,21 +711,6 @@ body.reduced-motion :is(.sb-action-menu-item, .sb-action-menu-reaction) {
     overscroll-behavior: contain;
 }
 
-/* ---------- Delete confirmation: custom response (OK uses .is-destructive) ---------- */
-
-.sb-popup-destructive-confirm .menu_button.sb-popup-destructive:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']) {
-    border-color: transparent;
-    background: var(--sb-color-danger);
-    box-shadow: none;
-    color: var(--sb-on-solid-accent);
-}
-
-@media (hover: hover) {
-    .sb-popup-destructive-confirm .menu_button.sb-popup-destructive:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):hover {
-        background: color-mix(in srgb, var(--sb-color-danger) 90%, var(--sb-shell-text));
-    }
-}
-
 /* ---------- Press-and-hold labels ---------- */
 
 .sb-press-tooltip {

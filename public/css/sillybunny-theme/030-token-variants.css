@@ -77,6 +77,7 @@
     --color-success: #007c3d;
     --color-danger: #c30000;
     --sb-color-danger-text: color-mix(in srgb, var(--sb-color-danger), black var(--sb-destructive-text-share, 0%));
+    --sb-destructive-button-text: color-mix(in srgb, var(--sb-color-danger), black var(--sb-destructive-button-share, 0%));
     --color-warning: #905400;
     /* libadwaita light: white View, header bars, bottom bars and popovers, which the 1px shade line separates; a #ebebed
        sidebar; the toast layer, which tooltips and the press-and-hold label use, stays dark (#505053). */
@@ -110,6 +111,7 @@
         --sb-muted-fg: color-mix(in srgb, var(--SmartThemeBodyColor) 90%, transparent);
         --sb-shell-border: color-mix(in srgb, var(--SmartThemeBodyColor) 50%, transparent);
         --sb-input-border: color-mix(in srgb, var(--SmartThemeBodyColor) 50%, transparent);
+        --sb-destructive-button-border: color-mix(in srgb, var(--sb-destructive-button-text) 50%, transparent);
         --sb-selection-check-outline: color-mix(in srgb, var(--SmartThemeBodyColor) 50%, transparent);
         --sb-selection-check-outline-hover: color-mix(in srgb, var(--SmartThemeBodyColor) 60%, transparent);
         --sb-toggle-raised-shadow: inset 0 0 0 1px var(--sb-shell-border), 0 1px 3px 1px rgb(0 0 6 / 7%), 0 2px 6px 2px rgb(0 0 6 / 3%);

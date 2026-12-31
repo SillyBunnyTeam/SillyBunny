@@ -40,7 +40,7 @@ export async function confirmDestructiveAction({ text, confirmLabel, heading = n
         title: heading,
     });
     popup.dlg.classList.add('sb-popup-destructive-confirm');
-    // `is-destructive` carries the shared Destructive Red fill; `sb-popup-destructive` stays for callers that query it.
+    // `is-destructive` carries the shared destructive style; `sb-popup-destructive` stays for callers that query it.
     popup.okButton.classList.add('sb-popup-destructive', 'is-destructive');
     if (copyPlaceholder) popup.content.dataset.sbCopyPlaceholder = 'true';
     const cancelOnReturn = event => {
@@ -69,7 +69,7 @@ export async function confirmMessageDeletion({ text = t`Are you sure you want to
         okButton: confirmLabel,
         cancelButton: t`Cancel`,
         customButtons: canDeleteSwipe
-            ? [{ text: t`Delete Swipe`, result: POPUP_RESULT.CUSTOM1, classes: ['sb-popup-destructive'] }]
+            ? [{ text: t`Delete Swipe`, result: POPUP_RESULT.CUSTOM1, classes: ['sb-popup-destructive', 'is-destructive'] }]
             : null,
         defaultResult: POPUP_RESULT.NEGATIVE,
     });

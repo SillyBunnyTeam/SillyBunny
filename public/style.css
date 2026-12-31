@@ -3821,13 +3821,14 @@ grammarly-extension {
     margin-left: 0;
 }
 
-.red_button,
-.redWarningBG {
+/* SillyBunny: a red .menu_button takes the tint and the red text that sillybunny-theme.css gives every destructive button, so these fills leave it out. */
+.red_button:not(.menu_button),
+.redWarningBG:not(.menu_button) {
     background-color: var(--crimson70a) !important;
 }
 
-.red_button:hover,
-.redWarningBG:hover {
+.red_button:not(.menu_button):hover,
+.redWarningBG:not(.menu_button):hover {
     background-color: var(--fullred) !important;
 }
 
@@ -3940,15 +3941,12 @@ grammarly-extension {
     gap: 20px;
 }
 
-#bulk_tag_popup_reset,
-#bulk_tag_popup_remove_mutual,
+/* SillyBunny: the two bulk tag buttons that remove tags are .red_button instead, so they take the tint of every destructive button. */
 #dialogue_popup_ok {
     background-color: var(--crimson70a);
     cursor: pointer;
 }
 
-#bulk_tag_popup_reset:hover,
-#bulk_tag_popup_remove_mutual:hover,
 #dialogue_popup_ok:hover {
     background-color: var(--crimson-hover);
 }
@@ -4017,6 +4015,7 @@ grammarly-extension {
     min-width: calc(1.25em + 12px);
 }
 
+/* SillyBunny: the hover fill is mixed from the text colour, so it follows light and dark themes, and a suggested button takes Accent. */
 .menu_button:not(.disabled):not([disabled]):hover,
 .menu_button:not(.disabled):not([disabled]).active {
     background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
@@ -4036,18 +4035,6 @@ grammarly-extension {
 .menu_button.popup-button-ok:hover {
     filter: brightness(1.1);
     background-color: var(--color-primary);
-}
-
-/* Danger button variant */
-.menu_button.menu_button_danger,
-.menu_button.red_button {
-    color: var(--color-danger);
-    border-color: rgba(251, 113, 133, 0.4);
-    background: rgba(251, 113, 133, 0.1);
-}
-.menu_button.menu_button_danger:hover,
-.menu_button.red_button:hover {
-    background: rgba(251, 113, 133, 0.16);
 }
 
 #dialogue_del_mes .menu_button {

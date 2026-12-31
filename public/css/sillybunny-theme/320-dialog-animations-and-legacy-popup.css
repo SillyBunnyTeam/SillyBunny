@@ -154,15 +154,32 @@
     color: var(--sb-on-accent);
 }
 
-#dialogue_popup_controls > #dialogue_popup_ok.is-destructive {
-    background: var(--sb-color-danger);
-    color: var(--sb-on-solid-accent);
-}
-
 #dialogue_popup_controls > #dialogue_popup_ok:focus-visible {
     outline: 2px solid var(--sb-focus-ring-color);
     outline-offset: 1px;
     box-shadow: none;
+}
+
+/* The shared rules for destructive buttons, over the two ids above. */
+#dialogue_popup_controls > #dialogue_popup_ok.is-destructive {
+    background: var(--sb-destructive-button-bg);
+    color: var(--sb-destructive-button-text);
+    border-color: var(--sb-destructive-button-border);
+}
+
+@media (hover: hover) {
+    #dialogue_popup_controls > #dialogue_popup_ok.is-destructive:hover {
+        background: var(--sb-destructive-button-hover-bg);
+    }
+}
+
+#dialogue_popup_controls > #dialogue_popup_ok.is-destructive:active {
+    background: var(--sb-destructive-button-active-bg);
+}
+
+#dialogue_popup_controls > #dialogue_popup_ok.is-destructive:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-destructive-button-focus-ring);
 }
 
 /* The legacy popup is a bottom sheet where Popup alerts are: the affirmative action on top, Cancel last. */

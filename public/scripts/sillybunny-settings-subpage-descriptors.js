@@ -1053,7 +1053,7 @@ export const SB_DRAWER_ROUTES = Object.freeze({
 export const SB_PANEL_STYLESHEETS = Object.freeze({
     'left:editor': [
         { href: 'css/sillybunny-editor-shell.css?v=d0fb023c8c', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-editor.css?v=8ad87bd448', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
         { href: 'css/sillybunny-prompt-editor.css?v=066992967b', id: 'deferred-prompt-editor-css' },
     ],
@@ -1066,18 +1066,18 @@ export const SB_PANEL_STYLESHEETS = Object.freeze({
         { href: 'css/world-info.css?v=640a6e097b', id: 'deferred-world-info-css' },
         // SillyBunny: the rebuilt World Info shell stays deferred like the Prompt Editor.
         { href: 'css/sillybunny-editor-shell.css?v=d0fb023c8c', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-editor.css?v=8ad87bd448', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-world-info-editor.css?v=27d1befb63', id: 'deferred-world-info-editor-css' },
     ],
     'characters:persona': [
         { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
         { href: 'css/sillybunny-editor-shell.css?v=d0fb023c8c', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-editor.css?v=8ad87bd448', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-character-list.css?v=4c76e529d9', id: 'deferred-character-list-css' },
     ],
     'characters:persona-editor': [
         { href: 'css/sillybunny-editor-shell.css?v=d0fb023c8c', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-editor.css?v=8ad87bd448', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
         { href: 'css/sillybunny-persona-editor.css?v=3c7b70a0a4', id: 'deferred-persona-editor-css' },
         { href: 'css/sillybunny-persona-detail.css?v=b098693f06', id: 'deferred-persona-detail-css' },
@@ -1090,13 +1090,13 @@ export const SB_PANEL_STYLESHEETS = Object.freeze({
     'characters:characters': [
         // SillyBunny: the shared list and its selection UI stay deferred until the mount gate resolves.
         { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-editor.css?v=8ad87bd448', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-character-list.css?v=4c76e529d9', id: 'deferred-character-list-css' },
     ],
     'characters:groups': [
         // SillyBunny: Characters and Groups use the same deferred selection UI.
         { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-character-editor.css?v=8ad87bd448', id: 'deferred-editor-chrome-css' },
         { href: 'css/sillybunny-character-list.css?v=4c76e529d9', id: 'deferred-character-list-css' },
     ],
     'characters:import': [
