@@ -29,7 +29,7 @@
 ## Opening a character with a reload
 
 - **Rule:** Open a character with `selectCharacterById()`. Do not call `setCharacterId()` and then `reloadCurrentChat()`.
-- **Why:** A reload only reads the file of the chat that is open. It stops when the file is missing or while a typed command runs, and the messages of the last character are then saved under the new one.
+- **Why:** A reload only reads the file of the chat that is open. It stops when the file is missing, and the messages of the last character are then saved under the new one.
 - **Guard:** partial: `tests/e2e/chat/open-character-commands.e2e.js` (`/go`, `/random`; e2e). A new command has no test.
 
 ## A run of requests over the chats of one owner
