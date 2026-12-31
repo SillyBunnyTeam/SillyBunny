@@ -10,7 +10,7 @@
 
 import { readFileSync } from 'node:fs';
 
-import { getDestructiveTextShare, getPlaceholderBodyShare } from '../../../public/scripts/sillybunny-theme-css.js';
+import { getDestructiveButtonShare, getDestructiveTextShare, getPlaceholderBodyShare } from '../../../public/scripts/sillybunny-theme-css.js';
 
 import { colourOf, contrastRatio, createScope, declaredValue, displayed, luminance, paint, parseStylesheet, rootCustomProperties, toHex } from './css-colour.js';
 
@@ -70,6 +70,7 @@ export function rootScopeOf(theme, conditions) {
     // The page sets these shares from the theme's colours (`applyThemeColor` in `power-user.js`), so they are read from the same functions.
     inline['--sb-placeholder-body-share'] = getPlaceholderBodyShare(theme.main_text_color, theme.blur_tint_color, theme.chat_tint_color);
     inline['--sb-destructive-text-share'] = getDestructiveTextShare(theme.main_text_color, theme.blur_tint_color, theme.chat_tint_color);
+    inline['--sb-destructive-button-share'] = getDestructiveButtonShare(theme.main_text_color, theme.blur_tint_color, theme.chat_tint_color);
     const sheets = [...APP_SHEETS, parseStylesheet(theme.custom_css ?? '')];
     const specified = rootCustomProperties(sheets, { attributes: { 'data-sb-surface-tone': toneOf(theme) }, inline, conditions });
     return createScope(specified);

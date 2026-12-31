@@ -1,11 +1,9 @@
 /** @jest-environment jsdom */
 import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const pub = rel => fileURLToPath(new URL(`../../../public/${rel}`, import.meta.url));
-const read = rel => readFileSync(pub(rel), 'utf8');
 
 afterEach(() => {
     document.body.innerHTML = '';
@@ -13,14 +11,7 @@ afterEach(() => {
 });
 
 describe('responses of SillyBunny-authored dialogs', () => {
-    test('destructive confirm CSS uses solid danger fill rather than an 18% tint', () => {
-        const css = read('css/sillybunny-message-actions.css');
-        const rule = css.slice(css.indexOf('.sb-popup-destructive-confirm .menu_button.sb-popup-destructive'));
-        expect(rule).toContain('background: var(--sb-color-danger);');
-        expect(css).not.toMatch(/--sb-color-danger\) 18%/);
-    });
-
-    test('sillybunny-delete-confirm names responses with verbs, focuses Cancel on destructive confirms, and applies solid danger classes', async () => {
+    test('sillybunny-delete-confirm names responses with verbs, focuses Cancel on destructive confirms, and applies the destructive classes', async () => {
         jest.resetModules();
         const showCalls = [];
         const POPUP_RESULT = { AFFIRMATIVE: 1, NEGATIVE: 0, CANCELLED: null };
@@ -68,7 +59,7 @@ describe('responses of SillyBunny-authored dialogs', () => {
         expect(showCalls[1].okButton.classList.contains('is-destructive')).toBe(true);
     });
 
-    test('Conversation Mode destructive confirm applies solid danger classes and focuses Cancel', async () => {
+    test('Conversation Mode destructive confirm applies the destructive classes and focuses Cancel', async () => {
         jest.resetModules();
         const showCalls = [];
         const POPUP_RESULT = { AFFIRMATIVE: 1, NEGATIVE: 0, CANCELLED: null };
