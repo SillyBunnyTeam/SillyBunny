@@ -188,4 +188,21 @@ test.describe('other buttons and rows', () => {
             await expect(destructive).toHaveCSS('background-color', await computed(page, 'background-color', 'var(--sb-destructive-button-hover-bg)'));
         });
     }
+
+    for (const [when, settings] of [['now', []], ['in v2.0.0', [selectedInRelease('Lime')]]]) {
+        test(`Lime, which sets a solid fill, draws it with the focus ring outside when it was selected ${when}`, async ({ page }) => {
+            await page.emulateMedia({ contrast: 'more' });
+            await boot(page, [themeSettings('Lime'), ...settings]);
+            await openForm(page, 'Popup');
+            const destructive = page.locator(`${FORMS.Popup}.is-destructive`);
+            await expect(destructive).toHaveCSS('background-color', 'rgb(255, 147, 140)');
+            await expect(destructive).toHaveCSS('color', 'rgb(0, 0, 0)');
+            await expect(destructive).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+            await page.keyboard.press('Tab');
+            await destructive.focus();
+            await expect(destructive).toHaveCSS('outline', await computed(page, 'outline', '2px solid var(--sb-focus-ring-color)'));
+            await expect(destructive).toHaveCSS('outline-offset', '1px');
+            await expect(destructive).toHaveCSS('box-shadow', 'none');
+        });
+    }
 });

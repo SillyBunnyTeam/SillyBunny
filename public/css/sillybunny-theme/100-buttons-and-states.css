@@ -303,9 +303,10 @@
     box-shadow: none;
 }
 
-/* The tint is translucent, so the ring stays inside and takes the red. */
+/* The tint is translucent, so the ring stays inside and takes the red. The outline is for a theme with a solid fill. */
 .menu_button:is(.red_button, .redWarningBG, .menu_button_danger, .is-destructive:is(.popup-button-ok, .popup-button-custom, .sb-dialog__response)):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):focus-visible {
-    outline: none;
+    outline: var(--sb-destructive-button-focus-outline);
+    outline-offset: 1px;
     box-shadow: var(--sb-destructive-button-focus-ring);
 }
 

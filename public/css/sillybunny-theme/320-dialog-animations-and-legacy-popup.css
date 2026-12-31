@@ -178,7 +178,8 @@
 }
 
 #dialogue_popup_controls > #dialogue_popup_ok.is-destructive:focus-visible {
-    outline: none;
+    outline: var(--sb-destructive-button-focus-outline);
+    outline-offset: 1px;
     box-shadow: var(--sb-destructive-button-focus-ring);
 }
 

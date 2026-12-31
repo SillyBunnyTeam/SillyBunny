@@ -257,6 +257,7 @@
         "public/css/sillybunny-theme/100-buttons-and-states.css": {
             "shadow-literal": 6,
             "important": 1,
+            "focus-outline": 1,
             "spacing-off-scale": 2
         },
         "public/css/sillybunny-theme/110-drawer-headers-and-text-fields.css": {
@@ -321,6 +322,7 @@
             "spacing-off-scale": 12
         },
         "public/css/sillybunny-theme/320-dialog-animations-and-legacy-popup.css": {
+            "focus-outline": 1,
             "spacing-off-scale": 2
         },
         "public/css/sillybunny-theme/330-dialog-content-adapters.css": {

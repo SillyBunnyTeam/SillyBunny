@@ -18,6 +18,8 @@ const themes = readdirSync(themesDirectory).filter(file => file.endsWith('.json'
 const byName = themes.map(theme => [theme.name, theme]);
 
 const TEXT_CONTRAST = 4.5;
+/** The themes that fill destructive buttons with the solid red, because their surface takes the red out of the tint (docs/DESIGN.md: Buttons, Destructive). */
+const SOLID_FILL = ['Lime'];
 /** WCAG 2.2 SC 1.4.11, for the focus ring. */
 const RING_CONTRAST = 3;
 /** The pressed tint is a moment under the finger. A label that held 4.5:1 on it would be pink or brown, so this guards the lowest theme's value. */
@@ -68,11 +70,12 @@ describe('the colours of a destructive button', () => {
 
     test.each(byName)('%s: the label is readable on the tint, on every surface that such a button stands on', (_name, theme) => {
         for (const [state, fill, , minimum] of states) {
-            expect({ state, enough: lowestTextContrast(theme, fill) >= minimum }).toEqual({ state, enough: true });
+            const required = SOLID_FILL.includes(theme.name) ? TEXT_CONTRAST : minimum;
+            expect({ state, enough: lowestTextContrast(theme, fill) >= required }).toEqual({ state, enough: true });
         }
     });
 
-    test.each(byName)('%s: the focus ring is the red and keeps 3:1 against the tint and the surface', (_name, theme) => {
+    test.each(byName.filter(([name]) => !SOLID_FILL.includes(name)))('%s: the focus ring is the red and keeps 3:1 against the tint and the surface', (_name, theme) => {
         const root = rootScopeOf(theme);
         const [, ringColour] = /^inset 0 0 0 2px (.+)$/.exec(root.get('--sb-destructive-button-focus-ring'));
         const ring = colourOf(ringColour, root);
@@ -84,9 +87,33 @@ describe('the colours of a destructive button', () => {
         expect(lowest).toBeGreaterThanOrEqual(RING_CONTRAST);
     });
 
-    test('focus draws the ring inside and no outline', () => {
+    test('the themes with a solid fill, and no other, set the button themselves', () => {
+        expect(themes.filter(theme => /--sb-destructive-button-/.test(theme.custom_css ?? '')).map(theme => theme.name)).toEqual(SOLID_FILL);
+    });
+
+    test.each(SOLID_FILL)('%s: the fill is the opaque red, mixed with 10%% of the ink on hover and 20%% when pressed, and the ring outside keeps 3:1', name => {
+        const root = rootScopeOf(themes.find(theme => theme.name === name));
+        const [red, ink] = ['var(--sb-color-danger)', 'var(--SmartThemeBodyColor)'].map(value => colourOf(value, root).rgb);
+
+        for (const [[, fill], share] of states.map((state, index) => [state, [0, 0.1, 0.2][index]])) {
+            const colour = colourOf(fill, root);
+            expect(colour.alpha).toBe(1);
+            colour.rgb.forEach((channel, index) => expect(channel).toBeCloseTo(red[index] * (1 - share) + ink[index] * share, 0));
+        }
+        expect(root.get('--sb-destructive-button-focus-ring')).toBe('none');
+        const [, ringColour] = /^2px solid (.+)$/.exec(root.get('--sb-destructive-button-focus-outline'));
+        expect(Math.min(...Object.values(surfacesOf(root)).map(surface => contrastRatio(paint(colourOf(ringColour, root), surface), surface)))).toBeGreaterThanOrEqual(RING_CONTRAST);
+    });
+
+    test('focus draws the ring inside, or an outline where a theme sets one, and never both', () => {
+        for (const theme of themes) {
+            const root = rootScopeOf(theme);
+            const drawn = ['ring', 'outline'].filter(form => root.get(`--sb-destructive-button-focus-${form}`) !== 'none');
+            expect([theme.name, drawn]).toEqual([theme.name, [SOLID_FILL.includes(theme.name) ? 'outline' : 'ring']]);
+        }
         for (const selector of [`${DESTRUCTIVE}${ENABLED}:focus-visible`, `${LEGACY}:focus-visible`]) {
-            expect(declared(selector, 'outline')).toBe('none');
+            expect(declared(selector, 'outline')).toBe('var(--sb-destructive-button-focus-outline)');
+            expect(declared(selector, 'outline-offset')).toBe('1px');
             expect(declared(selector, 'box-shadow')).toBe('var(--sb-destructive-button-focus-ring)');
         }
     });

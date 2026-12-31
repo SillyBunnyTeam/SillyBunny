@@ -6,7 +6,8 @@ import { getThemeCustomCss, normalizeThemeCss } from './sillybunny-theme-css.js'
  * `planThemeTextRepair` decides what to replace, and power-user.js applies each revision once.
  *
  * Revision 1 raised text colors, and the tints under the message text, to the DESIGN.md contrast floor (REVISED_THEMES).
- * Revision 2 took destructive buttons out of the button colors of five themes (CSS_REVISED_THEMES).
+ * Revision 2 corrected the destructive buttons in the Custom CSS of six themes (CSS_REVISED_THEMES): five drew them in their own
+ * button colors, and on the green of Lime the tint of the red turned olive.
  *
  * Bump THEME_TEXT_REVISION (and the matching constant in power-user.js) when a later revision is added to the data.
  */
@@ -98,14 +99,15 @@ export function planThemeTextRepair({ themeName, palette, customCss, themes, sav
 }
 
 /**
- * Revision 2: the hashes of the Custom CSS of every earlier bundled version that had the theme's palette of today (`oldCss`), and
- * of the corrected CSS (`newCss`). Black Orange had another palette before v1.6.3; its CSS is made for that palette and stays.
+ * Revision 2: the hashes of the Custom CSS of the earlier bundled versions (`oldCss`), and of the corrected CSS (`newCss`). The first
+ * Black Orange, from before v1.6.3, is not in it: that CSS belongs to another palette and stays with it.
  * @type {Readonly<Record<string, { oldCss: readonly string[], newCss: string }>>}
  */
 export const CSS_REVISED_THEMES = Object.freeze({
     'Black Orange': { oldCss: ['12faae3a6908ce'], newCss: '58744e4801439' },
     'Hacker-Terminal': { oldCss: ['191215eef81bca'], newCss: '13c26d88761875' },
     'Hacker-Terminal-Light': { oldCss: ['184bdae79196c0', '70027991e607d'], newCss: '1f1e4c75fbc30e' },
+    Lime: { oldCss: ['64283aeaf2615', '3cc189c741ca1'], newCss: '1479c1feeab33e' },
     Verdant: { oldCss: ['14c758762c3550', '127ef4caaf85a7'], newCss: '61b3d39174d4f' },
     'Verdant Light': { oldCss: ['6b10bb5a09748', '4c16f5bd4c4fa'], newCss: '1bc0b704a11ca0' },
 });
@@ -664,7 +666,7 @@ export const REVISED_THEMES = Object.freeze({
             bot_mes_blur_tint_color: 'rgba(47, 85, 56, 1)',
         },
         oldCss: '64283aeaf2615',
-        newCss: '3cc189c741ca1',
+        newCss: '1479c1feeab33e',
     },
     Magenta: {
         old: {

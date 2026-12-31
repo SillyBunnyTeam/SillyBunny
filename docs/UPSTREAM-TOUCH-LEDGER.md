@@ -2333,7 +2333,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `default/config.yaml`; `default/content/index.json` [world, character and sprites lists]; `default/content/settings.json` [default theme palette, `sb_theme_text_revision`, `reduced_motion`]; `default/content/themes/*.json` [revised text colours, field focus edge] |
+| File | `default/config.yaml`; `default/content/index.json` [world, character and sprites lists]; `default/content/settings.json` [default theme palette, `sb_theme_text_revision`, `reduced_motion`]; `default/content/themes/*.json` [revised text colours, field focus edge, destructive buttons] |
 | Area | Install defaults and bundled content. |
 | Divergence reason | SillyBunny ships fork defaults, agents, presets and settings, and keeps install-time migration and reset behaviour. `index.json` registers `Libadwaita Dark` and `Libadwaita Light`; `settings.json` makes `Libadwaita Dark` the default theme and sets `reduced_motion` to `false`. |
 | Target seam | `src/server-init.js`; `src/endpoints/content-manager.js`; `src/sillybunny-managed-content.js` with its manifest `default/content/sillybunny-managed.json`; bundled-template update helpers; `public/scripts/sillybunny-theme-revisions.js` (applied theme colours). |
@@ -2671,7 +2671,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Protecting tests | `tests/unit/settings/sillybunny-theme-revisions.test.js`; `tests/unit/settings/sillybunny-renamed-bundled-theme.test.js`; `tests/e2e/settings/sillybunny-theme-text-repair.e2e.js`; `tests/unit/settings/libadwaita-theme-migration.test.js`; `tests/unit/settings/bundled-theme-message-contrast.test.js`. |
 | Validation | 2026-12-31: root and tests lint; theme unit tests; browser specs of the repair and of destructive buttons. |
 | Rollback path | Remove the `SB_THEME_TEXT_REVISION` constant and the repair block in `public/scripts/power-user.js`, restore the earlier quote colour in the Dark V 1.0 migration, remove the `sb_theme_text_revision` seed from `default/content/settings.json`, then delete `public/scripts/sillybunny-theme-revisions.js` and its tests. Colours already written and the saved `sb_theme_text_revision` key stay. |
-| Last reviewed | 2026-12-31, corrected CSS of five themes |
+| Last reviewed | 2026-12-31, corrected CSS of six themes |
 | Owner | Settings and conversation integrator. |
 
 ### `public/style.css`, `public/css/mobile-styles.css`, `public/css/toggle-dependent.css` and `public/index.html` - right-nav block transports and the Import tab loading text

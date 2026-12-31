@@ -85,6 +85,8 @@
     --sb-destructive-button-border: transparent;
     /* libadwaita draws the ring in the style's own accent colour, which is the red here, at the strength of --sb-focus-ring. */
     --sb-destructive-button-focus-ring: inset 0 0 0 2px color-mix(in srgb, var(--sb-destructive-button-text) 80%, transparent);
+    /* A theme that sets a solid fill draws the ring outside: it sets this outline, and the ring above to none. */
+    --sb-destructive-button-focus-outline: none;
     --sb-color-success: var(--color-success, #78e9ab);
     --sb-color-info: var(--color-primary, var(--SmartThemeQuoteColor));
     /* Density. --sb-density-scale (tabs.css) is the one input: --sb-density-t turns it into 0 in normal density and 1 in

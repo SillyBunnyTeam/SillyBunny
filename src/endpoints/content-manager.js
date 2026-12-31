@@ -197,7 +197,7 @@ const MANAGED_BUNDLED_QUICK_REPLIES = Object.freeze([
 // user's copy has the SHA-256 of an earlier bundled file; an edited copy has another hash and is left alone.
 // The Libadwaita Light entry lists the files of its pre-release builds, the last of them from before its text colours
 // were raised to the DESIGN.md contrast floor. CONTRAST_REVISED_THEME_HASHES maps every other
-// theme that had text colours raised, its field focus edge brought up to the focus ring, or its button colours kept off destructive buttons, to the hash of its file from before. A value is one hash, or an array of
+// theme that had text colours raised, its field focus edge brought up to the focus ring, or its button colours kept off destructive buttons or set for them, to the hash of its file from before. A value is one hash, or an array of
 // hashes when pre-release builds also shipped an earlier revision of the file (the first entry is the last release's).
 const CONTRAST_REVISED_THEME_HASHES = Object.freeze({
     'Amber Dusk': [
@@ -282,6 +282,7 @@ const CONTRAST_REVISED_THEME_HASHES = Object.freeze({
     Lime: [
         '90cddb5b87d3c0368f7473214498bdf3a922785704d08c055ef4496a3979797b',
         'e71545164e248260968225504fcadc49730bd83174bc7be39b239f8127ca763c',
+        '64d6ac0fab0cd33b007c4f5a4c34cf83a21cc8ddeae8ea88c93889b3f64c458c',
     ],
     Magenta: [
         'a8d41ba8b0252d3b137acbb012a8b776f5919329e955922a0e51c70c8a7dc9c6',

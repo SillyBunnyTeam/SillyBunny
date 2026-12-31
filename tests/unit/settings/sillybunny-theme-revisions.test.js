@@ -266,11 +266,17 @@ describe('revised theme text colors: the data', () => {
     });
 });
 
-describe('corrected Custom CSS: a saved copy of a theme that coloured destructive buttons', () => {
+describe('corrected Custom CSS: a saved copy of a theme whose destructive buttons were corrected', () => {
     /** The files of v2.0.0, whose repair recorded revision 1, and those of v1.8.4, from before any revision. */
     const release = name => readJson(new URL(`../../support/fixtures/stale-bundled-themes/destructive-buttons/${name}.json`, import.meta.url));
-    const beforeRevisions = name => (['Verdant', 'Verdant Light', 'Hacker-Terminal-Light'].includes(name)
-        ? readJson(new URL(`../../support/fixtures/stale-bundled-themes/field-focus-edge/${name} (release).json`, import.meta.url))
+    const COPIES_BEFORE_REVISIONS = {
+        'Hacker-Terminal-Light': 'field-focus-edge/Hacker-Terminal-Light (release)',
+        Lime: 'older-versions/Lime (2026-04)',
+        Verdant: 'field-focus-edge/Verdant (release)',
+        'Verdant Light': 'field-focus-edge/Verdant Light (release)',
+    };
+    const beforeRevisions = name => (Object.hasOwn(COPIES_BEFORE_REVISIONS, name)
+        ? readJson(new URL(`../../support/fixtures/stale-bundled-themes/${COPIES_BEFORE_REVISIONS[name]}.json`, import.meta.url))
         : release(name));
     const names = Object.keys(CSS_REVISED_THEMES);
 
@@ -284,8 +290,8 @@ describe('corrected Custom CSS: a saved copy of a theme that coloured destructiv
         return { palette: paletteOf(powerUser.power_user), css: custom_css, revision: sb_theme_text_revision };
     }
 
-    test('names the five themes', () => {
-        expect(names).toEqual(['Black Orange', 'Hacker-Terminal', 'Hacker-Terminal-Light', 'Verdant', 'Verdant Light']);
+    test('names the six themes', () => {
+        expect(names).toEqual(['Black Orange', 'Hacker-Terminal', 'Hacker-Terminal-Light', 'Lime', 'Verdant', 'Verdant Light']);
     });
 
     test.each(names)('%s: the hashes are those of the shipped files', (name) => {
