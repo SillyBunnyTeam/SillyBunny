@@ -40,7 +40,7 @@ const RENAMED_BEFORE_REPAIR = ['Dark V 1.0'];
  * Managed themes whose file the server replaces, but whose saved palette no revision repairs: the user keeps the colors that were
  * copied into the settings until the theme is selected again, and then gets the colors of the new file.
  */
-const REPLACED_WITHOUT_PALETTE_REPAIR = ['Black Orange'];
+const REPLACED_WITHOUT_PALETTE_REPAIR = ['Black Orange', 'Hacker-Terminal'];
 
 /**
  * Bundled themes that replace a retired file of another name. The server does not replace a copy of them, but the client renames a saved

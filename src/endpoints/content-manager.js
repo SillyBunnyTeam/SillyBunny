@@ -197,7 +197,7 @@ const MANAGED_BUNDLED_QUICK_REPLIES = Object.freeze([
 // user's copy has the SHA-256 of an earlier bundled file; an edited copy has another hash and is left alone.
 // The Libadwaita Light entry lists the files of its pre-release builds, the last of them from before its text colours
 // were raised to the DESIGN.md contrast floor. CONTRAST_REVISED_THEME_HASHES maps every other
-// theme that had text colours raised, or its field focus edge brought up to the focus ring, to the hash of its file from before. A value is one hash, or an array of
+// theme that had text colours raised, its field focus edge brought up to the focus ring, or its button colours kept off destructive buttons, to the hash of its file from before. A value is one hash, or an array of
 // hashes when pre-release builds also shipped an earlier revision of the file (the first entry is the last release's).
 const CONTRAST_REVISED_THEME_HASHES = Object.freeze({
     'Amber Dusk': [
@@ -208,7 +208,10 @@ const CONTRAST_REVISED_THEME_HASHES = Object.freeze({
         '87426170fa7018df583aeda71f440ceb8f6234794265b6427371706d7fb064b1',
         '74959a9c276c60e4d1deaab37f6cc6b0b2f2fd2246184aac59d9cb014beaa0f0',
     ],
-    'Black Orange': 'c1c2ac9c5ca42978701452c8e5a25664e39ceb40759627ecc41af14015f1826a',
+    'Black Orange': [
+        'c1c2ac9c5ca42978701452c8e5a25664e39ceb40759627ecc41af14015f1826a',
+        'a768239846c0b66575b155bcbcdc35e55b2fd76137759b0b6ddcd9d77a10dab8',
+    ],
     'Burnt Orange': [
         '2cde7d3f33c697ce1a70173c873722c5a814bf8580caf743680ad84ca5b7c988',
         '873c70e6bf24b5207865c89343acaeb338ec871888778fc3f54f92f2078cfc78',
@@ -265,10 +268,12 @@ const CONTRAST_REVISED_THEME_HASHES = Object.freeze({
         '676929397107f356e222d9f0668eef72679ceb062ed904047726a72a4e65c0f7',
         'b7f256fed7b35ad8732979ec3bed7e1e532b3faa1e642ab08168c5d30320aa2c',
     ],
+    'Hacker-Terminal': '10907df8c569ad14a23feacff5d30c9305589d5811138d5166da7b1cb3212921',
     'Hacker-Terminal-Light': [
         'fa555e534a2ae0cf61a60ad5207b7e8823e43e7565e88d93889cb1841cd50672',
         '29e64f1c60de4c513a317858f52ea64a0fa8fb14d957b3b385b525c2b21c438c',
         '1e1fe93c7ff633363f807bb485e1f97e803a4995f64d25a4db0f0e8bfa43a484',
+        '8476f4c5ed00200bfd8f159c8e71d0f5cf4e2bf16ae3f2fd1b344eca7ec8bd86',
     ],
     Lavender: [
         '55aa33a93b8f678717d47ad109b1f95c32f6bad7d578c2135fd28b15840cd936',
@@ -391,11 +396,15 @@ const CONTRAST_REVISED_THEME_HASHES = Object.freeze({
         '9b3c57d38826a79885db4332ef2751c043aee2ef2ec25063c923f1f00e31a803',
         'e77c706371e3a5a67a16e04a5817a299a89f0ec34d04beffebe6ce558ba01288',
     ],
-    Verdant: 'f5cd75c6b7486177da67418e53084737225ae152dac9cf898c85d84903da1800',
+    Verdant: [
+        'f5cd75c6b7486177da67418e53084737225ae152dac9cf898c85d84903da1800',
+        'afec64b619dfa30b12ec71c74b5556e81c3191e45f79a7de087950618cb2c63f',
+    ],
     'Verdant Light': [
         'dfc5acb859d8821d4dc77ad37fa8314b670fcdbc535f758318da4192ba38a493',
         '8f3228635d7eee2765e2e8d439b8d1393f0f03f3095d78ad692433a9f2d01604',
         'b74260a2d5582a7e694ea527775b611a2c7e8c7c1805e03a6a8d9e2c73958778',
+        'a109a1027fc787a346ea5a55e2b51a94c43f14f805a3ec59fbfa684b53c95b58',
     ],
 });
 

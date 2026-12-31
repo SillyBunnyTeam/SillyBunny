@@ -537,7 +537,7 @@ export const REVISED_THEMES = Object.freeze({
             bot_mes_blur_tint_color: 'rgba(248, 252, 248, 0.93)',
         },
         oldCss: '184bdae79196c0',
-        newCss: '70027991e607d',
+        newCss: '1f1e4c75fbc30e',
     },
     Lavender: {
         old: {
@@ -1387,7 +1387,7 @@ export const REVISED_THEMES = Object.freeze({
             bot_mes_blur_tint_color: 'rgba(13, 33, 17, 0.68)',
         },
         oldCss: '14c758762c3550',
-        newCss: '127ef4caaf85a7',
+        newCss: '61b3d39174d4f',
     },
     'Verdant Light': {
         old: {
@@ -1412,6 +1412,6 @@ export const REVISED_THEMES = Object.freeze({
             bot_mes_blur_tint_color: 'rgba(242, 252, 245, 0.96)',
         },
         oldCss: '6b10bb5a09748',
-        newCss: '4c16f5bd4c4fa',
+        newCss: '1bc0b704a11ca0',
     },
 });
