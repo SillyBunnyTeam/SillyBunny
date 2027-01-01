@@ -313,7 +313,7 @@ async function onNarrateOneMessage() {
     }
 
     const started = await narrateTtsMessage(message, { messageId: Number(id), manual: true, force: true });
-    if (!started) return;
+    if (!started || !isTtsProcessing()) return; // SillyBunny: a message with nothing to read is over by now.
 
     activeNarrateButton = $(this);
     activeNarrateButton.removeClass('fa-bullhorn').addClass('fa-stop');
@@ -674,7 +674,7 @@ const audioJobQueue = [];
  */
 let currentAudioJob;
 let audioPaused = false;
-let narrationHasCard = false; // SillyBunny: see syncNarrationWork().
+let narrationWork = null; // SillyBunny: see syncNarrationWork().
 let audioQueueProcessorReady = true;
 
 /**
@@ -717,8 +717,17 @@ async function playAudioData(audioJob) {
         console.debug('Starting TTS playback');
         audioElement.playbackRate = extension_settings.tts.playback_rate;
         if (audioPaused) return; // SillyBunny: Pause was pressed while the sound was loading.
-        void audioElement.play();
+        startSound(audioJob); // SillyBunny: a refused start ends the sound.
     }, { once: true });
+}
+
+// SillyBunny: a sound that the browser refuses to start has no end, as one that it cannot play. A pause or another sound also ends the
+// wait for the start, with an AbortError, and the sound goes on later.
+function startSound(audioJob) {
+    audioElement.play()?.catch((error) => {
+        console.warn('TTS could not start a sound:', error);
+        if (error?.name !== 'AbortError') completeCurrentAudioJob(audioJob);
+    });
 }
 
 globalThis.tts_preview = function (id) {
@@ -776,12 +785,12 @@ function updateUiAudioPlayState() {
 // SillyBunny: a narration is running work in the notification centre, with the controls of the player. The voices of the system do not go
 // through the player, so they can only be stopped.
 function syncNarrationWork() {
-    // A pause also holds what waits, and only this card can end it.
-    const waiting = audioPaused ? audioJobQueue[0] ?? ttsJobQueue[0] : null;
+    // A pause also holds what waits, and only this card can end it. Between two voices what waits keeps the card, unless TTS was switched off.
+    const waiting = audioPaused || (narrationWork && extension_settings.tts.enabled) ? audioJobQueue[0] ?? ttsJobQueue[0] : null;
     const name = currentAudioJob?.char ?? currentTtsJob?.name ?? waiting?.char ?? waiting?.name;
-    if (!name && !narrationHasCard) return;
-    narrationHasCard = Boolean(name);
-    const work = name ? {
+    if (!name) resetNarrateButtonIcon();
+    if (!name && !narrationWork) return;
+    narrationWork = name ? {
         title: name,
         text: [currentAudioJob, currentTtsJob, waiting].map(job => job?.text ?? job?.paragraphText ?? job?.mes).find(Boolean) ?? '',
         controls: [
@@ -789,14 +798,14 @@ function syncNarrationWork() {
             { id: 'stop', name: t`Stop`, run: () => { resetTtsPlayback(); updateUiAudioPlayState(); } },
         ],
     } : null;
-    void import('../../sillybunny-running-work.js').then(({ syncNarration }) => syncNarration(work)).catch(error => console.warn('Running work did not load:', error));
+    void import('../../sillybunny-running-work.js').then(({ syncNarration }) => syncNarration(narrationWork)).catch(error => console.warn('Running work did not load:', error));
 }
 
 // SillyBunny: see syncNarrationWork().
 function toggleNarration() {
     audioPaused = !audioPaused;
     if (audioPaused) audioElement.pause();
-    else if (currentAudioJob) void audioElement.play().catch(error => console.warn('The narration could not go on:', error));
+    else if (currentAudioJob) startSound(currentAudioJob);
     updateUiAudioPlayState();
     void wrapper.update(); // What the pause held.
 }
@@ -840,6 +849,7 @@ function completeCurrentAudioJob(audioJob = currentAudioJob) {
         resetNarrateButtonIcon();
         audioPaused = false; // SillyBunny: a pause ends with the narration that it held.
     }
+    updateUiAudioPlayState(); // SillyBunny: the worker can be busy with the next voice.
     // updateUiPlayState();
     void processAudioJobQueue();
     void wrapper.update();
@@ -988,6 +998,7 @@ async function tts(text, voiceId, char, voiceMapKey = null) {
     } catch (error) {
         terminalStatus = controller.signal.aborted || !isCurrent() || error?.name === 'AbortError' ? 'cancelled' : 'error';
         if (terminalStatus === 'error') throw error;
+        if (isCurrent()) completeTtsJob(); // SillyBunny: the provider gave up by itself, and nothing else ends the job.
     } finally {
         if (ttsGenerationAbortController === controller) ttsGenerationAbortController = null;
         // Every started job ends with exactly one terminal event.
@@ -1152,6 +1163,7 @@ async function processTtsQueue() {
                 throw `${char} not in voicemap. Configure character in extension settings voice map`;
             }
 
+            updateUiAudioPlayState(); // SillyBunny: the worker waits for the voice, which can take long to make.
             const voice = await ttsProvider.getVoice(voiceMapEntry);
             const voiceId = voice.voice_id;
             if (voiceId == null) {

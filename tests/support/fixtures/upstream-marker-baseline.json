@@ -899,12 +899,10 @@
             "35196b64df6d": ".translation_settings .inline-drawer-content {"
         },
         "public/scripts/extensions/tts/index.js": {
-            "c879ec3479df": "const started = await narrateTtsMessage(message, { messageId: Number(i",
             "346623d97216": "const voiceMapEntry = resolveSpeakerVoiceMapEntry(name);",
             "d0bbd41e770b": "const clone = safeClone(message);",
             "ebdf02152c87": "syncTtsWorkerTimer();",
             "68be0ae7e53d": "async function addAudioJob(response, char, epoch = ttsPlaybackEpoch) {",
-            "aafd5195a151": "scheduleTtsQueueWakeup();",
             "c394aa7337b4": "scheduleTtsQueueWakeup();",
             "f3533486be53": "syncTtsWorkerTimer();",
             "25719ce0703b": "const message = safeClone(context.chat[messageId]);",

@@ -3649,19 +3649,19 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
-### `public/scripts/extensions/tts/index.js` - a narration as running work
+### `public/scripts/extensions/tts/index.js` and `public/scripts/extensions/tts/system.js` - a narration as running work
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/tts/index.js` [`syncNarrationWork()`, `toggleNarration()`; the calls in `updateUiAudioPlayState()`, `resetTtsPlayback()` and `moduleWorker()`; `playAudioData()`; `completeCurrentAudioJob()`; `text` of an audio job; `paragraphText` of a segment job in `processTtsQueue()`] |
+| File | `public/scripts/extensions/tts/index.js` [`syncNarrationWork()`, `toggleNarration()`; the calls in `updateUiAudioPlayState()`, `resetTtsPlayback()`, `moduleWorker()` and `processTtsQueue()`; `playAudioData()`; `startSound()`; `completeCurrentAudioJob()`; `onNarrateOneMessage()`; the cancelled end of `tts()`; `text` of an audio job; `paragraphText` of a segment job in `processTtsQueue()`]; `public/scripts/extensions/tts/system.js` [`utterance.onerror`] |
 | Area | What a narration shows while it plays. |
-| Divergence reason | A narration goes on behind any page and can only be stopped from the wand menu. The notification centre shows who speaks, with Pause and Stop. A sound that cannot be played never ended, which held the queue and the card. |
+| Divergence reason | A narration goes on behind any page and can only be stopped from the wand menu. The notification centre shows who speaks, with Pause and Stop. A sound that cannot be played or that the browser refuses never ended, which held the queue and the card. |
 | Target seam | `syncNarration()` in `public/scripts/sillybunny-running-work.js`, loaded with the first narration. |
-| Adapter shape | One function reads the state of the player and describes it. `audioPaused`, which SillyTavern reads and never sets, holds the pause, also of a sound that still loads, and ends with the last job. The `onerror` of the player ends the job as `ended` does. |
-| Protecting tests | `tests/unit/conversation/tts-conversation-integration.test.js` (`a narration is running work…`, `the row of a narration`). |
-| Validation | 2026-12-30: root and tests lint; unit suite; a fake voice in Chromium. No narration with a real voice. |
-| Rollback path | Remove the two functions, their calls, `narrationHasCard`, `text`, the segment's `paragraphText`, `onerror` and the marked `audioPaused` lines. |
-| Last reviewed | 2026-12-30, notification centre, phase 4. |
+| Adapter shape | One function reads the state of the player and describes it. `audioPaused`, which SillyTavern reads and never sets, holds the pause, also of a sound that still loads, and ends with the last job. The `onerror` of the player and a refused `play()` end the job as `ended` does. The queue describes the state before it waits for a voice, and no narration means no Stop sign on a message. |
+| Protecting tests | `tests/unit/conversation/tts-conversation-integration.test.js` (`a narration is running work…`, `the row of a narration`); `tests/e2e/extensions/extension-work.e2e.js` (`a narration`). |
+| Validation | 2027-01-01: root and tests lint; unit suite; `tests/e2e/extensions/extension-work.e2e.js` with a fake voice. No narration with a real voice. |
+| Rollback path | Remove the three functions, their calls, `narrationWork`, `text`, the segment's `paragraphText`, `onerror` and the marked `audioPaused` lines. |
+| Last reviewed | 2027-01-01, notification centre, phase 10. |
 | Owner | The toast and notification forms work. |
 
 ### `public/scripts/extensions/tts/index.js` - the `tts` body class on load

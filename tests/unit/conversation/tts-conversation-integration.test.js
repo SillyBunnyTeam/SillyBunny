@@ -896,7 +896,7 @@ describe('TTS Conversation integration', () => {
 
     describe('the row of a narration', () => {
         /** A narration of three paragraphs, whose sounds end, fail and load when the test says so. */
-        async function narrate(mes = 'One\nTwo\nThree', settings = {}) {
+        async function narrate(mes = 'One\nTwo\nThree', settings = {}, { generate = async text => `/${text}.wav`, press: isPressed = false } = {}) {
             const voices = [{ name: 'Voice', voice_id: 'voice', lang: 'en-US' }];
             class Provider {
                 settings = {};
@@ -906,7 +906,7 @@ describe('TTS Conversation integration', () => {
                 async fetchTtsVoiceObjects() { return voices; }
                 async getVoice() { return voices[0]; }
                 async processText(text) { return text; }
-                async generateTts(text) { return `/${text}.wav`; }
+                async generateTts(text) { return generate(text); }
             }
             activeHarness = await loadTtsModule({
                 chatId: 'chat', name1: 'User', name2: 'Mona', characters: [{ name: 'Mona' }],
@@ -915,6 +915,8 @@ describe('TTS Conversation integration', () => {
             });
             const { ttsModule, syncWork, eventSource, event_types } = activeHarness;
             ttsModule.registerTtsProvider('CardTest', Provider);
+            // The page is the same for every test, and so are the listeners of the modules before this one.
+            $(document).off('click', '.mes_narrate');
             await ttsModule.init();
             await jest.advanceTimersByTimeAsync(100);
             const player = document.getElementById('tts_audio');
@@ -923,10 +925,13 @@ describe('TTS Conversation integration', () => {
                 const work = syncWork.mock.lastCall?.[1];
                 return work ? work.controls.map(({ name }) => name).join(' ') : null;
             };
-            await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, 0);
+            const $sign = $('<div class="mes_narrate fa-bullhorn">').appendTo($('<div class="mes" mesid="0">').appendTo(document.body));
+            if (isPressed) $sign.trigger('click');
+            else await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, 0);
             await pass();
             return {
                 player,
+                isReading: () => $sign.hasClass('fa-stop'),
                 row,
                 text: () => syncWork.mock.lastCall?.[1]?.text ?? null,
                 pass,
@@ -1013,6 +1018,47 @@ describe('TTS Conversation integration', () => {
             expect([sound(), row()]).toEqual(['/One.wav', 'Play Stop']);
             await press('Play');
             expect([sound(), row()]).toEqual(['/Two.wav', 'Pause Stop']);
+        });
+
+        test.each([
+            ['a message that is only a picture', '![A lake](lake.png)', {}],
+            ['a voice that is disabled', 'Hello', { CardTest: { voiceMap: { Mona: 'disabled' } } }],
+        ])('ends at once for %s, and so does the Stop sign of the message', async (name, mes, settings) => {
+            const { isReading, row } = await narrate(mes, { narrate_by_paragraphs: false, ...settings }, { press: true });
+            expect([row(), isReading()]).toEqual([null, false]);
+        });
+
+        test('is there while the voice is made, with a Stop, and goes when that fails', async () => {
+            jest.spyOn(console, 'error').mockImplementation(() => {});
+            let fail;
+            const { isReading, pass, row } = await narrate('One', {}, { press: true, generate: () => new Promise((resolve, reject) => { fail = reject; }) });
+            expect([row(), isReading()]).toEqual(['Stop', true]);
+            fail(new Error('No voice'));
+            await pass();
+            expect([row(), isReading()]).toEqual([null, false]);
+        });
+
+        test('goes on with the next paragraph when a voice fails, or its provider gives up by itself', async () => {
+            jest.spyOn(console, 'error').mockImplementation(() => {});
+            const failures = { One: new Error('No voice'), Two: new DOMException('Timed out', 'AbortError') };
+            const { pass, sound } = await narrate('One\nTwo\nThree', {}, { generate: async (text) => { if (failures[text]) throw failures[text]; return `/${text}.wav`; } });
+            await pass();
+            await pass();
+            expect(sound()).toBe('/Three.wav');
+        });
+
+        test('goes on when the browser refuses to start a sound, and keeps one that a pause held back', async () => {
+            const { fire, player, press, row, sound } = await narrate('One\nTwo', {}, { press: true });
+            player.play.mockRejectedValueOnce(new DOMException('Paused', 'AbortError'));
+            await fire('canplay');
+            expect(sound()).toBe('/One.wav');
+            await press('Pause');
+            player.play.mockRejectedValueOnce(new DOMException('No gesture', 'NotAllowedError'));
+            await press('Play');
+            expect([sound(), row()]).toEqual(['/Two.wav', 'Pause Stop']);
+            player.play.mockRejectedValueOnce(new DOMException('No gesture', 'NotAllowedError'));
+            await fire('canplay');
+            expect(row()).toBeNull();
         });
 
         test('leaves no pause behind for the next narration', async () => {

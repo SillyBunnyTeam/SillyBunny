@@ -283,7 +283,7 @@ class SystemTtsProvider {
             utterance.rate = this.settings.rate || 1;
             utterance.pitch = this.settings.pitch || 1;
             utterance.onend = () => resolve(silence);
-            utterance.onerror = () => reject();
+            utterance.onerror = ({ error }) => reject(new Error(`System TTS failed: ${error}`)); // SillyBunny: the queue reads the reason.
             speechUtteranceChunker(utterance, {
                 chunkLength: 200,
             }, function () {
