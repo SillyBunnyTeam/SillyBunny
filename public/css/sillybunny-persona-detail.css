@@ -129,22 +129,6 @@
     background: transparent;
 }
 
-.sb-dialog.sb-persona-properties-dialog .sb-dialog__body {
-    padding: 0;
-}
-
-.sb-dialog.sb-persona-properties-dialog .sb-persona-properties {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 0 12px;
-    border: 0;
-}
-
-.sb-dialog.sb-persona-properties-dialog .sb-persona-property {
-    min-height: 44px;
-    justify-content: space-between;
-}
-
 .sb-persona-property-popover {
     color: var(--sb-shell-text);
     font-family: inherit;
