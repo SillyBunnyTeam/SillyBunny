@@ -1,4 +1,4 @@
-import { isIpInPatterns } from './express-common.js';
+import { isIpInPatterns } from './ip-patterns.js';
 
 const LOOPBACK_PATTERNS = Object.freeze(['127.0.0.0/8', '::1']);
 

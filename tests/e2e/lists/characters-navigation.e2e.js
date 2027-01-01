@@ -100,13 +100,10 @@ async function flushLiveGroupMetadata(page) {
     expect(persistenceRequests.get(page).length).toBeGreaterThan(0);
 }
 
-async function openCreateGroup(page, mobile) {
+async function openCreateGroup(page) {
     await bootApp(page, { writes: 'stubbed', settings: withoutWorldImportPrompt });
     await page.addStyleTag({ content: `${TOAST_CONTAINERS} { display: none !important; }` });
     await page.locator('#sb-character-toggle').click();
-    if (mobile) {
-        await page.getByRole('button', { name: 'Back to Settings Navigation', exact: true }).click();
-    }
     await page.getByRole('complementary', { name: 'Settings navigation' }).getByRole('tab', { name: 'Groups' }).click();
     await expect(page.locator('.sb-character-list')).toHaveAttribute('data-view', 'groups');
     await expect(page.locator('.sb-character-list .sb-list-header__title')).toHaveText('Groups');
@@ -115,7 +112,7 @@ async function openCreateGroup(page, mobile) {
 }
 
 async function openFixtureGroup(page, mobile) {
-    await openCreateGroup(page, mobile);
+    await openCreateGroup(page);
     const fixture = await page.evaluate(async () => {
         const app = await import('/script.js');
         const groupChats = await import('/scripts/group-chats.js');
@@ -202,7 +199,7 @@ async function prepareMemberScroll(page, row) {
 }
 
 async function openSettingsNavigation(page, mobile) {
-    if (mobile) await page.getByRole('button', { name: 'Back to Settings Navigation', exact: true }).click();
+    if (mobile) await page.getByRole('button', { name: 'Back to Characters', exact: true }).click();
 }
 
 async function readChatState(page) {
@@ -227,7 +224,7 @@ async function expectCharacterEditor(page, avatar) {
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     test(`create member navigation saves first and Back returns to the new group at ${viewport.width}px`, async ({ page }) => {
         await page.setViewportSize(viewport);
-        await openCreateGroup(page, viewport.width <= 768);
+        await openCreateGroup(page);
         const members = await stubCreatedGroup(page);
         await page.locator('#rm_group_chat_name').fill('qa-created-navigation-group');
         await addCandidate(page, members[0]);

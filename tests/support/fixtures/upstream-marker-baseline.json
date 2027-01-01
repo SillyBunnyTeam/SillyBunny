@@ -2010,7 +2010,6 @@
         "src/server-main.js": {
             "8e2dff24d436": "import './server-log-buffer.js';",
             "f4e98c0c0a22": "import { APP_NAME, isBunRuntime } from './runtime.js';",
-            "108ad4ae2fb6": "applyCsrfTokenHeaders(res);",
             "4b1395a056ae": "console.log(`${APP_NAME} v${version.pkgVersion}`);",
             "248dd24cd294": "initRequestProxy({",
             "b4e243cec20f": "const skipBrowserAutoLaunch = process.env.SILLYBUNNY_SKIP_BROWSER_AUTO",

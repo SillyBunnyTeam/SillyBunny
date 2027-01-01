@@ -77,6 +77,28 @@ inEngines(() => {
                 await expect(page.locator('#sb-settings-page')).toBeHidden();
             });
 
+            test('Close is a filled circle on the page and on the list of pages', async ({ page }) => {
+                await bootApp(page, { writes: 'stubbed' });
+                await openPage(page, 'left:connections');
+                const expectCircle = async selector => {
+                    const close = page.locator(selector);
+                    await expect(close).toBeInViewport({ ratio: 1 });
+                    const { width, height, radius, fill } = await close.evaluate(element => {
+                        const { width, height } = element.getBoundingClientRect();
+                        const style = getComputedStyle(element);
+                        return { width, height, radius: parseFloat(style.borderTopLeftRadius), fill: style.backgroundColor };
+                    });
+                    expect(width).toBeCloseTo(height, 0);
+                    expect(radius).toBeGreaterThanOrEqual(width / 2);
+                    expect(fill).not.toBe('rgba(0, 0, 0, 0)');
+                };
+                await expectCircle('#sb-settings-close');
+                if (viewport.width <= 768) {
+                    await showSettingsSidebar(page);
+                    await expectCircle('#sb-settings-sidebar-close');
+                }
+            });
+
             test('the search entry of the sidebar draws one focus ring, round the entry and none on its input', async ({ page }) => {
                 await bootApp(page, { writes: 'stubbed' });
                 await openPage(page, 'right:interface');

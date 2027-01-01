@@ -25,7 +25,8 @@ function makeTempDir(prefix = 'sb-perf-pr5-') {
 }
 
 beforeAll(async () => {
-    ({ compileIpPatterns, getForwardedIps, getTrustedProxies, isIpInPatterns } = await import('../../../src/express-common.js'));
+    ({ getForwardedIps, getTrustedProxies } = await import('../../../src/express-common.js'));
+    ({ compileIpPatterns, isIpInPatterns } = await import('../../../src/ip-patterns.js'));
     ({ default: getWhitelistMiddleware } = await import('../../../src/middleware/whitelist.js'));
 });
 

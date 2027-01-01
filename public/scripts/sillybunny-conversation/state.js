@@ -42,6 +42,13 @@ export const activeConversationGenerationOperations = new Set();
 export const activeConversationReplyOperations = new Set();
 export const regenerationBusyKeys = new Set();
 
+/** The same event that the Conversation workspace listens to for every other way out of it. */
+export function closeConversationWorkspace() {
+    if (conversationState.conversationWorkspaceOpen) {
+        window.dispatchEvent(new CustomEvent('sb:close-conversation-workspace'));
+    }
+}
+
 function syncConversationBusyState() {
     conversationState.conversationReplyBusy = activeConversationReplyOperations.size > 0;
     conversationState.generationActive = conversationState.externalGenerationActive || activeConversationGenerationOperations.size > 0;
