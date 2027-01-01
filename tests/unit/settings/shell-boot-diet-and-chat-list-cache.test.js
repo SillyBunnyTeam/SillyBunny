@@ -321,7 +321,7 @@ describe('open Recent Chats sidebar and the chat-list cache', () => {
             'getSearchTerms',
             'scheduleChatSearchHighlight',
             'openChatById',
-            'chatActionsSearchController',
+            'chatActionsSearchLoader',
             [
                 tabsSource.match(/const SB_CHAT_FILES_FOCUS_STALE_MS[\s\S]*?const sbChatFilesCache = \{[\s\S]*?\};/)[0],
                 extractFunctionSource(tabsSource, 'fetchCharacterChatFiles'),
@@ -358,7 +358,7 @@ describe('open Recent Chats sidebar and the chat-list cache', () => {
             () => [],
             () => {},
             () => {},
-            { renderChatFiles },
+            { current: { renderChatFiles } },
         );
 
         return {
