@@ -12,7 +12,7 @@ async function loadTranslate(autoMode) {
         html: '<textarea id="send_textarea"></textarea><div id="translate_wand_container"></div><div id="chat"></div>',
         settings: { translate: { provider: 'google', target_language: 'de', internal_language: 'en', auto_mode: autoMode } },
         context: { chat, saveChat: jest.fn(async () => {}) },
-        script: { reloadCurrentChat: jest.fn(), updateMessageBlock: jest.fn(), updateMessageTokenAccounting: jest.fn() },
+        script: { reloadCurrentChat: jest.fn(), saveChatDebounced: jest.fn(), updateMessageBlock: jest.fn(), updateMessageTokenAccounting: jest.fn() },
         extensions: { renderExtensionTemplateAsync: async (_extension, name) => (name === 'buttons' ? '<div id="translate_chat"></div><div id="translate_input_message"></div>' : '') },
         modules: {
             'scripts/popup.js': { POPUP_TYPE: {}, callGenericPopup: jest.fn() },

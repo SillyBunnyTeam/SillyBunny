@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { inEngines } from '../../support/engines.js';
 import { toastWithText } from '../../support/helpers/toasts.js';
-import { bootTwoChats, createGate, FIRST } from '../../support/helpers/two-chats.js';
+import { bootTwoChats, createGate, FIRST, openChatOf, SECOND } from '../../support/helpers/two-chats.js';
 
 const VIEWPORTS = [
     { name: 'desktop', viewport: { width: 1440, height: 900 } },
@@ -78,5 +78,35 @@ inEngines(() => {
         });
         expect(sent).toBe('Mein Text');
         expect(app.savedChatOf(FIRST).at(-1).mes).toBe('Mein Text');
+    });
+
+    test('Translate Chat stops when another chat is opened, and keeps what it has done', async ({ page }) => {
+        const second = createGate();
+        await page.route('**/api/translate/google', async (route) => {
+            const { text } = route.request().postDataJSON();
+            if (text === 'Two') await second.wait;
+            await route.fulfill({ body: `DE ${text}` });
+        });
+        const app = await bootTwoChats(page, {
+            first: [{ mes: 'One' }, { mes: 'Two' }, { mes: 'Three' }],
+            second: [{ mes: 'Other one' }, { mes: 'Other two' }, { mes: 'Other three' }],
+            settings: translateSettings('none'),
+        });
+        const waiting = page.waitForRequest(request => request.url().endsWith('/api/translate/google') && request.postDataJSON().text === 'Two');
+        const requested = [];
+        page.on('request', request => request.url().endsWith('/api/translate/google') && requested.push(request.postDataJSON().text));
+
+        await chooseFromWandMenu(page, '#translate_chat');
+        await waiting;
+        await openChatOf(page, SECOND);
+        second.open();
+
+        await expect(toastWithText(page, 'Chat translation stopped')).toHaveCount(1);
+        await expect(messageTexts(page)).toHaveText(['Other one', 'Other two', 'Other three']);
+        expect(requested).toEqual(['One', 'Two']);
+        expect(app.savedChatOf(SECOND).map(message => message.extra?.display_text)).toEqual([undefined, undefined, undefined]);
+
+        await openChatOf(page, FIRST);
+        await expect(messageTexts(page)).toHaveText(['DE One', 'Two', 'Three']);
     });
 });
