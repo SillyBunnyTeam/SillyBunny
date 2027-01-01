@@ -53,6 +53,7 @@ import {
     commitChatStaging,
     fetchChatRaw,
     fetchGroupChatRaw,
+    resolveReloadDuringReply,
     shouldAbortReloadForActiveGeneration,
     shouldDiscardReloadTarget,
 } from './scripts/chat-reload-guard.js';
@@ -3665,8 +3666,9 @@ function rememberQueuedChatIntegrity(integrityKey, integrity) {
  * Visually removes all chat message elements.
  * @param {object} [options] Options
  * @param {boolean} [options.clearData=false] Optionally clear the chat array's contents.
+ * @param {boolean} [options.keepsReply=false] The same chat is drawn again while its reply goes on.
  */
-export async function clearChat({ clearData = false } = {}) {
+export async function clearChat({ clearData = false, keepsReply = false } = {}) {
     chatRenderVersion++;
     if (clearData) {
         chat.length = 0;
@@ -3674,15 +3676,18 @@ export async function clearChat({ clearData = false } = {}) {
         chatLoadCount++;
         isChatLoading = true;
     }
-    cancelDebouncedChatSave();
-    cancelDebouncedMetadataSave();
+    // SillyBunny: a reply that goes on still needs the prompts that listeners have set for it, and a save that waits is still right.
+    if (!keepsReply) {
+        cancelDebouncedChatSave();
+        cancelDebouncedMetadataSave();
+        extension_prompts = {};
+    }
     closeMessageEditor();
     // SillyBunny: a cleared chat ends the load lock, so the old load's settle pins stop until the next load starts its own lock.
     chatScroll.clearLoadLock();
     disposeChatMessageResizeObserver();
     // SillyBunny: the reader state of the old chat ends with it.
     chatScroll.chatCleared();
-    extension_prompts = {};
     if (is_delete_mode) {
         $('#dialogue_del_mes_cancel').trigger('click');
         // SillyBunny: clear the flag even when selection mode had not mounted its cancel button yet.
@@ -3827,6 +3832,26 @@ export async function deleteMessage(id, swipeDeletionIndex = undefined, askConfi
 export const reloadChatMutex = new SimpleMutex(reloadCurrentChatUnsafe);
 export const reloadCurrentChat = reloadChatMutex.update.bind(reloadChatMutex);
 
+/** SillyBunny: the chat generation whose reply goes on after the reload that is being announced. */
+let keptReplyGeneration = null;
+
+/**
+ * SillyBunny: a reload announces `CHAT_CHANGED` also when a reply goes on after it. A listener that ends work for a reply when the chat
+ * changes asks this first.
+ * @returns {boolean} Whether the chat is the one from before, with the same message objects and its reply under way
+ */
+export function isReplyKeptByReload() {
+    return keptReplyGeneration === chatGeneration;
+}
+
+/**
+ * SillyBunny: `isGenerating()` is false while a run starts, and again before its listeners and its save have ended.
+ * @returns {boolean} Whether a run has not ended
+ */
+export function isGenerationRunActive() {
+    return Boolean(activeGenerationRun);
+}
+
 /**
  * Reloads the current chat unsafely, without mutex protection.
  * Use `reloadCurrentChat` instead to ensure thread safety.
@@ -3842,19 +3867,38 @@ export async function reloadCurrentChatUnsafe() {
     }
 
     const targetChatId = getCurrentChatId();
+    // SillyBunny: what a run waits for can be what asks for this reload, so only a run that writes a reply is stopped.
+    const run = activeGenerationRun;
+    const targetGeneration = chatGeneration;
+    const effect = resolveReloadDuringReply({
+        run,
+        chatGeneration,
+        isSendPressed: is_send_press,
+        isGroupGenerating: is_group_generating,
+    });
+    const drawing = drawCurrentChatAgain(targetChatId, effect);
+    if (effect.keepsReply && run) run.redraw = drawing.catch(() => {});
+    if (!await drawing) return;
+
+    keptReplyGeneration = effect.keepsReply ? targetGeneration : null;
+    await eventSource.emit(event_types.CHAT_CHANGED, targetChatId);
+    keptReplyGeneration = null;
+    refreshSwipeButtons();
+}
+
+/**
+ * SillyBunny: the part of a reload before `CHAT_CHANGED`.
+ * @param {string|undefined} targetChatId The open chat.
+ * @param {ReturnType<typeof resolveReloadDuringReply>} effect What the reload does with the reply that is under way.
+ * @returns {Promise<true|undefined>} `true` when the chat was drawn again
+ */
+async function drawCurrentChatAgain(targetChatId, { stopsReply, keepsReply }) {
     const targetChid = this_chid;
     const targetGroup = selected_group;
     // SillyBunny: a group names its target by the group id; this_chid follows the member that speaks, and a stopped group turn clears it.
     const isReloadCharacterChanged = () => !targetGroup && this_chid !== targetChid;
-    // SillyBunny: a run that only waits for a typed command writes no reply, and that command can be what asks for this reload.
-    const hasReplyRun = () => Boolean(activeGenerationRun && !activeGenerationRun.awaitsCommand);
     // SillyBunny: cooperative bounded abort barrier if generation/streaming is active
-    const hadActiveGeneration = shouldAbortReloadForActiveGeneration({
-        isSendPressed: is_send_press,
-        hasActiveGenerationRun: hasReplyRun(),
-    });
-
-    if (hadActiveGeneration) {
+    if (stopsReply) {
         try {
             stopGeneration();
 
@@ -3862,7 +3906,7 @@ export async function reloadCurrentChatUnsafe() {
             while (
                 shouldAbortReloadForActiveGeneration({
                     isSendPressed: is_send_press,
-                    hasActiveGenerationRun: hasReplyRun(),
+                    hasActiveGenerationRun: Boolean(activeGenerationRun),
                 }) &&
                 Date.now() < abortDeadline
             ) {
@@ -3872,7 +3916,7 @@ export async function reloadCurrentChatUnsafe() {
             if (
                 shouldAbortReloadForActiveGeneration({
                     isSendPressed: is_send_press,
-                    hasActiveGenerationRun: hasReplyRun(),
+                    hasActiveGenerationRun: Boolean(activeGenerationRun),
                 })
             ) {
                 toastr.warning(
@@ -3920,12 +3964,10 @@ export async function reloadCurrentChatUnsafe() {
 
     // SillyBunny: a temporary chat has no file to read again, so a reload only redraws the messages in memory.
     if (isTemporaryChat()) {
-        await clearChat({ clearData: false });
+        await clearChat({ clearData: false, keepsReply });
         chat.forEach(ensureMessageMediaIsArray);
         await printMessages();
-        await eventSource.emit(event_types.CHAT_CHANGED, targetChatId);
-        refreshSwipeButtons();
-        return;
+        return true;
     }
 
     // SillyBunny: flush pending user edits before re-reading from disk (fail-closed)
@@ -3964,8 +4006,9 @@ export async function reloadCurrentChatUnsafe() {
     let staging = null;
 
     try {
-        if (!targetGroup && targetChid === undefined) {
-            // SillyBunny: a chat without a character has no file, so the reload draws the messages in memory.
+        if (keepsReply || (!targetGroup && targetChid === undefined)) {
+            // SillyBunny: a chat without a character has no file. While a reply goes on, the file does not have the reply that was just
+            // written, the new swipe that is open or the removal of the reply that is regenerated, and the run works on these objects.
             staging = { messages: [...chat], metadata: { ...chat_metadata } };
         } else if (targetGroup) {
             staging = await fetchGroupChatRaw({
@@ -4054,14 +4097,12 @@ export async function reloadCurrentChatUnsafe() {
         setCharacterName(characters[targetChid].name);
     }
 
-    await clearChat({ clearData: false });
+    await clearChat({ clearData: false, keepsReply });
     chat.forEach(ensureMessageMediaIsArray);
 
     await loadItemizedPrompts(getCurrentChatId());
     await printMessages();
-
-    await eventSource.emit(event_types.CHAT_CHANGED, targetChatId);
-    refreshSwipeButtons();
+    return true;
 }
 
 /**
@@ -6923,6 +6964,12 @@ class StreamingProcessor {
                 && chat[messageId] === this.message && (this.swipeId === undefined || this.message.swipe_id === this.swipeId)));
     }
 
+    // SillyBunny: a listener can insert or delete messages before the reply, which then has another number.
+    #followMessage() {
+        if (chat.includes(this.message)) this.messageId = chat.indexOf(this.message);
+        return this.messageId;
+    }
+
     #applyPendingReasoning() {
         if (typeof this.pendingReasoning === 'string') {
             this.reasoningHandler.updateReasoning(this.messageId, this.pendingReasoning);
@@ -7341,8 +7388,10 @@ class StreamingProcessor {
 
         if (this.type !== 'impersonate') {
             await eventSource.emit(event_types.MESSAGE_RECEIVED, this.messageId, this.type);
+            messageId = this.#followMessage();
             if (!this.#isCurrent(messageId)) return;
             await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, this.messageId, this.type);
+            messageId = this.#followMessage();
         } else {
             await eventSource.emit(event_types.IMPERSONATE_READY, text);
         }
@@ -7353,6 +7402,7 @@ class StreamingProcessor {
 
     async onFinishStreaming(messageId, text) {
         await this.finalizeIntermediaryMessage(messageId, text, { unlockUI: true });
+        messageId = this.messageId;
         if (!this.#isCurrent(messageId)) return;
 
         const isAborted = this.abortController.signal.aborted;
@@ -8124,6 +8174,9 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         isGroupDispatch: Boolean(selected_group && !is_group_generating),
         terminal: false,
         awaitsCommand: false,
+        writesReply: false,
+        redraw: null,
+        chatGeneration: originChatGeneration,
     } : null;
     if (run) {
         activeGenerationRun = run;
@@ -8321,6 +8374,12 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         ?? (type === 'continue' || type === 'swipe' || type === 'regenerate' ? lastMessage : null);
         await eventSource.emit(event_types.GENERATION_AFTER_COMMANDS, type, { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage, cacheScope: resolvedCacheScope, preserveLastMessage, companionHistoryTarget: companionFeedbackTarget, isAuxiliaryGeneration, ...requestControls }, dryRun);
         if (!isCurrent()) return;
+
+        // SillyBunny: a listener can delete the message that is swiped or continued. The reply must not go into the message before it.
+        if (!dryRun && ['swipe', 'continue'].includes(type) && lastMessage && !chat.includes(lastMessage)) {
+            unblockGeneration(type);
+            return;
+        }
 
         if (main_api == 'kobold' && kai_settings.streaming_kobold && !kai_flags.can_use_streaming) {
             toastr.error(t`Streaming is enabled, but the version of Kobold used does not support token streaming.`, undefined, { timeOut: 10000, preventDuplicates: true });
@@ -9534,6 +9593,12 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
      */
         async function finishGenerating() {
             if (!isCurrent()) return;
+            // SillyBunny: from the request to the last word of the reply, a chat reload stops this run. One that began before draws first.
+            const startWriting = async () => {
+                if (!run) return;
+                await run.redraw;
+                run.writesReply = true;
+            };
             if (power_user.console_log_prompts) {
                 console.log(typeof generate_data.prompt === 'string' ? generate_data.prompt : JSON.stringify(generate_data.prompt));
             }
@@ -9612,6 +9677,8 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                     if (!isImpersonate) {
                         registerGenerationCommitPlan(activeStreamingProcessor.requestAbortController.signal, createGenerationCommitPlan({ type, started: generation_started, replaces: replacedMessageIdentity }));
                     }
+                    await startWriting();
+                    if (!isCurrent()) return;
                     activeStreamingProcessor.generator = await sendStreamingRequest(type, generate_data, { jsonSchema, cacheScope: generate_data.cacheScope, signal, ...requestControls });
                     if (!isCurrent()) return;
 
@@ -9619,6 +9686,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                     let getMessage = shouldBufferOutput
                         ? await activeStreamingProcessor.generateBuffered()
                         : await activeStreamingProcessor.generate();
+                    if (run) run.writesReply = false; // SillyBunny: a listener of the finished reply can reload the chat.
                     if (!isCurrent()) return;
                     // SillyBunny: the server kept its own copy of this reply, so saving this one would overwrite a newer chat file.
                     if (await settleGenerationCommit(activeStreamingProcessor.requestAbortController.signal) === 'committed') {
@@ -9770,7 +9838,10 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 if (!isImpersonate && type !== 'quiet' && signal) {
                     registerGenerationCommitPlan(signal, createGenerationCommitPlan({ type, started: generation_started, replaces: replacedMessageIdentity }));
                 }
+                await startWriting();
+                if (!isCurrent()) return;
                 const result = await sendGenerationRequest(type, generate_data, { jsonSchema, cacheScope: generate_data.cacheScope, signal, ...requestControls });
+                if (run) run.writesReply = false; // SillyBunny: a listener of the finished reply can reload the chat.
                 // SillyBunny: the server kept its own copy of this reply; onSuccess() unblocks on no data instead of saving.
                 if (await settleGenerationCommit(signal) === 'committed') {
                     reloadServerCommittedReply();
@@ -9922,7 +9993,8 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
             if (canPerformToolCalls) {
                 const hasToolCalls = ToolManager.hasToolCalls(data);
                 const shouldDeleteMessage = type !== 'swipe' && ['', '...'].includes(getMessage) && !reasoning;
-                hasToolCalls && shouldDeleteMessage && await deleteLastMessage();
+                // SillyBunny: a listener can have deleted the empty reply, and the message before it must stay.
+                hasToolCalls && shouldDeleteMessage && chat.at(-1)?.mes === getMessage && await deleteLastMessage();
                 const invocationResult = await runTools(data, reasoning);
                 if (!isCurrent() && !invocationResult.isStopped) return;
                 const shouldStopGeneration = (!invocationResult.invocations.length && shouldDeleteMessage) || invocationResult.stealthCalls.length;
@@ -11383,9 +11455,13 @@ export async function saveReply({ type, getMessage, fromStreaming = false, title
         type = 'normal';
     }
     // SillyBunny: asynchronous attachment/token work must retain its message, not the new chat tail.
-    const replyIndex = ['swipe', 'append', 'continue', 'appendFinal'].includes(type) ? chat.length - 1 : chat.length;
+    let replyIndex = ['swipe', 'append', 'continue', 'appendFinal'].includes(type) ? chat.length - 1 : chat.length;
     let replyMessage = lastMessage;
-    const isReplyCurrent = () => isCurrent() && chat[replyIndex] === replyMessage;
+    // SillyBunny: a listener can insert or delete messages before the reply, which then has another number.
+    const isReplyCurrent = () => {
+        replyIndex = chat.indexOf(replyMessage);
+        return isCurrent() && replyIndex !== -1;
+    };
 
     if (chat.length && (!lastMessage.extra || typeof lastMessage.extra !== 'object')) {
         lastMessage.extra = {};
@@ -11426,7 +11502,7 @@ export async function saveReply({ type, getMessage, fromStreaming = false, title
             !fromStreaming && await eventSource.emit(event_types.MESSAGE_RECEIVED, chat_id, type);
             if (!isReplyCurrent()) return { type, getMessage };
             addOneMessage(replyMessage, { type: 'swipe' });
-            !fromStreaming && await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, chat_id, type);
+            !fromStreaming && await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, replyIndex, type); // SillyBunny: its number after the listeners above.
         } else {
             lastMessage.mes = getMessage;
         }
@@ -11452,7 +11528,7 @@ export async function saveReply({ type, getMessage, fromStreaming = false, title
         !fromStreaming && await eventSource.emit(event_types.MESSAGE_RECEIVED, chat_id, type);
         if (!isReplyCurrent()) return { type, getMessage };
         addOneMessage(replyMessage, { type: 'swipe' });
-        !fromStreaming && await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, chat_id, type);
+        !fromStreaming && await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, replyIndex, type); // SillyBunny: its number after the listeners above.
     } else if (type === 'appendFinal') {
         oldMessage = lastMessage.mes;
         console.debug('Trying to appendFinal.');
@@ -11478,7 +11554,7 @@ export async function saveReply({ type, getMessage, fromStreaming = false, title
         !fromStreaming && await eventSource.emit(event_types.MESSAGE_RECEIVED, chat_id, type);
         if (!isReplyCurrent()) return { type, getMessage };
         addOneMessage(replyMessage, { type: 'swipe' });
-        !fromStreaming && await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, chat_id, type);
+        !fromStreaming && await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, replyIndex, type); // SillyBunny: its number after the listeners above.
     } else {
         console.debug('entering chat update routine for non-swipe post');
         const newMessage = {};
@@ -11523,8 +11599,9 @@ export async function saveReply({ type, getMessage, fromStreaming = false, title
 
         !fromStreaming && await eventSource.emit(event_types.MESSAGE_RECEIVED, chat_id, type);
         if (!isReplyCurrent()) return { type, getMessage };
-        addOneMessage(replyMessage);
-        !fromStreaming && await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, chat_id, type);
+        // SillyBunny: a listener of MESSAGE_RECEIVED that reloads the chat has drawn the reply already.
+        if (!chatElement.children(`.mes[mesid="${replyIndex}"]`).length) addOneMessage(replyMessage);
+        !fromStreaming && await eventSource.emit(event_types.CHARACTER_MESSAGE_RENDERED, replyIndex, type); // SillyBunny: its number after the listeners above.
     }
 
     if (!isReplyCurrent()) return { type, getMessage };
@@ -17445,7 +17522,9 @@ export async function swipe(event, direction, { source, repeated, message = chat
         }
     }
 
-    const mesId = Number(forceMesId ?? event?.currentTarget?.closest('.mes')?.getAttribute('mesid') ?? messageIndex ?? chat.length - 1);
+    // SillyBunny: the message can get another number while its new swipe is written.
+    let mesId = Number(forceMesId ?? event?.currentTarget?.closest('.mes')?.getAttribute('mesid') ?? messageIndex ?? chat.length - 1);
+    const swipedMessage = chat[mesId];
 
     if ([SWIPE_SOURCE.DELETE, SWIPE_SOURCE.BACK, SWIPE_SOURCE.AUTO_SWIPE, SWIPE_SOURCE.SLASH_COMMAND, SWIPE_SOURCE.SWIPE_PICKER].includes(source)) {
         console.info(`The ${direction} swipe source on message #${mesId} is ${source}, Most checks have been bypassed. `);
@@ -17542,6 +17621,14 @@ export async function swipe(event, direction, { source, repeated, message = chat
             return;
         }
 
+        // SillyBunny: a listener of the reply can insert or delete messages, so the swiped message can have another number or be gone.
+        if (chat.includes(swipedMessage)) {
+            mesId = chat.indexOf(swipedMessage);
+        } else if (!chat[mesId]?.swipes) {
+            releaseSwipe();
+            return;
+        }
+
         //Clamp Id between swipes.
         let clampedId = clamp(chat[mesId].swipe_id, 0, Math.max(0, chat[mesId].swipes.length - 1));
 
@@ -17579,6 +17666,8 @@ export async function swipe(event, direction, { source, repeated, message = chat
                 //Update the chat.
                 await loadFromSwipeId(mesId, chat[mesId].swipe_id);
                 await redisplayChat({ startIndex: mesId });
+                // SillyBunny: a command that ran before the request can have saved the new swipe that has no text.
+                saveChatDebounced();
             } else {
                 await Popup.show.confirm(
                     t`ERROR: <code>syncSwipeToMes</code> has failed to revert the failed ${direction} swipe on message #${mesId}.`,

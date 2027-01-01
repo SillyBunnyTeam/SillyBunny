@@ -11,6 +11,7 @@ import {
     substituteParamsExtended,
     generateQuietPrompt,
     getCurrentChatId,
+    isReplyKeptByReload,
     itemizedPrompts,
     normalizeContentText,
     saveChatDebounced,
@@ -5333,6 +5334,11 @@ function onWorldInfoActivated(entries, generationContext) {
 }
 
 function onChatChangedToolSync() {
+    // A reload can also come from a listener that the reply waits for. Ending the agents of that reply would end the reply too.
+    if (isReplyKeptByReload()) {
+        return;
+    }
+
     pathfinderChatSyncRevision++;
     clearPendingPostProcessingForChatChange();
     resetAutoSummaryCount();

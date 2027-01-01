@@ -1,6 +1,6 @@
 # Generation events, response length and streaming
 
-**Read this when you change:** `public/scripts/chat-render-lifecycle/scroll-state.js`, `public/script.js` (`generateRaw()`, `generateRawData()`, `TempResponseLength`, `Generate`, `swipe()`, `sendTextareaMessage()`), `public/scripts/generation-response-length-overrides.js`, `public/scripts/extensions/in-chat-agents/agent-runner.js`, `public/scripts/PromptManager.js`, `public/scripts/sillybunny-conversation/response-length.js`, `public/scripts/sillybunny-conversation/generation.js`, `public/scripts/util/stream-fadein.js`, `public/scripts/group-chats.js`.
+**Read this when you change:** `public/scripts/chat-render-lifecycle/scroll-state.js`, `public/script.js` (`generateRaw()`, `generateRawData()`, `TempResponseLength`, `Generate`, `swipe()`, `sendTextareaMessage()`, `reloadCurrentChatUnsafe()`), `public/scripts/chat-reload-guard.js`, `public/scripts/generation-response-length-overrides.js`, `public/scripts/extensions/in-chat-agents/agent-runner.js`, `public/scripts/PromptManager.js`, `public/scripts/sillybunny-conversation/response-length.js`, `public/scripts/sillybunny-conversation/generation.js`, `public/scripts/util/stream-fadein.js`, `public/scripts/group-chats.js`.
 
 ## Listeners of `GENERATION_STARTED` and dry runs
 
@@ -38,11 +38,17 @@
 - **Why:** `isGenerating()` is `false` during interceptors, aborted generations emit no end event, and nested starts emit only one end event.
 - **Guard:** partial: `tests/unit/connections/connection-profile-kept-notices.test.js` covers the notice helper only; other callers can still read `isGenerating()` or add counters.
 
-## A typed command runs inside a send
+## A run waits for commands and listeners
 
-- **Rule:** `Generate()` registers `activeGenerationRun` before it runs a typed command. Code that a command can reach, and that waits for the active run to end, skips a run with `awaitsCommand`. Stop does not skip it.
-- **Why:** The command and the run wait for each other until a timeout, and the step of the command is dropped. A Stop that skips the run leaves the request of a typed `/gen` going.
-- **Guard:** partial: `tests/e2e/chat/typed-reload-commands.e2e.js` (the chat reload; e2e), `tests/unit/chat/reload-current-chat-data-preservation.test.js` (the reload and Stop). A new wait has no test.
+- **Rule:** `Generate()` waits for a typed command and for each listener of its events. Code that they can reach stops the run only while `writesReply` is true, as the chat reload does (`resolveReloadDuringReply()`), and never waits for the end of a run that waits. Stop ends every run.
+- **Why:** The two wait for each other until a timeout, and the reply or the step of the command is dropped.
+- **Guard:** partial: `tests/e2e/chat/quick-reply-reload.e2e.js`, `tests/e2e/chat/typed-reload-commands.e2e.js` (e2e), `tests/unit/chat/reload-current-chat-data-preservation.test.js` (the reload and Stop). A new wait has no test.
+
+## `CHAT_CHANGED` while a reply goes on
+
+- **Rule:** A `CHAT_CHANGED` listener that ends work for a reply, or clears what is set for its prompt, returns at once when `isReplyKeptByReload()` is true.
+- **Why:** A reload that a Quick Reply asks for announces the same chat with the same message objects. A listener that ends its work there ends the reply, or changes its prompt.
+- **Guard:** partial: `tests/unit/extensions/in-chat-agents-runner.test.js`, `tests/e2e/chat/quick-reply-reload.e2e.js` (the in-chat agents; e2e). A new listener has no test.
 
 ## Send shows before the run has ended
 

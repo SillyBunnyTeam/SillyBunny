@@ -15,6 +15,26 @@ export function shouldAbortReloadForActiveGeneration({ isSendPressed = false, ha
 }
 
 /**
+ * Decides what a chat reload does with the reply that is under way.
+ * @param {object} [options]
+ * @param {{ awaitsCommand: boolean, writesReply: boolean, chatGeneration: number }|null} [options.run] The generation that is under way.
+ * @param {number} [options.chatGeneration] The chat that is open now, as the run counts chats.
+ * @param {boolean} [options.isSendPressed=false]
+ * @param {boolean} [options.isGroupGenerating=false]
+ * @returns {{ stopsReply: boolean, keepsReply: boolean }} `stopsReply`: the reply is being written, so the reload stops and saves it
+ *   first. `keepsReply`: the reply goes on after the reload, which draws the messages in memory again. Neither: the reload reads the file.
+ */
+export function resolveReloadDuringReply({ run = null, chatGeneration, isSendPressed = false, isGroupGenerating = false } = {}) {
+    if (!run) {
+        // Between two members of a group round, nothing is being written.
+        return { stopsReply: isSendPressed && !isGroupGenerating, keepsReply: isGroupGenerating };
+    }
+    // A typed command runs before its run has changed the chat, and a run of a chat that was left changes nothing any more.
+    const keepsReply = !run.writesReply && !run.awaitsCommand && run.chatGeneration === chatGeneration;
+    return { stopsReply: run.writesReply, keepsReply };
+}
+
+/**
  * Determines whether chat navigation occurred during an asynchronous reload fetch.
  * @param {object} [options]
  * @param {string|null} options.initialChatId
