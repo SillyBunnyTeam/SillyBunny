@@ -98,6 +98,7 @@ await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({
 }));
 
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
+    getConversationKey: avatar => avatar,
     getActiveConversationChat: () => null,
     getConversationChats: () => [],
     getConversationGroupById: () => null,

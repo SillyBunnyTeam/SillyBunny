@@ -20,6 +20,7 @@ import {
     parseCommandArgs,
 } from './generation-utils.js';
 import { generationTargets } from './deletion-guards.js';
+import { withImageWork } from './character-work.js';
 import { buildCharacterImagePrompt, generateConversationImage, getCharacterForAvatar, getCharacterImageDetails } from './media.js';
 import { appendConversationMessage } from './message-writer.js';
 import { stripSpeakerPrefix } from './members.js';
@@ -733,56 +734,62 @@ export async function generateSelfieFromContext(context, settings, avatar = getC
 
     const character = getCharacterForAvatar(avatar);
     const charName = character?.name || 'Character';
-    const appearance = getCharacterImageDetails(avatar);
-    const metaPrompt = [
-        'You are an image prompt generator. Write a concise, detailed image generation prompt for a selfie photo.',
-        `Character name: ${charName}.`,
-        appearance ? `Appearance: ${appearance}` : '',
-        context ? `Photo context: ${context}` : 'Photo context: a casual selfie in the current moment.',
-        'Include appearance, clothing, expression and selfie pose, setting/background, and lighting. Output ONLY the prompt text, nothing else.',
-    ].filter(Boolean).join('\n');
+    return withImageWork({ avatar, name: charName, isAsked: notify, anchorAvatar, chatId, groupId, personaId }, async (work) => {
+        const appearance = getCharacterImageDetails(avatar);
+        const metaPrompt = [
+            'You are an image prompt generator. Write a concise, detailed image generation prompt for a selfie photo.',
+            `Character name: ${charName}.`,
+            appearance ? `Appearance: ${appearance}` : '',
+            context ? `Photo context: ${context}` : 'Photo context: a casual selfie in the current moment.',
+            'Include appearance, clothing, expression and selfie pose, setting/background, and lighting. Output ONLY the prompt text, nothing else.',
+        ].filter(Boolean).join('\n');
 
-    let imagePrompt = '';
-    try {
-        imagePrompt = await generateConversationRaw({
-            prompt: metaPrompt,
-            systemPrompt: 'You output only a raw image generation prompt with no preamble.',
-            trimNames: false,
-        }, resolvedSettings);
-    } catch (error) {
-        console.warn('Conversation Mode: selfie prompt generation failed', error);
-    }
-
-    const scene = context || 'a casual selfie in the current moment';
-    imagePrompt = buildCharacterImagePrompt(
-        buildSelfieImagePromptTemplate(formatPromptText(imagePrompt, 600), resolvedSettings.image_gen_prompt_template, scene),
-        scene,
-        avatar,
-    );
-
-    const imageUrl = await generateConversationImage(imagePrompt, resolvedSettings.image_gen_negative || '', { avatar, character, notify });
-    if (imageUrl && (typeof validateTarget !== 'function' || validateTarget())) {
-        const caption = await generateSelfieCaption(scene, resolvedSettings, avatar, imagePrompt);
-        if (typeof validateTarget === 'function' && !validateTarget()) {
-            return false;
+        let imagePrompt = '';
+        try {
+            imagePrompt = await generateConversationRaw({
+                prompt: metaPrompt,
+                systemPrompt: 'You output only a raw image generation prompt with no preamble.',
+                trimNames: false,
+                signal: work.signal,
+            }, resolvedSettings);
+        } catch (error) {
+            if (work.signal.aborted) {
+                return false;
+            }
+            console.warn('Conversation Mode: selfie prompt generation failed', error);
         }
-        markImageGenerated(avatar, Date.now(), { chatId, groupId, personaId });
-        await appendConversationMessage(caption, {
-            name,
-            role,
-            extra: { ...extra, conversation_mode_image: true, image_url: imageUrl, image_prompt: imagePrompt },
-            chatId,
-            groupId,
-            personaId,
-            id: messageId,
-        }, anchorAvatar);
-        return true;
-    }
 
-    return false;
+        const scene = context || 'a casual selfie in the current moment';
+        imagePrompt = buildCharacterImagePrompt(
+            buildSelfieImagePromptTemplate(formatPromptText(imagePrompt, 600), resolvedSettings.image_gen_prompt_template, scene),
+            scene,
+            avatar,
+        );
+
+        const imageUrl = await generateConversationImage(imagePrompt, resolvedSettings.image_gen_negative || '', { avatar, character, notify, work });
+        if (imageUrl && (typeof validateTarget !== 'function' || validateTarget())) {
+            const caption = await generateSelfieCaption(scene, resolvedSettings, avatar, imagePrompt, work.signal);
+            if (work.signal.aborted || (typeof validateTarget === 'function' && !validateTarget())) {
+                return false;
+            }
+            markImageGenerated(avatar, Date.now(), { chatId, groupId, personaId });
+            await appendConversationMessage(caption, {
+                name,
+                role,
+                extra: { ...extra, conversation_mode_image: true, image_url: imageUrl, image_prompt: imagePrompt },
+                chatId,
+                groupId,
+                personaId,
+                id: messageId,
+            }, anchorAvatar);
+            return true;
+        }
+
+        return false;
+    });
 }
 
-async function generateSelfieCaption(context, settings, avatar, imagePrompt) {
+async function generateSelfieCaption(context, settings, avatar, imagePrompt, signal) {
     const character = getCharacterForAvatar(avatar);
     const charName = character?.name || getCurrentCharName() || 'Character';
     const captionPrompt = [
@@ -799,13 +806,16 @@ async function generateSelfieCaption(context, settings, avatar, imagePrompt) {
             prompt: captionPrompt,
             systemPrompt: 'You write only a short in-character chat caption. No speaker labels, no stage directions, no preamble.',
             trimNames: false,
+            signal,
         }, settings || {});
         const caption = normalizeConversationOutputText(stripSpeakerPrefix(formatPromptText(rawCaption, 240), charName));
         if (caption) {
             return caption;
         }
     } catch (error) {
-        console.warn('Conversation Mode: selfie caption generation failed', error);
+        if (!signal.aborted) {
+            console.warn('Conversation Mode: selfie caption generation failed', error);
+        }
     }
 
     return 'Here, I took this for you.';

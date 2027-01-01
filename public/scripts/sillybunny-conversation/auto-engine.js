@@ -100,7 +100,7 @@ async function maybeGenerateSpontaneousImage(settings, avatar = getCurrentCharAv
         'a spontaneous selfie in the current conversation',
         avatar,
     );
-    const imageUrl = await generateConversationImage(prompt, settings.image_gen_negative || '', { avatar, character });
+    const imageUrl = await generateConversationImage(prompt, settings.image_gen_negative || '', { avatar, character, chatId, groupId, personaId });
     if (imageUrl && validateTarget()) {
         markImageGenerated(avatar, Date.now(), { chatId, groupId, personaId });
         await appendConversationMessage('Snapped something for you.', {

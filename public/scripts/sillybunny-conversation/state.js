@@ -16,8 +16,6 @@ export const conversationState = {
     conversationTimelineSearchQuery: '',
     conversationSearchOpen: false,
     conversationReplyTarget: null,
-    imageGenerationActive: false,
-    imageGenerationAbortController: null,
     lastRenderedAvatar: null,
     lastRenderedConversationKey: '',
     lastRenderedMessageCount: 0,
@@ -34,6 +32,8 @@ export const runtimeStatusOverrides = new Map();
 export const memorySummaryBusyAvatars = new Set();
 export const memorySummaryTimers = new Map();
 export const activeTypingParticipants = new Map();
+/** The pictures that are being made. @type {Set<import('./character-work.js').ImageWork>} */
+export const imageWorks = new Set();
 export const memberReplyBusyKeys = new Set();
 export const groupAsideBusyKeys = new Set();
 export const groupAsideLastSent = new Map();

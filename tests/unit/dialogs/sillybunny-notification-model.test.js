@@ -13,7 +13,7 @@ import { useToastrHarness } from '../../support/util/toastr-harness.js';
 // A failure prints its seed and the shortest sequence that breaks the rule. Put that sequence into FOUND with the fix. The variables
 // SB_NOTIFICATION_STEPS, SB_NOTIFICATION_STOP and SB_NOTIFICATION_IGNORE set the length, how many failures it shows, and the rules it leaves out.
 jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
-jest.unstable_mockModule('../../../public/scripts/sillybunny-open-chat.js', () => ({ followChatCover() {}, followOpenChat() {}, isChatCovered: () => false, readOpenChat: () => null, showOpenChat() {} }));
+jest.unstable_mockModule('../../../public/scripts/sillybunny-open-chat.js', () => ({ followChatCover() {}, followOpenChat() {}, isChatCovered: () => false, isShownInConversation: () => false, readOpenChat: () => null, showOpenChat() {} }));
 jest.unstable_mockModule('../../../public/scripts/sillybunny-notification-picture.js', () => ({ createPicture: () => document.createElement('span'), getExtensionName: () => '' }));
 
 // What the card of a reply reads of the app.

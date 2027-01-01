@@ -41,6 +41,8 @@ await jest.unstable_mockModule('../../../public/scripts/extensions/in-chat-agent
     extractProfileResponseText: value => String(value || ''),
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
+    getConversationRecord: () => null,
+    getConversationKey: avatar => avatar,
     getConversationGroupById: () => null,
     getConversationGroupIdForAvatar: () => '',
     getConversationPersonaId: value => String(typeof value === 'undefined' ? 'persona-a.png' : value || ''),
@@ -77,7 +79,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     getConversationRuntimeStatusKey: (avatar, personaId) => `${personaId}\u001f${avatar}`,
     parseDurationToMs: () => 60_000,
 }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/state.js', () => ({ runtimeStatusOverrides }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/state.js', () => ({ activeTypingParticipants: new Map(), imageWorks: new Set(), runtimeStatusOverrides }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/settings-store.js', () => ({ loadRelatedMemoryChats }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/conversation-store.js', () => ({
     addConversationReminder,

@@ -770,6 +770,7 @@ describe('conversation mode scoped connection profile', () => {
             conversationData: { resolve: jest.fn(() => null) },
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/render-scheduler.js'), () => ({
+            afterConversationRender: () => {},
             registerConversationRenderer: jest.fn(),
             scheduleConversationListRender: jest.fn(),
             scheduleInterfaceRefresh: jest.fn(),
@@ -899,6 +900,7 @@ describe('conversation mode scoped connection profile', () => {
             updateModeToggleUnread: jest.fn(),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/render-scheduler.js'), () => ({
+            afterConversationRender: () => {},
             scheduleConversationListRender: jest.fn(),
             scheduleInterfaceRefresh: jest.fn(),
         }));

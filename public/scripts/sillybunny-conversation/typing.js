@@ -3,11 +3,10 @@ import {
     getActiveConversationChat,
     getConversationGroupIdForAvatar,
     getConversationPersonaId,
-    getConversationRecord,
-    getConversationKey,
     getCurrentCharAvatar,
     parsePositiveInt,
 } from './context.js';
+import { getConversationWorkKey, isMakingPicture, syncTypingWork } from './character-work.js';
 import { getCharacterForAvatar } from './media.js';
 import { isConversationActive } from './notifications.js';
 import { getAvailabilityCopy } from './personas.js';
@@ -60,42 +59,15 @@ export async function waitForReplyDelay(messageText, settings, avatar, { chatId 
 /** How many replies each participant writes now, by conversation and avatar. The same character can write several at once. @type {Map<string, number>} */
 const replyCounts = new Map();
 
-/** The key of a conversation in `activeTypingParticipants`. @returns {string} Empty when there is none. */
-function getTypingKey(anchorAvatar, { chatId, groupId, personaId }) {
-    if (!anchorAvatar) {
-        return '';
-    }
-    const storageKey = getConversationKey(anchorAvatar, groupId || '', { personaId });
-    const resolvedChatId = chatId || getConversationRecord(anchorAvatar, { groupId, personaId })?.activeChatId || '';
-    return resolvedChatId ? `${storageKey}:${resolvedChatId}` : storageKey;
-}
-
-function getTypingParticipantMap(avatar = getCurrentCharAvatar(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
-    return activeTypingParticipants.get(getTypingKey(avatar || getCurrentCharAvatar(), { chatId, groupId, personaId })) ?? null;
-}
-
 export function getActiveTypingParticipants(avatar = getCurrentCharAvatar(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
-    const participantMap = getTypingParticipantMap(avatar, { chatId, groupId, personaId });
-    return participantMap ? Array.from(participantMap.values()).filter(participant => participant?.avatar) : [];
-}
-
-export function getPrimaryTypingParticipant(avatar = getCurrentCharAvatar(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
-    const participants = getActiveTypingParticipants(avatar, { chatId, groupId, personaId });
-    return participants.length ? participants[participants.length - 1] : null;
-}
-
-/** A character that writes is running work in the notification centre, in any conversation. */
-function syncTypingWork(conversation, avatar) {
-    const participant = activeTypingParticipants.get(conversation)?.get(avatar);
-    void import('../sillybunny-running-work.js')
-        .then(({ syncTyping }) => syncTyping(`${conversation}:${avatar}`, participant ? { avatar, name: participant.name } : null))
-        .catch(error => console.warn('[SillyBunny] Running work did not load:', error));
+    const key = getConversationWorkKey(avatar || getCurrentCharAvatar(), { chatId, groupId, personaId });
+    return [...activeTypingParticipants.get(key)?.values() ?? []].filter(participant => participant?.avatar && !isMakingPicture(key, participant.avatar));
 }
 
 export async function withTypingParticipant(participant, task, avatar = getCurrentCharAvatar(), { chatId = '', groupId = getConversationGroupIdForAvatar(avatar), personaId = getConversationPersonaId() } = {}) {
     const anchorAvatar = avatar || getCurrentCharAvatar();
     const participantAvatar = participant?.avatar || anchorAvatar;
-    const conversationKey = getTypingKey(anchorAvatar, { chatId, groupId, personaId });
+    const conversationKey = getConversationWorkKey(anchorAvatar, { chatId, groupId, personaId });
     let participantMap = activeTypingParticipants.get(conversationKey) ?? null;
     if (!participantMap && conversationKey) {
         participantMap = new Map();

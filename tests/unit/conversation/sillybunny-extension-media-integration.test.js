@@ -44,7 +44,13 @@ function installCapabilityRegistry(entries) {
     });
 }
 
-async function importConversationMedia({ characters, currentAvatar, state, render, settings = {} } = {}) {
+/** What the notification centre is told of a picture, the last time for each. */
+const pictures = new Map();
+const syncPicture = jest.fn((id, picture) => (picture ? pictures.set(id, picture) : pictures.delete(id)));
+
+async function importConversationMedia({ characters, currentAvatar, render, settings = {} } = {}) {
+    pictures.clear();
+    syncPicture.mockClear();
     jest.resetModules();
     await jest.unstable_mockModule(pub('script.js'), () => ({
         characters,
@@ -60,6 +66,7 @@ async function importConversationMedia({ characters, currentAvatar, state, rende
         getActiveConversationChat: jest.fn(() => null),
         getConversationGroupById: jest.fn(() => null),
         getConversationGroupIdForAvatar: jest.fn(() => null),
+        getConversationKey: jest.fn(avatar => avatar),
         getConversationPersonaId: jest.fn(() => 'persona-a'),
         getConversationRecord: jest.fn(() => null),
         getCharacterForAvatar: jest.fn((avatar = currentAvatar) => characters.find(character => character.avatar === avatar) || null),
@@ -73,6 +80,7 @@ async function importConversationMedia({ characters, currentAvatar, state, rende
         formatPromptText: jest.fn(value => String(value)),
     }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/render-scheduler.js'), () => ({
+        afterConversationRender: () => {},
         scheduleTimelineRender: render,
     }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/schedule.js'), () => ({
@@ -81,13 +89,13 @@ async function importConversationMedia({ characters, currentAvatar, state, rende
     await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/settings-store.js'), () => ({
         getSettings: jest.fn(() => ({})),
     }));
-    await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/state.js'), () => ({
-        conversationState: state,
-    }));
+    await jest.unstable_mockModule(pub('scripts/sillybunny-running-work.js'), () => ({ syncPicture, syncTyping: jest.fn() }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/conversation-store.js'), () => ({
         getConversationMessages: jest.fn(() => []),
     }));
-    return import(pub('scripts/sillybunny-conversation/media.js'));
+    const { imageWorks } = await import(pub('scripts/sillybunny-conversation/state.js'));
+    const { stopImageWork } = await import(pub('scripts/sillybunny-conversation/character-work.js'));
+    return { ...await import(pub('scripts/sillybunny-conversation/media.js')), imageWorks, stopImageWork };
 }
 
 afterEach(() => {
@@ -109,7 +117,6 @@ describe('Conversation extension media integration', () => {
         const media = await importConversationMedia({
             characters: [{ name: 'Conversation', avatar: 'conversation.png' }],
             currentAvatar: 'roleplay.png',
-            state: {},
             render: jest.fn(),
             settings,
         });
@@ -177,11 +184,9 @@ describe('Conversation extension media integration', () => {
         const sdCapability = getExtensionCapability('stable-diffusion');
         const qig = { generateScopedImage: jest.fn() };
         installCapabilityRegistry([['stable-diffusion', sdCapability], ['quick-image-gen', qig]]);
-        const state = {};
         const media = await importConversationMedia({
             characters: [{ name: 'Conversation', avatar: 'conversation.png' }],
             currentAvatar: 'roleplay.png',
-            state,
             render: jest.fn(),
             settings: activeSdHarness.extension_settings,
         });
@@ -215,7 +220,7 @@ describe('Conversation extension media integration', () => {
         expect(save).not.toHaveBeenCalled();
 
         failRequest = false;
-        abortRequest = { abort: () => state.imageGenerationAbortController.abort() };
+        abortRequest = { abort: () => media.stopImageWork([...media.imageWorks][0].id) };
         await expect(generate()).resolves.toBeNull();
         expect(save).not.toHaveBeenCalled();
 
@@ -319,7 +324,6 @@ describe('Conversation extension media integration', () => {
             { name: 'Roleplay', avatar: 'roleplay.png', description: 'roleplay description' },
             { name: 'Conversation', avatar: 'conversation.png', description: 'conversation description' },
         ];
-        const state = { imageGenerationActive: false, imageGenerationAbortController: null };
         const qig = {
             ensureReady: jest.fn(async () => {}),
             generateScopedImage: jest.fn(async () => ({ url: 'generated.png' })),
@@ -328,7 +332,6 @@ describe('Conversation extension media integration', () => {
         const media = await importConversationMedia({
             characters,
             currentAvatar: 'roleplay.png',
-            state,
             render: jest.fn(),
             settings: { sd: { source: 'extras' } },
         });
@@ -341,7 +344,7 @@ describe('Conversation extension media integration', () => {
             character: characters[1],
             signal: expect.any(AbortSignal),
         }));
-        expect(state).toEqual({ imageGenerationActive: false, imageGenerationAbortController: null });
+        expect(media.imageWorks.size).toBe(0);
 
         // No prompt-keyed side channel: without explicit options the request is refused
         // instead of falling back to the current roleplay character.
@@ -350,22 +353,19 @@ describe('Conversation extension media integration', () => {
     });
 
     test('returns cleanly when QIG is disabled and has no registered capability', async () => {
-        const state = { imageGenerationActive: false, imageGenerationAbortController: null };
         globalThis.toastr = { warning: jest.fn() };
         const media = await importConversationMedia({
             characters: [{ name: 'Conversation', avatar: 'conversation.png' }],
             currentAvatar: 'conversation.png',
-            state,
             render: jest.fn(),
         });
 
         await expect(media.generateConversationImage('portrait', '', { avatar: 'conversation.png', notify: true })).resolves.toBeNull();
-        expect(state.imageGenerationActive).toBe(false);
-        expect(state.imageGenerationAbortController).toBeNull();
+        expect(media.imageWorks.size).toBe(0);
         expect(globalThis.toastr.warning).not.toHaveBeenCalled();
     });
 
-    test('an aborted old run cannot clear a newer run controller or log a failure', async () => {
+    test('a stopped picture says so once, and leaves the newer one alone', async () => {
         let releaseOldReadiness;
         let releaseNewGeneration;
         const oldReadiness = new Promise(resolve => { releaseOldReadiness = resolve; });
@@ -377,36 +377,38 @@ describe('Conversation extension media integration', () => {
             generateScopedImage: jest.fn(() => newGeneration),
         };
         installCapabilityRegistry([['quick-image-gen', qig]]);
-        const state = { imageGenerationActive: false, imageGenerationAbortController: null };
         const media = await importConversationMedia({
             characters: [{ name: 'Conversation', avatar: 'conversation.png' }],
             currentAvatar: 'conversation.png',
-            state,
             render: jest.fn(),
         });
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
-        globalThis.toastr = { warning: jest.fn() };
+        globalThis.toastr = { info: jest.fn(), warning: jest.fn() };
 
         const oldRun = media.generateConversationImage('old', '', { avatar: 'conversation.png', notify: true });
-        const oldController = state.imageGenerationAbortController;
-        oldController.abort();
-        state.imageGenerationActive = false;
-        state.imageGenerationAbortController = null;
+        const [oldWork] = media.imageWorks;
+        await drainAsync();
+        expect([...pictures.values()]).toEqual([expect.objectContaining({ title: 'Conversation', from: { avatar: 'conversation.png' }, isAsked: true })]);
+        pictures.get(oldWork.id).stop();
+        expect(oldWork.signal.aborted).toBe(true);
 
         const newRun = media.generateConversationImage('new', '', { avatar: 'conversation.png' });
-        const newController = state.imageGenerationAbortController;
+        const [newWork] = media.imageWorks;
         releaseOldReadiness();
         await oldRun;
+        await drainAsync();
 
-        expect(state.imageGenerationActive).toBe(true);
-        expect(state.imageGenerationAbortController).toBe(newController);
+        expect([...media.imageWorks]).toEqual([newWork]);
+        expect(newWork.signal.aborted).toBe(false);
+        expect([...pictures.keys()]).toEqual([newWork.id]);
+        expect(globalThis.toastr.info.mock.calls).toEqual([['Image generation stopped']]);
         expect(warn).not.toHaveBeenCalled();
         expect(globalThis.toastr.warning).not.toHaveBeenCalled();
 
         releaseNewGeneration({ url: 'new.png' });
         await expect(newRun).resolves.toBe('new.png');
-        expect(state.imageGenerationActive).toBe(false);
-        expect(state.imageGenerationAbortController).toBeNull();
+        await drainAsync();
+        expect(pictures.size).toBe(0);
     });
 
     test('scoped character settings and generation stay isolated from roleplay globals and private references', async () => {

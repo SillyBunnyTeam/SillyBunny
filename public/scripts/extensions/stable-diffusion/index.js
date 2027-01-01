@@ -3579,7 +3579,8 @@ async function sendGenerationRequest(generationType, prompt, additionalNegativeP
         // Check if this was an intentional abort by user
         if (signal?.aborted) {
             console.log('SD: Image generation aborted by user');
-            toastr.info(t`Image generation stopped.`, 'Image Generation');
+            // SillyBunny: the Conversation that stopped the picture says so itself.
+            if (!scopedContext) toastr.info(t`Image generation stopped.`, 'Image Generation');
             return;
         }
 

@@ -14,6 +14,10 @@ import { isHomeActive } from './sillybunny-home-state.js';
 
 const isPageOpen = () => document.documentElement.dataset.sbSettingsOpen === 'true' || Boolean(document.querySelector('#right-nav-panel.openDrawer'));
 
+/** Whether the open Conversation is there to see. A narrow window shows its list in its place. @param {string} selector What it has to show. */
+export const isShownInConversation = selector => conversationState.conversationWorkspaceOpen && !isPageOpen()
+    && Boolean(document.querySelector(`#sb_conversation_timeline ${selector}`)?.getClientRects().length);
+
 /** Whether something lies over the Roleplay chat. */
 export const isChatCovered = () => isPageOpen() || conversationState.conversationWorkspaceOpen;
 

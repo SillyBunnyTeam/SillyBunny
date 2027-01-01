@@ -95,6 +95,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     getCharacterStatus: () => ({ source: 'manual', status: 'online', activity: '' }),
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/render-scheduler.js', () => ({
+    afterConversationRender: () => {},
     registerConversationRenderer: jest.fn(),
     scheduleInterfaceRefresh: jest.fn(),
     scheduleConversationListRender: jest.fn(),

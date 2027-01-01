@@ -422,7 +422,7 @@ async function processConversationSpeakerReply(queueItem, { anchorAvatar, groupI
             'the current conversation',
             replyAvatar,
         );
-        const imageUrl = await generateConversationImage(prompt, replySettings.image_gen_negative || '', { avatar: replyAvatar, character: replyCharacter });
+        const imageUrl = await generateConversationImage(prompt, replySettings.image_gen_negative || '', { avatar: replyAvatar, character: replyCharacter, anchorAvatar, chatId, groupId, personaId });
         if (imageUrl && validateTarget()) {
             markImageGenerated(replyAvatar, Date.now(), { chatId, groupId, personaId });
             await appendConversationMessage('Here, I can show you.', {

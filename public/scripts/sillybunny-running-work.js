@@ -8,7 +8,7 @@
 import { characters, eventSource, event_types, isGenerating, name1, name2, stopGeneration, this_chid } from '../script.js';
 import { t } from './i18n.js';
 import { user_avatar } from './personas.js';
-import { followChatCover, isChatCovered, showOpenChat } from './sillybunny-open-chat.js';
+import { followChatCover, isChatCovered, isShownInConversation, showOpenChat } from './sillybunny-open-chat.js';
 import { addWork } from './sillybunny-toast-motion.js';
 
 /**
@@ -97,6 +97,37 @@ export function syncWork(key, work) {
 /** A character that writes in Conversation mode. @param {string} key @param {{ avatar: string, name: string }|null} participant */
 export function syncTyping(key, participant) {
     syncWork(`conversation:${key}`, participant && { title: participant.name, text: t`Writing a message`, from: { avatar: participant.avatar } });
+}
+
+/** The pictures that characters make in Conversation mode. */
+const pictures = new Map();
+let isFollowingPictures = false;
+
+function drawPicture(id) {
+    const picture = pictures.get(id);
+    syncWork(`conversation-picture:${id}`, picture ? {
+        title: picture.title,
+        text: t`Generating an image`,
+        from: picture.from,
+        progress: picture.progress,
+        controls: [{ id: 'stop', name: t`Stop`, run: picture.stop }],
+        hasRing: picture.isAsked && !isShownInConversation(`[data-image-work="${id}"]`),
+    } : null);
+}
+
+/**
+ * A picture that a character makes in Conversation mode, or null when it is over. Its own timeline shows it too.
+ * @param {number} id
+ * @param {{ title: string, from: import('./sillybunny-toast-form.js').MessageSource, progress?: number, isAsked: boolean, stop: () => void }|null} picture
+ */
+export function syncPicture(id, picture) {
+    if (picture) pictures.set(id, picture);
+    else pictures.delete(id);
+    drawPicture(id);
+    if (!isFollowingPictures) {
+        isFollowingPictures = true;
+        followChatCover(() => [...pictures.keys()].forEach(drawPicture));
+    }
 }
 
 /** A narration of the open chat, or null when none plays. @param {Work|null} work */

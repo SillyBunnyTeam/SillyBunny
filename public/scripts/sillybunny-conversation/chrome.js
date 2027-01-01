@@ -29,6 +29,7 @@ import {
     setActiveConversationChat,
 } from './context.js';
 import { editConversationMessage } from './generation.js';
+import { stopImageWork } from './character-work.js';
 import {
     getConversationListEntries,
     handleCharacterMessagePolish,
@@ -54,7 +55,7 @@ import {
     toggleUserStatusPicker,
     updateUserFooter,
 } from './pickers.js';
-import { afterConversationRender, registerConversationRenderer, scheduleInterfaceRefresh, scheduleConversationListRender, scheduleTimelineRender } from './render-scheduler.js';
+import { afterConversationRender, registerConversationRenderer, scheduleInterfaceRefresh, scheduleConversationListRender } from './render-scheduler.js';
 import {
     closeConversationList,
     observeConversationLayout,
@@ -663,11 +664,7 @@ export async function runConversationAction(action, data = {}, target = null, ev
             clearConversationReplyTarget();
             break;
         case 'stop-image-generation':
-            conversationState.imageGenerationAbortController?.abort?.();
-            conversationState.imageGenerationActive = false;
-            conversationState.imageGenerationAbortController = null;
-            scheduleTimelineRender();
-            toastr.info('Image generation stopped');
+            stopImageWork(Number(data.imageWork));
             break;
         case 'start-direct-conversation': {
             const index = parsePositiveInt(data.characterIndex, -1, 0);

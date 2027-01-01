@@ -8,6 +8,8 @@ import { useToastrHarness } from '../../support/util/toastr-harness.js';
 // Work that has no toast: a source says what runs now, and one card for each stands with the other running work.
 const listeners = new Map();
 const showOpenChat = jest.fn();
+/** What the timeline of the open Conversation shows. */
+const shown = new Set();
 const app = {
     characters: [{ name: 'Nova', avatar: 'nova.png' }, { name: 'Maren Holt', avatar: 'other.png' }, { name: 'Maren Holt', avatar: 'maren.png' }],
     this_chid: 2,
@@ -21,6 +23,7 @@ const app = {
 };
 jest.unstable_mockModule('../../../public/script.js', () => app);
 jest.unstable_mockModule('../../../public/scripts/sillybunny-open-chat.js', () => ({
+    isShownInConversation: selector => shown.has(selector),
     isChatCovered: () => document.documentElement.dataset.sbSettingsOpen === 'true',
     followChatCover: listener => new MutationObserver(listener).observe(document.documentElement, { attributes: true }),
     showOpenChat,
@@ -119,6 +122,39 @@ test('a character that writes in Conversation mode has a card, in any conversati
     running.syncTyping('maren:1', null);
     running.syncTyping('ada:2', null);
     expect(cards()).toEqual([]);
+});
+
+describe('a picture that a character makes', () => {
+    const picture = (values = {}) => ({ title: 'Maren', from: { avatar: 'maren.png' }, isAsked: true, stop: jest.fn(), ...values });
+
+    test('has a card with Stop and how far it is, and one of its own for each', () => {
+        const first = picture();
+        running.syncPicture(1, first);
+        running.syncPicture(2, picture({ title: 'Nova', progress: 0.25 }));
+        expect(cards()).toEqual([['Maren', 'Generating an image', ['Stop']], ['Nova', 'Generating an image', ['Stop']]]);
+        expect([...store.workshop.children].map(card => card.dataset.sbProgress)).toEqual([undefined, '0.25']);
+        store.workshop.querySelector('button').click();
+        expect(first.stop).toHaveBeenCalledTimes(1);
+        running.syncPicture(1, null);
+        running.syncPicture(2, null);
+        expect(cards()).toEqual([]);
+    });
+
+    test('is in the ring when the user asked for it and its timeline does not show it', async () => {
+        shown.add('[data-image-work="3"]');
+        running.syncPicture(3, picture());
+        expect(store.running.count).toBe(0);
+        shown.clear();
+        document.documentElement.dataset.sbSettingsOpen = 'true';
+        await flush();
+        expect(store.running.count).toBe(1);
+        delete document.documentElement.dataset.sbSettingsOpen;
+        running.syncPicture(3, null);
+
+        running.syncPicture(4, picture({ isAsked: false }));
+        expect(store.running.count).toBe(0);
+        running.syncPicture(4, null);
+    });
 });
 
 describe('the reply of the open chat', () => {
