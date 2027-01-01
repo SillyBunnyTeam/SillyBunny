@@ -1950,7 +1950,11 @@ async function runScraper(scraperId, target, callback) {
         // SillyBunny: an upload that fails returns no address, so only the files that have one count.
         let uploadedCount = 0;
         for (const file of files) {
-            if (await uploadFileAttachmentToServer(file, target)) uploadedCount++;
+            try {
+                if (await uploadFileAttachmentToServer(file, target)) uploadedCount++;
+            } catch (error) {
+                console.error('Could not add a file to the Data Bank', error);
+            }
         }
 
         if (uploadedCount > 0) {

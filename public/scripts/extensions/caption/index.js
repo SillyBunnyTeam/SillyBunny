@@ -177,10 +177,8 @@ async function captionExistingMessage(message, mediaIndex) {
         return;
     }
 
-    // SillyBunny: the chat can close during the request, and while the user reviews the caption.
-    throwIfChatChanged(getContext().chat.includes(message));
+    throwIfChatChanged(getContext().chat.includes(message)); // SillyBunny: the chat can close during the request.
     const wrappedCaption = await wrapCaptionTemplate(caption);
-    throwIfChatChanged(getContext().chat.includes(message)); // SillyBunny: after the review.
 
     const messageText = String(message.mes).trim();
 
@@ -198,6 +196,9 @@ async function captionExistingMessage(message, mediaIndex) {
         mediaAttachment.title = wrappedCaption;
         mediaAttachment.captioned = true;
     }
+
+    // SillyBunny: the chat can close during the review too. Its message is then out of the chat, so the caption is not saved.
+    throwIfChatChanged(getContext().chat.includes(message));
 }
 
 /**
@@ -770,6 +771,11 @@ export async function init() {
                     await captionExistingMessage(message, mediaIndex);
                 } catch (e) {
                     console.error(`Auto-captioning failed for message ID ${messageId}, media index ${mediaIndex}`, e);
+                    // SillyBunny: no more requests for a message whose chat was closed.
+                    if (!getContext().chat.includes(message)) {
+                        toastr.error(e.message, 'Failed to caption');
+                        return;
+                    }
                     continue;
                 }
             }

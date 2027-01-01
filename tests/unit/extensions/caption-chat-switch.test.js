@@ -25,7 +25,7 @@ async function loadCaption() {
         extensions: { getApiUrl: jest.fn(), doExtrasFetch: jest.fn() },
         modules: {
             'scripts/RossAscends-mods.js': { getMessageTimeStamp: () => 'now' },
-            'scripts/constants.js': { debounce_timeout: {}, MEDIA_DISPLAY: {}, MEDIA_SOURCE: {}, MEDIA_TYPE: { IMAGE: 'image', VIDEO: 'video', AUDIO: 'audio', getFromMime: () => 'image' }, SCROLL_BEHAVIOR: {} },
+            'scripts/constants.js': { debounce_timeout: {}, MEDIA_DISPLAY: {}, MEDIA_SOURCE: { UPLOAD: 'upload' }, MEDIA_TYPE: { IMAGE: 'image', VIDEO: 'video', AUDIO: 'audio', getFromMime: () => 'image' }, SCROLL_BEHAVIOR: {} },
             'scripts/extensions/shared.js': { getMultimodalCaption: jest.fn() },
             'scripts/openai.js': { oai_settings: {}, POLLINATIONS_ENDPOINT: {} },
             'scripts/popup.js': { callGenericPopup: jest.fn(), Popup: { show: { input: () => { reviewOpened.resolve(); return review.promise; } } }, POPUP_TYPE: {} },
@@ -50,6 +50,25 @@ beforeEach(() => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     context = { characters: CHARACTERS, characterId: 0, groupId: null, chatId: 'first chat', chat: [{ mes: '', extra: { media: [{ ...PICTURE }] } }], addOneMessage: jest.fn(), saveChat: jest.fn(async () => {}), scrollOnMediaLoad: jest.fn() };
     global.fetch = jest.fn(async url => (url === '/api/extra/caption' ? { ok: true, json: async () => ({ caption: 'a rabbit' }) } : { blob: async () => new Blob(['picture'], { type: 'image/png' }) }));
+});
+
+describe('a message whose pictures are captioned on their own', () => {
+    test('asks for no more captions after its chat was closed, and says so once', async () => {
+        const upload = { ...PICTURE, source: 'upload' };
+        context.chat = [{ mes: 'Look.', extra: { media: [{ ...upload }, { ...upload }, { ...upload }] } }];
+        const { events, settings, toastr } = await loadCaption();
+        settings.caption.auto_mode = true;
+
+        const sent = events.emit('MESSAGE_SENT', 0);
+        await reviewOpened.promise;
+        openSecondChat();
+        review.resolve('A picture of a rabbit');
+        await sent;
+
+        expect(global.fetch.mock.calls.filter(([url]) => url === '/api/extra/caption')).toHaveLength(1);
+        expect(toastr.error).toHaveBeenCalledTimes(1);
+        expect(toastr.error).toHaveBeenCalledWith('The chat changed in the meantime', 'Failed to caption');
+    });
 });
 
 describe('a caption that the user reviews while another chat opens', () => {

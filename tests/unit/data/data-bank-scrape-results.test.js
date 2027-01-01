@@ -15,7 +15,10 @@ async function addToDataBank(names, failing) {
         ScraperManager: { runDataBankScraper: async () => names.map(name => ({ name })) },
         t: createI18nMock().t,
         toastr,
-        uploadFileAttachmentToServer: async file => (failing.includes(file.name) ? undefined : `/user/files/${file.name}`),
+        uploadFileAttachmentToServer: async (file) => {
+            if (file.name === 'unreadable.txt') throw new Error('The file could not be read');
+            return failing.includes(file.name) ? undefined : `/user/files/${file.name}`;
+        },
     });
     loadDeclarations(context, 'scripts/chats.js', ['runScraper']);
     await context.runScraper('file', 'global', redraw);
@@ -25,6 +28,14 @@ async function addToDataBank(names, failing) {
 describe('adding files to the Data Bank', () => {
     test('counts the files that were added, and says how many were not', async () => {
         const { redraw, toastr } = await addToDataBank(['one.txt', 'two.txt', 'three.txt'], ['two.txt']);
+
+        expect(toastr.success).toHaveBeenCalledWith('Scraped 2 files from file to global.', 'Data Bank');
+        expect(toastr.warning).toHaveBeenCalledWith('1 of 3 files could not be added', 'Data Bank');
+        expect(redraw).toHaveBeenCalledTimes(1);
+    });
+
+    test('goes on after a file that cannot be read', async () => {
+        const { redraw, toastr } = await addToDataBank(['one.txt', 'unreadable.txt', 'three.txt'], []);
 
         expect(toastr.success).toHaveBeenCalledWith('Scraped 2 files from file to global.', 'Data Bank');
         expect(toastr.warning).toHaveBeenCalledWith('1 of 3 files could not be added', 'Data Bank');

@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { createDeferred, loadUpstreamExtension } from '../../support/util/upstream-extension-harness.js';
+import { createDeferred, loadUpstreamExtension, settled } from '../../support/util/upstream-extension-harness.js';
 
 const failed = { ok: false, statusText: 'Internal Server Error' };
 const translated = text => ({ ok: true, text: async () => text });
@@ -117,6 +117,21 @@ describe('a translation that fails', () => {
         await saved.promise;
 
         expect(chat[0].extra).toEqual({ display_text: 'Hallo', reasoning: 'A thought', reasoning_display_text: 'Ein Gedanke' });
+    });
+
+    test('leaves the translation that another run has made in the meantime', async () => {
+        chat = [{ is_user: false, mes: 'Hello', extra: {} }];
+        const first = createDeferred();
+        global.fetch.mockReturnValueOnce(first.promise).mockResolvedValue(translated('Hallo'));
+        const { events } = await loadTranslate('responses');
+
+        const failing = events.emit('CHARACTER_MESSAGE_RENDERED', 0);
+        await settled(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+        await events.emit('MESSAGE_UPDATED', 0);
+        first.resolve(failed);
+        await failing;
+
+        expect(chat[0].extra.display_text).toBe('Hallo');
     });
 
     test('takes the old translation off a message that the user edited', async () => {

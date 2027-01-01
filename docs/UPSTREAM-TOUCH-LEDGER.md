@@ -4373,11 +4373,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/caption/index.js` [`getOpenChatKey()`; `throwIfChatChanged()`; `captionExistingMessage()`; `sendCaptionedMessage()` and its `chatKey` parameter; `getCaptionForFile()`] |
+| File | `public/scripts/extensions/caption/index.js` [`getOpenChatKey()`; `throwIfChatChanged()`; `captionExistingMessage()`; `onMessageEvent` of `init()`; `sendCaptionedMessage()` and its `chatKey` parameter; `getCaptionForFile()`] |
 | Area | Image Captioning: posting a caption and captioning a picture again. |
 | Divergence reason | A caption can take a while. Upstream posts it into the chat that is open when it arrives, and loses the new caption of a picture without a message when the chat of the picture was closed. |
 | Target seam | `none: permanent hook` (the check stands between the request and the write). |
-| Adapter shape | `getCaptionForFile()` keeps the key of the open chat and compares it before it saves the picture. `sendCaptionedMessage()` compares it after the review. `captionExistingMessage()` checks that the message is still in the open chat, before and after the review. Each check throws through `throwIfChatChanged()`, and upstream's `catch` shows the error. |
+| Adapter shape | `getCaptionForFile()` keeps the key of the open chat and compares it before it saves the picture. `sendCaptionedMessage()` compares it after the review. `captionExistingMessage()` checks that the message is still in the open chat, before the review and at its end. Each check throws through `throwIfChatChanged()`, and upstream's `catch` shows the error. The automatic run stops with that error. |
 | Protecting tests | `tests/unit/extensions/caption-chat-switch.test.js`; `tests/e2e/extensions/caption-results.e2e.js`. |
 | Validation | 2027-01-01: both test files, which fail on the code before the change; lint; `upstream-markers`. |
 | Rollback path | Remove the two functions, their calls, the `chatKey` parameter, the two test files and this entry. Saved chats keep their format. |
@@ -4392,7 +4392,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Chat Translation: the message box, sent messages and Translate Chat. |
 | Divergence reason | Upstream's `translate()` resolves to `undefined` after an error, and its callers do not check. They write "undefined" into the message box and the sent message, and drop translations. They also replace what the user types meanwhile, and write into the chat that is open when a translation arrives. |
 | Target seam | `none: permanent hook` (each check belongs to the line that writes the result). |
-| Adapter shape | The two message box callers ask `canReplaceMessageBoxText()` before they write. `translateOutgoingMessage()` sets `mes` and `display_text` after the translation, and only when it is a string and `mes` did not change. A failure in Translate Chat keeps `display_text` and `reasoning_display_text`; after an edit it still removes them. Each writer asks `isInOpenChat()` first. Translate Chat goes through the messages that the chat had at the start, calls `saveChatDebounced()` after each one, and stops with a warning when they are no longer in the open chat. |
+| Adapter shape | The two message box callers ask `canReplaceMessageBoxText()` before they write. `translateOutgoingMessage()` sets `mes` and `display_text` after the translation, and only when it is a string and `mes` did not change. A failure in Translate Chat keeps `display_text` and `reasoning_display_text`; other callers remove them before the request. Each writer asks `isInOpenChat()` first. Translate Chat goes through the messages that the chat had at the start, calls `saveChatDebounced()` after each one, and stops with a warning when they are no longer in the open chat. |
 | Protecting tests | `tests/unit/extensions/translate-results.test.js`; `tests/e2e/extensions/translate-results.e2e.js`. |
 | Validation | 2027-01-01: both test files, which fail on the code before the change; lint; `upstream-markers`. |
 | Rollback path | Restore upstream's five functions and remove `canReplaceMessageBoxText()`, the two test files and this entry. Saved chats keep their format. |
@@ -4407,7 +4407,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Data Bank slash commands `/db-update` and `/db-delete`. |
 | Divergence reason | Upstream's `/db-update` deletes the old file before it uploads the new one, so a failed upload loses both. `/db-delete` shows nothing when the server cannot delete the file. |
 | Target seam | `none: permanent hook` (the order of two calls and one argument). |
-| Adapter shape | `/db-update` uploads first. It deletes the old file only after a successful upload, and only while the same source still lists it. `deleteAttachment()` takes `silent` as its fifth parameter, and its default is upstream's `confirm === false`, so other callers keep their behaviour. `/db-delete` passes `false`. |
+| Adapter shape | `/db-update` uploads first. It deletes the old file only after a successful upload, and only while the same source still lists it. `deleteAttachment()` takes `silent` as its fifth parameter, and its default is upstream's `confirm === false`, so other callers keep their behaviour. Both commands pass `false`. |
 | Protecting tests | `tests/unit/extensions/data-bank-commands.test.js` (both commands over the real functions of `chats.js`). |
 | Validation | 2027-01-01: the test file, which fails on the code before the change; lint; `upstream-markers`. |
 | Rollback path | Restore upstream's order in `updateDataBankAttachment()`, make `silent` a constant again, and remove the test file and this entry. Saved attachments keep their format. |

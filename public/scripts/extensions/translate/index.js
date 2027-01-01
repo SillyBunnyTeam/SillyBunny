@@ -234,8 +234,9 @@ async function translateIncomingMessage(messageId, isTextUnchanged = false) {
     }
 
     const textToTranslate = substituteParams(message.mes, { name2Override: message.name });
+    if (!isTextUnchanged) delete message.extra.display_text; // SillyBunny: now, because another run can translate the message meanwhile.
     const translation = await translate(textToTranslate, extension_settings.translate.target_language);
-    if (typeof translation === 'string' || !isTextUnchanged) message.extra.display_text = translation; // SillyBunny: a failure has no text.
+    if (typeof translation === 'string') message.extra.display_text = translation; // SillyBunny: a failure has no text.
 
     if (!isInOpenChat(message, messageId)) return; // SillyBunny: the chat can close during the request.
     updateMessageBlock(Number(messageId), message);
@@ -264,8 +265,9 @@ async function translateIncomingMessageReasoning(messageId, isTextUnchanged = fa
     }
 
     const textToTranslate = substituteParams(message.extra.reasoning, { name2Override: message.name });
+    if (!isTextUnchanged) delete message.extra.reasoning_display_text; // SillyBunny: now, because another run can translate the message meanwhile.
     const translation = await translate(textToTranslate, extension_settings.translate.target_language);
-    if (typeof translation === 'string' || !isTextUnchanged) message.extra.reasoning_display_text = translation; // SillyBunny: a failure has no text.
+    if (typeof translation === 'string') message.extra.reasoning_display_text = translation; // SillyBunny: a failure has no text.
 
     if (!isInOpenChat(message, messageId)) return true; // SillyBunny: the chat can close during the request.
     updateReasoningUI(Number(messageId));

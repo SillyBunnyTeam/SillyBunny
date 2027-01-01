@@ -100,6 +100,17 @@ describe('/db-update', () => {
         expect([...serverFiles.keys()]).toEqual([url]);
     });
 
+    test('returns the new address and says that the old file is still on the server', async () => {
+        failing.add('/api/files/delete');
+        const { commands, toastr } = await loadCommands();
+
+        const url = await commands.get('db-update')({ source: 'global', name: OLD.name }, 'new');
+
+        expect(listed()).toEqual([{ name: OLD.name, text: 'new' }]);
+        expect(settings.attachments[0].url).toBe(url);
+        expect(toastr.error).toHaveBeenCalledWith('Error: Disk error', 'Could not delete file');
+    });
+
     test('keeps the old file when its chat was closed during the upload', async () => {
         const { commands } = await loadCommands();
 
