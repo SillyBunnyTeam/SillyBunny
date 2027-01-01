@@ -1,5 +1,6 @@
 import { getConfigValue } from '../util.js';
-import { getTrustedProxies, isIpInPatterns } from '../express-common.js';
+import { getTrustedProxies } from '../express-common.js';
+import { isIpInPatterns } from '../ip-patterns.js';
 import { hasForwardingHeaders, isLoopbackAddress } from '../loopback-request.js';
 
 const REQUIRE_HTTPS = getConfigValue('requireHttps', false, 'boolean');

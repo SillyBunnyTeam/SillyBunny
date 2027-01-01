@@ -228,6 +228,119 @@ export function statTuplesEqualExceptCtime(left, right) {
         && left.mtimeNs === right.mtimeNs;
 }
 
+// SillyBunny: reads a chat file together with its path and descriptor identity and checks both again afterwards, so a save can tell that the file changed while it was read (ESTALE) and stops before it overwrites newer data.
+export function readChatFileSnapshot(filePath) {
+    let initialPathStats;
+    try {
+        initialPathStats = fs.lstatSync(filePath, { bigint: true });
+    } catch (error) {
+        if (error?.code === 'ENOENT') {
+            return null;
+        }
+        throw error;
+    }
+    if (!initialPathStats.isFile() && !initialPathStats.isSymbolicLink()) {
+        throw Object.assign(new Error(`Chat path is not a regular file: ${filePath}`), { code: 'EINVAL' });
+    }
+
+    const fileDescriptor = fs.openSync(filePath, 'r');
+    try {
+        const initialDescriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
+        if (!initialDescriptorStats.isFile() || initialDescriptorStats.size > BigInt(Number.MAX_SAFE_INTEGER)) {
+            throw Object.assign(new Error(`Chat file cannot be read safely: ${filePath}`), { code: 'EINVAL' });
+        }
+        const data = Buffer.alloc(Number(initialDescriptorStats.size));
+        let offset = 0;
+        while (offset < data.byteLength) {
+            const bytesRead = fs.readSync(fileDescriptor, data, offset, data.byteLength - offset, offset);
+            if (bytesRead === 0) break;
+            offset += bytesRead;
+        }
+
+        const hash = computeSha256(data);
+        const finalDescriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
+        const finalPathStats = fs.lstatSync(filePath, { bigint: true });
+        const pathChanged = !sameFileIdentity(finalPathStats, initialPathStats);
+        const descriptorChanged = finalDescriptorStats.dev !== initialDescriptorStats.dev
+            || finalDescriptorStats.ino !== initialDescriptorStats.ino
+            || finalDescriptorStats.size !== initialDescriptorStats.size
+            || finalDescriptorStats.mtimeNs !== initialDescriptorStats.mtimeNs;
+        const ctimeChanged = finalDescriptorStats.ctimeNs !== initialDescriptorStats.ctimeNs;
+        const regularPathChangedTarget = initialPathStats.isFile()
+            && !sameFileIdentity(initialDescriptorStats, initialPathStats);
+        let contentConfirmedAfterCtimeChange = true;
+        if (!pathChanged && !descriptorChanged && !regularPathChangedTarget && offset === data.byteLength && ctimeChanged) {
+            if (initialPathStats.isSymbolicLink()) {
+                // O_NOFOLLOW inside confirmFileContentSync refuses symlinks, so verify the open descriptor and current target.
+                let currentTargetStats = null;
+                try {
+                    currentTargetStats = fs.statSync(filePath, { bigint: true });
+                } catch {
+                    currentTargetStats = null;
+                }
+                const verifyData = Buffer.alloc(data.byteLength);
+                let verifyOffset = 0;
+                while (verifyOffset < verifyData.byteLength) {
+                    const bytesRead = fs.readSync(fileDescriptor, verifyData, verifyOffset, verifyData.byteLength - verifyOffset, verifyOffset);
+                    if (bytesRead === 0) break;
+                    verifyOffset += bytesRead;
+                }
+                const verifyStats = fs.fstatSync(fileDescriptor, { bigint: true });
+                contentConfirmedAfterCtimeChange = currentTargetStats !== null
+                    && currentTargetStats.isFile()
+                    && statTuplesEqualExceptCtime(extractStatTuple(finalDescriptorStats), extractStatTuple(currentTargetStats))
+                    && verifyOffset === verifyData.byteLength
+                    && statTuplesEqualExceptCtime(extractStatTuple(finalDescriptorStats), extractStatTuple(verifyStats))
+                    && computeSha256(verifyData) === hash;
+            } else {
+                const confirmed = confirmFileContentSync(filePath, hash);
+                contentConfirmedAfterCtimeChange = Boolean(
+                    confirmed && statTuplesEqualExceptCtime(extractStatTuple(finalDescriptorStats), confirmed.tuple),
+                );
+            }
+        }
+        if (pathChanged || descriptorChanged || regularPathChangedTarget || offset !== data.byteLength || !contentConfirmedAfterCtimeChange) {
+            throw Object.assign(new Error(`Chat file changed while it was being read: ${filePath}`), { code: 'ESTALE' });
+        }
+
+        return {
+            data: data.toString('utf8'),
+            rawBuffer: data,
+            hash,
+            pathStats: initialPathStats,
+            descriptorStats: initialDescriptorStats,
+        };
+    } finally {
+        fs.closeSync(fileDescriptor);
+    }
+}
+
+export function assertChatFileSnapshotCurrent(filePath, expectedSnapshot) {
+    const currentSnapshot = readChatFileSnapshot(filePath);
+    if (!currentSnapshot
+        || !sameFileIdentity(currentSnapshot.pathStats, expectedSnapshot.pathStats)
+        || currentSnapshot.hash !== expectedSnapshot.hash) {
+        throw Object.assign(new Error(`Chat file changed after it was checked: ${filePath}`), { code: 'ESTALE' });
+    }
+}
+
+// SillyBunny: like upstream's integrity check, a new change time alone does not refuse a save. The content decides then, and also for a tuple that does not prove it.
+export function assertChatFileStatTupleCurrent(filePath, expectedStatTuple, expectedSha256, { provesContent }) {
+    let currentStats;
+    try {
+        currentStats = fs.lstatSync(filePath, { bigint: true });
+    } catch (error) {
+        throw Object.assign(new Error(`Chat file changed after it was checked: ${filePath}`, { cause: error }), { code: 'ESTALE' });
+    }
+    const currentStatTuple = extractStatTuple(currentStats);
+    const isCurrent = currentStats.isFile() && !currentStats.isSymbolicLink()
+        && ((provesContent && statTuplesEqual(currentStatTuple, expectedStatTuple))
+            || (statTuplesEqualExceptCtime(currentStatTuple, expectedStatTuple) && confirmFileContentSync(filePath, expectedSha256)));
+    if (!isCurrent) {
+        throw Object.assign(new Error(`Chat file changed after it was checked: ${filePath}`), { code: 'ESTALE' });
+    }
+}
+
 /**
  * Validates that a Buffer or Uint8Array contains strictly valid UTF-8 byte sequences.
  * @param {Buffer|Uint8Array} buffer

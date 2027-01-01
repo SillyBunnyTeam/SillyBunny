@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { selectSampleCharacter } from '../support/helpers/chat-scroll-regression-helpers.js';
 import { fetchJsonOrSkip } from '../support/helpers/route-fetch.js';
 import { keepSavesInPage } from '../support/helpers/saves-in-page.js';
+import { openPage } from '../support/app/open.js';
 import { bootApp, reloadApp } from '../support/app/boot.js';
 
 const layerTwoControls = [
@@ -67,23 +68,26 @@ test('preserves Layer 2 controls, labels, settings tabs, and settings focus', as
         await expect(settingsTabList).toHaveAttribute('aria-orientation', 'vertical');
         await expect(settingsClose).toHaveAttribute('aria-label', /Close/);
         await expect(settingsClose).toBeVisible();
+        await expect(page.locator('#sb-settings-back')).toHaveAttribute('aria-label', `Back to ${shellKey === 'left' ? 'Backend' : 'Customize'}`);
 
         const tabs = settingsTabList.locator('.sb-settings-tab');
         await expect(tabs).toHaveCount(expectedShellTabs[shellKey].length);
         expect(await tabs.evaluateAll(buttons => buttons.map(button => button.dataset.sbSettingsTab))).toEqual(expectedShellTabs[shellKey]);
         await expect(settingsTabList.locator('.sb-settings-tab[aria-selected="true"]')).toHaveCount(1);
 
-        // The top-bar toggle restores the last page, which a phone shows in its content view, so the focus starts on Close there too.
-        if (isMobile) await expect(settingsPage).toHaveClass(/sb-settings-page--content/);
-        await expect(settingsClose).toBeFocused();
         if (isMobile) {
-            // The sidebar is off screen and inert behind the content, and Back returns the focus to the selected tab.
-            await page.locator('#sb-settings-back').click();
+            // The first unnamed open shows the list; selecting its current tab opens the content pane.
             await expect(settingsPage).not.toHaveClass(/sb-settings-page--content/);
             await expect(settingsTabList.locator('.sb-settings-tab[aria-selected="true"]')).toBeFocused();
-            // Close lives in the content header, so a phone closes from the content view.
             await settingsTabList.locator('.sb-settings-tab[aria-selected="true"]').click();
             await expect(settingsPage).toHaveClass(/sb-settings-page--content/);
+            await expect(settingsClose).toBeFocused();
+            await page.locator('#sb-settings-back').click();
+            await expect(settingsPage).not.toHaveClass(/sb-settings-page--content/);
+            await settingsTabList.locator('.sb-settings-tab[aria-selected="true"]').click();
+            await expect(settingsPage).toHaveClass(/sb-settings-page--content/);
+        } else {
+            await expect(settingsClose).toBeFocused();
         }
 
         await settingsClose.click();
@@ -91,9 +95,109 @@ test('preserves Layer 2 controls, labels, settings tabs, and settings focus', as
         await expect(shell).not.toHaveClass(/sb-settings-active-root/);
         await expect(shell).toHaveAttribute('aria-hidden', 'true');
         await expect(toggle).not.toHaveClass(/sb-settings-active/);
+
+        if (isMobile) {
+            await toggle.click();
+            await expect(settingsPage).toHaveClass(/sb-settings-page--content/);
+            await settingsClose.click();
+            await expect(settingsPage).toHaveAttribute('hidden', '');
+        }
     }
 
     await expect(page.locator('#sb-mobile-nav')).toHaveCount(0);
+});
+
+test('phone Settings opens each section on its own remembered pane', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'Phone pane memory is mobile-only.');
+    await bootApp(page, { writes: 'stubbed' });
+    const settings = page.locator('#sb-settings-page');
+
+    await page.locator('#sb-left-shell-toggle').click();
+    await expect(settings).not.toHaveClass(/sb-settings-page--content/);
+    await page.locator('#sb-settings-tab-list .sb-settings-tab[aria-selected="true"]').click();
+    await expect(settings).toHaveClass(/sb-settings-page--content/);
+    await page.locator('#sb-settings-back').click();
+    await expect(settings).not.toHaveClass(/sb-settings-page--content/);
+
+    await page.locator('#sb-right-shell-toggle').click();
+    await expect(settings).not.toHaveClass(/sb-settings-page--content/);
+    await page.locator('#sb-settings-tab-list .sb-settings-tab[aria-selected="true"]').click();
+    await expect(settings).toHaveClass(/sb-settings-page--content/);
+    await page.locator('#sb-settings-close').click();
+    await expect(settings).toHaveAttribute('hidden', '');
+
+    await page.locator('#sb-right-shell-toggle').click();
+    await expect(settings).toHaveClass(/sb-settings-page--content/);
+    await page.locator('#sb-settings-back').click();
+    await page.locator('#sb-settings-sidebar-close').click();
+    await expect(settings).toHaveAttribute('hidden', '');
+    await page.locator('#sb-right-shell-toggle').click();
+    await expect(settings).not.toHaveClass(/sb-settings-page--content/);
+
+    await openPage(page, 'left:connections');
+    await expect(settings).toHaveClass(/sb-settings-page--content/);
+    // eslint-disable-next-line no-restricted-syntax -- This proves that the public no-tab opener shows the Characters list.
+    await page.evaluate(() => window.SillyBunnyShell.openTab('characters'));
+    await expect(settings).not.toHaveClass(/sb-settings-page--content/);
+    await page.locator('#sb-settings-sidebar-close').click();
+
+    await page.locator('#sb-character-toggle').click();
+    await expect(settings).not.toHaveClass(/sb-settings-page--content/);
+    await expect(page.locator('#sb-settings-back')).toHaveAttribute('aria-label', 'Back to Characters');
+});
+
+test('desktop opening a page does not preselect the mobile content pane', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'Desktop pane state must not seed mobile memory.');
+    await bootApp(page, { writes: 'stubbed' });
+    const settings = page.locator('#sb-settings-page');
+
+    await page.locator('#sb-left-shell-toggle').click();
+    await page.locator('#sb-settings-tab-list .sb-settings-tab[aria-selected="true"]').click();
+    await page.locator('#sb-settings-close').click();
+    await expect(settings).toHaveAttribute('hidden', '');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('#sb-left-shell-toggle').click();
+    await expect(settings).not.toHaveClass(/sb-settings-page--content/);
+});
+
+test('a card that code opens in Characters shows its editor on a phone, not the list of pages', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'A desktop shows both.');
+    await bootApp(page, { writes: 'stubbed' });
+    const settings = page.locator('#sb-settings-page');
+    await page.locator('#sb-character-toggle').click();
+    await expect(settings).not.toHaveClass(/sb-settings-page--content/);
+    await page.evaluate(async () => {
+        const app = await import('/script.js');
+        app.setCharacterId(0);
+        app.select_selected_character(0);
+    });
+    await expect(settings).toHaveClass(/sb-settings-page--content/);
+    await expect(page.locator('#sb_character_editor_header')).toBeInViewport();
+});
+
+test('a desktop opens Characters without a named page on its list of characters, as before', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'A phone opens the section on its list of pages.');
+    await bootApp(page, { writes: 'stubbed' });
+    await openPage(page, 'characters:groups');
+    await page.locator('#sb-settings-close').click();
+    await expect(page.locator('#sb-settings-page')).toHaveAttribute('hidden', '');
+    // eslint-disable-next-line no-restricted-syntax -- This proves what the public opener does without a tab.
+    await page.evaluate(() => window.SillyBunnyShell.openTab('characters'));
+    await expect(page.locator('.sb-settings-tab[data-sb-settings-tab="characters"]')).toHaveAttribute('aria-selected', 'true');
+});
+
+test('a section that opens over another one from the keyboard keeps the focus in Settings', async ({ page }) => {
+    await bootApp(page, { writes: 'stubbed' });
+    const settings = page.locator('#sb-settings-page');
+    await page.locator('#sb-left-shell-toggle').click();
+    const tab = page.locator('#sb-settings-tab-list .sb-settings-tab[aria-selected="true"]');
+    await tab.focus();
+    await page.keyboard.press('Control+i');
+    await expect(page.locator('#sb-settings-sidebar-title')).toHaveText('Customize');
+    await expect.poll(() => settings.evaluate(element => element.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(settings).toHaveAttribute('hidden', '');
 });
 
 test('desktop Characters settings page opens from its top-bar trigger', async ({ page, isMobile }) => {
@@ -214,7 +318,7 @@ test('mobile top-bar shell triggers open the settings page with motion', async (
         expect(renderedSamples.some(sample => sample.opacity !== '1' || sample.scale !== '1')).toBe(true);
 
         const settingsPage = page.locator('#sb-settings-page');
-        await page.locator('#sb-settings-close').click();
+        await page.locator('#sb-settings-sidebar-close').click();
         await expect(settingsPage).toHaveAttribute('hidden', '');
     }
 });
@@ -293,7 +397,7 @@ test('mobile settings page and chat tools use WAAPI motion with reduced-motion f
     // Settings page open should have animations
     await expect.poll(() => settingsPage.evaluate(element => element.getAnimations().length)).toBeGreaterThanOrEqual(0);
 
-    await page.locator('#sb-settings-close').click();
+    await page.locator('#sb-settings-sidebar-close').click();
     await expect(settingsPage).toHaveAttribute('hidden');
 
     // The chat chip belongs to the composer, which Home does not have.
