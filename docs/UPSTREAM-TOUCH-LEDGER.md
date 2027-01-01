@@ -4399,6 +4399,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2027-01-01, extension data faults |
 | Owner | Extensions integrator. |
 
+### `public/scripts/extensions/attachments/index.js` and `public/scripts/chats.js` - Data Bank commands that fail
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/attachments/index.js` [`updateDataBankAttachment()`; `deleteDataBankAttachment()`]; `public/scripts/chats.js` [`deleteAttachment()`: `silent` parameter] |
+| Area | Data Bank slash commands `/db-update` and `/db-delete`. |
+| Divergence reason | Upstream's `/db-update` deletes the old file before it uploads the new one, so a failed upload loses both. `/db-delete` shows nothing when the server cannot delete the file. |
+| Target seam | `none: permanent hook` (the order of two calls and one argument). |
+| Adapter shape | `/db-update` uploads first. It deletes the old file only after a successful upload, and only while the same source still lists it. `deleteAttachment()` takes `silent` as its fifth parameter, and its default is upstream's `confirm === false`, so other callers keep their behaviour. `/db-delete` passes `false`. |
+| Protecting tests | `tests/unit/extensions/data-bank-commands.test.js` (both commands over the real functions of `chats.js`). |
+| Validation | 2027-01-01: the test file, which fails on the code before the change; lint; `upstream-markers`. |
+| Rollback path | Restore upstream's order in `updateDataBankAttachment()`, make `silent` a constant again, and remove the test file and this entry. Saved attachments keep their format. |
+| Last reviewed | 2027-01-01, extension data faults |
+| Owner | Extensions integrator. |
+
 ### `public/scripts/extensions/tts/index.js` - dialogue inside tags when only quotes are narrated
 
 | Field | Value |
