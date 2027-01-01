@@ -60,7 +60,7 @@ describe('a run that the user starts', () => {
         await load();
         const run = ask();
         await settle();
-        expect(cards).toEqual([expect.objectContaining({ title: 'Image Generation', message: 'Generating an image...', from: { extension: 'stable-diffusion' } })]);
+        expect(cards).toEqual([expect.objectContaining({ title: 'Image Generation', message: 'Generating an image…', from: { extension: 'stable-diffusion' } })]);
         answers[0][end]();
         await run;
         expect(cards).toEqual([]);
@@ -71,10 +71,10 @@ describe('a run that the user starts', () => {
         await load({ batchCount: 2 });
         const run = ask();
         await settle(600);
-        expect(cards[0]).toMatchObject({ message: 'Generating image 1/2...', progress: 0.25 });
+        expect(cards[0]).toMatchObject({ message: 'Generating image 1/2…', progress: 0.25 });
         answers[0].succeed();
         await settle();
-        expect(cards[0]).toMatchObject({ message: 'Generating image 2/2...', progress: 0.5 });
+        expect(cards[0]).toMatchObject({ message: 'Generating image 2/2…', progress: 0.5 });
         answers[1].succeed();
         await run;
         expect(cards).toEqual([]);

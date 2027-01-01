@@ -787,11 +787,11 @@ export function createNotificationModel({ harness, centre, observers, app, write
             return lost && `the card of ${lost[0]} is not there`;
         },
         'the reply has its card from its start to its end, whatever works beside it': () => {
-            const count = findSourceCards('Writing a reply').length;
+            const count = findSourceCards('Writing a reply…').length;
             return !world.isMoving && count !== Number(world.reply) && `it has ${count}`;
         },
         'a character that writes has one card until its last message is there': () => {
-            const [shown, wanted] = [findSourceCards('Writing a message'), [...new Set(world.typing.map(({ who }) => who))]].map(names => names.sort().join());
+            const [shown, wanted] = [findSourceCards('Writing a message…'), [...new Set(world.typing.map(({ who }) => who))]].map(names => names.sort().join());
             return !world.isMoving && shown !== wanted && `the cards are of ${shown || 'nobody'}, not of ${wanted || 'nobody'}`;
         },
         'the open centre has a row for each piece of running work, in the order that they started': () => {

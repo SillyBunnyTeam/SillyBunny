@@ -96,7 +96,7 @@ export function syncWork(key, work) {
 
 /** A character that writes in Conversation mode. @param {string} key @param {{ avatar: string, name: string }|null} participant */
 export function syncTyping(key, participant) {
-    syncWork(`conversation:${key}`, participant && { title: participant.name, text: t`Writing a message`, from: { avatar: participant.avatar } });
+    syncWork(`conversation:${key}`, participant && { title: participant.name, text: t`Writing a message…`, from: { avatar: participant.avatar } });
 }
 
 /** The pictures that characters make in Conversation mode. */
@@ -107,7 +107,7 @@ function drawPicture(id) {
     const picture = pictures.get(id);
     syncWork(`conversation-picture:${id}`, picture ? {
         title: picture.title,
-        text: t`Generating an image`,
+        text: t`Generating an image…`,
         from: picture.from,
         progress: picture.progress,
         controls: [{ id: 'stop', name: t`Stop`, run: picture.stop }],
@@ -162,7 +162,7 @@ function syncReply() {
     const isOwn = replyType === 'impersonate';
     syncWork('reply', {
         title: isOwn ? name1 : name2,
-        text: isOwn ? t`Writing your message` : t`Writing a reply`,
+        text: isOwn ? t`Writing your message…` : t`Writing a reply…`,
         from: findPerson(isOwn ? name1 : name2),
         controls: [{ id: 'stop', name: t`Stop`, run: () => stopGeneration() }],
         onclick: showOpenChat,

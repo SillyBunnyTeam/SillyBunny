@@ -116,7 +116,7 @@ describe('work that has no toast', () => {
 test('a character that writes in Conversation mode has a card, in any conversation and without the ring', () => {
     running.syncTyping('maren:1', { avatar: 'maren.png', name: 'Maren' });
     running.syncTyping('ada:2', { avatar: 'ada.png', name: 'Ada' });
-    expect(cards()).toEqual([['Maren', 'Writing a message', []], ['Ada', 'Writing a message', []]]);
+    expect(cards()).toEqual([['Maren', 'Writing a message…', []], ['Ada', 'Writing a message…', []]]);
     expect(store.running.count).toBe(0);
     expect(store.works.map(({ from }) => from)).toEqual([{ avatar: 'ada.png' }, { avatar: 'maren.png' }]);
     running.syncTyping('maren:1', null);
@@ -131,7 +131,7 @@ describe('a picture that a character makes', () => {
         const first = picture();
         running.syncPicture(1, first);
         running.syncPicture(2, picture({ title: 'Nova', progress: 0.25 }));
-        expect(cards()).toEqual([['Maren', 'Generating an image', ['Stop']], ['Nova', 'Generating an image', ['Stop']]]);
+        expect(cards()).toEqual([['Maren', 'Generating an image…', ['Stop']], ['Nova', 'Generating an image…', ['Stop']]]);
         expect([...store.workshop.children].map(card => card.dataset.sbProgress)).toEqual([undefined, '0.25']);
         store.workshop.querySelector('button').click();
         expect(first.stop).toHaveBeenCalledTimes(1);
@@ -176,7 +176,7 @@ describe('the reply of the open chat', () => {
         await showStop(false);
         listeners.get(event)();
     };
-    const REPLY = ['Maren Holt', 'Writing a reply', ['Stop']];
+    const REPLY = ['Maren Holt', 'Writing a reply…', ['Stop']];
 
     beforeAll(() => {
         document.body.append(composer);
@@ -203,7 +203,7 @@ describe('the reply of the open chat', () => {
 
     test('is the user\'s own message when the model writes that', async () => {
         await write('impersonate');
-        expect(cards()).toEqual([['Ada', 'Writing your message', ['Stop']]]);
+        expect(cards()).toEqual([['Ada', 'Writing your message…', ['Stop']]]);
         expect(store.works[0].from).toEqual({ persona: 'ada.png' });
         await end();
     });

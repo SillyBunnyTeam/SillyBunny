@@ -4207,10 +4207,10 @@ function clearCache() {
 
 // SillyBunny divergence: a run is a card among the app's running work, in place of a status over the page.
 const RUN_STAGE_TEXTS = {
-    image: "Generating an image...",
-    prompt: "Creating image prompt...",
-    review: "Waiting for your review...",
-    scene: "Summarizing scene for image prompt...",
+    image: "Generating an image…",
+    prompt: "Creating image prompt…",
+    review: "Waiting for your review…",
+    scene: "Summarizing scene for image prompt…",
 };
 
 /** What each run does now: its stage, the image that it makes of how many, and how far that image is from 0 to 1. */
@@ -4229,7 +4229,7 @@ function setRunStage(signal, change) {
 function describeRun(run) {
     const { stage = "image", index = 0, count = 1, share } = runStages.get(run) ?? {};
     return {
-        message: stage === "image" && count > 1 ? `Generating image ${index + 1}/${count}...` : RUN_STAGE_TEXTS[stage],
+        message: stage === "image" && count > 1 ? `Generating image ${index + 1}/${count}…` : RUN_STAGE_TEXTS[stage],
         progress: count > 1 || share !== undefined ? (index + (share ?? 0)) / count : undefined,
     };
 }

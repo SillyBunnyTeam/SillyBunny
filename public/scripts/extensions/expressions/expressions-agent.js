@@ -425,7 +425,7 @@ export async function withSpriteWork(expression, { isAsked = false, stop }, task
     /** @type {import('../../sillybunny-running-work.js').Work|null} */
     let work = {
         title: t`Sprite generation`,
-        text: t`Generating a sprite for ${expression}`,
+        text: t`Generating a sprite for ${expression}…`,
         from: { extension: 'expressions' },
         controls: [{ id: 'stop', name: t`Stop`, run: stop }],
         hasRing: isAsked,

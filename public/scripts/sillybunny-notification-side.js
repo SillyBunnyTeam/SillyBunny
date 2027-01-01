@@ -43,8 +43,8 @@ function setAttribute(node, name, value) {
     if (node.getAttribute(name) !== value) node.setAttribute(name, value);
 }
 
-/** A text in one line, without the dots that say "it goes on", which the spinner says. */
-const tidy = text => text.replace(/\s+/g, ' ').trim().replace(/(?:\.{3}|…)$/, '');
+/** A text in one line. SillyTavern's texts end with three dots, and the app's with the one character. */
+const tidy = text => text.replace(/\s+/g, ' ').trim().replace(/\.{3}$/, '…');
 
 /**
  * @typedef {object} TaskControl

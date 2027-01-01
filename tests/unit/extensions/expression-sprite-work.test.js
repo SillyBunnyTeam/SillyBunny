@@ -31,7 +31,7 @@ describe('a sprite in the making', () => {
             return new Promise((resolve) => { finish = () => resolve(end()); });
         }).catch(() => {});
         await settle();
-        expect(row).toMatchObject({ title: 'Sprite generation', text: 'Generating a sprite for joy', from: { extension: 'expressions' }, hasRing: true });
+        expect(row).toMatchObject({ title: 'Sprite generation', text: 'Generating a sprite for joy…', from: { extension: 'expressions' }, hasRing: true });
         row.controls[0].run();
         expect(stop).toHaveBeenCalledTimes(1);
         report(0.5);

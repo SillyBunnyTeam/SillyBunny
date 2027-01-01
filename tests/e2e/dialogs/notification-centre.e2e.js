@@ -309,7 +309,7 @@ inEngines(() => {
             await eventSource.emit(event_types.GENERATION_STARTED, 'normal', {}, false);
             deactivateSendButtons();
         });
-        await expect(works(page)).toContainText('Writing a reply');
+        await expect(works(page)).toContainText('Writing a reply…');
         await expect(works(page).getByRole('button')).toHaveText(['Stop']);
         await expect(mark(page), 'the chat shows its reply itself').toHaveAttribute('data-sb-work', 'none');
         await page.keyboard.press('Escape');

@@ -51,9 +51,9 @@ const rows = () => [...side.rows.children].map(row => [
 
 describe('a row of running work', () => {
     test.each([
-        ['a title and a text', () => toastr.info('Generating an image...', 'Image Generation', runs), ['Image Generation', 'Generating an image', 'spinner', []]],
-        ['a text alone', () => toastr.info('<div>Refining prompt…</div><div>More</div>', '', runs), ['Refining prompt', '', 'spinner', []]],
-        ['lines of which the first one says what happens', () => toastr.info('<div>Running rewrite…</div><div>Order 100 | Model: kimi</div>', 'Prose Polisher', runs), ['Prose Polisher', 'Running rewrite', 'spinner', []]],
+        ['a title and a text', () => toastr.info('Generating an image...', 'Image Generation', runs), ['Image Generation', 'Generating an image…', 'spinner', []]],
+        ['a text alone', () => toastr.info('<div>Refining prompt…</div><div>More</div>', '', runs), ['Refining prompt…', '', 'spinner', []]],
+        ['lines of which the first one says what happens', () => toastr.info('<div>Running rewrite…</div><div>Order 100 | Model: kimi</div>', 'Prose Polisher', runs), ['Prose Polisher', 'Running rewrite…', 'spinner', []]],
         ['how far it is', () => toastr.info('13/40 (33%)', 'Reading a file', runs), ['Reading a file', '13/40 (33%)', '33', []]],
         ['a button with words of its own', () => toastr.info('<div>Writing</div><button type="button">Skip Changes</button>', 'Agent', runs), ['Agent', 'Writing', 'spinner', ['Skip Changes']]],
         ['a stop sign, for which it has the word', () => toastr.info('Working <i class="fa-solid fa-stop-circle menu_button" title="Abort"></i>', 'Loader', runs), ['Loader', 'Working', 'spinner', ['Stop']]],
