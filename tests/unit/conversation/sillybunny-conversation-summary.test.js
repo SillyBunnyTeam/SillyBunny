@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
 
-import { summarizeChat } from '../../../public/scripts/sillybunny-conversation/conversation-summary.js';
+import { pickSummary, recomputeAggregates, summarizeChat } from '../../../public/scripts/sillybunny-conversation/conversation-summary.js';
 import { summarizeChatRecords } from '../../../src/conversation-schema.js';
 
 const header = () => ({ chat_metadata: {}, user_name: 'unused', character_name: 'unused' });
@@ -89,5 +89,27 @@ describe('summarizeChat', () => {
 
     test('does not look at the header, because it takes messages only', () => {
         expect(summarizeChat([], '')).toEqual({ messageCount: 0, lastMessageAt: 0, preview: '', previewKind: '', unread: 0, lastMessageRole: '', hasUserMessage: false });
+    });
+});
+
+describe('conversation summaries', () => {
+    test('picks only summary fields and fills missing values from an empty chat', () => {
+        const empty = summarizeChat([], '');
+        expect(pickSummary()).toEqual(empty);
+        expect(pickSummary({ id: 'main', messageCount: 2, preview: null })).toEqual({ ...empty, messageCount: 2 });
+    });
+
+    test('clears the summary when the last chat is gone', () => {
+        const view = { chats: [], ...summarizeChat([message('a', 'old')], '') };
+        recomputeAggregates(view);
+        expect(view).toEqual({ chats: [], ...summarizeChat([], '') });
+    });
+
+    test('counts all chats but keeps the first preview when the latest timestamps tie', () => {
+        const first = summarizeChat([message('a', 'first')], '');
+        const second = summarizeChat([message('b', 'me', { role: 'user' }), message('c', 'second', { role: 'member' })], '');
+        const view = { chats: [first, second] };
+        recomputeAggregates(view);
+        expect(view).toMatchObject({ ...first, messageCount: 3, unread: 2, hasUserMessage: true });
     });
 });
