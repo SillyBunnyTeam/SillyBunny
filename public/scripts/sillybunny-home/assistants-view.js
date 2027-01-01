@@ -3,8 +3,7 @@ import { getLastChatMode } from '../sillybunny-chat-mode-memory.js';
 import { createArtPlaceholder } from './art-sources.js';
 import { getAssistantSubtitle } from './assistant-copy.js';
 import { openShellTarget } from './shell-targets.js';
-
-const pendingMenuTriggers = new WeakSet();
+import { loadHomeMenuFor } from './windows.js';
 
 function createElement(tag, className, text) {
     const element = document.createElement(tag);
@@ -199,21 +198,18 @@ function createAssistantCard(card, panel, { actions, getThumbnailUrl, openPicker
         // Reads as "Assistant Menu Reisen": the button's own name, then the card's title.
         menuButton.setAttribute('aria-labelledby', `${menuButton.id} ${titleId}`);
         menuButton.addEventListener('click', (event) => {
-            if (pendingMenuTriggers.has(menuButton)) {
-                return;
-            }
-            const keyboard = event.detail === 0;
-            const lastMode = getLastChatMode();
-            pendingMenuTriggers.add(menuButton);
-            import('./menu.js')
-                .then(({ openAssistantMenu }) => {
-                    if (!menuButton.isConnected || (panel && !panel.isConnected)) {
-                        return;
-                    }
-                    openAssistantMenu(menuButton, { lastMode, actions: menuActions, state: card.state, offers: card.offers }, { keyboard, bounds: panel });
-                })
-                .catch(error => console.error('Could not open the assistant menu.', error))
-                .finally(() => pendingMenuTriggers.delete(menuButton));
+            loadHomeMenuFor(menuButton, 'Could not open the assistant menu.', () => {
+                const keyboard = event.detail === 0;
+                const lastMode = getLastChatMode();
+                return {
+                    bounds: panel,
+                    open: ({ openAssistantMenu }) => openAssistantMenu(
+                        menuButton,
+                        { lastMode, actions: menuActions, state: card.state, offers: card.offers },
+                        { keyboard, bounds: panel },
+                    ),
+                };
+            });
         });
         footer.append(menuButton);
     }

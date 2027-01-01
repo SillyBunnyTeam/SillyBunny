@@ -6,6 +6,8 @@
 
 const PREVIEW_LENGTH = 160;
 const MAX_TIMESTAMP = 8_640_000_000_000_000;
+const SUMMARY_FIELDS = Object.freeze(['messageCount', 'lastMessageAt', 'preview', 'previewKind', 'unread', 'lastMessageRole', 'hasUserMessage']);
+const EMPTY_SUMMARY = Object.freeze({ messageCount: 0, lastMessageAt: 0, preview: '', previewKind: '', unread: 0, lastMessageRole: '', hasUserMessage: false });
 
 function isTimestamp(value) {
     return Number.isSafeInteger(value) && value >= 0 && value <= MAX_TIMESTAMP;
@@ -95,4 +97,20 @@ export function summarizeChat(messages, readThrough) {
         lastMessageRole: last ? getLineRole(last) : '',
         hasUserMessage: messages.some(isUserLine),
     };
+}
+
+export function pickSummary(entry) {
+    return Object.fromEntries(SUMMARY_FIELDS.map(field => [field, entry?.[field] ?? EMPTY_SUMMARY[field]]));
+}
+
+export function recomputeAggregates(view) {
+    const chats = view.chats ?? [];
+    const latest = chats.reduce((best, entry) => ((entry.lastMessageAt ?? 0) > (best.lastMessageAt ?? 0) ? entry : best), { lastMessageAt: 0, preview: '', previewKind: '', lastMessageRole: '' });
+    view.messageCount = chats.reduce((sum, entry) => sum + (entry.messageCount ?? 0), 0);
+    view.unread = chats.reduce((sum, entry) => sum + (entry.unread ?? 0), 0);
+    view.lastMessageAt = latest.lastMessageAt ?? 0;
+    view.preview = latest.preview ?? '';
+    view.previewKind = latest.previewKind ?? '';
+    view.lastMessageRole = latest.lastMessageRole ?? '';
+    view.hasUserMessage = chats.some(entry => entry.hasUserMessage);
 }

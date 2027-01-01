@@ -33,7 +33,7 @@ const LOCK_MODULE_USERS = new Map([
     ['chat-recovery.js', 'takes the lock of the active chat without making its folder, so that recovery cannot bring a deleted folder back'],
     ['conversation-migration.js', 'locks the file that marks a migration as done, and gives up at once when another process holds it'],
     ['conversation-store.js', 'takes the lock of a chat without making its folder, and reads a chat that another holder has locked as busy'],
-    [path.join('endpoints', 'characters.js'), 'locks the card files that a request writes, renames or deletes, in the order of their paths'],
+    ['character-file-lock.js', 'locks the card files that a request writes, renames or deletes, in the order of their lock paths'],
     ['sidecar-json-store.js', 'the store of a JSON file in the user root'],
     [path.join('endpoints', 'image-metadata.js'), 'the metadata index keeps its own async reader and writer, so that a large index does not block the event loop'],
     ['server-plugin-manager.js', 'locks the folder of the plugin updates, not a stored file, and gives up at once when another process holds it'],

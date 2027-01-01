@@ -800,9 +800,11 @@ jobs:
             src/server-admin-git.js
             src/server-admin-updater.js
             src/endpoints/extensions.js
+            src/extension-repo-bootstrap.js
             src/plugin-loader.js
             src/git/client.js
             src/users.js
+            src/user-backup-files.js
             public/sw.js
             public/scripts/extensions/quick-image-gen/index.js
             package.json

@@ -130,11 +130,6 @@
         "words": 20
     },
     {
-        "heading": "`public/script.js`, `public/scripts/stats.js`, `public/scripts/slash-commands.js`, `public/scripts/power-user.js`, `public/scripts/welcome-screen.js`, `public/scripts/bookmarks.js` and `public/scripts/extensions/vectors/index.js` - Temporary Chat write seams",
-        "field": "Adapter shape",
-        "words": 150
-    },
-    {
         "heading": "`public/index.html` and `public/scripts/openai.js` - Preset API/Sampler Linking group",
         "field": "Rollback path",
         "words": 74

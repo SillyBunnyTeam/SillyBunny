@@ -23,15 +23,6 @@ jest.unstable_mockModule(`${HOME}assistants-view.js`, () => ({ mountAssistants: 
 jest.unstable_mockModule(`${HOME}getting-started-boot.js`, () => ({}));
 jest.unstable_mockModule(`${HOME}welcome-boot.js`, () => ({}));
 jest.unstable_mockModule(`${HOME}menu.js`, () => ({ openHomeMenu: jest.fn() }));
-jest.unstable_mockModule(`${HOME}windows.js`, () => ({
-    openAbout: jest.fn(),
-    openAssistantPicker: jest.fn(),
-    openBundledExtras: jest.fn(),
-    openGettingStarted: jest.fn(),
-    openHelp: jest.fn(),
-    openKeyboardShortcuts: jest.fn(),
-    showWelcome: jest.fn(),
-}));
 
 const actualGettingStarted = await import(`${HOME}getting-started.js`);
 let subscribers = { active: 0 };
