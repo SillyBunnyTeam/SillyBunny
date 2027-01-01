@@ -1354,7 +1354,9 @@ async function convertFileIfVideo(formData) {
         return;
     }
     if (typeof globalThis.convertVideoToAnimatedWebp !== 'function') {
-        toastr.info(t`Native video backgrounds work best with MP4, WebM, OGV, or M4V files`); // SillyBunny: no trailing period, by DESIGN.md
+        // SillyBunny: these formats play without the Video Background Loader extension that upstream asks for.
+        toastr.warning(t`Video not added. Use an MP4, WebM, OGV or M4V file`);
+        formData.delete('avatar');
         return;
     }
 

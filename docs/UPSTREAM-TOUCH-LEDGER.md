@@ -829,20 +829,35 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
-### `public/script.js`, `public/scripts/RossAscends-mods.js` and `public/style.css` - chat render lifecycle
+### `public/script.js` and `public/style.css` - chat render lifecycle
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [exported compatibility functions that delegate to the lifecycle module; the Show More and Show Newer buttons in a `role="article"` host (`ensureChatHistoryWindowControl`, `removeChatHistoryWindowControl`, `showMoreMessages`, `showNewerMessages`); `scrollChatElementToBottom` (`shouldHoldChatAtTop()` early return); `chatRenderLifecycleRolloutCache` and `globalThis.__sbResetChatRenderLifecycleRolloutCache`; `chatScroll`; the readers and writers of upstream's `scrollLock`: `StreamingProcessor` stream start (`chatScroll.streamStarted()`) and stream progress (`chatScroll.streamProgress()`, called at the start of `onProgressStreaming`, and the function that it returns, called at its end); the init `chatScroll.attach()` call; `clearChat` (`chatCleared()`); the `pagehide` `chatScroll.dispose()`]; `public/scripts/RossAscends-mods.js` [resize compensation skips while `shouldHoldChatAtTop()`]; `public/style.css` [`content-visibility: auto` on laid-out history] |
+| File | `public/script.js` [exported compatibility functions that delegate to the lifecycle module; the Show More and Show Newer buttons in a `role="article"` host (`ensureChatHistoryWindowControl`, `removeChatHistoryWindowControl`, `showMoreMessages`, `showNewerMessages`); `scrollChatElementToBottom` (`shouldHoldChatAtTop()` early return); `chatRenderLifecycleRolloutCache` and `globalThis.__sbResetChatRenderLifecycleRolloutCache`; `chatScroll`; the readers and writers of upstream's `scrollLock`: `StreamingProcessor` stream start (`chatScroll.streamStarted()`) and stream progress (`chatScroll.streamProgress()`, called at the start of `onProgressStreaming`, and the function that it returns, called at its end); the init `chatScroll.attach()` call; `clearChat` (`chatCleared()`); the `pagehide` `chatScroll.dispose()`]; `public/style.css` [`content-visibility: auto` on laid-out history] |
 | Area | Chat lifecycle. |
 | Divergence reason | SillyBunny adds mobile batching, bottom pinning, manual-scroll suppression, long-chat anchoring, streaming DOM throttles, `#167` scroll stability and `#911` off-screen message skipping (`content-visibility`; swipe refreshes that touch only changed buttons). |
 | Target seam | `public/scripts/chat-render-lifecycle/`; `public/scripts/sillybunny-home/greeting-art-opening.js` (`shouldHoldChatAtTop`) for the greeting picture's opening hold. |
-| Adapter shape | `script.js` keeps the exported compatibility functions and delegates initial-load bottom landing, scroll decisions, scheduling, scroll intent and state, anchoring, off-screen tracking and update batching to the lifecycle module. `scrollChatElementToBottom` returns early while `shouldHoldChatAtTop()` holds a greeting-only Reisen or Tewi chat at its top; `force` does not skip it. The resize compensation in `RossAscends-mods.js` skips while held. `script.js` creates the rollout cache (`isChatRenderLifecycleRolloutEnabled`, the global reset), `chatScroll` (`createChatScrollGuard()`: the scroll flags, upstream's `scrollLock` among them, the load lock, manual-scroll suppression and the pins), which also binds the `#chat` and shell wheel listeners and owns the scroll handler. |
+| Adapter shape | `script.js` keeps the exported compatibility functions and delegates initial-load bottom landing, scroll decisions, scheduling, scroll intent and state, anchoring, off-screen tracking and update batching to the lifecycle module. `scrollChatElementToBottom` returns early while `shouldHoldChatAtTop()` holds a greeting-only Reisen or Tewi chat at its top; `force` does not skip it. `script.js` creates the rollout cache (`isChatRenderLifecycleRolloutEnabled`, the global reset), `chatScroll` (`createChatScrollGuard()`: the scroll flags, upstream's `scrollLock` among them, the load lock, manual-scroll suppression and the pins), which also binds the `#chat` and shell wheel listeners and owns the scroll handler. |
 | Protecting tests | `tests/unit/chat/chat-render-lifecycle-message-rendering.test.js` (delegation, unload; the Show More button stands in an article); `tests/unit/chat/chat-render-lifecycle-mobile-scroll.test.js` (touch window, pins); `tests/unit/chat/chat-render-lifecycle-load-lock.test.js` (load lock, scroll lock); `tests/unit/chat/chat-render-lifecycle-wheel-routing.test.js` (listener order, wheel, viewport); `tests/unit/chat/chat-render-lifecycle-rollout-switch.test.js` (rollout switch); `tests/unit/chat/chat-render-lifecycle-keyboard-viewport.test.js` (keyboard open); `tests/unit/chat/chat-render-lifecycle-tap-grace.test.js` (tap grace); `tests/unit/chat/chat-render-lifecycle-stream-progress.test.js` (chunk follow); `tests/unit/chat/chat-render-lifecycle-stream-start.test.js` (stream start); `tests/unit/art/sillybunny-greeting-art-opening.test.js` (opening hold). |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | Disable affected lifecycle routes with the permanent device-local kill switch while the routed implementation is corrected. Reverting `chatScroll` itself requires restoring the inline scroll flags and `#chat` listeners in `public/script.js` from git. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Refactor integrator. |
+
+### `public/scripts/RossAscends-mods.js` - chat resize scroll guard
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/RossAscends-mods.js` [`chatBlockResizeObserver` keeps `wasScrollAtBottom` pinning alongside upstream's `isScrollAtBottom` guard and skips resize compensation on mobile or while `shouldHoldChatAtTop()` is true] |
+| Area | Chat resize scroll compensation. |
+| Divergence reason | A greeting-only Reisen or Tewi chat held at its top has no bottom distance to keep, and shrinking or growing `#chat` for an on-screen keyboard must leave the newest message pinned at the bottom without shifting scroll upward. |
+| Target seam | `public/scripts/sillybunny-home/greeting-art-opening.js` (`shouldHoldChatAtTop`); none: permanent hook (resize guard in `chatBlockResizeObserver`). |
+| Adapter shape | `chatBlockResizeObserver` in `RossAscends-mods.js` pins `#chat` to the bottom when `wasScrollAtBottom` is true and `!shouldHoldChatAtTop()`, and keeps upstream's `!isScrollAtBottom` check together with `!isMobile()` and `!shouldHoldChatAtTop()` before adjusting `scrollTop` by `deltaHeight`. |
+| Protecting tests | `tests/unit/art/sillybunny-greeting-art-opening.test.js` (opening hold); `tests/e2e/mobile/mobile-keyboard-visible-viewport.e2e.js` (phone keyboard open); `tests/e2e/mobile/wide-keyboard-viewport.e2e.js` (tablet keyboard close). |
+| Validation | 2026-12-27: root and tests lint, focused unit tests and wide keyboard E2E spec verified. |
+| Rollback path | Remove the `wasScrollAtBottom` branch, `!isMobile()` and `!shouldHoldChatAtTop()` guards from `chatBlockResizeObserver` in `public/scripts/RossAscends-mods.js`, leaving upstream's `isScrollAtBottom` check. |
+| Last reviewed | 2026-12-27, PR #1238 |
+| Owner | UI shell and mobile integrator. |
 
 ### `public/script.js` - generation lifecycle
 
@@ -1007,6 +1022,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-12-22: `group-stale-chat-recovery` unit test, also against the old route; the route on Bun and Node.js scratch servers with an unreadable snapshot and without one. |
 | Rollback path | Remove `allowMissing` from `POST /group/get` and `nothingToRestore` from `sendChatLoadResponse()`. A group whose active file is missing then fails to open, and its member editor stays closed. |
 | Last reviewed | 2026-12-22, PR #1195 server review |
+| Owner | Server and data compatibility integrator. |
+
+### `src/endpoints/chats.js` - a chat file whose metadata changed while its content stayed
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/chats.js` [`readChatFileSnapshot()`; `assertChatFileStatTupleCurrent()`; the check of an unchanged save in `trySaveChatLocked()`] |
+| Area | Chat saves and loads while another program changes the metadata of the file. |
+| Divergence reason | Upstream compares inode, size and modification time around its header read. SillyBunny's save replaces that code and also compared the change time, so antivirus software or file sync that changes only metadata refused saves, and a chat could fail to open. |
+| Target seam | `statTuplesEqualExceptCtime()`, `confirmFileContentSync()` and `writeChatFileInPlaceFast()` in `src/chat-io-fastpath.js`; `readRegularFile()` in `src/chat-recovery.js`. |
+| Adapter shape | `trySaveChatLocked()` keeps none of upstream's `checkChatIntegrity()` race check, so a change to it does not merge here and must be ported. When only the change time differs during a snapshot read or from the checked tuple, the content is compared by hash before proceeding, writing or reporting an unchanged chat. A load does the same when the change time moves during its read. Another inode, size, modification time or content still refuses. |
+| Protecting tests | `tests/unit/chat/chat-save-metadata-changes.test.js` (saves and loads with a new change time at every look; other content, an append and a repair by another program during the check are not overwritten). |
+| Validation | 2026-12-29: the unit test, also with each check changed; saves on Bun and Node.js with real metadata changes, which v2.0.0 refuses. |
+| Rollback path | Compare whole tuples with `statTuplesEqual()` again in the three places of `chats.js`, in `writeChatFileInPlaceFast()`, `confirmFileContentSync()` and `readRegularFile()`, and remove the test. Files that change only their metadata then refuse saves again. |
+| Last reviewed | 2026-12-29, SillyTavern 1.20.2 sync |
 | Owner | Server and data compatibility integrator. |
 
 ### `src/endpoints/chats.js`, `public/script.js`, `public/scripts/group-chats.js`, and `public/scripts/extensions.js` - chat save integrity
@@ -1178,15 +1208,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/ooc-blocks.js` [retention-depth normalisation and message-depth checks]; `public/index.html` [`#ooc_context_depth` settings copy]; `public/script.js` [`messageFormatting()` and the prompt assembly in `Generate()`: `extractOocBlocksForDisplay()`, `restoreOocBlocksForDisplay()`, `shouldRetainContextAtDepth()`, `stripOocBlocksFromContext()`]; `public/scripts/power-user.js` [`ooc_context_depth` default; `#ooc_context_depth` and `#html_context_depth` handlers: `normalizeContextRetentionDepth()`]; `public/scripts/openai.js` [`setOpenAIMessages()`: retention checks]; `public/scripts/util/stream-fadein.js` [`hasCrossBlockTextHazard()`: `extractOocBlocksForDisplay()`] |
+| File | `public/scripts/ooc-blocks.js` [retention-depth normalisation, message-depth checks and markup/code-aware OOC scan]; `public/index.html` [`#ooc_context_depth` settings copy]; `public/script.js` [`messageFormatting()` and the prompt assembly in `Generate()`: `extractOocBlocksForDisplay()`, `restoreOocBlocksForDisplay()`, `shouldRetainContextAtDepth()`, `stripOocBlocksFromContext()`]; `public/scripts/power-user.js` [`ooc_context_depth` default; `#ooc_context_depth` and `#html_context_depth` handlers: `normalizeContextRetentionDepth()`]; `public/scripts/openai.js` [`setOpenAIMessages()`: retention checks]; `public/scripts/util/stream-fadein.js` [`splitStreamingBlocks()`: `getOocLineDepths()`; `hasCrossBlockTextHazard()`: `hasUnclosedOocBlock()`, `autoFixMarkdown()`, `findFencedCodeRanges()`, `extractOocBlocksForDisplay()`] |
 | Area | Prompt context and settings. |
 | Divergence reason | SillyBunny exposes OOC and raw HTML retention depth, where `0` keeps the active turn and strips older context messages. |
-| Target seam | `public/scripts/ooc-blocks.js`. |
-| Adapter shape | Retention-depth normalisation and message-depth checks stay in `ooc-blocks.js`; the four JavaScript callers import them. The settings copy in `index.html` matches the behaviour. |
-| Protecting tests | `tests/unit/chat/ooc-blocks.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Revert the comparison and the settings copy to the earlier strip-at-zero behaviour. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Target seam | `public/scripts/ooc-blocks.js`; `public/scripts/auto-fix-markdown.js`. |
+| Adapter shape | Retention-depth normalisation and message-depth checks stay in `ooc-blocks.js`; the four JavaScript callers import them. The settings copy in `index.html` matches the behaviour. The linear OOC scan uses `parseCommonMarkFenceLine()` inline and skips style blocks, comments, tags and Markdown code so `((` in CSS or code starts no note; `stream-fadein.js` reuses `getOocLineDepths()`, `hasUnclosedOocBlock()`, `autoFixMarkdown()` and `findFencedCodeRanges()` to keep prefix reuse accurate on closed style and code blocks. |
+| Protecting tests | `tests/unit/chat/ooc-blocks.test.js`; `tests/unit/chat/streaming-block-format.test.js`; `tests/unit/chat/smooth-streaming-and-observer-firewalls.test.js`. |
+| Validation | 2026-12-29: root and tests lint, focused and full unit suites, frontend budgets, related e2e specs; Deus Ex Machina V5 compared with SillyTavern 1.20.2. |
+| Rollback path | Revert the retention-depth comparison and settings copy to the earlier strip-at-zero behaviour; remove the markup/code skip and `getOocLineDepths()`/`hasUnclosedOocBlock()` hooks in `ooc-blocks.js`, `auto-fix-markdown.js` and `stream-fadein.js` to restore raw parenthesis scanning. |
+| Last reviewed | 2026-12-29, fix of double parentheses in CSS and code |
 | Owner | Refactor integrator. |
 
 ### `public/scripts/samplerSelect.js` - selected sampler storage
@@ -1548,6 +1578,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Remove `isHiddenLastMessage` from the guard. Continue then appends to a hidden Companion host. No stored data changes. |
 | Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync review |
 | Owner | In-Chat Agents maintainer and generation owner. |
+
+### `public/script.js` and `public/scripts/group-chats.js` - group prompt and the options of a member generation
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`Generate()`: the options for `generateGroupWrapper()`, and the check after `unshallowCharacter()` in a dry run]; `public/scripts/group-chats.js` [`generateGroupWrapper()`: `mergedParams.quiet_prompt` and `mergedParams.quietToLoud`; `buildContextAwareGroupPrompt()`] |
+| Area | Generation in group chats. |
+| Divergence reason | SillyBunny adds a prompt that tells each member who speaks and who was addressed, and that prompt must be answered in the voice of the member. A run also carries options that upstream does not have. |
+| Target seam | none: permanent hook (the options are arguments of upstream functions). |
+| Adapter shape | `Generate()` passes upstream's options and also `cacheScope`, `preserveLastMessage`, `companionHistoryTarget` and the request controls. In a dry run it stops when the chat changed or a reply started while the forced member loaded. `generateGroupWrapper()` appends the group prompt to `quiet_prompt` and sets `quietToLoud` for non-quiet generations, leaving `quiet` generations with their caller's prompt and `quietToLoud` so upstream's `quietName` works. |
+| Protecting tests | `tests/frontend/GroupGenerateOptions.e2e.js` (upstream's cases; the `quietName` case fails when `quietToLoud` is forced); `tests/unit/lists/group-speaker-selection-api.test.js`; `tests/unit/chat/story-mode-request-controls.test.js`. |
+| Validation | 2026-12-28: the three cases of `GroupGenerateOptions.e2e.js`, also with `quietToLoud` forced. |
+| Rollback path | Remove `buildContextAwareGroupPrompt()` and the `if (type !== 'quiet')` block that uses it, and the SillyBunny options. Upstream's options stay. |
+| Last reviewed | 2026-12-28, SillyTavern 1.20.2 sync |
+| Owner | Group chat maintainer and generation lifecycle owner. |
 
 ### `public/scripts/group-chats.js`, `public/script.js`, `public/scripts/st-context.js`, and `public/scripts/events.js` - group speaker control and extension turn routing
 
@@ -2888,7 +2933,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/css/login.css` [self-contained tokens under `body.login`, copied from the Libadwaita and Libadwaita Light themes, `prefers-color-scheme` picks the tone; Alert-tier dialog, illustration slot, user grid, fields, buttons, hover, coarse-pointer, reduced-motion and forced-colours rules; sky tokens `--sb-login-sky-top` and `--sb-login-sky-bottom` per tone; slot `linear-gradient`, `contain: size`, `align-items: flex-start`; banner height `min(30dvh, 10.5rem)`; `--sb-focus-ring` at 80% of Accent; `#loginArt[data-sb-art-fit='smooth'] .sbPixelArt`; column block with the 48rem dialog, `minmax(0, 17rem)` column, 24rem slot and centred form]; `public/login.html` [`#loginArt` slot, a decorative placeholder registered as `login-both`, hidden from assistive technology; Login and Send as `menu_button_primary`; `#errorMessage` with `role="alert"`, present and empty; stylesheet keys, see the "stylesheet cache keys" entry]; `public/scripts/login.js` [each `.userSelect` card, and `#loginButton`, `#sendRecovery` and `#cancelRecovery`, `role="button"`, `tabindex="0"`, Enter and Space run its click handler (`makeKeyboardButton()`), the card named by its visible text, avatars `alt=""`; dynamic `import()` of `sillybunny-login-art.js` with a `catch`, and `mountLoginArt()` on `#loginArt`]; `public/scripts/a11y.js` [no list roles on `#userList` and its cards, which overwrote the button role] |
+| File | `public/css/login.css` [self-contained tokens under `body.login`, copied from the Libadwaita and Libadwaita Light themes, `prefers-color-scheme` picks the tone; Alert-tier dialog, illustration slot, user grid, fields, buttons, hover, coarse-pointer, reduced-motion and forced-colours rules; sky tokens `--sb-login-sky-top` and `--sb-login-sky-bottom` per tone; slot `linear-gradient`, `contain: size`, `align-items: flex-start`; banner height `min(30dvh, 10.5rem)`; `--sb-focus-ring` at 80% of Accent; `#loginArt[data-sb-art-fit='smooth'] .sbPixelArt`; column block with the 48rem dialog, `minmax(0, 17rem)` column, 24rem slot and centred form]; `public/login.html` [`#loginArt` slot, a decorative placeholder registered as `login-both`, hidden from assistive technology; Login and Send as `menu_button_primary`; `#errorMessage` with `role="alert"`, present and empty; stylesheet keys, see the "stylesheet cache keys" entry]; `public/scripts/login.js` [each `.userSelect` card, and `#loginButton`, `#sendRecovery` and `#cancelRecovery`, `role="button"`, `tabindex="0"`, Enter and Space run its click handler (`makeKeyboardButton()`), the card named by its visible text, avatars `alt=""`; dynamic `import()` of `sillybunny-login-art.js` with a `catch`, and `mountLoginArt()` on `#loginArt`; for `performLogin()`, see the "CSRF token of another account" entry]; `public/scripts/a11y.js` [no list roles on `#userList` and its cards, which overwrote the button role] |
 | Area | The login page. |
 | Divergence reason | The login page follows the Libadwaita design in the system colour scheme and shows the mascot picture beside or above the form. Each account card is a button that Tab, Enter and Space operate, and a failed login is announced. Upstream's page does none of this. |
 | Target seam | `login.css`'s own tokens (the page loads `style.css`, not `sillybunny-theme.css`); `createArtPlaceholder()` and the `login-{column,banner}-{day,night}` rows of `PIXEL_ART` in `public/scripts/sillybunny-home/art-sources.js`; `public/scripts/sillybunny-login-art.js`, taking `createPixelFigure`, `sizePixelFigure`, `largestStepThatFits` and `watchPixelScale` from `public/scripts/sillybunny-home/pixel-art.js`. |
@@ -3124,6 +3169,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
 
+### `public/scripts/backgrounds.js` - toast for a video that cannot be a background
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/backgrounds.js` [`convertFileIfVideo()`: the toast when no converter is installed] |
+| Area | Backgrounds: upload of a video. |
+| Divergence reason | SillyBunny plays MP4, WebM, OGV and M4V backgrounds itself, so the toast names these formats. Upstream asks the user to install its Video Background Loader extension. |
+| Target seam | none: permanent hook (one message inside an upstream function). |
+| Adapter shape | One marked `toastr.warning()` in place of upstream's toast with a click action. Upstream's `formData.delete('avatar')` after it stays, because the text says that the video was not added. |
+| Protecting tests | `tests/e2e/lists/background-video-upload.e2e.js`. |
+| Validation | 2026-12-29: the spec passes in Chromium, and fails with the old text. |
+| Rollback path | Restore upstream's toast. No stored data changes. |
+| Last reviewed | 2026-12-29, after the SillyTavern 1.20.2 sync |
+| Owner | Feature maintainer. |
+
 ### `public/scripts/backgrounds.js` - Backgrounds tabs with a query string
 
 | Field | Value |
@@ -3147,10 +3207,10 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Chat lifecycle: a Roleplay chat that is never written to disk (Temporary Chat), and every way out of a chat. |
 | Divergence reason | A user can chat with a character with nothing written to disk: no chat file, stats, last-chat record, server commit or vector index. Each upstream save path needs a guard, and every way out of the chat, including `/go`, `/char` and `/random`, asks to save, discard or stay. |
 | Target seam | `public/scripts/sillybunny-temporary-chat-state.js` (flag, reserved chat name, `isTemporaryChatWith`, `reassertReservedChatName`, `assertChatFileWritable`; no imports); `public/scripts/sillybunny-temporary-chat.js` (`startTemporaryChat`, `leaveTemporaryChat`). Own guards: `server-generations.js` (`getOpenChatTarget`), `sillybunny-conversation/auto-engine.js`, `sillybunny-tabs.js`. |
-| Adapter shape | One-line `// SillyBunny:` markers. `script.js`: state imports; `selectCharacterById({ temporary })` calls `getTemporaryChat()` in place of `getChat()`, and reselecting the open card passes `staying: true`; `getOneCharacter()` and `getCharacters()` restore the reserved name; `clearChat()` skips the itemized-prompt save; the save after an aborted generation is skipped; `reloadCurrentChatUnsafe()` redraws from memory, and ends the temporary chat when another card is selected; `saveChatDebounced()`, `saveChatImmediately()`, `updateRemoteChatName()` and `flushPendingChatSaves()` write nothing; `flushPendingChatSavesForNavigation({ staying })` calls `leaveTemporaryChat()`; `renameCharacter()` leaves first; the settings payload sends `active_character: null`; `select_selected_character` writes the real chat name to `#selected_chat_pole`; `doNewChat()` never deletes the real chat. `stats.js`: `statMesProcess()` returns early. `slash-commands.js`: `openChat()` passes the leave seam before `setCharacterId()` and stops on false; a normal chat flushes a pending save first. `power-user.js`: `doRandomChat()` picks the character, passes the seam, then resets the group. `welcome-screen.js`: `openRecentCharacterChat()` asks before it selects. `bookmarks.js`: both commands call `assertChatFileWritable()`. `vectors/index.js`: a module-local `getCurrentChatId` returns `''` for a temporary chat. |
+| Adapter shape | One-line `// SillyBunny:` markers. `script.js`: state imports; `selectCharacterById({ temporary })` calls `getTemporaryChat()` in place of `getChat()`, and reselecting the open card passes `staying: true`; `getOneCharacter()` and `getCharacters()` restore the reserved name; `clearChat()` skips the itemized-prompt save; the save after an aborted generation is skipped; `reloadCurrentChatUnsafe()` redraws from memory, and ends the temporary chat when another card is selected; `saveChatDebounced()`, `saveChatImmediately()`, `updateRemoteChatName()` and `flushPendingChatSaves()` write nothing; `flushPendingChatSavesForNavigation({ staying })` calls `leaveTemporaryChat()`; `renameCharacter()` leaves first; the settings payload sends `active_character: null`; `select_selected_character` writes the real chat name to `#selected_chat_pole`; `doNewChat()` never deletes the real chat. `stats.js`: `statMesProcess()` returns early. `slash-commands.js` `openChat()` and `power-user.js` `doRandomChat()` open the character with `selectCharacterById()`, which asks first, and stop on false. `welcome-screen.js`: `openRecentCharacterChat()` asks before it selects. `bookmarks.js`: both commands call `assertChatFileWritable()`. `vectors/index.js`: a module-local `getCurrentChatId` returns `''` for a temporary chat. |
 | Protecting tests | `tests/e2e/chat/temporary-chat.e2e.js` (no write outside a read-only allowlist; leave paths; vectors); `tests/unit/chat/temporary-chat-seams.test.js`; `tests/unit/chat/temporary-chat-navigation.test.js`; `tests/unit/chat/stats-temporary-chat.test.js`; `tests/unit/chat/sillybunny-temporary-chat.test.js`; `tests/unit/chat/sillybunny-temporary-chat-state.test.js`; `tests/unit/chat/chat-save-queue-runtime.test.js` (normal save path); `tests/unit/chat/server-generations-frontend.test.js`; `tests/unit/ci/script-export-surface.test.js` (snapshot unchanged). |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Remove each marker and the state imports in the seven files and the guards in `server-generations.js`, `sillybunny-conversation/auto-engine.js` and `sillybunny-tabs.js`. Delete `sillybunny-temporary-chat.js`, `sillybunny-temporary-chat-state.js` and their tests. No saved setting depends on the state. `/go`, `/char` and `/random` then send a pending save to the new character's file again. |
+| Rollback path | Remove each marker and the state imports in the seven files and the guards in `server-generations.js`, `sillybunny-conversation/auto-engine.js` and `sillybunny-tabs.js`. Delete `sillybunny-temporary-chat.js`, `sillybunny-temporary-chat-state.js` and their tests. No saved setting depends on the state. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Feature maintainer. |
 
@@ -4032,11 +4092,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Docker image build caching, prebuilt vendor and frontend asset baking, and container startup initialisation. |
 | Divergence reason | Upstream copies the whole repository before `bun install` (the dependency layer rebuilds on every commit), builds an unminified `/lib.js` with no prebuilt `dist/frontend/`, and starts `bun run init` through a package-manager wrapper on every container start. SillyBunny caches the dependency layer, bakes minified `dist/` assets and runs init directly. |
 | Target seam | `scripts/build-prebuilt-lib.js`, `scripts/build-frontend-assets.js` (`--require-terser`), `docker/build-lib.js` and `src/server-init.js`. |
-| Adapter shape | `Dockerfile`: multi-stage build with `ARG APP_HOME=/home/bun/app`. The `builder` stage (`FROM oven/bun:1.4.5-alpine AS builder`) has no `NODE_ENV=production`, copies `package.json`, `bun.lock` and `.npmrc` before `bun install --frozen-lockfile`, copies the source, then runs `node ./scripts/build-prebuilt-lib.js` (fallback `bun ./docker/build-lib.js`) and `node "./scripts/build-frontend-assets.js" --require-terser`. A failed library build fails the image; a failed frontend build removes `dist/frontend` and does not. The runtime stage keeps `ENV NODE_ENV=production` and `ENV SILLYBUNNY_DOCKER=1`, installs with `--production` after copying the manifests, and takes `dist` with `COPY --from=builder`. `docker-entrypoint.sh`: `bun src/server-init.js` replaces `bun run init`. |
+| Adapter shape | `Dockerfile`: multi-stage build with `ARG APP_HOME=/home/bun/app`. The `builder` stage (`FROM oven/bun:1.5.0-alpine AS builder`) has no `NODE_ENV=production`, copies `package.json`, `bun.lock` and `.npmrc` before `bun install --frozen-lockfile`, copies the source, then runs `node ./scripts/build-prebuilt-lib.js` (fallback `bun ./docker/build-lib.js`) and `node "./scripts/build-frontend-assets.js" --require-terser`. A failed library build fails the image; a failed frontend build removes `dist/frontend` and does not. The runtime stage keeps `ENV NODE_ENV=production` and `ENV SILLYBUNNY_DOCKER=1`, installs with `--production` after copying the manifests, and takes `dist` with `COPY --from=builder`. `docker-entrypoint.sh`: `bun src/server-init.js` replaces `bun run init`. |
 | Protecting tests | `tests/unit/server/sillybunny-launcher-smol.test.js`; `tests/unit/server/install-type.test.js`; `tests/unit/server/release-asset-seeder.test.js`; `tests/unit/server/self-update-release-asset-seeding.test.js`; `tests/unit/server/dockerfile-prebuilt-asset-build.test.js`; `tests/unit/ci/frontend-build-terser.test.js`; `tests/unit/ci/docker-smoke.test.js` (every command is installed). |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Validation | 2026-12-28: upstream's Alpine 3.23 pin is not needed. With `pwritev2` refused, as before Linux 6.9, this image's Bun 1.4.5 writes at a file position; Node.js does not. |
 | Rollback path | Restore the single-stage `Dockerfile` (`COPY --chown=bun:bun . ./` before `bun install`, and `bun "./docker/build-lib.js"`), remove `--require-terser` from `scripts/build-frontend-assets.js`, and restore `$PREFIX bun run init` in `docker/docker-entrypoint.sh`. No user volume or config format changes. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-28, SillyTavern 1.20.2 sync |
 | Owner | Runtime and release integrator. |
 
 ### `webpack.config.js`, `public/scripts/extensions.js`, `default/config.yaml`, and `src/server-main.js` - extension-safe ESM importmap, flattened CSS, and Bun pre-minified `/lib.js` vendors
@@ -4218,6 +4278,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Remove the four `typeof` blocks and the matching tests. Stored chats and `user/files` are untouched. Drop this entry if an upstream sync adds equivalent checks. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Core frontend and chat data integrator. |
+
+### `public/scripts/extensions/tts/index.js` - dialogue inside tags when only quotes are narrated
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/tts/index.js` [`prepareTtsText()`: the "Skip tags" step; `stripTtsTaggedBlocks()`; `processTtsQueue()`: the markup step before `joinQuotedBlocks()`] |
+| Area | TTS: the text that is narrated. |
+| Divergence reason | With "Only narrate quotes", upstream loses dialogue inside formatting tags when "Skip tags" is on, and otherwise also reads the quoted attributes of the tags. |
+| Target seam | none: permanent hook (the filters are steps inside an upstream function). |
+| Adapter shape | Upstream's functions and its order of the filters, with two marked additions. With "Only narrate quotes", "Skip tags" calls `stripTtsTaggedBlocks()`, which removes tagged blocks and keeps the content of formatting tags. Before the quotes are taken, the remaining markup is removed. |
+| Protecting tests | `tests/unit/extensions/tts-quoted-only-filtering.test.js` (formatting tags, attributes, asterisks); `tests/unit/extensions/tts-paragraph-filters.test.js` (each filter by paragraph and as one text); `tests/frontend/TtsParagraphs.e2e.js`. |
+| Validation | 2026-12-29: both unit tests. |
+| Rollback path | Take upstream's "Skip tags" and quote steps, and remove `stripTtsTaggedBlocks()`. No stored data changes. |
+| Last reviewed | 2026-12-29, SillyTavern 1.20.2 sync |
+| Owner | Built-in extensions and TTS integrator. |
 
 ### `public/scripts/extensions/tts/index.js` - auto narration holds a job while the voice map initialises
 
@@ -4819,6 +4894,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Server security maintainer. |
 
+### `src/server-main.js`, `src/users.js`, `public/script.js`, `public/scripts/login.js`, `public/scripts/world-info.js` and `public/scripts/group-chats.js` - CSRF token of another account
+
+| Field | Value |
+| --- | --- |
+| File | `src/server-main.js` [`handle` in the answer of `/csrf-token`]; `src/users.js` [`setSessionUser()`]; `public/script.js` [`refreshCsrfToken()`; `saveChatImmediately()`; `saveSettingsInner()`; imports]; `public/scripts/login.js` [`performLogin()`; `sendRecoveryPart1()`; `sendRecoveryPart2()`]; `public/scripts/world-info.js` [`_save()`; import]; `public/scripts/group-chats.js` [`_save()`] |
+| Area | Accounts: another account signs in while a page of the first one is open. |
+| Divergence reason | The tabs of a browser share one session. In SillyBunny a CSRF token is good for one account, and an open page writes only to the account that it was loaded for. |
+| Target seam | `isTokenForThisPage()` and `fetchWithCsrfRetry()` in `public/scripts/csrf-token-refresh.js`. |
+| Adapter shape | `setSessionUser()` drops the CSRF token when the handle of the session changes. `/csrf-token` names the signed-in handle while CSRF protection is on. `refreshCsrfToken()` asks `isTokenForThisPage()` about the prefetched and the fetched answer, and keeps the old token when it says no, so the server refuses the saves. The login and recovery requests fetch a token before they post, because a sign-in in another tab has ended the one that the login page loaded. A recovery request that cannot read its token shows the error on the form. The chat, settings, lorebook and group saves retry once through `fetchWithCsrfRetry()`, so a tab that signs back in to its own account saves again. |
+| Protecting tests | `tests/unit/server/user-sessions.test.js` (`setSessionUser`); `tests/unit/server/csrf-token-refresh.test.js` (the account of a token); `tests/unit/server/login-page.test.js` (the recovery token); `tests/unit/chat/save-csrf-retry.test.js` (the chat save retries); `tests/unit/chat/story-mode-persistence-group.test.js` (the group save retries); `tests/unit/settings/settings-save-queue.test.js` (the settings save retries); `tests/e2e/server/account-switch.e2e.js` (two accounts and an old tab with real saves; two login tabs). |
+| Validation | 2026-12-30: lint, server types, focused unit suites, `account-switch` and `lost-reply-message` e2e specs. |
+| Rollback path | Remove the marked lines, `isTokenForThisPage()` and the listed tests together, because each part relies on the others. Restore the removed `applyCsrfTokenHeaders(res);` entry in `tests/support/fixtures/upstream-marker-baseline.json`. |
+| Last reviewed | 2026-12-30, account isolation fix |
+| Owner | Server security maintainer. |
+
 ### `src/additional-headers.js`, `src/endpoints/tokenizers.js`, `src/prompt-converters.js`, `src/endpoints/extensions.js`, `src/endpoints/volcengine.js`, `src/endpoints/vectors.js`, `src/endpoints/image-metadata.js`, `src/endpoints/thumbnails.js`, and `src/server-main.js` - server input guards, explicit response types, safe redirects, and static log format strings
 
 | Field | Value |
@@ -5029,6 +5119,36 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Generation lifecycle owner. |
 
+### `public/script.js` - a typed command can reload the chat while its own send runs
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`Generate()`: `awaitsCommand` of the run, set around `processCommands()`; `reloadCurrentChatUnsafe()`: `hasReplyRun()` and its three uses in the check for an active generation] |
+| Area | Chat lifecycle: reloading the chat from a command typed in the chat box. |
+| Divergence reason | SillyBunny's `Generate()` registers its run before the typed command, and its reload waits for a run to end. Run and command waited for each other, so the reload was cancelled. The screen kept old messages with wrong numbers, and the next edit or deletion hit another message. |
+| Target seam | `public/scripts/chat-reload-guard.js` holds the check that takes the result of `hasReplyRun()`. |
+| Adapter shape | The run has `awaitsCommand: false`. `Generate()` sets it to `true` before `processCommands()` and back to `false` in `finally`. `hasReplyRun()` is true for an active run that does not wait for a command, and the three calls of `shouldAbortReloadForActiveGeneration()` in the reload use it. `stopGeneration()` still counts every run, because Stop must end the request of a typed `/gen`. |
+| Protecting tests | `tests/e2e/chat/typed-reload-commands.e2e.js` (screen, memory and file after `/chat-reload`, `/delname`, `/sendas` and `/rename-char`; a reload during a reply); `tests/unit/chat/reload-current-chat-data-preservation.test.js` (character and group, a command that throws, Stop during a typed request). |
+| Validation | 2026-12-31: root and tests lint; full unit suite; the related Chromium specs; the new spec in WebKit and Firefox. |
+| Rollback path | Remove `awaitsCommand` and use `Boolean(activeGenerationRun)` in the three checks again. A typed command that reloads the chat is then cancelled again. No saved data changes. |
+| Last reviewed | 2026-12-31, hotfix v2.0.1 (#1281) |
+| Owner | Generation lifecycle owner. |
+
+### `public/script.js`, `public/scripts/slash-commands.js` and `public/scripts/power-user.js` - `/go` and `/random` select the character, and a reload sets its name
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`reloadCurrentChatUnsafe()`: the `setCharacterName()` call after `commitChatStaging()`]; `public/scripts/slash-commands.js` [`openChat()`; the check of its result in `goToCharacterCallback()`]; `public/scripts/power-user.js` [`doRandomChat()`; import of `selectCharacterById`] |
+| Area | Chat lifecycle: opening a character with a command, and reloading the open chat. |
+| Divergence reason | Upstream's reload calls `getChat()`, which sets name, greeting and editor. SillyBunny's reload only replaces the messages of an open chat. After `/go` it kept the last character's name, and it failed without a chat file. |
+| Target seam | none: permanent hook (each command calls the function that a click calls, and the reload sets the name where it commits the messages). |
+| Adapter shape | `openChat()` returns `selectCharacterById(Number(chid), { switchMenu: false })`, and `goToCharacterCallback()` returns `''` on false. `doRandomChat()` makes the same call, returns `''` on false, and sets the active character after it. Neither calls `setCharacterId()`, `resetSelectedGroup()` or `reloadCurrentChat()`. `reloadCurrentChatUnsafe()` calls `setCharacterName()` with the name of the target character right after the commit, not in a group. |
+| Protecting tests | `tests/e2e/chat/open-character-commands.e2e.js` (prompt, reply name, chat file and editor after both commands); `tests/unit/chat/reload-current-chat-data-preservation.test.js` (the name after a reload, a failed one, one that was overtaken, a rename and a group); `tests/unit/chat/temporary-chat-navigation-go.test.js`; `tests/unit/chat/temporary-chat-navigation-commands.test.js`. |
+| Validation | 2026-12-30: root and tests lint; full unit suite; the related Chromium specs. The full browser suites are pending. |
+| Rollback path | Use upstream's `openChat()` and `doRandomChat()` only when `reloadCurrentChatUnsafe()` calls `getChat()` again. Then remove the `setCharacterName()` call too. No saved data changes. |
+| Last reviewed | 2026-12-30, hotfix v2.0.1 (#1281) |
+| Owner | Generation lifecycle owner. |
+
 ### `tests/frontend/frontent-test-utils.js` - Welcome and app-ready waits in `testSetup`
 
 | Field | Value |
@@ -5057,6 +5177,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-12-21: the four specs pass with one Chromium worker; root and tests lint. |
 | Rollback path | Remove the marked lines. The specs then meet Welcome, the save error toast, the hidden drawer and the Getting Started notification. No app data changes. |
 | Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
+| Owner | Test and release integrator. |
+
+### `tests/frontend/PopupText.e2e.js` - Welcome, and the name in the lorebook popup
+
+| Field | Value |
+| --- | --- |
+| File | `tests/frontend/PopupText.e2e.js` [the settings route of `open()`; the last line of 'lore import popup shows the book name as text'] |
+| Area | Test infrastructure: upstream browser test of names in popups. |
+| Divergence reason | The spec serves its own settings, which bypasses `keepWelcomeClosed`, so Welcome could open. The popup names the lorebook that the import writes, so it leaves out the characters that a file name cannot hold. Upstream shows the raw name. |
+| Target seam | `applyWelcomeSettings()` in `tests/support/helpers/welcome-dialog.js`; `importEmbeddedWorldInfo()` in `public/scripts/world-info.js` (`persistedBookName`). |
+| Adapter shape | The settings route calls `applyWelcomeSettings()`. One marked line expects the name without those characters. The check that no script ran stays. |
+| Protecting tests | The spec itself; `tests/unit/ci/welcome-helper-coverage.test.js`. |
+| Validation | 2026-12-29: the spec passes in Chromium; the unit test. |
+| Rollback path | Remove the marked lines. The spec can then meet Welcome, and it needs a popup that shows the raw name. No app data changes. |
+| Last reviewed | 2026-12-28, SillyTavern 1.20.2 sync |
 | Owner | Test and release integrator. |
 
 ### `tests/frontend/DeleteToolCalls.e2e.js` - Delete messages through the selection mode
@@ -5230,13 +5365,13 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `src/endpoints/stable-diffusion.js` [`downloadCustomImage()`, `downloadCustomImageFromOtherHost()`, `CUSTOM_IMAGE_MAX_BYTES`, `CUSTOM_IMAGE_TIMEOUT_MS`; imports of `fetchUntrustedUrl()`, `discardUntrustedResponseBody()` and `readResponseBufferBounded()` in place of `getUntrustedRequestAgent()`] |
 | Area | Image Generation backend: image links that a Custom OpenAI-compatible endpoint returns. |
-| Divergence reason | Upstream passes its untrusted agent to `node-fetch`, which Bun ignores, so on Bun a Custom endpoint's link reached loopback and private addresses, and the answer came back as the image. Upstream also reads any size, for any time, through unchecked redirects. |
+| Divergence reason | Upstream passes its untrusted agent to `node-fetch` for a link or a redirect to another host. Bun ignores that agent, so on Bun such a hop reached loopback and private addresses, and the answer came back as the image. Upstream also reads any size, for any time. |
 | Target seam | `fetchUntrustedUrl()` in `src/provider-url-validation.js`; `readResponseBufferBounded()` in `src/external-media-import.js`. |
-| Adapter shape | A link to the endpoint's own host keeps upstream's plain `fetch()`. A link to another host goes to `downloadCustomImageFromOtherHost()`: `fetchUntrustedUrl()` (strict agent, every redirect hop checked, `http:` still allowed as upstream allows it), then `readResponseBufferBounded()` with 25 MiB, and a timer that destroys the body when 30 s from the start have passed. |
-| Protecting tests | `tests/unit/connections/provider-image-url-downloads.test.js` (Custom: strict agent, manual redirects, no key; refuses more than 25 MiB). |
-| Validation | 2026-12-22: unit tests, also against upstream's call; Bun scratch server: a link to `127.0.0.2` answers 500 instead of the loopback service's bytes. |
-| Rollback path | Restore upstream's `fetch(imageUrl, isSameHost ? {} : { agent: getUntrustedRequestAgent() })` and its import, and remove the helper, the two constants and the two imports. |
-| Last reviewed | 2026-12-22, PR #1195 server review |
+| Adapter shape | `downloadCustomImage()` keeps upstream's loop over the redirects of the endpoint's own host, and discards the body of each redirect and non-OK response. The first hop to another host goes to `downloadCustomImageFromOtherHost()` with the redirects that are left, in place of upstream's fetch with the agent: `fetchUntrustedUrl()` (strict agent, every redirect hop checked, `http:` still allowed as upstream allows it), then `readResponseBufferBounded()` with 25 MiB, and a timer that destroys the body when 30 s from the start have passed. |
+| Protecting tests | `tests/unit/connections/provider-image-url-downloads.test.js` (Custom: strict agent, manual redirects, no key; refuses more than 25 MiB); `tests/unit/connections/stable-diffusion.test.js` (upstream's cases, one redirect limit for both hosts, error-body disposal). |
+| Validation | 2026-12-29: both unit test files; servers on Bun and Node.js: a redirect from the endpoint to another loopback port answers 500. |
+| Rollback path | Restore upstream's `fetch()` with `getUntrustedRequestAgent()` in the loop and its import, and remove the helper, both `discardUntrustedResponseBody()` calls, the two constants and the three helper imports. |
+| Last reviewed | 2026-12-29, SillyTavern 1.20.2 sync |
 | Owner | Server and image-generation provider integrator. |
 
 ### `src/endpoints/stable-diffusion.js` - failed backend answers, last Fal.ai page and job time-outs
@@ -5714,10 +5849,25 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Divergence reason | Multer's `dest` mkdir fails under Bun on read-only Windows folders, so uploads use SillyBunny's own storage. A text field takes the smaller of the file limit and 500 MB: a lower `uploads.maxFileSizeMb` also limits fields, and `0` keeps a field limit, because multer holds fields in memory. |
 | Target seam | `src/middleware/uploadStorage.js` (`createUploadStorage()`). |
 | Adapter shape | `getUploadMiddleware()` takes an optional second argument, `storage`. With it, multer gets `{ storage }`; without it, upstream's `{ dest: uploadsPath }`. `limits` is `{ fieldSize: Math.min(fileSize, MAX_FIELD_SIZE), fileSize }`, where upstream has a fixed 500 MB field limit. `server-main.js` makes the storage with `createUploadStorage(uploadsPath)` and passes it. The JSDoc carries the `SillyBunny:` marker. |
-| Protecting tests | `tests/unit/data/upload-storage.test.js` (the storage); `tests/unit/server/upload-middleware-limits.test.js` (file and field limits for the default, a lower limit, `0` and a limit above 500 MB); no test checks the `storage` argument. |
+| Protecting tests | `tests/unit/data/upload-storage.test.js` (the storage); `tests/unit/server/upload-middleware-limits.test.js` (file and field limits for the default, a lower limit, `0` and a limit above 500 MB); `tests/unit/server/upload-backup-import-limit.test.js` (the `storage` argument). |
 | Validation | 2026-12-20: `upload-middleware-limits`, `upstream-markers` and `upstream-touch-ledger-format` unit tests; root lint. |
 | Rollback path | Remove the `storage` argument and pass `{ dest: uploadsPath }`; restore `fieldSize: 500 * MEGABYTE`. Remove the storage from `server-main.js`. Uploads then fail again under Bun on read-only Windows folders. No data changes. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Owner | Server runtime and provider backend integrator. |
+
+### `src/middleware/multerMonkeyPatch.js`, `src/endpoints/users-private.js` and `default/config.yaml` - size of a backup import and a full disk
+
+| Field | Value |
+| --- | --- |
+| File | `src/middleware/multerMonkeyPatch.js` [`getUploadMiddleware()`: `createUpload()`, `uploadAnySize`, `ENOSPC` branch]; `src/endpoints/users-private.js` [`ENOSPC` branch of `/import-sillytavern/folder`, `/import-sillytavern/extensions` and `/import-sillytavern/zip`]; `default/config.yaml` [comment on `uploads.maxFileSizeMb`] |
+| Area | File uploads: the file limit of a backup import. |
+| Divergence reason | Upstream limits every upload to 500 MB, so a large SillyTavern backup could not be imported. An admin can change the limit, so for an admin it only blocked their own restore. It still protects a shared server from its other accounts. |
+| Target seam | `src/middleware/uploadStorage.js` (`mayExceedUploadLimit()`, `STORAGE_FULL_MESSAGE`). |
+| Adapter shape | A second multer with `fileSize: Infinity` takes the requests that `mayExceedUploadLimit()` accepts: a `POST` to `/api/users/import-sillytavern/zip` from an admin. The text field limit stays. An `ENOSPC` error of an upload or of any of the three import routes is answered with 507 and `STORAGE_FULL_MESSAGE`. |
+| Protecting tests | `tests/unit/server/upload-backup-import-limit.test.js` (an admin and a member above the limit, another route, a full disk); `tests/unit/data/users-backup-zip-failures.test.js` and `tests/unit/server/users-import-sillytavern.test.js` (a full disk during an import). |
+| Validation | 2026-12-27: the unit tests; root lint; ZIP imports of 0.6 and 2.5 GB and a full disk on Bun and Node.js. |
+| Rollback path | Remove `uploadAnySize`, `mayExceedUploadLimit()`, the three `ENOSPC` branches, `STORAGE_FULL_MESSAGE` and the comment in `default/config.yaml`. Backups above the limit are then refused again. No data changes. |
+| Last reviewed | 2026-12-27, PR #1250 |
 | Owner | Server runtime and provider backend integrator. |
 
 ### `src/endpoints/extensions.js` - bundled global extensions without `.git`

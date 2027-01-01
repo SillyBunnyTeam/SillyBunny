@@ -2033,29 +2033,52 @@ function detectImageFormat(buffer) {
     return 'png';
 }
 
+/** Most redirects followed for an image link of a custom endpoint. */
+const MAX_CUSTOM_IMAGE_REDIRECTS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
 /**
  * Downloads an image that the endpoint answered with as a link.
- * Links to another host than the configured endpoint may not lead to private addresses.
+ * Links to another host than the configured endpoint may not lead to private addresses. Redirects are followed one by
+ * one, so that this also applies to a redirect from the endpoint to another host.
  * @param {string} imageUrl Address of the image
  * @param {string} endpointUrl Configured endpoint URL
  * @returns {Promise<Buffer>} Image data
  */
 async function downloadCustomImage(imageUrl, endpointUrl) {
-    if (!isWebUrl(imageUrl)) {
-        throw new Error('The endpoint returned an image link that is not a web address.');
+    const endpointHost = new URL(endpointUrl).host;
+    let currentUrl = imageUrl;
+
+    for (let redirects = 0; redirects <= MAX_CUSTOM_IMAGE_REDIRECTS; redirects++) {
+        if (!isWebUrl(currentUrl)) {
+            throw new Error('The endpoint returned an image link that is not a web address.');
+        }
+
+        // SillyBunny: Bun ignores the agent of upstream's fetch, so the first hop to another host goes to the checked helper.
+        if (new URL(currentUrl).host !== endpointHost) {
+            return await downloadCustomImageFromOtherHost(currentUrl, MAX_CUSTOM_IMAGE_REDIRECTS - redirects);
+        }
+        const imageResponse = await fetch(currentUrl, { redirect: 'manual' });
+
+        if (REDIRECT_STATUSES.has(imageResponse.status)) {
+            const location = imageResponse.headers.get('location');
+            discardUntrustedResponseBody(imageResponse); // SillyBunny: an unread body keeps its connection open.
+            if (!location) {
+                throw new Error('The image link redirected without a location.');
+            }
+            currentUrl = new URL(location, currentUrl).href;
+            continue;
+        }
+
+        if (!imageResponse.ok) {
+            discardUntrustedResponseBody(imageResponse); // SillyBunny: an unread error body keeps its connection open.
+            throw new Error('Failed to fetch generated image.');
+        }
+
+        return Buffer.from(await imageResponse.arrayBuffer());
     }
 
-    const isSameHost = new URL(imageUrl).host === new URL(endpointUrl).host;
-    if (!isSameHost) {
-        return await downloadCustomImageFromOtherHost(imageUrl);
-    }
-    const imageResponse = await fetch(imageUrl);
-
-    if (!imageResponse.ok) {
-        throw new Error('Failed to fetch generated image.');
-    }
-
-    return Buffer.from(await imageResponse.arrayBuffer());
+    throw new Error('The image link redirected too often.');
 }
 
 // SillyBunny: the limits of the other provider images. Unlike downloadProviderImage(), plain HTTP stays allowed, as upstream allows it.
@@ -2066,11 +2089,12 @@ const CUSTOM_IMAGE_TIMEOUT_MS = 30_000;
  * Downloads a Custom image link to another host than the endpoint. fetchUntrustedUrl() refuses private addresses on
  * Node.js and Bun and checks every redirect hop; the read stops at the size limit and when the time is up.
  * @param {string} imageUrl Address of the image
+ * @param {number} maxRedirects Redirects that are left
  * @returns {Promise<Buffer>} Image data
  */
-async function downloadCustomImageFromOtherHost(imageUrl) {
+async function downloadCustomImageFromOtherHost(imageUrl, maxRedirects) {
     const deadline = Date.now() + CUSTOM_IMAGE_TIMEOUT_MS;
-    const imageResponse = await fetchUntrustedUrl(imageUrl, { timeoutMs: CUSTOM_IMAGE_TIMEOUT_MS });
+    const imageResponse = await fetchUntrustedUrl(imageUrl, { maxRedirects, timeoutMs: CUSTOM_IMAGE_TIMEOUT_MS });
     if (!imageResponse.ok) {
         discardUntrustedResponseBody(imageResponse);
         throw new Error('Failed to fetch generated image.');

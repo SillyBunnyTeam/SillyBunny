@@ -12,7 +12,7 @@ import {
 } from '../sillybunny-motion.js';
 import { blockUpstreamDrawerClose } from '../sillybunny-sheet.js';
 import { closeActionMenu, openActionMenu } from '../sillybunny-action-menu.js';
-import { HOST_KEYBOARD_INSET_EVENT, getHostKeyboardInset } from '../viewport-coordinator.js';
+import { HOST_KEYBOARD_INSET_EVENT, getHostKeyboardInset, getVisibleViewportRect } from '../viewport-coordinator.js';
 import { closePicker } from './picker.js';
 import { createListSearch } from './list-search.js';
 import { bindSheetGestures } from './sheet-gestures.js';
@@ -304,8 +304,8 @@ export function bindKeyboardInset(host, { onInsetChange = null } = {}) {
     let previousInset = null;
     function sync() {
         frame = 0;
-        const visualInset = viewport ? Math.max(0, Math.round(window.innerHeight - viewport.offsetTop - viewport.height)) : 0;
-        const inset = Math.max(visualInset, getHostKeyboardInset());
+        const rect = getVisibleViewportRect();
+        const inset = Math.abs(rect.scale - 1) > 0.01 ? getHostKeyboardInset() : Math.round(rect.keyboardInset);
         host.style.setProperty('--sb-dialog-keyboard-inset', `${inset}px`);
         if (inset !== previousInset) onInsetChange?.(inset);
         previousInset = inset;

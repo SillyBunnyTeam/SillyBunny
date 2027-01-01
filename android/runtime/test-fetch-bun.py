@@ -300,7 +300,7 @@ class FromLockTests(unittest.TestCase):
             self.assertEqual((self.output / abi / 'libbun.so').read_bytes(), elf)
             self.assertEqual(records[abi], {'sha256': pins[abi]['binarySha256'], 'size': pins[abi]['binarySize']})
         manifest = json.loads((self.output / 'bun.json').read_text(encoding='utf-8'))
-        self.assertEqual(manifest, {'schema': 1, 'version': '1.4.5', 'abis': records, 'source': source})
+        self.assertEqual(manifest, {'schema': 1, 'version': '1.5.0', 'abis': records, 'source': source})
         self.assertEqual(source['kind'], 'lock')
         self.assertEqual({key: source[key] for key in ('repository', 'tag', 'commit', 'webkit')},
                          self.runtime['bun']['source'])
@@ -309,7 +309,7 @@ class FromLockTests(unittest.TestCase):
 
     def test_the_command_line_stages_arm64_by_default_and_the_requested_abis_otherwise(self):
         result = self.command('--from-lock', '--offline')
-        self.assertEqual((result['version'], result['source'], sorted(result['abis'])), ('1.4.5', 'lock', ['arm64-v8a']))
+        self.assertEqual((result['version'], result['source'], sorted(result['abis'])), ('1.5.0', 'lock', ['arm64-v8a']))
         self.assertEqual(sorted(path.name for path in self.output.iterdir()), ['arm64-v8a', 'bun.json'])
         result = self.command('--from-lock', '--offline', '--abi', 'x86_64', '--abi', 'arm64-v8a')
         self.assertEqual(sorted(result['abis']), ['arm64-v8a', 'x86_64'])
@@ -524,8 +524,8 @@ class FetchPrebuiltTests(unittest.TestCase):
         self.lock({'version': '1.4.5'})
         result, bun = self.run_script('--with-bun')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(bun, ['fetch-bun.py --fetch-release 1.4.5 --abi arm64-v8a'])
-        self.assertIn('pins Bun; --with-bun stages Bun 1.4.5, which the lock does not check', result.stderr)
+        self.assertEqual(bun, ['fetch-bun.py --fetch-release 1.5.0 --abi arm64-v8a'])
+        self.assertIn('pins Bun; --with-bun stages Bun 1.5.0, which the lock does not check', result.stderr)
 
     def test_an_unreadable_lock_stops_the_script_before_any_bun_is_staged(self):
         (self.directory / 'android' / 'runtime.lock').write_text('{', encoding='utf-8')

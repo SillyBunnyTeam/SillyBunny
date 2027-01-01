@@ -63,6 +63,7 @@ import {
     maybeInjectChatIoFault,
     pruneBackupsByPrefix,
     statTuplesEqual,
+    statTuplesEqualExceptCtime,
     withValidationTime,
     writeChatFileInPlaceFast,
     writeAtomicBackupFileSync,
@@ -736,24 +737,56 @@ function readChatFileSnapshot(filePath) {
             offset += bytesRead;
         }
 
+        const hash = computeSha256(data);
         const finalDescriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
         const finalPathStats = fs.lstatSync(filePath, { bigint: true });
         const pathChanged = !sameFileIdentity(finalPathStats, initialPathStats);
         const descriptorChanged = finalDescriptorStats.dev !== initialDescriptorStats.dev
             || finalDescriptorStats.ino !== initialDescriptorStats.ino
             || finalDescriptorStats.size !== initialDescriptorStats.size
-            || finalDescriptorStats.mtimeNs !== initialDescriptorStats.mtimeNs
-            || finalDescriptorStats.ctimeNs !== initialDescriptorStats.ctimeNs;
+            || finalDescriptorStats.mtimeNs !== initialDescriptorStats.mtimeNs;
+        const ctimeChanged = finalDescriptorStats.ctimeNs !== initialDescriptorStats.ctimeNs;
         const regularPathChangedTarget = initialPathStats.isFile()
             && !sameFileIdentity(initialDescriptorStats, initialPathStats);
-        if (pathChanged || descriptorChanged || regularPathChangedTarget || offset !== data.byteLength) {
+        let contentConfirmedAfterCtimeChange = true;
+        if (!pathChanged && !descriptorChanged && !regularPathChangedTarget && offset === data.byteLength && ctimeChanged) {
+            if (initialPathStats.isSymbolicLink()) {
+                // O_NOFOLLOW inside confirmFileContentSync refuses symlinks, so verify the open descriptor and current target.
+                let currentTargetStats = null;
+                try {
+                    currentTargetStats = fs.statSync(filePath, { bigint: true });
+                } catch {
+                    currentTargetStats = null;
+                }
+                const verifyData = Buffer.alloc(data.byteLength);
+                let verifyOffset = 0;
+                while (verifyOffset < verifyData.byteLength) {
+                    const bytesRead = fs.readSync(fileDescriptor, verifyData, verifyOffset, verifyData.byteLength - verifyOffset, verifyOffset);
+                    if (bytesRead === 0) break;
+                    verifyOffset += bytesRead;
+                }
+                const verifyStats = fs.fstatSync(fileDescriptor, { bigint: true });
+                contentConfirmedAfterCtimeChange = currentTargetStats !== null
+                    && currentTargetStats.isFile()
+                    && statTuplesEqualExceptCtime(extractStatTuple(finalDescriptorStats), extractStatTuple(currentTargetStats))
+                    && verifyOffset === verifyData.byteLength
+                    && statTuplesEqualExceptCtime(extractStatTuple(finalDescriptorStats), extractStatTuple(verifyStats))
+                    && computeSha256(verifyData) === hash;
+            } else {
+                const confirmed = confirmFileContentSync(filePath, hash);
+                contentConfirmedAfterCtimeChange = Boolean(
+                    confirmed && statTuplesEqualExceptCtime(extractStatTuple(finalDescriptorStats), confirmed.tuple),
+                );
+            }
+        }
+        if (pathChanged || descriptorChanged || regularPathChangedTarget || offset !== data.byteLength || !contentConfirmedAfterCtimeChange) {
             throw Object.assign(new Error(`Chat file changed while it was being read: ${filePath}`), { code: 'ESTALE' });
         }
 
         return {
             data: data.toString('utf8'),
             rawBuffer: data,
-            hash: computeSha256(data),
+            hash,
             pathStats: initialPathStats,
             descriptorStats: initialDescriptorStats,
         };
@@ -771,14 +804,19 @@ function assertChatFileSnapshotCurrent(filePath, expectedSnapshot) {
     }
 }
 
-function assertChatFileStatTupleCurrent(filePath, expectedStatTuple) {
+// SillyBunny: like upstream's integrity check, a new change time alone does not refuse a save. The content decides then, and also for a tuple that does not prove it.
+function assertChatFileStatTupleCurrent(filePath, expectedStatTuple, expectedSha256, { provesContent }) {
     let currentStats;
     try {
         currentStats = fs.lstatSync(filePath, { bigint: true });
     } catch (error) {
         throw Object.assign(new Error(`Chat file changed after it was checked: ${filePath}`, { cause: error }), { code: 'ESTALE' });
     }
-    if (!currentStats.isFile() || currentStats.isSymbolicLink() || !statTuplesEqual(extractStatTuple(currentStats), expectedStatTuple)) {
+    const currentStatTuple = extractStatTuple(currentStats);
+    const isCurrent = currentStats.isFile() && !currentStats.isSymbolicLink()
+        && ((provesContent && statTuplesEqual(currentStatTuple, expectedStatTuple))
+            || (statTuplesEqualExceptCtime(currentStatTuple, expectedStatTuple) && confirmFileContentSync(filePath, expectedSha256)));
+    if (!isCurrent) {
         throw Object.assign(new Error(`Chat file changed after it was checked: ${filePath}`), { code: 'ESTALE' });
     }
 }
@@ -1601,12 +1639,10 @@ function trySaveChatLocked(chatData, filePath, skipIntegrityCheck = false, handl
 
     if (unchangedChatData !== null && (currentStatTuple || currentSnapshot)) {
         try {
-            if (settledStatTuple) {
-                assertChatFileStatTupleCurrent(filePath, settledStatTuple);
-            } else if (currentSnapshot) {
+            if (currentSnapshot && !settledStatTuple) {
                 assertChatFileSnapshotCurrent(filePath, currentSnapshot);
-            } else if (!confirmFileContentSync(filePath, currentSha256, currentStatTuple)) {
-                throw Object.assign(new Error(`Chat file changed after it was checked: ${filePath}`), { code: 'ESTALE' });
+            } else {
+                assertChatFileStatTupleCurrent(filePath, currentStatTuple, currentSha256, { provesContent: Boolean(settledStatTuple) });
             }
         } catch (error) {
             chatStateCache.invalidate(filePath);
@@ -2194,7 +2230,7 @@ router.post('/export', validateAvatarUrlMiddleware, async function (request, res
             return response.sendStatus(400);
         }
         let exportfilename = request.body.exportfilename;
-        if (!fs.existsSync(filename)) {
+        if (!fs.existsSync(filename) || !fs.statSync(filename).isFile()) {
             const errorMessage = {
                 message: `Could not find JSONL file to export. Source chat file: ${filename}.`,
             };

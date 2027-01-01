@@ -14,7 +14,8 @@ import {
     event_types,
     getCurrentChatId,
     printCharactersDebounced,
-    setCharacterId,
+    // SillyBunny: /random opens a character through the same seam as a click.
+    selectCharacterById,
     setEditedMessageId,
     chat,
     getFirstDisplayedMessageId,
@@ -38,8 +39,6 @@ import {
     updateMessageMetaBadges,
     updateMessageTokenAccounting,
     refreshMessageModelIcons,
-    // SillyBunny: /random leaves a temporary chat through the same seam as every other way into a chat.
-    flushPendingChatSavesForNavigation,
 } from '../script.js';
 import { isMobile, initMovingUI, favsToHotswap } from './RossAscends-mods.js';
 import { normalizeContextRetentionDepth } from './ooc-blocks.js';
@@ -47,7 +46,6 @@ import { normalizeContextRetentionDepth } from './ooc-blocks.js';
 import { MARKDOWN_ENGINES, normalizeMarkdownEngine } from './markdown-engine.js';
 import {
     groups,
-    resetSelectedGroup,
 } from './group-chats.js';
 import {
     instruct_presets,
@@ -235,7 +233,7 @@ const CHAT_STYLE_BODY_CLASSES = Object.freeze({
 const LEGACY_CHAT_STYLE_BODY_CLASSES = Object.freeze([]);
 const NATIVE_CHAT_STYLE_STYLESHEET_ID = 'sillybunny-native-chat-styles';
 // SillyBunny: the ?v= key of this stylesheet comes from `npm run stamp:css`; never edit one by hand.
-const NATIVE_CHAT_STYLE_STYLESHEET_HREF = 'css/sillybunny-chat-styles.css?v=5d827fd273';
+const NATIVE_CHAT_STYLE_STYLESHEET_HREF = 'css/sillybunny-chat-styles.css?v=e408c38a70';
 
 function ensureNativeChatStyleStylesheet() {
     if (document.getElementById(NATIVE_CHAT_STYLE_STYLESHEET_ID)) {
@@ -3835,16 +3833,12 @@ async function doRandomChat(_, tagName) {
         toastr.error(t`No characters found`);
         return;
     }
-    // SillyBunny: the user may decline to leave a temporary chat, and then nothing changes. Nothing asks without a target.
-    if (!await flushPendingChatSavesForNavigation()) {
+    // SillyBunny: select the character as a click does. A reload does not load the character's editor, and it fails for a character that has no chat yet.
+    if (!await selectCharacterById(Number(characterId), { switchMenu: false })) {
         return '';
     }
-    resetSelectedGroup();
-    setCharacterId(characterId);
     setActiveCharacter(characters[characterId]?.avatar);
     setActiveGroup(null);
-    await delay(1);
-    await reloadCurrentChat();
     return characters[characterId]?.name;
 }
 

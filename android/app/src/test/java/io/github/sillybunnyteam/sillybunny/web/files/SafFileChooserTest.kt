@@ -101,6 +101,24 @@ class SafFileChooserTest {
     }
 
     @Test
+    fun aFolderOfTheUserOpensTheTreePickerOnEveryAndroidVersion() {
+        val chooser = chooser(sdk = 29).apply { bind { launches += it } }
+        val tree = DocumentsContract.buildTreeDocumentUri("com.termux.documents", "/data/data/com.termux/files/home/SillyTavern")
+        held[tree] = ContentUriPolicy.READ
+        val callback = Callback()
+        chooser.pickFolder(callback)
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT_TREE, launches.single().action)
+        chooser.onResult(ok(tree, ContentUriPolicy.READ))
+        assertArrayEquals(arrayOf(tree), callback.completions.single())
+
+        val notATree = Callback()
+        chooser.pickFolder(notATree)
+        chooser.onResult(ok(document("file.json")))
+        assertEquals(listOf<Array<Uri>?>(null), notATree.completions)
+        assertEquals(listOf(R.string.web_files_rejected), notices)
+    }
+
+    @Test
     fun aRequestWhileThePickerIsOpenIsCancelled() {
         val chooser = chooser().apply { bind { launches += it } }
         val first = Callback()

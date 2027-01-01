@@ -65,8 +65,8 @@
         'list stage';
     overflow: hidden;
     /* Fill the top-bar remainder; the global -1px bounce gap would flash the page under the composer. */
-    height: calc(100dvh - var(--sb-topbar-layout-offset, var(--topBarBlockSize)));
-    max-height: calc(100dvh - var(--sb-topbar-layout-offset, var(--topBarBlockSize)));
+    height: calc(var(--sb-keyboard-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize)));
+    max-height: calc(var(--sb-keyboard-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize)));
     border: 1px solid var(--sb-shell-border);
     /* Flush with the top bar: overlay radii here clip a 1px crescent of the page behind the corners. */
     border-radius: 0;
@@ -2662,8 +2662,16 @@ body:not(.movingUI) #sheld[data-sb-conversation-layout='pages'] {
     border: 0;
     border-radius: 0;
     /* Beat the global -1px bounce gap so the header sits flush under the top bar. */
-    height: calc(var(--sb-shell-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important;
-    max-height: calc(var(--sb-shell-viewport-height, 100dvh) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important;
+    --sb-conv-viewport-height: var(--sb-keyboard-viewport-height, 100dvh);
+    height: calc(var(--sb-conv-viewport-height) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important;
+    max-height: calc(var(--sb-conv-viewport-height) - var(--sb-topbar-layout-offset, var(--topBarBlockSize))) !important;
+}
+
+@media (max-width: 768px), (pointer: coarse) and (max-height: 450px) {
+    #sheld[data-sb-conversation-layout='pages'],
+    body:not(.movingUI) #sheld[data-sb-conversation-layout='pages'] {
+        --sb-conv-viewport-height: var(--sb-shell-viewport-height, 100dvh);
+    }
 }
 
 #sheld[data-sb-conversation-layout='pages'] .sb-conversation-headerbar {
@@ -2908,9 +2916,13 @@ body:not(.movingUI) #sheld[data-sb-conversation-layout='pages'] {
     -webkit-user-select: none;
     user-select: none;
     --sb-selection-gutter: 44px;
+    box-sizing: border-box;
+    padding-block: 6px;
     padding-inline-start: var(--sb-selection-gutter);
+    padding-inline-end: 6px;
     border-radius: var(--sb-radius-control);
     cursor: pointer;
+    transition: background-color var(--sb-transition-fast);
 }
 
 #sheld[data-sb-conversation-mode='on'] .sb-conversation-message > .sb-selection-check {
@@ -2918,11 +2930,67 @@ body:not(.movingUI) #sheld[data-sb-conversation-layout='pages'] {
     inset-inline-start: 8px;
     inset-block-start: 50%;
     transform: translateY(-50%);
+    z-index: 3;
+}
+
+#sheld[data-sb-conversation-mode='on'][data-selection-mode='true'] .sb-conversation-message.is-selection-selected {
+    background: var(--sb-delete-selected-bg);
+}
+
+#sheld[data-sb-conversation-mode='on'][data-selection-mode='true'] .sb-conversation-message.is-selection-selected::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border-radius: inherit;
+    box-shadow: var(--sb-delete-selected-ring);
+    pointer-events: none;
+}
+
+/* Own bubbles use an opaque Accent fill, so blend the danger tint into them. Translucent character bubbles stay untinted so the row tint shows through once. */
+#sheld[data-sb-conversation-mode='on'][data-selection-mode='true'] .sb-conversation-message[data-role='user'].is-selection-selected .sb-conversation-message-bubble {
+    background: color-mix(in srgb, var(--sb-color-danger) 14%, var(--sb-conv-bubble-own-bg));
+}
+
+@media (hover: hover) {
+    #sheld[data-sb-conversation-mode='on'][data-selection-mode='true'] .sb-conversation-message:not(.is-selection-selected):hover {
+        background: var(--sb-flat-hover-bg);
+    }
+
+    #sheld[data-sb-conversation-mode='on'][data-selection-mode='true'] .sb-conversation-message.is-selection-selected:hover {
+        background: var(--sb-delete-selected-hover-bg);
+    }
 }
 
 #sheld[data-sb-conversation-mode='on'][data-selection-mode='true'] .sb-conversation-message:focus-visible {
-    outline: none;
+    outline: 2px solid transparent;
     box-shadow: var(--sb-focus-ring-inset);
+}
+
+#sheld[data-sb-conversation-mode='on'][data-selection-mode='true'] .sb-conversation-message.is-selection-selected:focus-visible {
+    box-shadow: none;
+}
+
+#sheld[data-sb-conversation-mode='on'][data-selection-mode='true'] .sb-conversation-message.is-selection-selected:focus-visible::after {
+    box-shadow: var(--sb-delete-selected-focus-ring);
+}
+
+#sheld[data-sb-conversation-mode='on'][data-selection-mode='true'] .sb-conversation-message:focus-visible .sb-conversation-message-bubble {
+    box-shadow: none;
+}
+
+@media (forced-colors: active) {
+    /* Use CanvasText for selected rows so the global important Highlight focus outline remains distinct. */
+    #sheld[data-sb-conversation-mode='on'][data-selection-mode='true'] .sb-conversation-message.is-selection-selected {
+        outline: 2px solid CanvasText;
+        outline-offset: -2px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #sheld[data-sb-conversation-mode='on'][data-selection-mode='true'] .sb-conversation-message {
+        transition: none;
+    }
 }
 
 body.reduced-motion #sheld[data-sb-conversation-mode='on'] :is(.sb-conversation-message, .sb-conversation-picker, .sb-conversation-search-bar),
@@ -2940,6 +3008,7 @@ body.reduced-motion .sb-conversation-list-row.is-lifted .sb-conversation-list-it
     transform: none;
 }
 
+body.reduced-motion #sheld[data-sb-conversation-mode='on'][data-selection-mode='true'] .sb-conversation-message,
 body.reduced-motion .sb-conversation-flat-button,
 body.reduced-motion .sb-conversation-message-actions,
 body.reduced-motion .sb-conversation-message-action,

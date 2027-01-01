@@ -27,10 +27,16 @@
     font-size: var(--sb-chatbar-status-font-size);
 }
 
+/* The --sb-keyboard-viewport-* properties exist only while an on-screen keyboard is open. */
 #sheld {
-    top: var(--sb-topbar-layout-offset);
-    height: calc(100dvh - var(--sb-topbar-layout-offset) - 1px);
-    max-height: calc(100dvh - var(--sb-topbar-layout-offset) - 1px);
+    top: calc(var(--sb-topbar-layout-offset) + var(--sb-keyboard-viewport-top, 0px));
+    height: calc(var(--sb-keyboard-viewport-height, 100dvh) - var(--sb-topbar-layout-offset) - 1px);
+    max-height: calc(var(--sb-keyboard-viewport-height, 100dvh) - var(--sb-topbar-layout-offset) - 1px);
+}
+
+/* Visual Novel mode keeps its chat in the lowest 40% of the window, or on top of the keyboard. */
+body.waifuMode #sheld {
+    top: calc(var(--sb-keyboard-viewport-top, 0px) + max(var(--sb-topbar-layout-offset), var(--sb-keyboard-viewport-height, 100dvh) - 40dvh));
 }
 
 #select_chat_popup {

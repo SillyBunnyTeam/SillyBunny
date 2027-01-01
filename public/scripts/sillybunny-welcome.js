@@ -17,6 +17,7 @@ import { createSpinner } from './sillybunny-editor/status-page.js';
 import { createSillyTavernImport } from './sillybunny-welcome-import.js';
 import { DEFAULT_USER_NAME, isUntouchedDefaultPersona, savePersonaName } from './sillybunny-welcome-persona.js';
 import { ensureWindowStyles } from './sillybunny-window-styles.js';
+import { pickImportFolder, picksImportFolder } from './sillybunny-android-folders.js';
 import { isAdmin } from './user.js';
 
 const PAGE_COUNT = 3;
@@ -148,8 +149,9 @@ async function confirmImport(sourceName) {
  * @param {object} options
  * @param {ReturnType<typeof createSillyTavernImport>} options.importer
  * @param {boolean} options.canImportFolder
- * @param {(busy: boolean) => void} options.onBusyChange Told `true` when an import starts, and `false` when it fails. An
- *   import that went through stays busy, because the page reloads.
+ * @param {(busy: boolean) => void} options.onBusyChange Told `true` when the user asks for an import, so also while they
+ *   pick the folder, and `false` when it is declined or fails. An import that went through stays busy, because the page
+ *   reloads.
  */
 function fillImport(body, { importer, canImportFolder, onBusyChange }) {
     const folder = createEntryRow({ label: t`Folder Path`, field: 'welcome-import-folder', floating: true });
@@ -190,7 +192,6 @@ function fillImport(body, { importer, canImportFolder, onBusyChange }) {
         }
         progress.hidden = false;
         status.textContent = text;
-        onBusyChange(busy);
     };
 
     /** @param {(hooks: import('./sillybunny-welcome-import.js').ImportHooks) => Promise<import('./sillybunny-welcome-import.js').ImportResult>} start */
@@ -198,11 +199,13 @@ function fillImport(body, { importer, canImportFolder, onBusyChange }) {
         progress.hidden = true;
         folder.control.removeAttribute('aria-invalid');
         buttons.forEach((button) => { button.disabled = true; });
+        onBusyChange(true);
         const result = await start({
             onStart: () => showStatus(t`Bringing everything over… A big library can take several minutes, so please keep SillyBunny open until the page reloads!`, { busy: true }),
         });
         // An import that went through reloads the page, so its buttons stay off and the page stays busy.
         if (result.status !== 'imported') {
+            onBusyChange(false);
             buttons.forEach((button) => { button.disabled = false; });
         }
         if (result.status === 'failed') {
@@ -214,7 +217,10 @@ function fillImport(body, { importer, canImportFolder, onBusyChange }) {
         }
     };
 
-    folderButton.addEventListener('click', () => void run(hooks => importer.importFolder(folder.control.value, hooks)));
+    const picksFolder = picksImportFolder();
+    folderButton.addEventListener('click', () => void run(hooks => picksFolder
+        ? importer.importPickedFolder(() => pickImportFolder('account'), hooks)
+        : importer.importFolder(folder.control.value, hooks)));
     zipButton.addEventListener('click', () => zipInput.click());
     zipInput.addEventListener('change', () => {
         const file = zipInput.files?.[0];
@@ -227,7 +233,10 @@ function fillImport(body, { importer, canImportFolder, onBusyChange }) {
     const actions = document.createElement('div');
     actions.className = 'sbWindowActions';
     actions.append(zipButton, zipInput);
-    if (canImportFolder) {
+    if (canImportFolder && picksFolder) {
+        actions.prepend(folderButton);
+        body.append(createTextBlock(t`Please choose your SillyTavern folder, or upload a backup ZIP. We'll try to transfer everything over right away. Just be careful… files with the same name will be replaced.`));
+    } else if (canImportFolder) {
         actions.prepend(folderButton);
         body.append(
             createTextBlock(t`Please enter the path of a SillyTavern folder on the computer running SillyBunny, or upload a backup ZIP. We'll try to transfer everything over right away. Just be careful… files with the same name will be replaced.`),

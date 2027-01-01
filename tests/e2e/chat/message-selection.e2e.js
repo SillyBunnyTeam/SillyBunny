@@ -303,6 +303,96 @@ test.describe('conversation timeline', () => {
         expect(style.webkit).toBe('none');
     });
 
+    test('selected rows display a destructive red tint, inset ring, tinted own bubble, distinct keyboard focus ring, and forced-colors outline', async ({ page, baseURL }) => {
+        await openConversation(page, baseURL);
+        await chooseFromMessageMenu(page, 6, 'Select Message');
+        await page.mouse.move(2, 2);
+
+        const styles = await page.evaluate(() => {
+            const read = (index) => {
+                const node = document.querySelector(`.sb-conversation-message[data-message-id="sel-${index}"]`);
+                const bubble = node.querySelector('.sb-conversation-message-bubble');
+                const after = getComputedStyle(node, '::after');
+                return {
+                    rowBg: getComputedStyle(node).backgroundColor,
+                    afterContent: after.content,
+                    afterShadow: after.boxShadow,
+                    bubbleBg: getComputedStyle(bubble).backgroundColor,
+                };
+            };
+            return {
+                unselChar: read(0),
+                unselUser: read(1),
+                selChar: read(6),
+                selUser: read(7),
+            };
+        });
+
+        expect(styles.unselChar.afterContent).toBe('none');
+        expect(styles.selChar.afterContent).not.toBe('none');
+        expect(styles.selChar.afterShadow).toContain('inset');
+        expect(styles.selUser.afterShadow).toContain('inset');
+        expect(styles.selChar.rowBg).not.toBe(styles.unselChar.rowBg);
+        expect(styles.selUser.bubbleBg).not.toBe(styles.unselUser.bubbleBg);
+
+        await row(page, 6).focus();
+        await page.keyboard.press('ArrowDown');
+        await expect(row(page, 7)).toBeFocused();
+        const focused = await page.evaluate(() => {
+            const unfocused = document.querySelector('.sb-conversation-message[data-message-id="sel-6"]');
+            const active = document.querySelector('.sb-conversation-message[data-message-id="sel-7"]');
+            return {
+                unfocusedAfterShadow: getComputedStyle(unfocused, '::after').boxShadow,
+                focusedAfterShadow: getComputedStyle(active, '::after').boxShadow,
+                focusedOutlineColor: getComputedStyle(active).outlineColor,
+                bubbleShadow: getComputedStyle(active.querySelector('.sb-conversation-message-bubble')).boxShadow,
+            };
+        });
+        expect((focused.focusedAfterShadow.match(/inset/g) ?? []).length).toBeGreaterThanOrEqual(3);
+        expect(focused.focusedAfterShadow).not.toBe(focused.unfocusedAfterShadow);
+        expect(focused.focusedOutlineColor).toBe('rgba(0, 0, 0, 0)');
+        expect(focused.bubbleShadow).toBe('none');
+
+        await page.emulateMedia({ forcedColors: 'active' });
+        const forced = await page.evaluate(() => {
+            const readOutline = (id) => {
+                const cs = getComputedStyle(document.querySelector(`.sb-conversation-message[data-message-id="${id}"]`));
+                return { width: cs.outlineWidth, style: cs.outlineStyle, offset: cs.outlineOffset, color: cs.outlineColor };
+            };
+            return {
+                unfocusedSelected: readOutline('sel-6'),
+                focusedSelected: readOutline('sel-7'),
+            };
+        });
+        expect(forced.unfocusedSelected).toMatchObject({ width: '2px', style: 'solid', offset: '-2px' });
+        expect(forced.focusedSelected).toMatchObject({ width: '2px', style: 'solid', offset: '-2px' });
+        expect(forced.focusedSelected.color).not.toBe(forced.unfocusedSelected.color);
+        await page.emulateMedia({ forcedColors: 'none' });
+
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        const motionDurations = await page.evaluate(() => {
+            const target = document.querySelector('.sb-conversation-message[data-message-id="sel-6"]');
+            const hadReducedMotion = document.body.classList.contains('reduced-motion');
+            document.body.classList.remove('reduced-motion');
+            const normal = getComputedStyle(target).transitionDuration;
+            document.body.classList.add('reduced-motion');
+            const bodyReduced = getComputedStyle(target).transitionDuration;
+            document.body.classList.toggle('reduced-motion', hadReducedMotion);
+            return { normal, bodyReduced };
+        });
+        expect(motionDurations.normal).not.toBe('0s');
+        expect(motionDurations.bodyReduced).toBe('0s');
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        const mediaReduced = await page.evaluate(() => {
+            const hadReducedMotion = document.body.classList.contains('reduced-motion');
+            document.body.classList.remove('reduced-motion');
+            const duration = getComputedStyle(document.querySelector('.sb-conversation-message[data-message-id="sel-6"]')).transitionDuration;
+            document.body.classList.toggle('reduced-motion', hadReducedMotion);
+            return duration;
+        });
+        expect(mediaReduced).toBe('0s');
+    });
+
     test('Delete asks first, Cancel keeps the selection, and confirming deletes those messages and ends the mode', async ({ page, baseURL }) => {
         await openConversation(page, baseURL, { selectToEnd: false });
         await chooseFromMessageMenu(page, 2, 'Select Message');
