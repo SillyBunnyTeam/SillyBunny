@@ -556,3 +556,33 @@ describe('a command that is typed in the chat box', () => {
         expect(runtime.wasAborted()).toBe(true);
     });
 });
+
+describe('a reload without a character', () => {
+    async function setupWithoutCharacter(name2, messages) {
+        const runtime = await setupReloadRuntime();
+        const { script } = runtime;
+        script.setCharacterId(undefined);
+        script.setCharacterName(name2(script));
+        script.chat.length = messages;
+        await script.reloadCurrentChat();
+        return runtime;
+    }
+
+    test('keeps the messages of the assistant chat, and the character list', async () => {
+        const runtime = await setupWithoutCharacter(script => script.neutralCharacterName, 2);
+
+        expect(runtime.script.chat.map(m => m.mes)).toEqual(runtime.original.map(m => m.mes));
+        expect(runtime.renderedTexts()).toEqual(runtime.original.map(m => m.mes));
+        expect(runtime.script.characters.map(character => character.name)).toEqual(['Bot']);
+        expect(runtime.chatChangedEvents).toHaveLength(1);
+    });
+
+    test('puts no message into Home, where no chat is open', async () => {
+        const runtime = await setupWithoutCharacter(script => script.systemUserName, 0);
+
+        expect(runtime.script.chat).toEqual([]);
+        expect(runtime.script.name2).toBe(runtime.script.systemUserName);
+        expect(runtime.script.characters.map(character => character.name)).toEqual(['Bot']);
+        expect(runtime.chatChangedEvents).toHaveLength(1);
+    });
+});

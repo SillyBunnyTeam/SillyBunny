@@ -3964,12 +3964,15 @@ export async function reloadCurrentChatUnsafe() {
     let staging = null;
 
     try {
-        if (targetGroup) {
+        if (!targetGroup && targetChid === undefined) {
+            // SillyBunny: a chat without a character has no file, so the reload draws the messages in memory.
+            staging = { messages: [...chat], metadata: { ...chat_metadata } };
+        } else if (targetGroup) {
             staging = await fetchGroupChatRaw({
                 chatId: targetChatId,
                 headers: getRequestHeaders(),
             });
-        } else if (targetChid !== undefined) {
+        } else {
             const character = characters[targetChid];
             if (!character) {
                 toastr.error(
@@ -3986,25 +3989,6 @@ export async function reloadCurrentChatUnsafe() {
                 avatarUrl: character.avatar,
                 headers: getRequestHeaders(),
             });
-        } else {
-            // Neutral chat: no fetch needed, but re-validate after async getCharacters()
-            await getCharacters();
-
-            if (
-                shouldDiscardReloadTarget({ initialChatId: targetChatId, currentChatId: getCurrentChatId() }) ||
-                this_chid !== targetChid ||
-                selected_group !== targetGroup
-            ) {
-                console.warn('Chat target changed during neutral reload. Discarding reload.');
-                return;
-            }
-
-            resetChatState();
-            restoreNeutralChat();
-            await printMessages();
-            await eventSource.emit(event_types.CHAT_CHANGED, targetChatId);
-            refreshSwipeButtons();
-            return;
         }
     } catch (error) {
         console.error('Error fetching chat data for reload:', error);
@@ -4050,8 +4034,6 @@ export async function reloadCurrentChatUnsafe() {
     }
 
     // Synchronously commit to live memory and re-render DOM
-    preserveNeutralChat();
-
     const committed = commitChatStaging({
         staging,
         targetChat: chat,
@@ -4068,7 +4050,7 @@ export async function reloadCurrentChatUnsafe() {
     }
 
     // SillyBunny: the name changes only together with the messages, so a reload that fails keeps the name of the chat on screen. In a group it belongs to the member that speaks.
-    if (!targetGroup) {
+    if (!targetGroup && targetChid !== undefined) {
         setCharacterName(characters[targetChid].name);
     }
 
