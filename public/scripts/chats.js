@@ -1947,11 +1947,18 @@ async function runScraper(scraperId, target, callback) {
             return;
         }
 
+        // SillyBunny: an upload that fails returns no address, so only the files that have one count.
+        let uploadedCount = 0;
         for (const file of files) {
-            await uploadFileAttachmentToServer(file, target);
+            if (await uploadFileAttachmentToServer(file, target)) uploadedCount++;
         }
 
-        toastr.success(t`Scraped ${files.length} files from ${scraperId} to ${target}.`, t`Data Bank`);
+        if (uploadedCount > 0) {
+            toastr.success(t`Scraped ${uploadedCount} files from ${scraperId} to ${target}.`, t`Data Bank`);
+        }
+        if (uploadedCount < files.length) {
+            toastr.warning(t`${files.length - uploadedCount} of ${files.length} files could not be added`, t`Data Bank`);
+        }
         callback();
     } catch (error) {
         console.error('Scraping failed', error);

@@ -87,6 +87,22 @@ export async function loadUpstreamExtension(name, { html = '', settings = {}, co
 }
 
 /**
+ * Returns when `check` no longer throws. A click handler gives a test no promise to wait for.
+ * @param {() => void} check
+ */
+export async function settled(check) {
+    for (let turn = 0; turn < 100; turn++) {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        try {
+            return check();
+        } catch {
+            // The handler still works. The last check, below, reports what is missing.
+        }
+    }
+    check();
+}
+
+/**
  * A promise that a test ends, for an answer that it holds back.
  * @template T
  * @returns {{ promise: Promise<T>, resolve: (value?: T) => void }}

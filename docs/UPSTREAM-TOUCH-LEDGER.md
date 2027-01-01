@@ -4414,6 +4414,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2027-01-01, extension data faults |
 | Owner | Extensions integrator. |
 
+### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/expressions/index.js`, `public/scripts/extensions/assets/index.js` and `public/scripts/chats.js` - success after a failure
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/vectors/index.js` [`purgeFileVectorIndex()` result; `purgeFileVectorIndexes()`, called by `onPurgeFilesClick()` and `/db-purge`]; `public/scripts/extensions/expressions/index.js` [`uploadSpriteCommand()`]; `public/scripts/extensions/assets/index.js` [`assetDelete` of `createAssetButton()`; `installAsset()`; `deleteAsset()`]; `public/scripts/chats.js` [`runScraper()`] |
+| Area | Results of Purge Files, sprite uploads, the asset catalogue and the Data Bank. |
+| Divergence reason | Upstream ignores what these calls return, so it reports files as purged, sprites as stored, files as added, an asset as deleted and a character as installed after the server refused them. |
+| Target seam | `none: permanent hook` (each caller reads the result of its own request). |
+| Adapter shape | `purgeFileVectorIndex()` returns a boolean, and `purgeFileVectorIndexes()` counts the failures of a run. `uploadSpriteCommand()` returns an empty text when the answer has no `ok`, so the sprite counts and `/expression-upload` follow it. `assetDelete` keeps the installed mark after a failure, `deleteAsset()` returns the result of `deleteExtension()`, and `installAsset()` returns false when no character was imported. `runScraper()` counts the uploads that have an address. |
+| Protecting tests | `tests/unit/extensions/vectors-purge-files.test.js`; `tests/unit/extensions/expressions-upload-results.test.js`; `tests/unit/extensions/asset-results.test.js`; `tests/unit/data/data-bank-scrape-results.test.js`; `tests/unit/data/character-import-callers.test.js`. |
+| Validation | 2027-01-01: the four new test files, which fail on the code before the change; lint; `upstream-markers`. |
+| Rollback path | Restore upstream's calls without their results, and remove `purgeFileVectorIndexes()`, the four new test files and this entry. No saved data changes. |
+| Last reviewed | 2027-01-01, extension data faults |
+| Owner | Extensions integrator. |
+
 ### `public/scripts/extensions/tts/index.js` - dialogue inside tags when only quotes are narrated
 
 | Field | Value |
