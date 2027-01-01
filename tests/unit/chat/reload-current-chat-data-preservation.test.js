@@ -16,7 +16,7 @@ function deferred() {
     return { promise, resolve };
 }
 
-async function setupReloadRuntime({ group = false, active = false, holdAbort = false, memberSpeaking = false } = {}) {
+async function setupReloadRuntime({ group = false, active = false, holdAbort = false, memberSpeaking = false, typedCommand = async () => {} } = {}) {
     const original = [
         { name: 'User', is_user: true, is_system: false, mes: 'User turn', extra: {} },
         { name: 'Bot', is_user: false, is_system: false, mes: 'Partial assistant output', original_avatar: 'bot.png', extra: {} },
@@ -68,6 +68,9 @@ async function setupReloadRuntime({ group = false, active = false, holdAbort = f
             },
             'scripts/csrf-token-refresh.js': {
                 fetchWithCsrfRetry: jest.fn(async (url, initOrFn) => fetchMock(url, typeof initOrFn === 'function' ? await initOrFn() : initOrFn)),
+            },
+            'scripts/slash-commands.js': {
+                executeSlashCommandsOnChatInput: jest.fn(() => typedCommand(loaded.script)),
             },
             'scripts/sillybunny-group-editor.js': {
                 beginGroupEditorLoad: jest.fn(() => 'loaded'),
@@ -173,6 +176,11 @@ async function setupReloadRuntime({ group = false, active = false, holdAbort = f
         renderedTexts,
         activeGenPromise,
         releaseHeldGeneration,
+        generationStarted,
+        sendTyped: text => {
+            document.getElementById('send_textarea').value = text;
+            return loaded.script.Generate('normal');
+        },
         wasAborted: () => requestSignalAborted,
         disk: () => disk,
         setFetchHandler: fn => { fetchHandler = fn; },
@@ -430,5 +438,121 @@ describe('reloadCurrentChatUnsafe data preservation', () => {
         expect(runtime.fetchMock.mock.calls.some(([url]) => url === '/api/chats/get')).toBe(false);
         expectPreserved(runtime);
         expect(runtime.toastr.error).toHaveBeenCalled();
+    });
+});
+
+describe('the character name after a reload', () => {
+    const OTHER = { name: 'Other', avatar: 'other.png', chat: 'other-chat', data: { extensions: {} } };
+
+    // The number of the character changes and the chat on screen is still the one of the last character.
+    async function setupMovedSelection() {
+        const runtime = await setupReloadRuntime();
+        runtime.script.characters.push(structuredClone(OTHER));
+        runtime.script.setCharacterId(1);
+        return runtime;
+    }
+
+    test('is the one of the character whose chat it loaded, already when the chat change is announced', async () => {
+        const runtime = await setupMovedSelection();
+        const announced = [];
+        runtime.eventSource.on(runtime.script.event_types.CHAT_CHANGED, () => announced.push(runtime.script.name2));
+
+        await runtime.script.reloadCurrentChatUnsafe();
+
+        expect(runtime.chatChangedEvents).toEqual(['other-chat']);
+        expect(announced).toEqual(['Other']);
+        expect(runtime.script.name2).toBe('Other');
+    });
+
+    test('stays with the chat on screen when the reload fails', async () => {
+        const runtime = await setupMovedSelection();
+        runtime.setFetchHandler(async (url, init) => url === '/api/chats/get' ? { ok: false, status: 500 } : runtime.defaultFetchHandler(url, init));
+
+        await runtime.script.reloadCurrentChatUnsafe();
+
+        expectPreserved(runtime);
+        expect(runtime.toastr.error).toHaveBeenCalled();
+        expect(runtime.script.name2).toBe('Bot');
+    });
+
+    test('is not changed by a reload that another chat overtook', async () => {
+        const runtime = await setupMovedSelection();
+        const fetching = deferred();
+        const response = deferred();
+        runtime.setFetchHandler((url, init) => {
+            if (url === '/api/chats/get') {
+                fetching.resolve();
+                return response.promise;
+            }
+            return runtime.defaultFetchHandler(url, init);
+        });
+
+        const reloading = runtime.script.reloadCurrentChatUnsafe();
+        await fetching.promise;
+        runtime.script.setCharacterId(0);
+        response.resolve({ ok: true, status: 200, json: async () => [{ name: 'Other', is_user: false, is_system: false, mes: 'Late turn', extra: {} }] });
+        await reloading;
+
+        expectPreserved(runtime);
+        expect(runtime.script.name2).toBe('Bot');
+    });
+
+    test('follows a character that was renamed', async () => {
+        const runtime = await setupReloadRuntime();
+        runtime.script.characters[0].name = 'Renamed Bot';
+
+        await runtime.script.reloadCurrentChatUnsafe();
+
+        expect(runtime.script.name2).toBe('Renamed Bot');
+    });
+
+    test('is left to the speaking member in a group', async () => {
+        const runtime = await setupReloadRuntime({ group: true });
+        runtime.script.setCharacterId(0);
+        runtime.script.setCharacterName('Speaker');
+
+        await runtime.script.reloadCurrentChatUnsafe();
+
+        expect(runtime.chatChangedEvents).toEqual(['branch-2']);
+        expect(runtime.script.name2).toBe('Speaker');
+    });
+});
+
+describe('a command that is typed in the chat box', () => {
+    for (const group of [false, true]) {
+        test(`reloads the ${group ? 'group' : 'character'} chat, although its own send still runs`, async () => {
+            const runtime = await setupReloadRuntime({ group, typedCommand: script => script.reloadCurrentChatUnsafe() });
+
+            await runtime.sendTyped('/chat-reload');
+
+            expect(runtime.toastr.warning).not.toHaveBeenCalled();
+            expect(runtime.stoppedEvents).toEqual([]);
+            expect(runtime.chatChangedEvents).toEqual([group ? 'branch-2' : 'character-chat']);
+            expect(runtime.renderedTexts()).toEqual(runtime.disk().map(m => m.mes));
+        });
+    }
+
+    test('leaves no mark when it throws, so a reload still stops the next reply and saves it first', async () => {
+        const runtime = await setupReloadRuntime({ typedCommand: async () => { throw new Error('command failed'); } });
+        await expect(runtime.sendTyped('/failing')).rejects.toThrow('command failed');
+        const replying = runtime.script.Generate('continue', { suppressUserMessage: true, suppressAutoContinue: true }).catch(() => {});
+        await runtime.generationStarted;
+
+        await runtime.script.reloadCurrentChatUnsafe();
+        await replying;
+
+        expect(runtime.wasAborted()).toBe(true);
+        expect(runtime.fetchMock.mock.calls.map(([url]) => url).filter(url => url.startsWith('/api/chats/'))).toEqual(['/api/chats/save', '/api/chats/get']);
+    });
+
+    test('has its request to the API ended by Stop', async () => {
+        const runtime = await setupReloadRuntime({ typedCommand: script => script.generateQuietPrompt({ quietPrompt: 'Hi' }).catch(() => {}) });
+
+        const sending = runtime.sendTyped('/gen Hi');
+        await runtime.generationStarted;
+        expect(runtime.script.stopGeneration()).toBe(true);
+        await sending;
+
+        expect(runtime.wasAborted()).toBe(true);
     });
 });

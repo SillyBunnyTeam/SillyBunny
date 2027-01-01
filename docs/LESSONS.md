@@ -104,14 +104,14 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Untrusted files, image bytes and URLs on the server](lessons/untrusted-files-and-urls.md) (8): upload bytes, image decode, URLs from imports and providers
 - [Untrusted text in the page](lessons/untrusted-text-in-the-page.md) (6): text, CSS and URLs from untrusted sources
 - [File caches, derived indexes and locks](lessons/file-caches-and-locks.md) (13): stat stamps, change times, file locks, derived indexes, thumbnails
-- [Chat saves, temporary chats and server-written replies](lessons/chat-saves-and-server-replies.md) (7): chat saves, runs over several chats, backup pruning, temporary chats, server-written replies
+- [Chat saves, temporary chats and server-written replies](lessons/chat-saves-and-server-replies.md) (8): chat saves, opening a character, runs over several chats, backup pruning, temporary chats, server-written replies
 - [Conversation storage on the server](lessons/conversation-server-storage.md) (9): conversation files, ids, migration and settings
 - [Accounts, security boundaries and credentials](lessons/security-accounts-and-credentials.md) (9): addresses, passwords, sandbox, secrets
 - [Settings, stored keys and boot-time state](lessons/settings-and-stored-state.md) (11): migration markers, retired keys, boot-time state, saved arrays, lorebook card records, one normaliser per stored value, drafts kept for a reload, text that code puts in the composer, state stored under the name of a chat
 - [Bundled content, managed versions and themes](lessons/bundled-content-and-themes.md) (9): seeding, managed versions, theme revisions, default config lists, Lexicon
 - [Prompt assembly, macros and prompt caching](lessons/prompt-macros-and-caching.md) (8): golden prompts, cache markers, token estimates, macros, parser errors
 - [Provider connections and requests](lessons/provider-connections.md) (14): status checks, provider errors, reasoning effort, parameter exclusions, keep-alive, proxy idle timeout, context maximum, key and URL pairs, requests without a key ID, typed server addresses
-- [Generation events, response length and streaming](lessons/generation-and-streaming.md) (9): dry runs, response length, streamed blocks, auto-continue, busy token, Send before the run has ended, scroll flags and listener order
+- [Generation events, response length and streaming](lessons/generation-and-streaming.md) (10): dry runs, response length, streamed blocks, auto-continue, busy token, typed commands, Send before the run has ended, scroll flags and listener order
 - [Runtimes, launchers and Bun differences](lessons/runtimes-and-launchers.md) (17): launchers, Bun and Node.js differences, Windows files and processes, stash pop
 - [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (14): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch, user paths in the app
 - [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (10): workflow copies, required checks, pins, typecheck ratchet, markers on upstream files
