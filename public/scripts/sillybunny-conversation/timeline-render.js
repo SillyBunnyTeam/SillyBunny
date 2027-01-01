@@ -667,7 +667,12 @@ function createConversationMessageElement(message, { avatar, groupId, personaId,
     const text = document.createElement('div');
     text.className = 'sb-conversation-message-text';
     if (message.mes) {
-        text.innerHTML = messageFormatting(message.mes, message.name, false, message.role === 'user', -1, {}, false);
+        conversationState.drawnOwner = conversationState.conversationSelectedGroupId || avatar;
+        try {
+            text.innerHTML = messageFormatting(message.mes, message.name, false, message.role === 'user', -1, {}, false);
+        } finally {
+            conversationState.drawnOwner = null;
+        }
         highlightConversationMentions(text, avatar);
     }
 

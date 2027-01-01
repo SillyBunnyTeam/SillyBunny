@@ -75,6 +75,15 @@ test('a failure that costs nothing is a warning', () => {
     expect(toastr.error).not.toHaveBeenCalled();
 });
 
+test.each([
+    ['the Stop button', new DOMException('Aborted', 'AbortError')],
+    ['the Stop button during a stream', new Error('Clicked stop button')],
+])('a request that ended with %s is no failure, and the console has it', (_name, error) => {
+    reportFailure('Nova could not reply', error);
+    expect(toastr.error).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledTimes(1);
+});
+
 describe('a step after a change that is saved', () => {
     test('gives its value', async () => {
         await expect(runAfterSave('The list could not be updated', async () => 'done')).resolves.toBe('done');

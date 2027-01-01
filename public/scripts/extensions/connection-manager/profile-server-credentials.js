@@ -3,7 +3,7 @@ import { t } from '../../i18n.js';
 import { custom_endpoint_presets, getEndpointSecretId, oai_settings, restoreCustomEndpointPresetSelection, selected_custom_endpoint_preset } from '../../openai.js';
 import { findCustomEndpointPresetByName, isSameServer, resolveNamedCustomEndpointProfile } from '../../openai-preset-utils.js';
 import { clearTypedSecret, readSecretState, secret_state } from '../../secrets.js';
-import { withdrawNotice, withdrawNotices } from '../../sillybunny-request-errors.js';
+import { StatedError, withdrawNotice, withdrawNotices } from '../../sillybunny-request-errors.js';
 import { SERVER_LIMIT, activate, activateNoKey, confirmServerKey, findRememberedKey, hasStoredKey, isManaged, readServers, rememberServerInUse } from '../../sillybunny-server-keys.js';
 import { accountStorage } from '../../util/AccountStorage.js';
 import { describeAppliedContent } from './profile-dirty-read.js';
@@ -190,7 +190,7 @@ export function followProfileCredentials() {
         const isActive = () => secret_state[live.key]?.some(entry => entry.active && entry.id === keyId);
         if (keyId) {
             return isActive() ? null : readSecretState().then(() => {
-                if (!isActive()) throw new Error(KEY_FAILURE);
+                if (!isActive()) throw new StatedError(KEY_FAILURE);
             });
         }
         if (belongsTo(before, live.key, live.url)) return null;
@@ -204,7 +204,7 @@ export function followProfileCredentials() {
         const remembered = dropped.key ? undefined : findRememberedKey(live.key, live.url);
         if (!remembered) dropped.key ??= 'missing';
         return (remembered ? activate(live.key, remembered) : activateNoKey(live.key)).catch(() => {
-            throw new Error(KEY_FAILURE);
+            throw new StatedError(KEY_FAILURE);
         });
     }
 

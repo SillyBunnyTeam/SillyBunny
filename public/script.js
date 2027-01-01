@@ -18043,7 +18043,10 @@ export async function runCharacterImport({ files = [], urls = [], data = new Map
     const results = [];
     const avatars = [];
     const mimeTypes = ['application/json', 'image/png', 'application/yaml', 'application/x-yaml', 'text/yaml', 'text/x-yaml'];
-    const failed = (name, error, kind = 'character') => ({ kind, id: null, name, ok: false, error: typeof error === 'string' ? error : describeFailure(error) });
+    const failed = (name, error, kind = 'character') => {
+        console.error(`Could not import ${name}:`, error);
+        return { kind, id: null, name, ok: false, error: typeof error === 'string' ? error : describeFailure(error) };
+    };
 
     async function importFile(file, preservedName, gate) {
         const extension = file.name.split('.').pop().toLowerCase();

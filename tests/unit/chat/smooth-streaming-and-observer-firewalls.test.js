@@ -1168,7 +1168,7 @@ describe('SmoothEventSourceStream, Incremental Block Streaming, and Closed Reaso
                 document: domWindow.document,
                 window: domWindow,
                 console: { warn: jest.fn() },
-                getCurrentEntityId: () => 'char-1',
+                getMediaOwner: () => 'char-1',
                 accountStorage: { getItem: () => 'shown', setItem: () => {} },
                 toastr: { warning: jest.fn(), clear: jest.fn() },
                 t: (strings, ...vals) => strings.reduce((acc, s, i) => acc + s + (vals[i] ?? ''), ''),

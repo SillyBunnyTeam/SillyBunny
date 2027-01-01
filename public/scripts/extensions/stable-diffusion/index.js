@@ -1774,6 +1774,8 @@ async function updateExtrasRemoteModel() {
 
     if (getCurrentModelResult.ok) {
         console.log('Model successfully updated on SD remote.');
+    } else {
+        console.error('Could not update the model on SD remote:', getCurrentModelResult.status);
     }
     return getCurrentModelResult.ok; // SillyBunny: for the message of the caller.
 }

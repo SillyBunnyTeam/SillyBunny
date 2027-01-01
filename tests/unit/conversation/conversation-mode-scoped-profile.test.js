@@ -92,6 +92,7 @@ async function importGenerationAndPromptHarness({
     }));
     await jest.unstable_mockModule(pub('scripts/util/abort-error.js'), () => ({
         isAbortLikeError: (err, signal) => Boolean(signal?.aborted || err?.name === 'AbortError'),
+        isStopError: err => err?.name === 'AbortError',
     }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-provider-message.js'), () => ({
         extractProviderMessage: err => String(err?.message ?? err ?? ''),

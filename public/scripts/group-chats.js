@@ -121,7 +121,6 @@ import { accountStorage } from './util/AccountStorage.js';
 import { compressRequest } from './request-compression.js';
 import { fetchSave, fetchWithCsrfRetry } from './csrf-token-refresh.js';
 import { noteServerAnswer, reportFailure } from './sillybunny-request-errors.js'; // SillyBunny: what an answer says beside its body, and the name of the action that failed.
-import { isStopError } from './util/abort-error.js';
 import { chat_completion_sources, oai_settings } from './openai.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
 import { ToolManager } from './tool-calling.js';
@@ -3583,9 +3582,7 @@ async function applyGroupMemberAction(action, member) {
     if (action === 'speak') {
         const chid = Number(member.attr('data-chid'));
         if (Number.isInteger(chid)) {
-            Generate('normal', { force_chid: chid }).catch((error) => {
-                if (!isStopError(error)) reportFailure(t`${characters[chid]?.name ?? ''} could not reply`, error);
-            });
+            Generate('normal', { force_chid: chid }).catch(error => reportFailure(t`${characters[chid]?.name ?? ''} could not reply`, error));
         }
     }
 }

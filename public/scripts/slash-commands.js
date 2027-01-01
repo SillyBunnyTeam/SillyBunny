@@ -5781,9 +5781,11 @@ async function duplicateCharacterCallback(args) {
     const shouldSelect = isTrueBoolean(args.select);
     if (shouldSelect) {
         const characterIndex = characters.findIndex(c => c.avatar === newAvatarKey);
-        if (characterIndex !== -1) {
-            await selectCharacterById(characterIndex);
+        // SillyBunny: the list could not be read again. A script that asked for the copy must not go on with the character that is open.
+        if (characterIndex === -1) {
+            throw new Error(t`Character "${newAvatarKey}" not found`);
         }
+        await selectCharacterById(characterIndex);
     }
 
     return newAvatarKey;

@@ -54,7 +54,7 @@ import { getSortableDelay, onlyUnique, arraysEqual, isObject } from './utils.js'
 // SillyBunny: the Text Completion settings drawers share their frame with the Chat Completion drawers.
 import { createSettingsDrawer } from './sillybunny-settings-content.js';
 // SillyBunny: failed requests show the provider's own message and a hint instead of only the HTTP reason.
-import { createFailedResponseError, extractProviderMessage, showRequestError, getFailureStatus } from './sillybunny-request-errors.js';
+import { StatedError, createFailedResponseError, extractProviderMessage, showRequestError, getFailureStatus } from './sillybunny-request-errors.js';
 import { deferStatusCheck, waitForServerKey } from './sillybunny-connection-state.js'; // SillyBunny: status checks and requests wait until the server URL and its key are set.
 
 export const textgen_types = {
@@ -1598,7 +1598,7 @@ function tryParseStreamingError(response, decoded) {
 
     if (message) {
         showRequestError({ title: 'Text Completion API', status: getFailureStatus(response), body: data, message });
-        throw createFailedResponseError({ body: message }); // SillyBunny: says that the words are the provider's.
+        throw new StatedError(message); // SillyBunny: says that the words are the provider's.
     }
 }
 

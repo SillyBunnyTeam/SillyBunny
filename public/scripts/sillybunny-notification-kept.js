@@ -76,8 +76,8 @@ const ACTIONS = {
     'allow-media': {
         values: { entity: isText },
         create: async ({ entity }) => {
-            const { allowBlockedMedia } = await import('./sillybunny-blocked-media.js');
-            return { run: () => allowBlockedMedia(entity) };
+            const { createAllowMediaAction } = await import('./sillybunny-blocked-media.js');
+            return createAllowMediaAction(entity);
         },
     },
     'open-companion-panel': {

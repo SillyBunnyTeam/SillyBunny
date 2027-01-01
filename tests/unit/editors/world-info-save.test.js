@@ -1181,6 +1181,17 @@ describe('World Info lifecycle coordination', () => {
         expect(host.fetchMock.mock.calls.filter(([url]) => url === '/api/worldinfo/edit')).toHaveLength(0);
     });
 
+    test('a new lorebook has its name although the list could not be read again, so that the next one does not replace it', async () => {
+        const host = await createHost();
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const answer = host.fetchMock.getMockImplementation();
+        host.fetchMock.mockImplementation((url, ...rest) => (url === '/api/settings/get' ? Promise.reject(new TypeError('Failed to fetch')) : answer(url, ...rest)));
+
+        await expect(host.worldInfo.createNewWorldInfo('Atlas')).resolves.toBe(true);
+        expect(host.books.get('Atlas')).toEqual({ entries: {} });
+        expect(host.worldInfo.world_names).toContain('Atlas');
+    });
+
     test('replacement flushes a queued native edit before installing new data, with no later resurrection', async () => {
         jest.useFakeTimers();
         const host = await createHost();

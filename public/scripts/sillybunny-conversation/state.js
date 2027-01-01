@@ -16,6 +16,8 @@ export const conversationState = {
     conversationTimelineSearchQuery: '',
     conversationSearchOpen: false,
     conversationReplyTarget: null,
+    /** The character or the group whose message is being drawn, for the media rule in chats.js. */
+    drawnOwner: null,
     lastRenderedAvatar: null,
     lastRenderedConversationKey: '',
     lastRenderedMessageCount: 0,

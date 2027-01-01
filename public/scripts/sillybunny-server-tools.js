@@ -830,10 +830,12 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
             });
 
             renderServerThumbnailSettings(result);
-            state.lastModifiedMs = Number(result?.lastModifiedMs ?? 0) || state.lastModifiedMs;
             setServerAdminMessage(refs.thumbnailNote, result?.message || 'Thumbnail settings saved.', 'good');
             toastr.success(result?.message || 'Thumbnail settings saved', 'Thumbnails');
-            renderServerAdminConfig(await requestServerAdmin('/api/server-admin/config/get'), { overwrite: true });
+            // The settings are saved by now. An editor that still holds the file from before also keeps its time, so the server refuses its next save.
+            await requestServerAdmin('/api/server-admin/config/get')
+                .then(config => renderServerAdminConfig(config, { overwrite: true }))
+                .catch(error => console.error('Could not read config.yaml after the thumbnail settings were saved.', error));
         } catch (error) {
             setServerAdminMessage(refs.thumbnailNote, reasonOf(error) || 'Failed to save thumbnail settings.', 'danger');
             reportFailure(t`Your thumbnail settings could not be saved`, error);

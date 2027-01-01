@@ -147,7 +147,7 @@ import { getKoboldCppChatState, refreshKoboldCppModels } from './sillybunny-kobo
 // SillyBunny: the Chat Completion settings drawers are built by the settings content module to keep this file close to upstream.
 import { OPENAI_SETTINGS_GROUPS, groupSettingsIntoDrawers, syncGroupedSettingsVisibility } from './sillybunny-settings-content.js';
 // SillyBunny: failed requests show the provider's own message and a hint instead of only the HTTP reason.
-import { createFailedResponseError, raiseNotice, showRequestError, getFailureStatus, withdrawNotice } from './sillybunny-request-errors.js';
+import { StatedError, createFailedResponseError, raiseNotice, showRequestError, getFailureStatus, withdrawNotice } from './sillybunny-request-errors.js';
 import { fetchSave } from './csrf-token-refresh.js'; // SillyBunny: see saveOpenAIPreset().
 import { isProviderErrorPayload } from './sillybunny-provider-message.js';
 // SillyBunny: model details for the shared picker rows of the Connections select rows.
@@ -4278,7 +4278,7 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null, ca
             const message = getChatCompletionErrorMessage(data, response);
             // SillyBunny: the toast shows the provider's message and a hint.
             showChatCompletionError(data, response, t`API returned an error`);
-            throw createFailedResponseError({ status: getFailureStatus(response), body: message }); // SillyBunny: says that the words are the provider's.
+            throw new StatedError(message); // SillyBunny: says that the words are the provider's.
         }
 
         if (type !== 'quiet') {
@@ -10114,9 +10114,10 @@ function customConnectionEdited(field, previousValue) {
 /** Restore a resolved tuple; a missing helper does not prevent using saved values. */
 export function restoreCustomConnection(snapshot, reason = 'profile restore') {
     const value = validateCustomSnapshot(snapshot);
-    if (value.credential.mode === 'reference' && !secret_state[value.credential.key]?.some(item => item.id === value.credential.id)) throw new Error('The profile key no longer exists. Choose a stored key.');
-    if (value.credential.mode === 'legacy-custom' && value.credential.id && !secret_state[SECRET_KEYS.CUSTOM]?.some(item => item.id === value.credential.id)) throw new Error('The captured Custom key no longer exists. Choose a stored key.');
-    if (value.credential.mode === 'reference' && value.credential.endpoint !== normalizeCustomEndpoint(value.settings.custom_url)) throw new Error('The profile key is not approved for this API root.');
+    // SillyBunny: each of these has words for the user.
+    if (value.credential.mode === 'reference' && !secret_state[value.credential.key]?.some(item => item.id === value.credential.id)) throw new StatedError('The profile key no longer exists. Choose a stored key.');
+    if (value.credential.mode === 'legacy-custom' && value.credential.id && !secret_state[SECRET_KEYS.CUSTOM]?.some(item => item.id === value.credential.id)) throw new StatedError('The captured Custom key no longer exists. Choose a stored key.');
+    if (value.credential.mode === 'reference' && value.credential.endpoint !== normalizeCustomEndpoint(value.settings.custom_url)) throw new StatedError('The profile key is not approved for this API root.');
     const oldProviderId = oai_settings.custom_provider_state?.active?.provider?.id ?? null;
     applyCustomSnapshot(oai_settings, value, currentCustomSecretId());
     customConnectionChanged(reason, { oldProviderId, invalidateStatus: true, clearModels: true, clearKey: true });

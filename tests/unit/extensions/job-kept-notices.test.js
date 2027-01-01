@@ -122,7 +122,7 @@ describe('Summarize', () => {
             summarizeChatMain,
             summary_sources: { extras: 'extras', main: 'main' },
         });
-        loadDeclarations(context, 'scripts/extensions/memory/index.js', ['EmptySummaryError', 'forceSummarizeChat']);
+        loadDeclarations(context, 'scripts/extensions/memory/index.js', ['skipReasons', 'EmptySummaryError', 'forceSummarizeChat']);
         return context.forceSummarizeChat;
     }
 

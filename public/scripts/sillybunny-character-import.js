@@ -200,6 +200,7 @@ export function mountCharacterImport(host) {
             summary.textContent = `${items.length - failures} / ${items.length}`;
             results.replaceChildren(...items.map(renderResult));
         } catch (error) {
+            console.error('[SillyBunny] The import could not finish:', error);
             resultsSection.dataset.state = 'error';
             results.replaceChildren(createStatusPage({ state: 'error', title: t`Error`, description: describeFailure(error), compact: true }).element);
         } finally {

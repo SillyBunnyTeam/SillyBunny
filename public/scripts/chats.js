@@ -58,6 +58,7 @@ import { renderTemplateAsync } from './templates.js';
 import { t } from './i18n.js';
 // SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
 import { importOrReport } from './deferred-module.js';
+import { conversationState } from './sillybunny-conversation/state.js';
 import { withdrawNotice } from './sillybunny-request-errors.js';
 import { humanizedDateTime } from './RossAscends-mods.js';
 import { accountStorage } from './util/AccountStorage.js';
@@ -1056,8 +1057,13 @@ export function getCurrentEntityId() {
     return characters[this_chid]?.avatar ?? null;
 }
 
+/** SillyBunny: a message of Conversation mode follows the media rule of its own character or group, because another chat can be open in Roleplay. */
+function getMediaOwner() {
+    return conversationState.drawnOwner || getCurrentEntityId();
+}
+
 export function isExternalMediaAllowed() {
-    const entityId = getCurrentEntityId();
+    const entityId = getMediaOwner();
     if (!entityId) {
         return !power_user.forbid_external_media;
     }
@@ -2369,7 +2375,7 @@ export function addDOMPurifyHooks() {
         }
 
         if (mediaBlocked) {
-            const entityId = getCurrentEntityId();
+            const entityId = getMediaOwner();
             const warningShownKey = `mediaWarningShown:${entityId}`;
 
             if (accountStorage.getItem(warningShownKey) === null) {

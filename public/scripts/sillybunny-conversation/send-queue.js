@@ -569,6 +569,7 @@ export async function processQueuedConversationReply(queueItem) {
 
     const operation = beginConversationGenerationOperation();
     scheduleInterfaceRefresh();
+    let speakerAvatar = avatar;
 
     try {
         // A reply to the message of an extra of a direct conversation is a message to the character: extras do not speak.
@@ -579,6 +580,7 @@ export async function processQueuedConversationReply(queueItem) {
             if (!replyCandidate?.character?.avatar) {
                 return;
             }
+            speakerAvatar = replyCandidate.character.avatar;
 
             if (groupId) {
                 await processGroupConversationSpeakerReply(queueItem, { anchorAvatar: avatar, groupId, conversationSettings, replyCandidate });
@@ -607,7 +609,7 @@ export async function processQueuedConversationReply(queueItem) {
             skipAvailabilityWait: true,
         });
     } catch (error) {
-        reportConversationGenerationError('reply', error, { title: t`${getCharacterForAvatar(avatar)?.name || getCurrentCharName()} could not reply` });
+        reportConversationGenerationError('reply', error, { title: t`${getCharacterForAvatar(speakerAvatar)?.name || getCurrentCharName()} could not reply` });
     } finally {
         endConversationGenerationOperation(operation);
         scheduleInterfaceRefresh();

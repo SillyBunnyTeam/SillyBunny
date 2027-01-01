@@ -3,6 +3,7 @@ import { importOrReport } from './deferred-module.js';
 import { MODEL_FAILURE_REASON } from './generation-commit-plan.js';
 import { t } from './i18n.js';
 import { extractProviderMessage, isMarkup } from './sillybunny-provider-message.js';
+import { isStopError } from './util/abort-error.js';
 
 export { extractProviderMessage };
 
@@ -75,7 +76,7 @@ export async function runAfterSave(title, step) {
 
 /**
  * Tells the user that an action failed, and writes the error to the console. Use it for the step that the title names: a page that could
- * not be drawn again after its change was saved has not failed to save.
+ * not be drawn again after its change was saved has not failed to save. A request that the user stopped has not failed either.
  * @param {string} title What failed, such as “Your prompt could not be saved”. Shown as text.
  * @param {unknown} error
  * @param {object} [options] More options for toastr.
@@ -83,6 +84,7 @@ export async function runAfterSave(title, step) {
  */
 export function reportFailure(title, error, { type = 'error', ...options } = {}) {
     console.error(`[SillyBunny] ${title}:`, error);
+    if (isStopError(error)) return;
     globalThis.toastr?.[type]?.(describeFailure(error), title, { ...options, escapeHtml: true });
 }
 

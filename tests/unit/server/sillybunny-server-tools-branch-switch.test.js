@@ -313,6 +313,34 @@ describe('Server and Thumbnails share config.yaml', () => {
         expect(toastr.error).toHaveBeenCalledWith('File changed', 'Your thumbnail settings could not be saved', { escapeHtml: true });
     });
 
+    test('a config.yaml that cannot be read after the thumbnail settings were saved is no failed save, and the editor cannot write over them', async () => {
+        const saves = [];
+        let isOffline = false;
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const { click, activate, toastr } = await mountServerTools({ respond(url, body) {
+            if (url.endsWith('/thumbnail-settings/save')) {
+                isOffline = true;
+                return jsonResponse({ ...body, lastModifiedMs: 7 });
+            }
+            if (url.endsWith('/config/get') && isOffline) throw new TypeError('Failed to fetch');
+            if (url.endsWith('/config/save')) saves.push(body);
+        } });
+        activate('server');
+        await flushAsync(40);
+        activate('thumbnails');
+        await flushAsync(40);
+        click('thumbnail-save');
+        await flushAsync(40);
+        expect(toastr.success).toHaveBeenCalledTimes(1);
+        expect(toastr.error).not.toHaveBeenCalled();
+        activate('server');
+        await flushAsync(40);
+        click('config-save');
+        await flushAsync(40);
+        expect(saves).toHaveLength(1);
+        expect(saves[0].expectedLastModifiedMs).not.toBe(7);
+    });
+
     test('Reload File keeps unsaved thumbnail edits', async () => {
         const { click, activate, quality } = await mountServerTools();
         activate('thumbnails');

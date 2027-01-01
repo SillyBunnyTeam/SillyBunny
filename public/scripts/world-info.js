@@ -5755,8 +5755,8 @@ export async function createNewWorldInfo(worldName, { interactive = false } = {}
 }
 
 /** SillyBunny: shows a lorebook that was just created. It is saved by then, so a failure here names the opening. */
-function showCreatedWorldInfo(name) {
-    return runAfterSave(t`“${name}” could not be opened`, async () => {
+async function showCreatedWorldInfo(name) {
+    await runAfterSave(t`“${name}” could not be opened`, async () => {
         await updateWorldInfoList();
         const selectedIndex = world_names.indexOf(name);
         if (selectedIndex !== -1) {
@@ -5765,6 +5765,8 @@ function showCreatedWorldInfo(name) {
             await hideWorldEditor();
         }
     });
+    // A list that could not be read must still name it, or the next lorebook of this name would replace it with an empty one.
+    if (!world_names.includes(name)) world_names.push(name);
 }
 
 // SillyBunny: a scan target reads its own character's books and skips only the books its own scan covers.

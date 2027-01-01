@@ -28,7 +28,7 @@ function createMessageSanitizer() {
         document,
         window,
         console: { warn: jest.fn() },
-        getCurrentEntityId: () => 'char-1',
+        getMediaOwner: () => 'char-1',
         accountStorage: { getItem: () => 'shown', setItem: () => {} },
         toastr: { warning: jest.fn(), clear: jest.fn() },
         t: (strings, ...values) => String.raw({ raw: strings }, ...values),
