@@ -13,6 +13,7 @@
 
 import { getContext, extension_settings } from '../../extensions.js';
 import { system_message_types } from '../../../script.js';
+import { t } from '../../i18n.js';
 import { normalizeAgentExpressionLabel } from './expressions-agent-utils.js';
 
 const EXPRESSIONS_AGENT_TEMPLATE_ID = 'tpl-expressions-agent';
@@ -343,9 +344,10 @@ export async function getAgentExpressionLabel(context, allowedExpressions) {
  * @param {string} expression - The expression label to generate a sprite for.
  * @param {string} [characterName] - Optional character name to include in the image prompt.
  * @param {string} [characterAvatar] - Optional avatar filename used to resolve the character card.
+ * @param {(progress?: number) => void} [onProgress] - Hears how far the image is, from 0 to 1.
  * @returns {Promise<string|null>} A URL/data-URI for the generated image, or null on failure.
  */
-export async function maybeGenerateExpressionSprite(expression, characterName = null, characterAvatar = null) {
+export async function maybeGenerateExpressionSprite(expression, characterName = null, characterAvatar = null, onProgress = undefined) {
     if (!expression) return null;
 
     const qigBridge = await getQigBridge();
@@ -358,7 +360,7 @@ export async function maybeGenerateExpressionSprite(expression, characterName = 
 
     try {
         console.debug(`[Expressions Agent] Requesting sprite for ${expression} from QIG`);
-        const imageUrl = await qigBridge.generateExpressionSprite(expression, promptContext);
+        const imageUrl = await qigBridge.generateExpressionSprite(expression, promptContext, onProgress);
         return imageUrl || null;
     } catch (error) {
         if (error?.name === 'AbortError') throw error;
@@ -410,11 +412,34 @@ export async function stopExpressionSpriteGeneration() {
 }
 
 /**
- * Remove the inline sprite-generation spinner. Safe to call on chat changes.
+ * Shows one sprite in the making among the app's running work, until the task is over. The work of several sprites has a message of its own.
+ * @template T
+ * @param {string} expression - The expression label.
+ * @param {object} options
+ * @param {boolean} [options.isAsked] - The user asked for it. Nothing on the page shows that it goes on.
+ * @param {() => void} options.stop
+ * @param {(onProgress: (progress?: number) => void) => Promise<T>} task
+ * @returns {Promise<T>}
  */
-export async function cleanupExpressionAgentSpinner() {
-    const qigBridge = await getQigBridge();
-    if (qigBridge?.cleanupExpressionSpriteSpinner) {
-        qigBridge.cleanupExpressionSpriteSpinner();
+export async function withSpriteWork(expression, { isAsked = false, stop }, task) {
+    /** @type {import('../../sillybunny-running-work.js').Work|null} */
+    let work = {
+        title: t`Sprite generation`,
+        text: t`Generating a sprite for ${expression}`,
+        from: { extension: 'expressions' },
+        controls: [{ id: 'stop', name: t`Stop`, run: stop }],
+        hasRing: isAsked,
+    };
+    const sync = () => void import('../../sillybunny-running-work.js').then(({ syncWork }) => syncWork('expression-sprite', work)).catch(error => console.warn('Running work did not load:', error));
+    sync();
+    try {
+        return await task((progress) => {
+            if (!work) return;
+            work = { ...work, progress };
+            sync();
+        });
+    } finally {
+        work = null;
+        sync();
     }
 }

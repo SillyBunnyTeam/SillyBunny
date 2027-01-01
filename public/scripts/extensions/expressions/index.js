@@ -32,7 +32,7 @@ import {
     maybeGenerateExpressionSpriteSheet,
     stopExpressionSpriteGeneration,
     syncExpressionsAgentProfile,
-    cleanupExpressionAgentSpinner,
+    withSpriteWork, // SillyBunny: a sprite in the making is running work, in place of a spinner on the sprite.
 } from './expressions-agent.js';
 import { macros } from '../../macros/macro-system.js';
 export { MODULE_NAME };
@@ -739,7 +739,8 @@ async function moduleWorker({ newChat = false } = {}) {
             const hasSprite = spriteCache[spriteFolderName]?.some((e) => e.label === expression);
             if (!hasSprite) {
                 setExpressionGenerationBusy(true);
-                maybeGenerateExpressionSprite(expression, currentLastMessage.name, currentLastMessage.original_avatar).then(async (imageUrl) => {
+                withSpriteWork(expression, { stop: requestExpressionGenerationStop }, async (onProgress) => {
+                    const imageUrl = await maybeGenerateExpressionSprite(expression, currentLastMessage.name, currentLastMessage.original_avatar, onProgress);
                     throwIfExpressionGenerationStopped();
                     if (imageUrl) {
                         await uploadSpriteCommand({
@@ -749,7 +750,10 @@ async function moduleWorker({ newChat = false } = {}) {
                         }, imageUrl);
                     }
                 }).catch((error) => {
-                    if (isExpressionGenerationAbortError(error)) return;
+                    if (isExpressionGenerationAbortError(error)) {
+                        toastr.info(t`Sprite generation stopped`, t`Sprite generation`);
+                        return;
+                    }
                     console.error('[Expressions Agent] Auto sprite generation failed:', error);
                 }).finally(() => {
                     setExpressionGenerationBusy(false);
@@ -1138,7 +1142,8 @@ async function requestExpressionGenerationStop() {
 
     expressionGenerationCancelRequested = true;
     const stopped = await stopExpressionSpriteGeneration();
-    toastr.info(stopped ? t`Stopping sprite generation...` : t`Stopping after the current step...`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md
+    // SillyBunny: a request that stops at once says so itself, so that one Stop has one message.
+    if (!stopped) toastr.info(t`Stopping after the current step...`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md
 }
 
 function getExpressionSpriteGenerationMode() {
@@ -1164,7 +1169,7 @@ function getExpressionGenerationTarget(spriteFolderName) {
     };
 }
 
-async function generateAndUploadExpressionSprite(expression, spriteFolderName, { showToast = true, spriteName = null, replaceExisting = false } = {}) {
+async function generateAndUploadExpressionSprite(expression, spriteFolderName, { showToast = true, spriteName = null, replaceExisting = false, onProgress = undefined } = {}) {
     if (!expression || !spriteFolderName) {
         toastr.warning(t`Open a chat before generating expression sprites`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return false;
@@ -1181,7 +1186,7 @@ async function generateAndUploadExpressionSprite(expression, spriteFolderName, {
         : expression);
     const { characterName, characterAvatar, uploadName } = getExpressionGenerationTarget(spriteFolderName);
     throwIfExpressionGenerationStopped();
-    const imageUrl = await maybeGenerateExpressionSprite(expression, characterName, characterAvatar);
+    const imageUrl = await maybeGenerateExpressionSprite(expression, characterName, characterAvatar, onProgress);
     throwIfExpressionGenerationStopped();
 
     if (!imageUrl) {
@@ -1750,6 +1755,11 @@ async function reprocessExpressionSpriteFile(name, uploadName, file) {
     }
 }
 
+// SillyBunny: one sprite that the user asked for has a row among the running work.
+function generateOneExpressionSprite(expression, spriteFolderName, options = {}) {
+    return withSpriteWork(expression, { isAsked: true, stop: requestExpressionGenerationStop }, onProgress => generateAndUploadExpressionSprite(expression, spriteFolderName, { ...options, onProgress }));
+}
+
 async function onClickExpressionGenerate(event) {
     event.stopPropagation();
 
@@ -1757,7 +1767,7 @@ async function onClickExpressionGenerate(event) {
     const expression = String(expressionListItem.data('expression') || '');
     const spriteFolderName = $('#image_list').data('name');
 
-    await withExpressionGenerationLock(async () => generateAndUploadExpressionSprite(expression, spriteFolderName));
+    await withExpressionGenerationLock(() => generateOneExpressionSprite(expression, spriteFolderName));
 }
 
 async function onClickExpressionRegenerate(event) {
@@ -1783,7 +1793,7 @@ async function onClickExpressionRegenerate(event) {
 
     if (!confirmed) return;
 
-    await withExpressionGenerationLock(async () => generateAndUploadExpressionSprite(expression, spriteFolderName, {
+    await withExpressionGenerationLock(() => generateOneExpressionSprite(expression, spriteFolderName, {
         spriteName,
         replaceExisting: true,
     }));
@@ -3624,7 +3634,6 @@ export async function init() {
         removeExpression();
         spriteCache = {};
         lastExpression = {};
-        cleanupExpressionAgentSpinner();
 
         //clear expression
         let imgElement = document.getElementById('expression-image');

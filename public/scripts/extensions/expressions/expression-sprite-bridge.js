@@ -8,7 +8,6 @@
 
 import { getExtensionCapability } from '../../sillybunny-conversation/extension-capabilities.js';
 
-const SPINNER_ID = 'expression-agent-spinner';
 const EXPRESSION_SPRITE_FRAMING = {
     bust: 'bust',
     fullBody: 'full_body',
@@ -246,41 +245,7 @@ export function stopExpressionSpriteGeneration() {
     if (!activeGenerationAbortController || activeGenerationAbortController.signal.aborted) return false;
 
     activeGenerationAbortController.abort();
-    hideSpinner();
     return true;
-}
-
-/**
- * Find or create a small inline spinner inside the expression holder.
- * @returns {HTMLElement|null}
- */
-function getSpinner() {
-    let spinner = document.getElementById(SPINNER_ID);
-    if (!spinner) {
-        const holder = document.getElementById('expression-holder');
-        if (!holder) return null;
-        spinner = document.createElement('div');
-        spinner.id = SPINNER_ID;
-        spinner.className = 'expression_agent_spinner';
-        spinner.title = 'Generating Missing Sprite…';
-        holder.appendChild(spinner);
-    }
-    return spinner;
-}
-
-function showSpinner() {
-    const spinner = getSpinner();
-    if (spinner) spinner.classList.add('active');
-}
-
-function hideSpinner() {
-    const spinner = document.getElementById(SPINNER_ID);
-    if (spinner) spinner.classList.remove('active');
-}
-
-function removeSpinner() {
-    const spinner = document.getElementById(SPINNER_ID);
-    if (spinner) spinner.remove();
 }
 
 /**
@@ -294,27 +259,24 @@ function removeSpinner() {
  * @param {string} [promptContext.characterCard] - Character card details to preserve in the prompt.
  * @param {string} [promptContext.framing] - Desired sprite framing.
  * @param {string} [promptContext.promptTemplate] - Editable prompt template sent to Quick Image Gen.
+ * @param {(progress?: number) => void} [onProgress] - Hears how far the image is, from 0 to 1. The caller shows the work.
  * @returns {Promise<string|null>} URL/data-URI of the generated image, or null on failure.
  */
-export async function generateExpressionSprite(expression, promptContext) {
+export async function generateExpressionSprite(expression, promptContext, onProgress = () => {}) {
     if (!expression || !promptContext?.characterName) return null;
-
-    showSpinner();
 
     try {
         return await runWithQigCapability(async (qig, signal) => {
             const qigSettings = qig.getSettingsSnapshot();
             const prompt = buildExpressionSpritePrompt(expression, promptContext);
             const negative = [qigSettings?.negativePrompt, EXPRESSION_SPRITE_NEGATIVE].filter(Boolean).join(', ');
-            const entry = await qig.generateImage(prompt, negative, { signal });
+            const entry = await qig.generateImage(prompt, negative, { signal, onProgress });
             return entry?.url || null;
         });
     } catch (error) {
         if (error?.name === 'AbortError') throw error;
         console.error('[Expression Sprite Bridge] Failed to generate sprite:', error);
         return null;
-    } finally {
-        hideSpinner();
     }
 }
 
@@ -332,29 +294,18 @@ export async function generateExpressionSpriteSheet(expressions, promptContext) 
     const labels = Array.isArray(expressions) ? expressions.filter(Boolean) : [];
     if (labels.length === 0 || !promptContext?.characterName) return null;
 
-    showSpinner();
-
     try {
         return await runWithQigCapability(async (qig, signal) => {
             const qigSettings = qig.getSettingsSnapshot();
             const grid = getExpressionSpriteSheetGrid(labels.length);
             const prompt = buildExpressionSpriteSheetPrompt(labels, promptContext, grid);
             const negative = [qigSettings?.negativePrompt, EXPRESSION_SPRITE_NEGATIVE].filter(Boolean).join(', ');
-            const entry = await qig.generateImage(prompt, negative, { signal });
+            const entry = await qig.generateImage(prompt, negative, { signal, onProgress: () => {} });
             return entry?.url ? { imageUrl: entry.url, grid } : null;
         });
     } catch (error) {
         if (error?.name === 'AbortError') throw error;
         console.error('[Expression Sprite Bridge] Failed to generate sprite sheet:', error);
         return null;
-    } finally {
-        hideSpinner();
     }
-}
-
-/**
- * Remove the inline spinner if it is still present. Safe to call on chat changes.
- */
-export function cleanupExpressionSpriteSpinner() {
-    removeSpinner();
 }

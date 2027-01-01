@@ -4,7 +4,9 @@ import { applyGettingStartedSettings, gettingStartedValue } from '../../support/
 import { serveImages } from '../../support/helpers/image-backend.js';
 import { showToasts } from '../../support/helpers/maintainer-server.js';
 import { DESKTOP, PHONE } from '../../support/helpers/matrix.js';
+import { EXTENSION_DETAIL, openExtensionSubpage } from '../../support/helpers/settings-inventory-steps.js';
 import { bootApp } from '../../support/app/boot.js';
+import { openPage } from '../../support/app/open.js';
 
 // A picture in the making is one row of "In Progress" for as long as it runs, and nothing of it stays on screen after it ended (#1287).
 test.use({ contextOptions: { reducedMotion: 'reduce' }, viewport: DESKTOP });
@@ -38,9 +40,33 @@ async function recordMessages(page) {
 }
 const said = page => page.evaluate(() => window.sbSaid.splice(0));
 
+/** The app with Quick Image Gen for the stand-in server, and the two first characters. */
+async function startApp(page, { backend = 'comfyui', settings: patch = () => {} } = {}) {
+    const images = await serveImages(page);
+    const persona = uniquePersona();
+    await bootApp(page, {
+        writes: 'stubbed',
+        backend: 'openai',
+        settings(settings, answer) {
+            // The routes of the specs read what a request asks for.
+            answer.request_compression = { ...answer.request_compression, enabled: false };
+            applyGettingStartedSettings(settings, { value: gettingStartedValue({ hidden: true, hiddenBy: 'account' }) });
+            settings.user_avatar = persona;
+            settings.power_user.world_import_dialog = false;
+            settings.extension_settings['quick-image-gen'] = images.settings(backend);
+            patch(settings);
+        },
+    });
+    await showToasts(page);
+    await page.evaluate(async () => {
+        const { getExtensionCapability } = await import('/scripts/sillybunny-conversation/extension-capabilities.js');
+        await getExtensionCapability('quick-image-gen').ensureReady();
+    });
+    return images;
+}
+
 /** @returns {Promise<Awaited<ReturnType<typeof serveImages>> & { avatars: string[], captions: { isHeld: boolean, isAsked: boolean, release: () => void } }>} */
 async function start(page, { backend = 'comfyui', messages = [{ mes: 'Good morning.' }] } = {}) {
-    const images = await serveImages(page);
     let release = () => {};
     const held = new Promise((resolve) => { release = resolve; });
     const captions = { isHeld: false, isAsked: false, release };
@@ -51,25 +77,8 @@ async function start(page, { backend = 'comfyui', messages = [{ mes: 'Good morni
         }
         await route.fulfill({ json: { choices: [{ message: { role: 'assistant', content: 'By the lake.' }, finish_reason: 'stop' }] } }).catch(() => {});
     });
-    const persona = uniquePersona();
-    await bootApp(page, {
-        writes: 'stubbed',
-        backend: 'openai',
-        settings(settings, answer) {
-            // The route below reads what a request asks for.
-            answer.request_compression = { ...answer.request_compression, enabled: false };
-            applyGettingStartedSettings(settings, { value: gettingStartedValue({ hidden: true, hiddenBy: 'account' }) });
-            settings.user_avatar = persona;
-            settings.power_user.world_import_dialog = false;
-            settings.extension_settings['quick-image-gen'] = images.settings(backend);
-        },
-    });
-    await showToasts(page);
-    const avatars = await page.evaluate(async () => {
-        const { getExtensionCapability } = await import('/scripts/sillybunny-conversation/extension-capabilities.js');
-        await getExtensionCapability('quick-image-gen').ensureReady();
-        return (await import('/script.js')).characters.slice(0, 2).map(({ avatar }) => avatar);
-    });
+    const images = await startApp(page, { backend });
+    const avatars = await page.evaluate(async () => (await import('/script.js')).characters.slice(0, 2).map(({ avatar }) => avatar));
     await seedConversation(page, { avatar: avatars[1], chats: [{ messages: [{ mes: 'Another conversation.' }] }] });
     await seedConversation(page, { avatar: avatars[0], chats: [{ messages }] });
     await openConversation(page, avatars[0]);
@@ -208,4 +217,66 @@ test('an image of the user beside a picture of a character has a row of its own,
     jobs[0].finish('image');
     await selfieIsOver(page);
     await expectNothingLeft(page);
+});
+
+test.describe('a sprite for Character Expressions', () => {
+    /** The page of Character Expressions, for a character that has every sprite but the one of a custom expression. */
+    async function openSprites(page) {
+        const images = await startApp(page, {
+            backend: 'a1111',
+            settings: (settings) => {
+                settings.extension_settings.expressions = { ...settings.extension_settings.expressions, custom: ['bored'] };
+            },
+        });
+        await page.evaluate(async () => {
+            const sillyTavern = window.SillyTavern.getContext();
+            await sillyTavern.selectCharacterById(sillyTavern.characters.findIndex(({ name }) => name === 'Assistant Reisen'));
+        });
+        // The extension draws its list from a worker that runs every two seconds.
+        await expect.poll(() => page.evaluate(() => window.$('#image_list').data('name') ?? ''), { timeout: 30_000 }).not.toBe('');
+        await openPage(page, 'right:extensions');
+        await openExtensionSubpage(page, 'expressions_container');
+        await recordMessages(page);
+        return { ...images, detail: page.locator(EXTENSION_DETAIL) };
+    }
+    const spinner = page => page.locator('.expression_agent_spinner');
+
+    test('has one row from the request to the upload, and no spinner on the sprite', async ({ page }) => {
+        const { jobs, detail } = await openSprites(page);
+        await detail.locator('[data-expression="bored"] .expression_list_generate').click();
+        await expect.poll(() => jobs.length).toBe(1);
+        await expect.poll(() => isRinging(page)).toBe(1);
+        await expect(spinner(page)).toHaveCount(0);
+        expect(await overlays(page)).toEqual([]);
+        await openCentre(page);
+        await expect(rows(page)).toHaveCount(1);
+        await expect(rows(page)).toContainText('Generating a sprite for bored');
+        await expect(bar(page)).toHaveAttribute('aria-valuenow', '42');
+        jobs[0].finish('image');
+        await expectNothingLeft(page);
+        expect(await said(page)).toEqual([expect.stringContaining('Generated sprite for')]);
+    });
+
+    test('ends with Stop, with one message', async ({ page }) => {
+        const { jobs, detail } = await openSprites(page);
+        await detail.locator('[data-expression="bored"] .expression_list_generate').click();
+        await expect.poll(() => jobs.length).toBe(1);
+        await openCentre(page);
+        await stopOf(rows(page)).click();
+        await expectNothingLeft(page);
+        await expect.poll(() => page.evaluate(() => window.sbSaid.length)).toBe(1);
+        expect(await said(page)).toEqual(['Sprite generation stopped']);
+    });
+
+    test('has no row beside that of Generate Missing Sprites', async ({ page }) => {
+        const { jobs, detail } = await openSprites(page);
+        await detail.locator('#expressions_generate_missing_sprites').click();
+        await page.locator('dialog[open]').getByRole('button', { name: 'Continue' }).click();
+        await expect.poll(() => jobs.length).toBe(1);
+        await openCentre(page);
+        await expect(rows(page)).toHaveCount(1);
+        await expect(rows(page)).toContainText('Generating missing expression sprites');
+        await expect(spinner(page)).toHaveCount(0);
+        jobs[0].finish('error');
+    });
 });
