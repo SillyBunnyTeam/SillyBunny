@@ -4369,6 +4369,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Core frontend and chat data integrator. |
 
+### `public/scripts/extensions/translate/index.js` - a translation that fails or comes late
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/translate/index.js` [`canReplaceMessageBoxText()`; `translateImpersonate()`; `onTranslateInputMessageClick()`; `translateOutgoingMessage()`; `isTextUnchanged` parameter of `translateIncomingMessage()` and `translateIncomingMessageReasoning()`, passed by `onTranslateChatClick()`] |
+| Area | Chat Translation: the message box, sent messages and Translate Chat. |
+| Divergence reason | Upstream's `translate()` resolves to `undefined` after an error, and its callers do not check. They write "undefined" into the message box and into the sent message, and drop the translations that a chat has. They also replace what the user types while a translation runs. |
+| Target seam | `none: permanent hook` (each check belongs to the line that writes the result). |
+| Adapter shape | The two message box callers ask `canReplaceMessageBoxText()` before they write. `translateOutgoingMessage()` sets `mes` and `display_text` after the translation, and only when it is a string and `mes` did not change. A failure in Translate Chat keeps `display_text` and `reasoning_display_text`; after an edit it still removes them. `translate()` and what `/translate` returns are upstream's. |
+| Protecting tests | `tests/unit/extensions/translate-results.test.js`; `tests/e2e/extensions/translate-results.e2e.js`. |
+| Validation | 2027-01-01: both test files, which fail on the code before the change; lint; `upstream-markers`. |
+| Rollback path | Restore upstream's five functions and remove `canReplaceMessageBoxText()`, the two test files and this entry. Saved chats keep their format. |
+| Last reviewed | 2027-01-01, extension data faults |
+| Owner | Extensions integrator. |
+
 ### `public/scripts/extensions/tts/index.js` - dialogue inside tags when only quotes are narrated
 
 | Field | Value |

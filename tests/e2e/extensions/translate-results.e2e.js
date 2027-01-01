@@ -1,0 +1,82 @@
+import { expect, test } from '@playwright/test';
+import { inEngines } from '../../support/engines.js';
+import { toastWithText } from '../../support/helpers/toasts.js';
+import { bootTwoChats, createGate, FIRST } from '../../support/helpers/two-chats.js';
+
+const VIEWPORTS = [
+    { name: 'desktop', viewport: { width: 1440, height: 900 } },
+    { name: 'phone', viewport: { width: 390, height: 844 } },
+];
+
+/** @param {string} autoMode */
+const translateSettings = autoMode => (settings) => {
+    settings.extension_settings.translate = { ...settings.extension_settings.translate, provider: 'google', target_language: 'de', internal_language: 'en', auto_mode: autoMode };
+};
+
+/**
+ * Chooses a row of the wand menu, as a user does.
+ * @param {import('@playwright/test').Page} page
+ * @param {string} selector
+ */
+async function chooseFromWandMenu(page, selector) {
+    await page.locator('#extensionsMenuButton').click();
+    await page.locator(selector).click();
+}
+
+const composer = page => page.locator('#send_textarea');
+const messageTexts = page => page.locator('#chat .mes_text');
+
+inEngines(() => {
+    for (const { name, viewport } of VIEWPORTS) {
+        test.describe(`Translate Input on ${name}`, () => {
+            test.use({ viewport });
+
+            test('keeps the text when the translation fails, and shows the error once', async ({ page }) => {
+                await page.route('**/api/translate/google', route => route.fulfill({ status: 500 }));
+                await bootTwoChats(page, { first: [{ mes: 'Hello.' }], second: [{ mes: 'Other.' }], settings: translateSettings('none') });
+                await composer(page).fill('Mein Text');
+
+                await chooseFromWandMenu(page, '#translate_input_message');
+
+                await expect(toastWithText(page, 'Failed to translate message')).toHaveCount(1);
+                await expect(composer(page)).toHaveValue('Mein Text');
+            });
+
+            test('keeps what the user types while the translation runs', async ({ page }) => {
+                const answer = createGate();
+                await page.route('**/api/translate/google', async (route) => {
+                    await answer.wait;
+                    await route.fulfill({ body: 'My text' });
+                });
+                await bootTwoChats(page, { first: [{ mes: 'Hello.' }], second: [{ mes: 'Other.' }], settings: translateSettings('none') });
+                await composer(page).fill('Mein Text');
+                const answered = page.waitForResponse('**/api/translate/google');
+
+                await chooseFromWandMenu(page, '#translate_input_message');
+                await composer(page).fill('Mein Text, und noch mehr');
+                answer.open();
+                await answered;
+
+                await expect(toastWithText(page, 'Input Message is translating')).toHaveCount(0);
+                await expect(composer(page)).toHaveValue('Mein Text, und noch mehr');
+            });
+        });
+    }
+
+    test('a sent message keeps its text when its translation fails', async ({ page }) => {
+        await page.route('**/api/translate/google', route => route.fulfill({ status: 500 }));
+        const app = await bootTwoChats(page, { first: [{ mes: 'Hello.' }], second: [{ mes: 'Other.' }], settings: translateSettings('inputs') });
+
+        await page.evaluate(() => SillyTavern.getContext().executeSlashCommandsWithOptions('/send Mein Text'));
+
+        await expect(toastWithText(page, 'Failed to translate message')).toHaveCount(1);
+        await expect(messageTexts(page).last()).toHaveText('Mein Text');
+        const sent = await page.evaluate(async () => {
+            const context = SillyTavern.getContext();
+            await context.saveChat();
+            return context.chat.at(-1).mes;
+        });
+        expect(sent).toBe('Mein Text');
+        expect(app.savedChatOf(FIRST).at(-1).mes).toBe('Mein Text');
+    });
+});

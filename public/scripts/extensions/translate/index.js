@@ -185,19 +185,33 @@ function isGeneratingSwipe(messageId) {
     return $(`#chat .mes[mesid="${messageId}"] .mes_text`).text() === '...';
 }
 
+// SillyBunny: a failed translation has no text, and the user can type while one runs. The message box keeps its text in both cases.
+function canReplaceMessageBoxText(translatedText, originalText) {
+    if (typeof translatedText !== 'string') {
+        return false;
+    }
+    if ($('#send_textarea').val() !== originalText) {
+        toastr.warning(t`The text changed during the translation`, t`Your message was not translated`);
+        return false;
+    }
+    return true;
+}
+
 async function translateImpersonate() {
     const sendTextArea = $('#send_textarea');
     const text = sendTextArea.val().toString();
     const translatedText = await translate(text, extension_settings.translate.target_language);
+    if (!canReplaceMessageBoxText(translatedText, text)) return; // SillyBunny: see there.
     sendTextArea.val(translatedText);
 }
 
 /**
  * Translates the contents of an incoming message.
  * @param {string | number} messageId Message ID
+ * @param {boolean} [isTextUnchanged] The message can hold a translation of this text already. SillyBunny: a failure keeps that one.
  * @returns {Promise<void>}
  */
-async function translateIncomingMessage(messageId) {
+async function translateIncomingMessage(messageId, isTextUnchanged = false) {
     const context = getContext();
     const message = context.chat[messageId];
 
@@ -215,7 +229,7 @@ async function translateIncomingMessage(messageId) {
 
     const textToTranslate = substituteParams(message.mes, { name2Override: message.name });
     const translation = await translate(textToTranslate, extension_settings.translate.target_language);
-    message.extra.display_text = translation;
+    if (typeof translation === 'string' || !isTextUnchanged) message.extra.display_text = translation; // SillyBunny: see the parameter.
 
     updateMessageBlock(Number(messageId), message);
 }
@@ -223,9 +237,10 @@ async function translateIncomingMessage(messageId) {
 /**
  * Translates the reasoning of an incoming message.
  * @param {string | number} messageId
+ * @param {boolean} [isTextUnchanged] See translateIncomingMessage()
  * @returns {Promise<boolean>} translated or not
  */
-async function translateIncomingMessageReasoning(messageId) {
+async function translateIncomingMessageReasoning(messageId, isTextUnchanged = false) {
     const context = getContext();
     const message = context.chat[messageId];
 
@@ -243,7 +258,7 @@ async function translateIncomingMessageReasoning(messageId) {
 
     const textToTranslate = substituteParams(message.extra.reasoning, { name2Override: message.name });
     const translation = await translate(textToTranslate, extension_settings.translate.target_language);
-    message.extra.reasoning_display_text = translation;
+    if (typeof translation === 'string' || !isTextUnchanged) message.extra.reasoning_display_text = translation; // SillyBunny: see the parameter.
 
     updateReasoningUI(Number(messageId));
     return true;
@@ -533,8 +548,13 @@ async function translateOutgoingMessage(messageId) {
     }
 
     const originalText = message.mes;
+    const translatedText = await translate(originalText, extension_settings.translate.internal_language);
+    // SillyBunny: a failed translation has no text, and the message can be edited while one runs. It keeps its text in both cases.
+    if (typeof translatedText !== 'string' || message.mes !== originalText) {
+        return;
+    }
     message.extra.display_text = originalText;
-    message.mes = await translate(originalText, extension_settings.translate.internal_language);
+    message.mes = translatedText;
     // SillyBunny: translated assistant text should keep token accounting aligned
     // with the visible message body.
     await updateMessageTokenAccounting(message);
@@ -568,10 +588,12 @@ async function onTranslateInputMessageClick() {
     }
 
     const toast = toastr.info(t`Input Message is translating`, 'Please wait...');
-    const translatedText = await translate(textarea.value, extension_settings.translate.internal_language);
+    const originalText = textarea.value;
+    const translatedText = await translate(originalText, extension_settings.translate.internal_language);
+    toastr.clear(toast);
+    if (!canReplaceMessageBoxText(translatedText, originalText)) return; // SillyBunny: see there.
     textarea.value = translatedText;
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
-    toastr.clear(toast);
 }
 
 // Prevents the chat from being translated in parallel
@@ -590,8 +612,8 @@ async function onTranslateChatClick() {
         toastr.info(`${chat.length} message(s) queued for translation.`, 'Please wait...');
 
         for (let i = 0; i < chat.length; i++) {
-            await translateIncomingMessageReasoning(i);
-            await translateIncomingMessage(i);
+            await translateIncomingMessageReasoning(i, true); // SillyBunny: a failure keeps the translations that the chat has.
+            await translateIncomingMessage(i, true);
         }
 
         await context.saveChat();

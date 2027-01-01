@@ -1,0 +1,130 @@
+/** @jest-environment jsdom */
+import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { createDeferred, loadUpstreamExtension } from '../../support/util/upstream-extension-harness.js';
+
+const failed = { ok: false, statusText: 'Internal Server Error' };
+const translated = text => ({ ok: true, text: async () => text });
+
+let chat;
+
+async function loadTranslate(autoMode) {
+    return loadUpstreamExtension('translate', {
+        html: '<textarea id="send_textarea"></textarea><div id="translate_wand_container"></div><div id="chat"></div>',
+        settings: { translate: { provider: 'google', target_language: 'de', internal_language: 'en', auto_mode: autoMode } },
+        context: { chat, saveChat: jest.fn(async () => {}) },
+        script: { reloadCurrentChat: jest.fn(), updateMessageBlock: jest.fn(), updateMessageTokenAccounting: jest.fn() },
+        extensions: { renderExtensionTemplateAsync: async (_extension, name) => (name === 'buttons' ? '<div id="translate_chat"></div><div id="translate_input_message"></div>' : '') },
+        modules: {
+            'scripts/popup.js': { POPUP_TYPE: {}, callGenericPopup: jest.fn() },
+            'scripts/sillybunny-delete-confirm.js': { confirmVerb: jest.fn() },
+            'scripts/reasoning.js': { updateReasoningUI: jest.fn() },
+            'scripts/secrets.js': { secret_state: {} },
+            'scripts/utils.js': { splitRecursive: text => [text] },
+        },
+    });
+}
+
+const messageBox = () => document.getElementById('send_textarea');
+
+beforeEach(() => {
+    chat = [];
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    global.fetch = jest.fn(async () => failed);
+});
+
+describe('a message that the user impersonates', () => {
+    test('stays as it was when its translation fails, and the error shows once', async () => {
+        const { events, toastr } = await loadTranslate('responses');
+        messageBox().value = 'My reply';
+
+        await events.emit('IMPERSONATE_READY', 'My reply');
+
+        expect(messageBox().value).toBe('My reply');
+        expect(toastr.error).toHaveBeenCalledTimes(1);
+        expect(toastr.warning).not.toHaveBeenCalled();
+    });
+
+    test('keeps what the user types while the translation runs, and says that it was not translated', async () => {
+        const answer = createDeferred();
+        global.fetch.mockReturnValue(answer.promise);
+        const { events, toastr } = await loadTranslate('responses');
+        messageBox().value = 'My reply';
+
+        const translation = events.emit('IMPERSONATE_READY', 'My reply');
+        messageBox().value = 'My reply, and more';
+        answer.resolve(translated('Meine Antwort'));
+        await translation;
+
+        expect(messageBox().value).toBe('My reply, and more');
+        expect(toastr.warning).toHaveBeenCalledTimes(1);
+    });
+
+    test('is replaced by its translation', async () => {
+        global.fetch.mockResolvedValue(translated('Meine Antwort'));
+        const { events } = await loadTranslate('responses');
+        messageBox().value = 'My reply';
+
+        await events.emit('IMPERSONATE_READY', 'My reply');
+
+        expect(messageBox().value).toBe('Meine Antwort');
+    });
+});
+
+describe('a message that the user sent', () => {
+    test('keeps its text when its translation fails', async () => {
+        chat = [{ is_user: true, mes: 'Mein Text', extra: {} }];
+        const { events, toastr } = await loadTranslate('inputs');
+
+        await events.emit('USER_MESSAGE_RENDERED', 0);
+
+        expect(chat[0]).toEqual({ is_user: true, mes: 'Mein Text', extra: {} });
+        expect(toastr.error).toHaveBeenCalledTimes(1);
+    });
+
+    test('keeps an edit that the user makes while the translation runs', async () => {
+        chat = [{ is_user: true, mes: 'Mein Text', extra: {} }];
+        const answer = createDeferred();
+        global.fetch.mockReturnValue(answer.promise);
+        const { events } = await loadTranslate('inputs');
+
+        const translation = events.emit('USER_MESSAGE_RENDERED', 0);
+        chat[0].mes = 'Mein neuer Text';
+        answer.resolve(translated('My text'));
+        await translation;
+
+        expect(chat[0]).toEqual({ is_user: true, mes: 'Mein neuer Text', extra: {} });
+    });
+
+    test('holds the translation for the model and shows the text that the user wrote', async () => {
+        chat = [{ is_user: true, mes: 'Mein Text', extra: {} }];
+        global.fetch.mockResolvedValue(translated('My text'));
+        const { events } = await loadTranslate('inputs');
+
+        await events.emit('USER_MESSAGE_RENDERED', 0);
+
+        expect(chat[0]).toEqual({ is_user: true, mes: 'My text', extra: { display_text: 'Mein Text' } });
+    });
+});
+
+describe('a translation that fails', () => {
+    test('leaves the translation that the message has when Translate Chat asked for it', async () => {
+        chat = [{ mes: 'Hello', extra: { display_text: 'Hallo', reasoning: 'A thought', reasoning_display_text: 'Ein Gedanke' } }];
+        const { context } = await loadTranslate('none');
+        const saved = createDeferred();
+        context.saveChat = async () => saved.resolve();
+
+        document.getElementById('translate_chat').click();
+        await saved.promise;
+
+        expect(chat[0].extra).toEqual({ display_text: 'Hallo', reasoning: 'A thought', reasoning_display_text: 'Ein Gedanke' });
+    });
+
+    test('takes the old translation off a message that the user edited', async () => {
+        chat = [{ is_user: false, mes: 'A new text', extra: { display_text: 'Der alte Text' } }];
+        const { events } = await loadTranslate('responses');
+
+        await events.emit('MESSAGE_UPDATED', 0);
+
+        expect(chat[0].extra.display_text).toBeUndefined();
+    });
+});
