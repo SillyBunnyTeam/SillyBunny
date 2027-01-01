@@ -8,7 +8,7 @@ let openDropdown = null;
  * Makes a button the trigger of a compact listbox for one editor property: a press or an arrow key on the button opens
  * the list beside it. Use `openPicker` for a choice that needs a search field or a sheet on a phone.
  *
- * The editor keeps what differs between editors: the look (two class names), how a stored value matches an option,
+ * The editor keeps what differs between editors: how a stored value matches an option,
  * the label of an option, and the write. `labelOf` runs each time the list opens, so a label follows the language
  * that is loaded then.
  *
@@ -16,8 +16,7 @@ let openDropdown = null;
  * @param {HTMLButtonElement} config.trigger
  * @param {string} config.id The id of the list; an option gets this id with its index.
  * @param {string} config.label The accessible name of the list.
- * @param {string} config.surfaceClass
- * @param {string} config.optionClass
+ * @param {'wi'|'persona'} config.editor The theme and the editor select the list by editor name.
  * @param {Array<{ value: * }>} config.options
  * @param {(option: object) => string} config.labelOf
  * @param {() => *} config.getValue The stored value, read at attach and when the list opens.
@@ -26,7 +25,7 @@ let openDropdown = null;
  * @param {(value: *, option: (object|undefined)) => void} config.renderValue Shows a value on the trigger; the option is undefined when no option matches.
  * @returns {{ setValue: (value: *) => void, close: (restoreFocus?: boolean) => void, destroy: () => void }}
  */
-export function attachPropertyDropdown({ trigger, id, label, surfaceClass, optionClass, options, labelOf, getValue, matches, onSelect, renderValue }) {
+export function attachPropertyDropdown({ trigger, id, label, editor, options, labelOf, getValue, matches, onSelect, renderValue }) {
     const close = (restoreFocus = false) => {
         const state = openDropdown;
         if (!state || state.trigger !== trigger) return;
@@ -43,7 +42,7 @@ export function attachPropertyDropdown({ trigger, id, label, surfaceClass, optio
         openDropdown?.close();
         if (!options.length) return;
         const node = document.createElement('div');
-        node.className = surfaceClass;
+        node.className = `sb-${editor}-property-popover`;
         node.id = id;
         node.setAttribute('role', 'listbox');
         node.setAttribute('aria-label', label);
@@ -51,7 +50,7 @@ export function attachPropertyDropdown({ trigger, id, label, surfaceClass, optio
         let active = Math.max(0, options.findIndex(option => matches(option.value, getValue())));
         const items = options.map((option, index) => {
             const item = document.createElement('div');
-            item.className = optionClass;
+            item.className = `sb-${editor}-property-option`;
             item.id = `${id}-${index}`;
             item.setAttribute('role', 'option');
             item.setAttribute('aria-selected', String(index === active));
