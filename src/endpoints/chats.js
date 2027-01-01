@@ -13,7 +13,8 @@ import _ from 'lodash';
 // SillyBunny: serialize chat saves and renames through non-blocking async file locks.
 import { withChatFileLockAsync, withChatFileLocksAsync } from '../chat-file-lock.js';
 import validateAvatarUrlMiddleware from '../middleware/validateFileName.js';
-import { hasPathSeparator } from '../path-containment.js';
+// SillyBunny: a chat folder must be a direct child even after removal of .png.
+import { resolveCharacterChatsDirectory } from '../character-paths.js';
 import { renameChatFile } from '../chat-rename.js';
 import { resolveConversationChatTarget } from '../conversation-paths.js';
 // SillyBunny: fork-only backup bookkeeping, save comparison and search matching live in their own modules, so the upstream code stays in this file and a sync merges it without a hand port.
@@ -44,15 +45,16 @@ import {
     parseStrictPlainJsonObject,
     splitChatLinesForComparison,
 } from '../chat-save-comparison.js';
-// SillyBunny: bounded chat state/info/dedupe caches, crash-safe in-place writer, and backup pruning helpers.
+// SillyBunny: bounded chat state/info/dedupe caches, snapshot checks, crash-safe in-place writer, and backup pruning helpers.
 import {
+    assertChatFileSnapshotCurrent,
+    assertChatFileStatTupleCurrent,
     backupDedupeCache,
     chatInfoCache,
     chatStateCache,
     computeNormalizedBackupHash,
     computeNormalizedBackupHashFromLines,
     computeSha256,
-    confirmFileContentSync,
     currentTimeNs,
     ensureBackupMtimeAfterSync,
     extractStatTuple,
@@ -63,8 +65,7 @@ import {
     isValidUtf8Buffer,
     maybeInjectChatIoFault,
     pruneBackupsByPrefix,
-    statTuplesEqual,
-    statTuplesEqualExceptCtime,
+    readChatFileSnapshot,
     withValidationTime,
     writeChatFileInPlaceFast,
     writeAtomicBackupFileSync,
@@ -710,119 +711,7 @@ function importRisuChat(userName, characterName, jsonData) {
     return chat.map(obj => JSON.stringify(obj)).join('\n');
 }
 
-// SillyBunny: reads a chat file together with its path and descriptor identity and checks both again afterwards, so a save can tell that the file changed while it was read (ESTALE) and stops before it overwrites newer data.
-function readChatFileSnapshot(filePath) {
-    let initialPathStats;
-    try {
-        initialPathStats = fs.lstatSync(filePath, { bigint: true });
-    } catch (error) {
-        if (error?.code === 'ENOENT') {
-            return null;
-        }
-        throw error;
-    }
-    if (!initialPathStats.isFile() && !initialPathStats.isSymbolicLink()) {
-        throw Object.assign(new Error(`Chat path is not a regular file: ${filePath}`), { code: 'EINVAL' });
-    }
-
-    const fileDescriptor = fs.openSync(filePath, 'r');
-    try {
-        const initialDescriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
-        if (!initialDescriptorStats.isFile() || initialDescriptorStats.size > BigInt(Number.MAX_SAFE_INTEGER)) {
-            throw Object.assign(new Error(`Chat file cannot be read safely: ${filePath}`), { code: 'EINVAL' });
-        }
-        const data = Buffer.alloc(Number(initialDescriptorStats.size));
-        let offset = 0;
-        while (offset < data.byteLength) {
-            const bytesRead = fs.readSync(fileDescriptor, data, offset, data.byteLength - offset, offset);
-            if (bytesRead === 0) break;
-            offset += bytesRead;
-        }
-
-        const hash = computeSha256(data);
-        const finalDescriptorStats = fs.fstatSync(fileDescriptor, { bigint: true });
-        const finalPathStats = fs.lstatSync(filePath, { bigint: true });
-        const pathChanged = !sameFileIdentity(finalPathStats, initialPathStats);
-        const descriptorChanged = finalDescriptorStats.dev !== initialDescriptorStats.dev
-            || finalDescriptorStats.ino !== initialDescriptorStats.ino
-            || finalDescriptorStats.size !== initialDescriptorStats.size
-            || finalDescriptorStats.mtimeNs !== initialDescriptorStats.mtimeNs;
-        const ctimeChanged = finalDescriptorStats.ctimeNs !== initialDescriptorStats.ctimeNs;
-        const regularPathChangedTarget = initialPathStats.isFile()
-            && !sameFileIdentity(initialDescriptorStats, initialPathStats);
-        let contentConfirmedAfterCtimeChange = true;
-        if (!pathChanged && !descriptorChanged && !regularPathChangedTarget && offset === data.byteLength && ctimeChanged) {
-            if (initialPathStats.isSymbolicLink()) {
-                // O_NOFOLLOW inside confirmFileContentSync refuses symlinks, so verify the open descriptor and current target.
-                let currentTargetStats = null;
-                try {
-                    currentTargetStats = fs.statSync(filePath, { bigint: true });
-                } catch {
-                    currentTargetStats = null;
-                }
-                const verifyData = Buffer.alloc(data.byteLength);
-                let verifyOffset = 0;
-                while (verifyOffset < verifyData.byteLength) {
-                    const bytesRead = fs.readSync(fileDescriptor, verifyData, verifyOffset, verifyData.byteLength - verifyOffset, verifyOffset);
-                    if (bytesRead === 0) break;
-                    verifyOffset += bytesRead;
-                }
-                const verifyStats = fs.fstatSync(fileDescriptor, { bigint: true });
-                contentConfirmedAfterCtimeChange = currentTargetStats !== null
-                    && currentTargetStats.isFile()
-                    && statTuplesEqualExceptCtime(extractStatTuple(finalDescriptorStats), extractStatTuple(currentTargetStats))
-                    && verifyOffset === verifyData.byteLength
-                    && statTuplesEqualExceptCtime(extractStatTuple(finalDescriptorStats), extractStatTuple(verifyStats))
-                    && computeSha256(verifyData) === hash;
-            } else {
-                const confirmed = confirmFileContentSync(filePath, hash);
-                contentConfirmedAfterCtimeChange = Boolean(
-                    confirmed && statTuplesEqualExceptCtime(extractStatTuple(finalDescriptorStats), confirmed.tuple),
-                );
-            }
-        }
-        if (pathChanged || descriptorChanged || regularPathChangedTarget || offset !== data.byteLength || !contentConfirmedAfterCtimeChange) {
-            throw Object.assign(new Error(`Chat file changed while it was being read: ${filePath}`), { code: 'ESTALE' });
-        }
-
-        return {
-            data: data.toString('utf8'),
-            rawBuffer: data,
-            hash,
-            pathStats: initialPathStats,
-            descriptorStats: initialDescriptorStats,
-        };
-    } finally {
-        fs.closeSync(fileDescriptor);
-    }
-}
-
-function assertChatFileSnapshotCurrent(filePath, expectedSnapshot) {
-    const currentSnapshot = readChatFileSnapshot(filePath);
-    if (!currentSnapshot
-        || !sameFileIdentity(currentSnapshot.pathStats, expectedSnapshot.pathStats)
-        || currentSnapshot.hash !== expectedSnapshot.hash) {
-        throw Object.assign(new Error(`Chat file changed after it was checked: ${filePath}`), { code: 'ESTALE' });
-    }
-}
-
-// SillyBunny: like upstream's integrity check, a new change time alone does not refuse a save. The content decides then, and also for a tuple that does not prove it.
-function assertChatFileStatTupleCurrent(filePath, expectedStatTuple, expectedSha256, { provesContent }) {
-    let currentStats;
-    try {
-        currentStats = fs.lstatSync(filePath, { bigint: true });
-    } catch (error) {
-        throw Object.assign(new Error(`Chat file changed after it was checked: ${filePath}`, { cause: error }), { code: 'ESTALE' });
-    }
-    const currentStatTuple = extractStatTuple(currentStats);
-    const isCurrent = currentStats.isFile() && !currentStats.isSymbolicLink()
-        && ((provesContent && statTuplesEqual(currentStatTuple, expectedStatTuple))
-            || (statTuplesEqualExceptCtime(currentStatTuple, expectedStatTuple) && confirmFileContentSync(filePath, expectedSha256)));
-    if (!isCurrent) {
-        throw Object.assign(new Error(`Chat file changed after it was checked: ${filePath}`), { code: 'ESTALE' });
-    }
-}
-
+// SillyBunny: recovery must not restore the contents of a rejected save.
 function repairRejectedChatRecoverySnapshot(recoveryTarget, rejectedSnapshotData) {
     runChatRecoveryBestEffort(() => {
         const refreshedSnapshot = seedLatestChatSnapshot(recoveryTarget);
@@ -1075,34 +964,6 @@ export function getGroupChatPath(groupChatsDirectory, chatId) {
 
     const chatFilePath = path.join(groupChatsDirectory, `${chatId}.jsonl`);
     return isPathUnderParent(groupChatsDirectory, chatFilePath) ? chatFilePath : null;
-}
-
-// SillyBunny: require a direct child directory of chatsRoot so dot segments and ..png or ...png cannot target chatsRoot or its parent.
-/**
- * Resolves a character avatar name to its strict direct child directory under the user chats directory.
- * @param {string} chatsRoot User chats directory
- * @param {unknown} avatarUrl Character avatar name from the request
- * @returns {{ characterName: string, directoryPath: string } | null} Resolved folder details, or null when invalid
- */
-function resolveCharacterChatsDirectory(chatsRoot, avatarUrl) {
-    // SillyBunny: a backslash is an ordinary name character off Windows, so a card file that holds one keeps its chats folder, as upstream's validator allows.
-    if (typeof avatarUrl !== 'string' || !avatarUrl || avatarUrl.includes('\0') || hasPathSeparator(avatarUrl)) {
-        return null;
-    }
-
-    // SillyBunny: strip the first lower-case .png occurrence, as upstream does, so dotted card names such as Dr.PNG Special.png keep their chat folder.
-    const characterName = avatarUrl.replace('.png', '');
-    if (!characterName || characterName === '.' || characterName === '..' || path.basename(characterName) !== characterName) {
-        return null;
-    }
-
-    const resolvedRoot = path.resolve(chatsRoot);
-    const directoryPath = path.resolve(resolvedRoot, characterName);
-    if (!isPathUnderParent(resolvedRoot, directoryPath) || directoryPath === resolvedRoot || path.dirname(directoryPath) !== resolvedRoot) {
-        return null;
-    }
-
-    return { characterName, directoryPath };
 }
 
 // SillyBunny: validate group chat IDs before appending .jsonl so Windows device names, dot segments, and non-strings answer 400.

@@ -38,7 +38,7 @@ import { edgeOf, observeToastPlacement, scheduleToastPlacement, startToastPlacem
 
 const TOAST_SHOW_METHOD = 'sbToastIn';
 const TOAST_HIDE_METHOD = 'sbToastOut';
-const TOAST_LEAVING_CLASS = 'sb-toast-leaving';
+export const TOAST_LEAVING_CLASS = 'sb-toast-leaving';
 
 const TOAST_HOLD_METHOD = 'sbToastHold';
 /** libadwaita's REPLACE_DURATION: how long a toast takes to show while another one is still leaving. */

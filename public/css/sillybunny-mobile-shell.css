@@ -608,6 +608,15 @@ html.sb-ios-keyboard-inset-active #sb-settings-page .sb-shell-panel-scroller {
         touch-action: pan-y;
     }
 
+    /* The swipe back goes sideways over these boxes, and inside a box that scrolls the browser takes a sideways touch for
+       itself unless the box says that it only pans up and down. A box whose own content can be wide, such as a preview or a
+       log, stays out of the list, because this would stop its sideways scroll. */
+    #sb-settings-body,
+    #sb-settings-body :is(#bg_global_tab, #rm_ch_create_block, .ds-entity-list, .ica-agents-body, .ica-agents-page-body, .sb-editor-sheet, .sb-editor-sheet__content, .pf--lorebook-list, .sb-persona-entry-body, .sb-prompt-content--fields, .sb-prompt-list-body, .sb-subpage-detail, .sb-subpage-list, .sb-wi-entry-body, .sb-wi-list-body, .sb-wi-settings-body),
+    #sb-settings-body :is(.sb-list-editor__detail, .sb-editor-sheet) :is(input, textarea) {
+        touch-action: pan-y;
+    }
+
     #top-bar {
         --sb-topbar-viewport-top: var(--sb-shell-viewport-top, 0px);
         height: var(--sb-topbar-layout-offset);

@@ -5,6 +5,32 @@ const PANEL_SELECTOR = '#chat > .welcomePanel';
 /** Windows that are loading or open, by name. */
 const activeWindows = new Map();
 
+const pendingMenuTriggers = new WeakSet();
+
+/**
+ * A second click while the menu loads would close it as soon as it opens. Only the first click reads the
+ * state, before the import, because the mode or the chat can change while the module loads.
+ * @param {HTMLElement} trigger
+ * @param {string} failureMessage
+ * @param {() => { bounds?: Element | null, open: (menu: typeof import('./menu.js')) => void }} prepare
+ */
+export function loadHomeMenuFor(trigger, failureMessage, prepare) {
+    if (pendingMenuTriggers.has(trigger)) {
+        return;
+    }
+    const { bounds, open } = prepare();
+    pendingMenuTriggers.add(trigger);
+    import('./menu.js')
+        .then(menu => {
+            if (!trigger.isConnected || (bounds && !bounds.isConnected)) {
+                return;
+            }
+            open(menu);
+        })
+        .catch(error => console.error(failureMessage, error))
+        .finally(() => pendingMenuTriggers.delete(trigger));
+}
+
 /**
  * Names the Home control that is about to open a window, by the stable key of its tile or card. The control
  * itself cannot be kept: a render of Home (a pin, a rename or a delete) replaces the whole panel.

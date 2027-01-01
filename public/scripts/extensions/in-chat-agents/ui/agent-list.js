@@ -28,8 +28,8 @@ const ONLY_ON_KEY = 'ica--agent-list-only-on';
 const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' };
 
 const AGENT_EDITOR_STYLESHEETS = [
-    'css/sillybunny-persona-detail.css?v=b098693f06',
-    'css/sillybunny-prompt-editor.css?v=066992967b',
+    'css/sillybunny-persona-detail.css?v=4ed10222b7',
+    'css/sillybunny-prompt-editor.css?v=d52126db61',
     'scripts/extensions/in-chat-agents/ui/agent-editor.css',
 ];
 
