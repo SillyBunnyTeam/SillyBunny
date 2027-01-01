@@ -1041,7 +1041,8 @@ async function downloadOllamaModel() {
             return;
         }
 
-        toastr.info(t`Download may take a while, please wait...`, 'Working on it');
+        // SillyBunny: the message stands for the download, and goes with it. Its title is the model, because several can run.
+        const toast = toastr.info(t`Download may take a while, please wait...`, name, { from: { page: 'connections' }, timeOut: 0, extendedTimeOut: 0 });
 
         const response = await fetch('/api/backends/text-completions/ollama/download', {
             method: 'POST',
@@ -1050,7 +1051,7 @@ async function downloadOllamaModel() {
                 name: name,
                 api_server: serverUrl,
             }),
-        });
+        }).finally(() => toastr.clear(toast)); // SillyBunny: see the message.
 
         if (!response.ok) {
             throw new Error(response.statusText);
@@ -1116,13 +1117,14 @@ async function downloadTabbyModel() {
         params.api_server = serverUrl;
         params.api_type = textgen_settings.type;
 
-        toastr.info(t`Downloading. Check the Tabby console for progress reports.`);
+        // SillyBunny: see downloadOllamaModel(). The server answers when the download is over.
+        const toast = toastr.info(t`Check the Tabby console for progress…`, repoId, { from: { page: 'connections' }, timeOut: 0, extendedTimeOut: 0 });
 
         const response = await fetch('/api/backends/text-completions/tabby/download', {
             method: 'POST',
             headers: getRequestHeaders(),
             body: JSON.stringify(params),
-        });
+        }).finally(() => toastr.clear(toast)); // SillyBunny: see the message.
 
         if (response.status === 403) {
             toastr.error(t`The provided key has invalid permissions. Please use an admin key for downloading.`);

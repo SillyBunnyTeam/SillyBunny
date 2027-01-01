@@ -200,3 +200,89 @@ test('a companion writes its note on the swipe that it was asked for, while the 
     await expect(last).toContainText('A note of the second answer.');
     await expect(last).not.toContainText('Companion is writing a note');
 });
+
+test.describe('work that a message stands for', () => {
+    const centre = page => page.getByRole('dialog', { name: 'Notifications' });
+    const rows = page => centre(page).getByRole('list', { name: 'In Progress' }).getByRole('listitem');
+    const openCentre = async (page) => {
+        await page.locator('#sb-topbar-title').click();
+        await expect(centre(page)).toBeVisible();
+    };
+    /** Holds the requests to an address, for the spec to answer. */
+    async function hold(page, address) {
+        const requests = [];
+        await page.route(address, (route) => { requests.push(route); });
+        return requests;
+    }
+
+    test('the translation of a chat says how far it is until it ends', async ({ page }) => {
+        await start(page, (settings) => {
+            settings.extension_settings.translate = { ...settings.extension_settings.translate, provider: 'google', auto_mode: 'none', target_language: 'de' };
+        });
+        const requests = await hold(page, '**/api/translate/google');
+        await page.evaluate(async () => {
+            const sillyTavern = window.SillyTavern.getContext();
+            await sillyTavern.selectCharacterById(0);
+            sillyTavern.chat.splice(0, sillyTavern.chat.length, ...['One', 'Two'].map(mes => ({ name: sillyTavern.name2, is_user: false, mes, send_date: Date.now(), extra: {} })));
+            document.getElementById('translate_chat').click();
+        });
+        await openCentre(page);
+        await expect(rows(page)).toContainText('Translating your chat');
+        await expect(rows(page)).toContainText('0 of 2');
+        await expect.poll(() => requests.length).toBe(1);
+        await requests[0].fulfill({ body: 'Eins' });
+        await expect(rows(page)).toContainText('1 of 2');
+        await expect(rows(page).locator('[role="progressbar"][aria-valuenow="50"]')).toHaveCount(1);
+        await expect.poll(() => requests.length).toBe(2);
+        await requests[1].fulfill({ body: 'Zwei' });
+        await expect(rows(page)).toHaveCount(0);
+    });
+
+    test('a page for the Data Bank has its row until it fails', async ({ page }) => {
+        await start(page);
+        const requests = await hold(page, '**/api/search/visit');
+        await page.evaluate(async () => {
+            const { ScraperManager } = await import('/scripts/scrapers.js');
+            window.sbScrape = null;
+            void ScraperManager.runDataBankScraper('web').then(() => { window.sbScrape = 'done'; }, () => { window.sbScrape = 'failed'; });
+        });
+        const dialog = page.locator('dialog[open]');
+        await dialog.locator('textarea').first().fill('https://example.com/');
+        await dialog.getByRole('button', { name: 'Scrape' }).click();
+        await expect.poll(() => requests.length).toBe(1);
+        await openCentre(page);
+        await expect(rows(page)).toContainText('Data Bank');
+        await expect(rows(page)).toContainText('Working, please wait…');
+        await requests[0].abort();
+        await expect.poll(() => page.evaluate(() => window.sbScrape)).toBe('failed');
+        await expect(rows(page)).toHaveCount(0);
+    });
+
+    test('Image Generation has a row for the prompt until that fails, and says when it makes a video', async ({ page }) => {
+        await start(page, (settings) => {
+            settings.extension_settings.sd = { ...settings.extension_settings.sd, source: 'google', google_api: 'makersuite', model: 'veo-3.0-generate-001', refine_mode: false };
+        });
+        const prompts = await hold(page, '**/api/backends/chat-completions/generate');
+        const videos = await hold(page, '**/api/google/generate-video');
+        await page.evaluate(async () => {
+            const { secret_state } = await import('/scripts/secrets.js');
+            secret_state.api_key_makersuite = [{ id: 'test', value: '***', label: 'Test', active: true }];
+            window.SillyTavern.getContext().extensionSettings.sd.model = 'veo-3.0-generate-001';
+            await window.SillyTavern.getContext().selectCharacterById(0);
+            (await import('/script.js')).setOnlineStatus('Test model');
+        });
+        await runCommand(page, '/imagine you');
+        await openCentre(page);
+        await expect.poll(() => prompts.length).toBe(1);
+        await expect(rows(page)).toContainText('Generating image prompt with an LLM…');
+        await prompts[0].fulfill({ status: 500, json: { error: { message: 'No model' } } });
+        await expect(rows(page)).toHaveCount(0);
+
+        await page.evaluate(() => { window.SillyTavern.getContext().extensionSettings.sd.model = 'veo-3.0-generate-001'; });
+        await runCommand(page, '/imagine a lake');
+        await expect.poll(() => videos.length).toBe(1);
+        await expect(rows(page)).toContainText('Generating a video…');
+        await rows(page).getByRole('button', { name: 'Stop' }).click();
+        await expect(rows(page)).toHaveCount(0);
+    });
+});

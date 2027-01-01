@@ -567,11 +567,11 @@ async function onTranslateInputMessageClick() {
         return;
     }
 
-    const toast = toastr.info(t`Input Message is translating`, 'Please wait...');
-    const translatedText = await translate(textarea.value, extension_settings.translate.internal_language);
+    // SillyBunny: the message stands for the work, and goes with it.
+    const toast = toastr.info('Please wait...', t`Input Message is translating`, { timeOut: 0, extendedTimeOut: 0 });
+    const translatedText = await translate(textarea.value, extension_settings.translate.internal_language).finally(() => toastr.clear(toast));
     textarea.value = translatedText;
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
-    toastr.clear(toast);
 }
 
 // Prevents the chat from being translated in parallel
@@ -582,14 +582,18 @@ async function onTranslateChatClick() {
         return;
     }
 
+    let toast = null; // SillyBunny: the message stands for the work, says how far it is, and goes with it.
     try {
         translateChatExecuting = true;
         const context = getContext();
         const chat = context.chat;
 
-        toastr.info(`${chat.length} message(s) queued for translation.`, 'Please wait...');
+        const toastBody = $('<span>');
+        toast = toastr.info(toastBody, t`Translating your chat`, { escapeHtml: false, timeOut: 0, extendedTimeOut: 0 });
 
         for (let i = 0; i < chat.length; i++) {
+            toastBody.text(t`${i} of ${chat.length}`);
+            toast.attr('data-sb-progress', i / chat.length);
             await translateIncomingMessageReasoning(i);
             await translateIncomingMessage(i);
         }
@@ -599,6 +603,7 @@ async function onTranslateChatClick() {
         console.log(error);
         toastr.error(t`Failed to translate chat`);
     } finally {
+        if (toast) toastr.clear(toast);
         translateChatExecuting = false;
     }
 }

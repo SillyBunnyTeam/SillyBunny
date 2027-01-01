@@ -1591,12 +1591,17 @@ async function onModelChange() {
         return;
     }
 
-    toastr.info(t`Updating remote model...`, 'Please wait');
-    if (extension_settings.sd.source === sources.extras) {
-        await updateExtrasRemoteModel();
-    }
-    if (extension_settings.sd.source === sources.auto || extension_settings.sd.source === sources.vlad) {
-        await updateAutoRemoteModel();
+    // SillyBunny: the message stands for the work, and goes with it.
+    const toast = toastr.info(t`Updating remote model...`, t`Image Generation`, { timeOut: 0, extendedTimeOut: 0 });
+    try {
+        if (extension_settings.sd.source === sources.extras) {
+            await updateExtrasRemoteModel();
+        }
+        if (extension_settings.sd.source === sources.auto || extension_settings.sd.source === sources.vlad) {
+            await updateAutoRemoteModel();
+        }
+    } finally {
+        toastr.clear(toast);
     }
     toastr.success(t`Model successfully loaded!`, 'Image Generation');
 }
@@ -3191,7 +3196,7 @@ async function generatePicture(initiator, args, trigger, message, callback) {
             blocking: false,
             slug: `${MODULE_NAME}-image-generation`,
             title: t`Image Generation`,
-            message: t`Generating an image...`,
+            message: isVideoModel() ? t`Generating a video…` : t`Generating an image...`, // SillyBunny: some models make a video.
             onStop: stopListener,
         });
 
@@ -3218,6 +3223,12 @@ async function generatePicture(initiator, args, trigger, message, callback) {
     }
 
     return imagePath;
+}
+
+// SillyBunny: whether the chosen model makes a video, by the tests of generateGoogleImage() and generateZaiImage().
+function isVideoModel() {
+    const { source, model } = extension_settings.sd;
+    return (source === sources.google && /^veo-/.test(model)) || (source === sources.zai && /(cogvideox|vidu)/.test(model));
 }
 
 // SillyBunny: Conversation prompts and character scope are already resolved by the caller.
@@ -3377,8 +3388,9 @@ async function generateMultimodalPrompt(generationType, quietPrompt) {
         avatarUrl = getCharacterAvatarUrl();
     }
 
+    // SillyBunny: the message stands for the work, and goes with it.
+    const toast = toastr.info(t`Generating multimodal caption...`, t`Image Generation`, { timeOut: 0, extendedTimeOut: 0 });
     try {
-        const toast = toastr.info(t`Generating multimodal caption...`, 'Image Generation');
         const response = await fetch(avatarUrl);
 
         if (!response.ok) {
@@ -3400,6 +3412,8 @@ async function generateMultimodalPrompt(generationType, quietPrompt) {
         console.error(error);
         toastr.error(t`Multimodal captioning failed. Please try again.`, 'Image Generation');
         throw new Error('Multimodal captioning failed.');
+    } finally {
+        toastr.clear(toast); // SillyBunny: also when it fails.
     }
 }
 
@@ -3427,10 +3441,10 @@ function getUserAvatarUrl() {
  * @returns {Promise<string>} - A promise that resolves when the prompt generation completes.
  */
 async function generatePrompt(quietPrompt) {
-    const toast = toastr.info(t`Generating image prompt with an LLM...`, 'Image Generation');
-    const reply = await generateQuietPrompt({ quietPrompt });
+    // SillyBunny: the message stands for the work, and goes with it.
+    const toast = toastr.info(t`Generating image prompt with an LLM...`, t`Image Generation`, { timeOut: 0, extendedTimeOut: 0 });
+    const reply = await generateQuietPrompt({ quietPrompt }).finally(() => toastr.clear(toast));
     const processedReply = processReply(reply);
-    toastr.clear(toast);
 
     if (!processedReply) {
         toastr.error(t`Prompt generation produced no text. Make sure you\'re using a valid instruct template and try again`, 'Image Generation');
@@ -5544,7 +5558,7 @@ async function generateMediaSwipe(mediaAttachment, message, onStart, onComplete,
             blocking: false,
             slug: `${MODULE_NAME}-image-generation`,
             title: t`Image Generation`,
-            message: t`Generating an image...`,
+            message: isVideoModel() ? t`Generating a video…` : t`Generating an image...`, // SillyBunny: some models make a video.
             onStop: stopListener,
         });
 

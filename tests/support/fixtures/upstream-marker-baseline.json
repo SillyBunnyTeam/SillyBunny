@@ -853,7 +853,6 @@
             "549bcaf5d805": "- async function onOpenAiDurationSelect() {",
             "31984877e66e": "if (isNovelAIV5Model(extension_settings.sd.model)) {",
             "f9628fe9588f~2": "$('#sd_model_custom').val(extension_settings.sd.model || '');",
-            "4a6ccf629895": "async function onCustomModelChange() {",
             "1fdade541463": "'k_dpmpp_2m_sde',",
             "c91fbf40b909": "{ value: 'sd3.5-large', text: 'Stable Diffusion 3.5 Large' },",
             "d0836e78bec2": "return fetchImageModels('xai');",

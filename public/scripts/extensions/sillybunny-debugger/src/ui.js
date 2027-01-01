@@ -185,14 +185,17 @@ async function initEruda() {
 }
 
 export async function openDebugger() {
+    let toast = null;
     try {
         if (!erudaInstance) {
-            globalThis.toastr?.info?.('Loading debugger…');
+            toast = globalThis.toastr?.info?.('Loading debugger…', '', { timeOut: 0, extendedTimeOut: 0 });
         }
         const instance = await initEruda();
         if (active && instance === erudaInstance) instance.show();
     } catch (error) {
         globalThis.toastr?.error?.(`Bunny Debugger: ${error.message}`);
+    } finally {
+        if (toast) globalThis.toastr.clear(toast);
     }
 }
 

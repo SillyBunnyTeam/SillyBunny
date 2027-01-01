@@ -1143,7 +1143,7 @@ async function requestExpressionGenerationStop() {
     expressionGenerationCancelRequested = true;
     const stopped = await stopExpressionSpriteGeneration();
     // SillyBunny: a request that stops at once says so itself, so that one Stop has one message.
-    if (!stopped) toastr.info(t`Stopping after the current step...`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md
+    if (!stopped) toastr.info(t`Stopping after the current step…`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md
 }
 
 function getExpressionSpriteGenerationMode() {
