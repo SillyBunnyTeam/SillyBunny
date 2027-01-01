@@ -3,6 +3,7 @@
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom unit regressions. */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
+import { installMutationObserverTracker } from '../../support/util/mutation-observer-tracker.js';
 
 const pub = relative => fileURLToPath(new URL(`../../../public/${relative}`, import.meta.url));
 
@@ -19,29 +20,6 @@ await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
     t: (strings, ...values) => translateTag(strings, ...values),
     translate: value => value,
 }));
-
-function installMutationObserverTracker() {
-    const records = [];
-    globalThis.MutationObserver = class TrackingMutationObserver extends OriginalMutationObserver {
-        constructor(callback) {
-            super(callback);
-            this._record = { targets: [], disconnected: false };
-            records.push(this._record);
-        }
-
-        observe(target, options) {
-            this._record.targets.push(target);
-            this._record.disconnected = false;
-            return super.observe(target, options);
-        }
-
-        disconnect() {
-            this._record.disconnected = true;
-            return super.disconnect();
-        }
-    };
-    return records;
-}
 
 afterEach(() => {
     jest.restoreAllMocks();
@@ -62,7 +40,7 @@ afterEach(() => {
 
 describe('connection-manager: sillybunny-dialogs and profile-dirty-state fixes', () => {
     test('sillybunny-dialogs disposes folderRow observer on close while keeping select in root, and reads relocated folder delete tooltip', async () => {
-        const observerRecords = installMutationObserverTracker();
+        const observerRecords = installMutationObserverTracker(OriginalMutationObserver);
         const { adaptProfileFolders, profileDialogOptions } = await import('../../../public/scripts/extensions/connection-manager/sillybunny-dialogs.js');
 
         const editRoot = document.createElement('div');

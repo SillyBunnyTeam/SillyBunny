@@ -1,47 +1,19 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { installI18nGlobals } from '../../support/util/i18n-globals.js';
+import { captureBrowserGlobals } from '../../support/util/browser-globals.js';
 
-// Seed minimal localStorage so i18n module load stays quiet in Node Jest.
-if (!global.localStorage) {
-    global.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-}
-
-// i18n.js creates its MutationObserver while the module loads, and Node has none.
-if (!global.MutationObserver) {
-    global.MutationObserver = class {
-        observe() {}
-        disconnect() {}
-        takeRecords() { return []; }
-    };
-}
+installI18nGlobals();
 
 const {
     applyListChange,
     captureListChange,
 } = await import('../../../public/scripts/sillybunny-motion.js');
 
-const originalGlobals = {
-    document: global.document,
-    window: global.window,
-    HTMLElement: global.HTMLElement,
-    Element: global.Element,
-    MutationObserver: global.MutationObserver,
-    localStorage: global.localStorage,
-    fetch: global.fetch,
-    scheduler: global.scheduler,
-    $: global.$,
-};
+const restoreBrowserGlobals = captureBrowserGlobals();
 
 afterEach(() => {
     jest.clearAllMocks();
-    global.document = originalGlobals.document;
-    global.window = originalGlobals.window;
-    global.HTMLElement = originalGlobals.HTMLElement;
-    global.Element = originalGlobals.Element;
-    global.MutationObserver = originalGlobals.MutationObserver;
-    global.localStorage = originalGlobals.localStorage;
-    global.fetch = originalGlobals.fetch;
-    global.scheduler = originalGlobals.scheduler;
-    global.$ = originalGlobals.$;
+    restoreBrowserGlobals();
 });
 
 describe('motion batching', () => {
