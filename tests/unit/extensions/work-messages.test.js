@@ -57,6 +57,41 @@ describe('the message of', () => {
     });
 });
 
+describe('the files that Vector Storage prepares', () => {
+    /** The declarations of the extension that track a run, and what the row says. */
+    function loadTracking() {
+        const rows = [];
+        const context = vm.createContext({ t: text, showRunningWork: (key, work) => rows.push(work && [work.text, work.progress, work.hasRing]) });
+        loadDeclarations(context, 'scripts/extensions/vectors/index.js', ['fileRun', 'trackFiles', 'showFileProgress']);
+        return { rows, trackFiles: context.trackFiles, showFileProgress: context.showFileProgress };
+    }
+
+    test('have one row, which comes with the first file that is not ready', () => {
+        const { rows, trackFiles, showFileProgress } = loadTracking();
+        for (const file of trackFiles(['ready', 'new', 'large', 'ready'], { isAsked: true })) {
+            if (file === 'ready') continue;
+            showFileProgress(0);
+            if (file === 'large') showFileProgress(0.5);
+        }
+        expect(rows).toEqual([['2 of 4', 0.25, true], ['3 of 4', 0.5, true], ['3 of 4', 0.625, true], null]);
+    });
+
+    test('have no row after an error, and share one while two runs overlap', () => {
+        const { rows, trackFiles, showFileProgress } = loadTracking();
+        const other = trackFiles(['x', 'y']);
+        other.next();
+        expect(() => {
+            for (const file of trackFiles(['a', 'b'])) {
+                showFileProgress(0);
+                throw new Error(file);
+            }
+        }).toThrow('a');
+        expect(rows).toEqual([['1 of 4', 0, false]]);
+        other.return();
+        expect(rows.at(-1)).toBeNull();
+    });
+});
+
 test('Image Generation knows the models that make a video', () => {
     const makesVideo = (source, model) => load('scripts/extensions/stable-diffusion/index.js', ['isVideoModel'], { ...IMAGES, extension_settings: { sd: { source, model } } }).isVideoModel();
     expect([makesVideo('google', 'veo-3.0-generate-001'), makesVideo('zai', 'cogvideox-3'), makesVideo('zai', 'viduq1-text')]).toEqual([true, true, true]);

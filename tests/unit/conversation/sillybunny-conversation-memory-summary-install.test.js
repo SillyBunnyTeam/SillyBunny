@@ -40,6 +40,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/pending-reply.js', () => ({ isPendingServerReply: jest.fn(() => false) }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/media.js', () => ({
     getCharacterForAvatar: jest.fn(),
+    getConversationDisplayName: jest.fn(() => 'Nova'),
     getConversationParticipants: jest.fn(() => []),
     getParticipantNamesForDisplay: jest.fn(() => []),
 }));

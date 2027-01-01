@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { seedConversation, uniquePersona } from '../../support/helpers/conversation-seed.js';
 import { applyGettingStartedSettings, gettingStartedValue } from '../../support/helpers/getting-started-state.js';
 import { showToasts } from '../../support/helpers/maintainer-server.js';
 import { DESKTOP } from '../../support/helpers/matrix.js';
@@ -228,10 +229,10 @@ test.describe('work that a message stands for', () => {
         });
         await openCentre(page);
         await expect(rows(page)).toContainText('Translating your chat');
-        await expect(rows(page)).toContainText('0 of 2');
+        await expect(rows(page)).toContainText('1 of 2');
         await expect.poll(() => requests.length).toBe(1);
         await requests[0].fulfill({ body: 'Eins' });
-        await expect(rows(page)).toContainText('1 of 2');
+        await expect(rows(page)).toContainText('2 of 2');
         await expect(rows(page).locator('[role="progressbar"][aria-valuenow="50"]')).toHaveCount(1);
         await expect.poll(() => requests.length).toBe(2);
         await requests[1].fulfill({ body: 'Zwei' });
@@ -284,5 +285,170 @@ test.describe('work that a message stands for', () => {
         await expect(rows(page)).toContainText('Generating a video…');
         await rows(page).getByRole('button', { name: 'Stop' }).click();
         await expect(rows(page)).toHaveCount(0);
+    });
+});
+
+test.describe('work and failures that had no row and no message', () => {
+    const centre = page => page.getByRole('dialog', { name: 'Notifications' });
+    const rows = page => centre(page).getByRole('list', { name: 'In Progress' }).getByRole('listitem');
+    const entries = page => centre(page).locator('#sb-notification-list').getByRole('listitem');
+    const openCentre = async (page) => {
+        await page.locator('#sb-topbar-title').click();
+        await expect(centre(page)).toBeVisible();
+    };
+    async function hold(page, address) {
+        const requests = [];
+        await page.route(address, (route) => { requests.push(route); });
+        return requests;
+    }
+    const answerWith = content => ({ json: { choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] } });
+
+    test('an image has a row while it gets its caption', async ({ page }) => {
+        await start(page, (settings) => {
+            settings.extension_settings.caption = { ...settings.extension_settings.caption, source: 'horde', refine_mode: false };
+        });
+        const requests = await hold(page, '**/api/horde/caption-image');
+        await page.evaluate(async () => {
+            const sillyTavern = window.SillyTavern.getContext();
+            await sillyTavern.selectCharacterById(0);
+            sillyTavern.chat.push({ name: 'User', is_user: true, mes: '', send_date: Date.now(), extra: { media: [{ type: 'image', url: '/img/ai4.png' }] } });
+        });
+        await runCommand(page, `/caption quiet=true mesId=${await page.evaluate(() => window.SillyTavern.getContext().chat.length - 1)}`);
+        await expect.poll(() => requests.length).toBe(1);
+        await openCentre(page);
+        await expect(rows(page)).toHaveCount(1);
+        await expect(rows(page)).toContainText('Image caption');
+        await expect(rows(page)).toContainText('Writing a caption…');
+        await requests[0].fulfill({ json: { caption: 'A test image' } });
+        await expect.poll(() => page.evaluate(() => window.sbPipe)).toBe('A test image');
+        await expect(rows(page)).toHaveCount(0);
+    });
+
+    for (const end of ['success', 'error']) {
+        test(`the memory of a conversation has a row while the user refreshes it, until ${end}`, async ({ page }) => {
+            const persona = uniquePersona();
+            await start(page, (settings) => { settings.user_avatar = persona; });
+            const requests = await hold(page, '**/api/backends/chat-completions/generate');
+            const { avatar, name } = await page.evaluate(() => {
+                const [{ avatar, name }] = window.SillyTavern.getContext().characters;
+                return { avatar, name };
+            });
+            await seedConversation(page, { avatar, chats: [{ messages: Array.from({ length: 12 }, (_, index) => ({ role: index % 2 ? 'user' : 'character', mes: `Message ${index}` })) }] });
+            await page.evaluate(async (file) => {
+                const { openConversationWorkspaceForAvatar } = await import('/scripts/sillybunny-conversation.js');
+                const { ensureConversationChatLoaded } = await import('/scripts/sillybunny-conversation/conversation-store.js');
+                await openConversationWorkspaceForAvatar(file, { showToast: false });
+                await ensureConversationChatLoaded(file);
+                const { handleConversationSlashAction } = await import('/scripts/sillybunny-conversation/timeline-slash-commands.js');
+                window.sbMemory = false;
+                void handleConversationSlashAction('/summarize').then(() => { window.sbMemory = true; });
+            }, avatar);
+            await expect.poll(() => requests.length).toBe(1);
+            await openCentre(page);
+            await expect(rows(page)).toHaveCount(1);
+            await expect(rows(page)).toContainText(name);
+            await expect(rows(page)).toContainText('Refreshing the current conversation’s memory…');
+            await requests[0].fulfill(end === 'success' ? answerWith('- They met.') : { status: 500, json: { error: { message: 'No model' } } });
+            await expect.poll(() => page.evaluate(() => window.sbMemory)).toBe(true);
+            await expect(rows(page)).toHaveCount(0);
+        });
+    }
+
+    test('a companion that cannot fix its note says so, and has a row while it tries', async ({ page }) => {
+        await start(page);
+        let fail = () => {};
+        const failed = new Promise((resolve) => { fail = resolve; });
+        let isAsked = false;
+        // A request that failed can be asked again.
+        await page.route('**/api/backends/chat-completions/generate', async (route) => {
+            isAsked = true;
+            await failed;
+            await route.fulfill({ status: 500, json: { error: { message: 'No model' } } }).catch(() => {});
+        });
+        await page.evaluate(async () => {
+            const sillyTavern = window.SillyTavern.getContext();
+            await sillyTavern.selectCharacterById(0);
+            const { saveAgent } = await import('/scripts/extensions/in-chat-agents/agent-store.js');
+            await saveAgent({ id: 'sb-test-companion', name: 'Test Companion', enabled: true, execution: 'companion', prompt: 'Write a note.', companion: { displayMode: 'panel', trigger: 'manual' } });
+            sillyTavern.chat.push({ name: sillyTavern.name2, is_user: false, mes: 'An answer', send_date: Date.now(), extra: { inChatAgentCompanionResults: { 'sb-test-companion': { agentName: 'Test Companion', status: 'done', content: 'The earlier note' } } } });
+            const { runCompanionAgentOnMessage } = await import('/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            window.sbNote = null;
+            void runCompanionAgentOnMessage('sb-test-companion', sillyTavern.chat.length - 1, { repair: true }).then((result) => { window.sbNote = result; });
+        });
+        await expect.poll(() => isAsked).toBe(true);
+        await openCentre(page);
+        await expect(rows(page)).toHaveCount(1);
+        await expect(rows(page)).toContainText('Test Companion');
+        await expect(rows(page)).toContainText('Writing a note…');
+        fail();
+        await expect.poll(() => page.evaluate(() => window.sbNote?.content), { timeout: 20_000 }).toBe('The earlier note');
+        await expect(rows(page)).toHaveCount(0);
+        await expect(entries(page).filter({ hasText: 'Test Companion could not fix its note' })).toContainText('The earlier note is still saved');
+    });
+
+    test('the files of Vector Storage have one row, with their number', async ({ page }) => {
+        await start(page, (settings) => {
+            settings.extension_settings.vectors = { ...settings.extension_settings.vectors, source: 'transformers', enabled_files: true, translate_files: false };
+            settings.extension_settings.attachments = ['one', 'two', 'three'].map(name => ({ url: `/user/files/sb-${name}.txt`, size: 20, name: `${name}.txt`, created: Date.now() }));
+        });
+        await page.route('**/user/files/sb-*.txt', route => route.fulfill({ body: 'Some text of a file.' }));
+        // The first one is ready, and the other two are not.
+        await page.route('**/api/vector/list', route => route.fulfill({ json: [] }));
+        const inserts = await hold(page, '**/api/vector/insert');
+        await page.evaluate(() => { document.getElementById('vectors_files_vectorize_all').click(); });
+        await expect.poll(() => inserts.length).toBe(1);
+        await openCentre(page);
+        await expect(rows(page)).toHaveCount(1);
+        await expect(rows(page)).toContainText('Vectorizing your files');
+        await expect(rows(page)).toContainText('1 of 3');
+        await inserts[0].fulfill({ status: 200 });
+        await expect(rows(page)).toContainText('2 of 3');
+        await expect.poll(() => inserts.length).toBe(2);
+        await inserts[1].fulfill({ status: 500 });
+        await expect(rows(page)).toContainText('3 of 3');
+        await expect.poll(() => inserts.length).toBe(3);
+        await inserts[2].fulfill({ status: 200 });
+        await expect(rows(page)).toHaveCount(0);
+    });
+
+    test('Guided Impersonate says that it could not start', async ({ page }) => {
+        await start(page, (settings) => {
+            settings.extension_settings['guided-generations'] = { ...settings.extension_settings['guided-generations'], profileImpersonate1st: 'a-profile-that-is-gone' };
+        });
+        await page.evaluate(async () => {
+            const { guidedImpersonate } = await import('/scripts/extensions/guided-generations/scripts/guidedImpersonate.js');
+            await guidedImpersonate();
+        });
+        await openCentre(page);
+        await expect(entries(page).filter({ hasText: 'Guided Impersonate could not start' })).toContainText('Check the connection profile and its associated preset');
+    });
+
+    test('an asset that cannot be downloaded says so', async ({ page }) => {
+        await start(page);
+        await page.route('**/assets-list.json', route => route.fulfill({ json: [{ id: 'rain', type: 'ambient', name: 'Rain on Glass', url: 'https://example.com/rain.mp3', description: 'Rain' }], headers: { 'access-control-allow-origin': '*' } }));
+        await page.route('**/api/assets/download', route => route.fulfill({ status: 500 }));
+        await page.evaluate(async () => {
+            $('#assets-json-url-field').val(`${location.origin}/assets-list.json`);
+            $('#assets-connect-button').trigger('click');
+        });
+        const confirm = page.locator('dialog[open]').getByRole('button', { name: /Continue|Yes|OK|Connect|Load/ }).first();
+        await expect(page.locator('#assets_menu .asset-download-button, dialog[open]').first()).toBeAttached();
+        if (await confirm.isVisible()) await confirm.click();
+        await expect(page.locator('#assets_menu .asset-download-button')).toHaveCount(1);
+        await page.locator('#assets_menu .asset-download-button').evaluate(node => node.click());
+        await openCentre(page);
+        await expect(entries(page).filter({ hasText: '“Rain on Glass” could not be downloaded' })).toContainText('Check the server connection, then try again');
+    });
+
+    test('Speak in Conversation mode says that Text-to-Speech is off', async ({ page }) => {
+        await start(page, (settings) => {
+            settings.extension_settings.disabledExtensions = [...settings.extension_settings.disabledExtensions ?? [], 'tts'];
+        });
+        await page.evaluate(async () => {
+            const { narrateConversationMessage } = await import('/scripts/sillybunny-conversation/tts.js');
+            await narrateConversationMessage({ role: 'character', name: 'Nova', mes: 'Hello' }, { manual: true, force: true });
+        });
+        await openCentre(page);
+        await expect(entries(page).filter({ hasText: 'Text-to-Speech is turned off' })).toContainText('Turn it on in Extensions first');
     });
 });

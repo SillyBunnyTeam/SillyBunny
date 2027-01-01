@@ -47,7 +47,7 @@ import { openAlert } from '../../sillybunny-editor/dialog.js';
 import { t } from '../../i18n.js';
 import { openExtensionSettings } from '../../sillybunny-home/shell-targets.js'; // SillyBunny: the message of a finished run opens the settings.
 import { describeOpenChat } from '../../server-generations.js'; // SillyBunny: names the chat in the message of its run.
-import { raiseNotice, withdrawNotice } from '../../sillybunny-request-errors.js'; // SillyBunny: a run has one entry in the notification centre.
+import { raiseNotice, showRunningWork, withdrawNotice } from '../../sillybunny-request-errors.js'; // SillyBunny: a run has one entry in the notification centre.
 import { adoptPositionRadios } from '../../sillybunny-editor/adapters/utility-dialogs.js'; // SillyBunny: the injection positions are select rows.
 
 // SillyBunny: no chat id while the chat is temporary, so its chat collection is never listed, filled, queried or purged.
@@ -664,7 +664,7 @@ async function processFiles(chat) {
             const allFileChunks = [];
             const queryText = await getQueryText(chat, 'file');
 
-            for (const file of message.extra.files) {
+            for (const file of trackFiles(message.extra.files)) { // SillyBunny: see there.
                 const fileName = file.name;
                 const fileUrl = file.url;
                 const collectionId = getFileCollectionId(fileUrl);
@@ -702,7 +702,7 @@ async function ingestDataBankAttachments(source) {
     const dataBank = source ? getDataBankAttachmentsForSource(source, false) : getDataBankAttachments(false);
     const dataBankCollectionIds = [];
 
-    for (const file of dataBank) {
+    for (const file of trackFiles(dataBank)) { // SillyBunny: see there.
         const collectionId = getFileCollectionId(file.url);
         const hashesInCollection = await getSavedHashes(collectionId);
         dataBankCollectionIds.push(collectionId);
@@ -798,6 +798,36 @@ async function retrieveFileChunks(queryText, collectionId) {
     return fileText;
 }
 
+// SillyBunny: all files of a run are one row in the notification centre, in place of a message for each file. It comes with the first file that
+// is not ready yet, because most runs before a reply find nothing to do.
+let fileRun = null;
+
+/** SillyBunny: gives the files of a run one by one, and knows which one is at work and that the run has ended, also with an error. */
+function* trackFiles(files, { isAsked = false } = {}) {
+    const run = fileRun ??= { users: 0, done: 0, total: 0, isAsked };
+    run.users += 1;
+    run.total += files.length;
+    try {
+        for (const file of files) {
+            yield file;
+            run.done += 1;
+        }
+    } finally {
+        run.users -= 1;
+        if (run.users === 0) {
+            fileRun = null;
+            showRunningWork('vectorize-files', null);
+        }
+    }
+}
+
+/** SillyBunny: see trackFiles(). @param {number} share How far the file is, from 0 to 1. */
+function showFileProgress(share) {
+    if (!fileRun) return;
+    const { done, total, isAsked } = fileRun;
+    showRunningWork('vectorize-files', { title: t`Vectorizing your files`, text: t`${Math.min(done + 1, total)} of ${total}`, progress: (done + share) / total, from: { extension: 'vectors' }, hasRing: isAsked });
+}
+
 /**
  * Vectorizes a file and inserts it into the vector index.
  * @param {string} fileText File text
@@ -808,9 +838,8 @@ async function retrieveFileChunks(queryText, collectionId) {
  * @returns {Promise<boolean>} True if successful, false if not
  */
 async function vectorizeFile(fileText, fileName, collectionId, chunkSize, overlapPercent) {
-    let toast = jQuery();
-
     try {
+        showFileProgress(0); // SillyBunny: in place of a message for each file, see trackFiles().
         if (settings.translate_files && typeof globalThis.translate === 'function') {
             console.log(`Vectors: Translating file ${fileName} to English...`);
             const translatedText = await globalThis.translate(fileText, 'en');
@@ -818,8 +847,6 @@ async function vectorizeFile(fileText, fileName, collectionId, chunkSize, overla
         }
 
         const batchSize = getBatchSize();
-        const toastBody = $('<span>').text('This may take a while. Please wait...');
-        toast = toastr.info(toastBody, `Ingesting file ${escapeHtml(fileName)}`, { closeButton: false, escapeHtml: false, timeOut: 0, extendedTimeOut: 0 });
         const overlapSize = Math.round(chunkSize * overlapPercent / 100);
         const delimiters = getChunkDelimiters();
         // Overlap should not be included in chunk size. It will be later compensated by overlapChunks
@@ -833,17 +860,14 @@ async function vectorizeFile(fileText, fileName, collectionId, chunkSize, overla
         const items = chunks.map((chunk, index) => ({ hash: getStringHash(chunk), text: chunk, index: index }));
 
         for (let i = 0; i < items.length; i += batchSize) {
-            toastBody.text(`${i}/${items.length} (${Math.round((i / items.length) * 100)}%) chunks processed`);
-            toast.attr('data-sb-progress', i / items.length); // SillyBunny: how far it is, for the notification centre.
+            showFileProgress(i / items.length); // SillyBunny: see trackFiles().
             const chunkedBatch = items.slice(i, i + batchSize);
             await insertVectorItems(collectionId, chunkedBatch);
         }
 
-        toastr.clear(toast);
         console.log(`Vectors: Inserted ${chunks.length} vector items for file ${fileName} into ${collectionId}`);
         return true;
     } catch (error) {
-        toastr.clear(toast);
         toastr.error(String(error), 'Failed to vectorize file', { preventDuplicates: true });
         console.error('Vectors: Failed to vectorize file', error);
         return false;
@@ -1783,7 +1807,7 @@ async function onVectorizeAllFilesClick() {
 
         let allSuccess = true;
 
-        for (const file of allFiles) {
+        for (const file of trackFiles(allFiles, { isAsked: true })) { // SillyBunny: see there.
             const text = await getFileAttachment(file.url);
             const collectionId = getFileCollectionId(file.url);
             const hashes = await getSavedHashes(collectionId);

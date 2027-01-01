@@ -12,6 +12,9 @@ import {
 import { power_user } from '../../../power-user.js';
 import { extension_settings, getContext } from '../../../extensions.js';
 import { eventSource, event_types } from '../../../events.js';
+import { t } from '../../../i18n.js';
+import { describeOpenChat } from '../../../server-generations.js';
+import { raiseNotice, showRunningWork, withdrawNotice } from '../../../sillybunny-request-errors.js';
 import { getWorldInfoPrompt } from '../../../world-info.js';
 import { getConnectionProfileDisplayName } from '../profile-utils.js';
 import {
@@ -463,24 +466,34 @@ function restoreCompanionResult(message, agentId, previousResult, swipe) {
     }
 }
 
+let runCount = 0;
+
 /**
  * The notes of the swipe that a message shows at this moment. The user can look at another swipe while a companion works, so the run keeps
  * these notes: what it writes goes to its own swipe, and it begins nothing new while that swipe does not show, because a prompt is built from
- * the text that shows.
+ * the text that shows. A note that is being written has a row among the running work.
  * @param {number} messageIndex
  */
 function pinNotes(messageIndex) {
     const message = chat[messageIndex];
     const swipe = getShownSwipe(message);
+    const run = runCount += 1;
+    const showRow = (agentId, name) => showRunningWork(`companion:${run}:${agentId}`, name ? { title: name, text: t`Writing a note…`, from: { extension: 'in-chat-agents' } } : null);
     const isShown = () => swipe === null || getShownSwipe(message) === swipe;
     const results = () => getCompanionResults(message, swipe);
     return {
         isShown,
         results,
         content: agentId => normalizeText(results()[agentId]?.content),
-        write: (agent, update) => setCompanionResult(message, agent, update, swipe),
+        write(agent, update) {
+            showRow(agent.id, update.status === 'pending' ? agent.name || agent.id : null);
+            setCompanionResult(message, agent, update, swipe);
+        },
         update: (agentId, update) => updateCompanionResult(message, agentId, update, swipe),
-        restore: (agentId, previousResult) => restoreCompanionResult(message, agentId, previousResult, swipe),
+        restore(agentId, previousResult) {
+            showRow(agentId, null);
+            restoreCompanionResult(message, agentId, previousResult, swipe);
+        },
         /** The page shows nothing of another swipe. */
         announce: agentId => (isShown() ? emitCompanionResultsUpdated(messageIndex, agentId) : undefined),
     };
@@ -1350,6 +1363,23 @@ async function applyCompanionOutputPostPassesToContent(agent, content, messageIn
     }
 }
 
+/** The earlier note comes back when a companion cannot fix it, so nothing else shows that the fix failed. */
+function reportRepair(agent, hasFailed) {
+    const { key, chat: target } = describeOpenChat();
+    const notice = `companion-repair:${key}:${agent.id}`;
+    if (!hasFailed) {
+        withdrawNotice(notice);
+        return;
+    }
+    raiseNotice(notice, {
+        type: 'warning',
+        title: t`${agent.name || agent.id} could not fix its note`,
+        text: t`The earlier note is still saved`,
+        chat: target,
+        from: { extension: 'in-chat-agents' },
+    });
+}
+
 async function runSingleCompanionAgent(agent, messageIndex, generationType, cancelRevision, { notes, repair = false, extraContextSections = [], allowUserMessage = false, previousContent = null, previousResult = null } = {}) {
     const message = chat[messageIndex];
     if (!isValidCompanionTargetMessage(message, { allowUserMessage }) || !notes.isShown()) {
@@ -1405,11 +1435,17 @@ async function runSingleCompanionAgent(agent, messageIndex, generationType, canc
             profileLabel: getProfileLabel(agent, response.profileId),
             modelLabel: getModelLabel(agent),
         });
+        if (repair) {
+            reportRepair(agent, false);
+        }
     } catch (error) {
         const targetChanged = !isTargetCurrent();
         const cancelled = targetChanged || getAgentGenerationCancelRevision() !== cancelRevision || error?.name === 'AbortError';
         if (repair) {
             notes.restore(agent.id, previousResult);
+            if (previousResult && !cancelled) {
+                reportRepair(agent, true);
+            }
         } else {
             notes.write(agent, {
                 status: cancelled ? 'cancelled' : 'error',

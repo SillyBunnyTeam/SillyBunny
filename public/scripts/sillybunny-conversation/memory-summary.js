@@ -15,12 +15,13 @@ import {
     getCurrentCharAvatar,
     parsePositiveInt,
 } from './context.js';
-import { noteAutomaticSummary } from '../sillybunny-request-errors.js';
+import { t } from '../i18n.js';
+import { noteAutomaticSummary, showRunningWork } from '../sillybunny-request-errors.js';
 import { conversationData } from './conversation-data-browser.js';
 import { generateConversationRaw } from './generation.js';
 import { getConversationMessagesRevision } from './message-identity-utils.js';
 import { isPendingServerReply } from './pending-reply.js';
-import { getCharacterForAvatar, getConversationParticipants, getParticipantNamesForDisplay } from './media.js';
+import { getCharacterForAvatar, getConversationDisplayName, getConversationParticipants, getParticipantNamesForDisplay } from './media.js';
 import { getConversationPersonaName } from './personas.js';
 import { formatConversationTranscript } from './prompt.js';
 import {
@@ -79,6 +80,14 @@ export async function updateConversationMemorySummary(avatar = getCurrentCharAva
 
     const name = getConversationChatName(conversationRecord?.id, chat?.id);
     memorySummaryBusyAvatars.add(memoryKey);
+    if (notify) {
+        showRunningWork(`conversation-memory:${memoryKey}`, {
+            title: getConversationDisplayName(avatar, undefined, { groupId, personaId }),
+            text: t`Refreshing the current conversation’s memory…`,
+            from: conversationRecord?.id && groupId ? { conversation: conversationRecord.id, avatar } : { avatar },
+            hasRing: true,
+        });
+    }
     try {
         const previousSummary = getConversationMemorySummary(avatar, { chatId, groupId, personaId });
         const prompt = [
@@ -123,6 +132,7 @@ export async function updateConversationMemorySummary(avatar = getCurrentCharAva
         }
     } finally {
         memorySummaryBusyAvatars.delete(memoryKey);
+        showRunningWork(`conversation-memory:${memoryKey}`, null);
     }
 
     return false;

@@ -28,6 +28,7 @@ function createEventSource() {
 
 describe('in-chat agent post-processing runner', () => {
     let chat;
+    let rows;
     let chatMetadata;
     let extensionPrompts;
     let enabledAgents;
@@ -344,6 +345,8 @@ describe('in-chat agent post-processing runner', () => {
         }));
 
         await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
+        rows = new Map();
+        await jest.unstable_mockModule('../../../public/scripts/sillybunny-running-work.js', () => ({ syncWork: (key, work) => (work ? rows.set(key, work) : rows.delete(key)) }));
 
         await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({
             POPUP_RESULT: {
@@ -2808,6 +2811,38 @@ describe('in-chat agent post-processing runner', () => {
             generateQuietPrompt.mockImplementation(() => new Promise(resolve => answers.push(resolve)));
             return answers;
         };
+
+        test('has one row for its note, until the note is there', async () => {
+            const agent = createCompanionAgent({ id: 'kept', name: 'Keeper' });
+            enabledAgents = [agent];
+            const answers = holdModel();
+            const companionRunner = await import('../../../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            const message = makeMessage();
+            chat.push(message);
+
+            const running = companionRunner.runCompanionsOnMessage(0);
+            await waitFor(() => answers.length === 1 && rows.size > 0);
+            expect([...rows.values()]).toEqual([{ title: 'Keeper', text: 'Writing a note…', from: { extension: 'in-chat-agents' } }]);
+            leaveFor(message, 0);
+            expect(rows.size).toBe(1);
+            answers[0]('Note of the second');
+            await running;
+            await waitFor(() => rows.size === 0);
+        });
+
+        test('keeps the notes of a message that has no record of its swipes', async () => {
+            const agent = createCompanionAgent({ id: 'kept' });
+            enabledAgents = [agent];
+            generateQuietPrompt.mockRejectedValue(new Error('No model'));
+            const companionRunner = await import('../../../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            const earlier = { kept: { status: 'done', content: 'Earlier' }, other: { status: 'done', content: 'Note of another companion' } };
+            const message = { mes: 'An answer', name: 'Assistant', is_user: false, is_system: false, extra: { inChatAgentCompanionResults: structuredClone(earlier) } };
+            chat.push(message);
+
+            await companionRunner.runCompanionAgentOnMessage(agent.id, 0, { repair: true });
+            expect(message.extra.inChatAgentCompanionResults).toEqual(earlier);
+            expect(companionRunner.getCompanionResults(message)).toEqual(earlier);
+        });
 
         test('writes its note on that swipe, and the other one keeps its own', async () => {
             const agent = createCompanionAgent({ id: 'kept' });

@@ -940,7 +940,6 @@
             "0b0702ef4107": "function ensureVectorSettingsStore() {",
             "ec3ff6076364": "const getChunkSize = (file) => {",
             "eba4b71531eb": "};",
-            "8a15f0aecf77~2": "};",
             "8f40611d9739": "const savedVectorSettings = ensureVectorSettingsStore();"
         },
         "public/scripts/extensions/vectors/settings.html": {

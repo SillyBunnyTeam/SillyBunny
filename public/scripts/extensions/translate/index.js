@@ -592,7 +592,7 @@ async function onTranslateChatClick() {
         toast = toastr.info(toastBody, t`Translating your chat`, { escapeHtml: false, timeOut: 0, extendedTimeOut: 0 });
 
         for (let i = 0; i < chat.length; i++) {
-            toastBody.text(t`${i} of ${chat.length}`);
+            toastBody.text(t`${i + 1} of ${chat.length}`);
             toast.attr('data-sb-progress', i / chat.length);
             await translateIncomingMessageReasoning(i);
             await translateIncomingMessage(i);

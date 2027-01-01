@@ -14,6 +14,7 @@
 import { getContext, extension_settings } from '../../extensions.js';
 import { system_message_types } from '../../../script.js';
 import { t } from '../../i18n.js';
+import { showRunningWork } from '../../sillybunny-request-errors.js';
 import { normalizeAgentExpressionLabel } from './expressions-agent-utils.js';
 
 const EXPRESSIONS_AGENT_TEMPLATE_ID = 'tpl-expressions-agent';
@@ -422,24 +423,21 @@ export async function stopExpressionSpriteGeneration() {
  * @returns {Promise<T>}
  */
 export async function withSpriteWork(expression, { isAsked = false, stop }, task) {
-    /** @type {import('../../sillybunny-running-work.js').Work|null} */
-    let work = {
+    const work = {
         title: t`Sprite generation`,
         text: t`Generating a sprite for ${expression}…`,
         from: { extension: 'expressions' },
         controls: [{ id: 'stop', name: t`Stop`, run: stop }],
         hasRing: isAsked,
     };
-    const sync = () => void import('../../sillybunny-running-work.js').then(({ syncWork }) => syncWork('expression-sprite', work)).catch(error => console.warn('Running work did not load:', error));
-    sync();
+    let isOver = false;
+    showRunningWork('expression-sprite', work);
     try {
         return await task((progress) => {
-            if (!work) return;
-            work = { ...work, progress };
-            sync();
+            if (!isOver) showRunningWork('expression-sprite', { ...work, progress });
         });
     } finally {
-        work = null;
-        sync();
+        isOver = true;
+        showRunningWork('expression-sprite', null);
     }
 }

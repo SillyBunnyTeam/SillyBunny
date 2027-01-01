@@ -12,12 +12,16 @@ import {
     setLastImpersonateResult,
     setPreviousImpersonateInput,
 } from './shared.js';
+import { t } from '../../../i18n.js';
+import { raiseNotice, withdrawNotice } from '../../../sillybunny-request-errors.js';
 import {
     parseHelperPrefillMessages,
     serializeHelperPrefillForPrompt,
 } from '../../helper-prefill.js';
 
 let isImpersonating = false;
+
+const NOT_STARTED_NOTICE = 'guided-impersonate';
 
 function escapeSlashCommandDelimiters(value) {
     // Double only backslashes preceding root-scope STScript delimiters (| and {:) so ordinary backslashes and literal :} stay intact under STRICT_ESCAPING while pipes and closures cannot execute.
@@ -93,6 +97,7 @@ async function guidedImpersonate() {
         const originalProfile = await getCurrentProfileId();
         switching = await handleSwitching(profileValue, presetValue, originalProfile);
         await switching.switch();
+        withdrawNotice(NOT_STARTED_NOTICE);
         injectionAttempted = true;
         await getContext().executeSlashCommandsWithOptions(fullScript);
         setLastImpersonateResult(textarea.value);
@@ -100,6 +105,14 @@ async function guidedImpersonate() {
     } catch (error) {
         console.error('[GuidedGenerations][Impersonate] Error executing Guided Impersonate stscript:', error);
         setLastImpersonateResult('');
+        if (!injectionAttempted) {
+            raiseNotice(NOT_STARTED_NOTICE, {
+                type: 'error',
+                title: t`Guided Impersonate could not start`,
+                text: t`Check the connection profile and its associated preset`,
+                from: { extension: extensionName },
+            });
+        }
     } finally {
         if (injectionAttempted) {
             try {

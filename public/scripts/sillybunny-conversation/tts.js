@@ -1,4 +1,5 @@
 import { name1 } from '../../script.js';
+import { t } from '../i18n.js';
 import { getExtensionCapability } from './extension-capabilities.js';
 import { getConversationAttachmentSummary } from './conversation-store-utils.js';
 
@@ -51,6 +52,9 @@ export async function narrateConversationMessage(message, { isStillVisible = nul
 
     const tts = getExtensionCapability('tts');
     if (!tts) {
+        if (manual || force) {
+            globalThis.toastr?.warning?.(t`Turn it on in Extensions first`, t`Text-to-Speech is turned off`);
+        }
         return false;
     }
 

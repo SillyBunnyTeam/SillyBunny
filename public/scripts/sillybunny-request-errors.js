@@ -271,6 +271,35 @@ function followKeptState(action, key) {
     };
 }
 
+// Running work
+
+/** What runs now. The module that shows it loads with the first work, and then reads it here, so that an answer that comes late brings nothing back. */
+const runningWorks = new Map();
+
+/**
+ * Says what runs under a key now, for its row in the notification centre.
+ * @param {string} key
+ * @param {import('./sillybunny-running-work.js').Work|null} work Null when nothing runs.
+ */
+export function showRunningWork(key, work) {
+    if (!work && !runningWorks.has(key)) return;
+    if (work) runningWorks.set(key, work);
+    else runningWorks.delete(key);
+    void import('./sillybunny-running-work.js').then(({ syncWork }) => syncWork(key, runningWorks.get(key) ?? null)).catch(error => console.warn('[SillyBunny] Running work did not load:', error));
+}
+
+/** Shows work for as long as its task runs. @template T @param {string} key @param {import('./sillybunny-running-work.js').Work} work @param {() => Promise<T>} task @returns {Promise<T>} */
+export async function withRunningWork(key, work, task) {
+    showRunningWork(key, work);
+    try {
+        return await task();
+    } finally {
+        showRunningWork(key, null);
+    }
+}
+
+// Notices
+
 /**
  * Raises a notification about one thing, such as "this chat is not saved". The key names that thing: a notice with the same key
  * takes the place of the earlier one, whatever its words are, and two chats with the same name keep a notice each. A notice ends
