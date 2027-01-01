@@ -901,8 +901,18 @@ function cloneAgentExtraValue(value) {
     return value === undefined ? undefined : structuredClone(value);
 }
 
-/** The swipe that the message shows now, as its record in the message, which stays the same object for as long as the swipe exists. */
-export const getShownSwipe = message => getActiveSwipeInfo(message, { create: true }) ?? null;
+/**
+ * The swipe that the message shows now, as its record in the message, which stays the same object for as long as the swipe exists. A message
+ * without a record gets one with its own data, or what is saved for the message would be out of reach from then on.
+ */
+export function getShownSwipe(message) {
+    const hasRecord = Boolean(getActiveSwipeInfo(message)?.extra);
+    const swipe = getActiveSwipeInfo(message, { create: true });
+    if (swipe && !hasRecord) {
+        swipe.extra = structuredClone(message.extra ?? {});
+    }
+    return swipe;
+}
 
 /** @param {object} [swipe] Another swipe of the message than the one that it shows. */
 export function getAgentExtraValue(message, key, swipe = null) {
