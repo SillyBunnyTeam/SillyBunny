@@ -6013,7 +6013,7 @@ export async function generateSystemMessage(args, prompt) {
     const trim = isTrueBoolean(args?.trim?.toString());
 
     // Generate and regex the output if applicable
-    const toast = toastr.info(t`Please wait`, t`Generating...`);
+    const toast = toastr.info(t`Generating...`, t`Please wait`); // SillyBunny: a toast shows its text alone, so that says what happens.
     const message = await generateQuietPrompt({ quietPrompt: prompt, trimToSentence: trim });
     toastr.clear(toast);
 
@@ -7028,7 +7028,7 @@ async function setApiUrlCallback({ api = null, connect = 'true', quiet = 'false'
         }
 
         if (!permittedValues.includes(url)) {
-            !isQuiet && toastr.info(t`Generation requests may fail.`, t`Unknown VertexAI region '${url}'`);
+            !isQuiet && toastr.warning(t`Generation requests may fail.`, t`Unknown VertexAI region '${url}'`); // SillyBunny: a warning, as for MiniMax, so the notification centre keeps it.
         }
 
         if (!isCurrentlyVertexAI && autoConnect) {

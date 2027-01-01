@@ -6,7 +6,7 @@ import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { createDataSecurityGroup } from './sillybunny-data-security.js';
 import { isUpdateCheckOn, setUpdateCheckOn } from './sillybunny-install-notice.js';
 import { t } from './i18n.js';
-import { markServerUpdate } from './sillybunny-request-errors.js';
+import { createAnswerError, markServerUpdate, reasonOf, reportFailure } from './sillybunny-request-errors.js';
 
 const SB_INSTALLER_URL = 'https://github.com/SillyBunnyTeam/SillyBunny/releases/latest';
 
@@ -56,13 +56,7 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
         }
 
         if (!response.ok) {
-            const message = response.status === 403
-                ? 'Server tools are only available after an admin session is ready.'
-                : data?.error || data?.message || text || `Request failed with status ${response.status}.`;
-            const error = new Error(message);
-            error.status = response.status;
-            error.data = data;
-            throw error;
+            throw createAnswerError(response.status, response.status === 403 ? { error: t`The server refused the request. Reload the page, then try again` } : data);
         }
 
         return data;
@@ -97,6 +91,20 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
         }
 
         return 'Local tracked and untracked changes were auto-stashed and restored.';
+    }
+
+    /** Says what became of the local changes that the server set aside. The note on the page has the whole reason. */
+    function reportAutoStash({ stashed, stashRestored, stashId, stashPopWarning } = {}) {
+        if (!stashed) {
+            return;
+        }
+        if (stashRestored && !stashPopWarning) {
+            toastr.info(t`Your local changes were stashed and restored automatically`);
+        } else if (stashRestored) {
+            toastr.warning(t`Their copy in git stash could not be deleted`, t`Your local changes were restored`);
+        } else {
+            toastr.warning(stashId ? t`They remain in git stash as ${stashId}` : t`They remain in git stash`, t`Your local changes could not be restored`, { timeOut: 10000 });
+        }
     }
 
     function getThumbnailSettingsFromRefs(refs = getServerAdminRefs()) {
@@ -781,13 +789,12 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
                 if (!restarted) {
                     state.restarting = false;
                     setServerAdminMessage(refs.configNote, 'Restart is taking longer than expected. Refresh the page once the server is back.', 'warn');
-                    toastr.warning('Restart is taking longer than expected. Refresh manually once the server is back.', 'Restart pending');
+                    toastr.warning(t`Reload the page once the server is back`, t`SillyBunny has not restarted yet`);
                 }
             }
         } catch (error) {
-            console.error('Failed to save config.yaml.', error);
-            setServerAdminMessage(refs.configNote, error.message || 'Failed to save config.yaml.', 'danger');
-            toastr.error(error.message || 'Failed to save config.yaml.', 'Server config');
+            setServerAdminMessage(refs.configNote, reasonOf(error) || 'Failed to save config.yaml.', 'danger');
+            reportFailure(t`Your server config could not be saved`, error);
         } finally {
             if (!state.restarting) {
                 finishAdminOperation();
@@ -805,7 +812,7 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
 
         if (updateServerConfigDirtyState()) {
             setServerAdminMessage(refs.thumbnailNote, 'Save or reload the config.yaml editor before changing thumbnail settings.', 'warn');
-            toastr.warning('Save or reload the config.yaml editor before changing thumbnail settings', 'Thumbnails');
+            toastr.warning(t`Save or reload the config.yaml editor first`, t`Your thumbnail settings could not be saved`);
             return;
         }
 
@@ -828,9 +835,8 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
             toastr.success(result?.message || 'Thumbnail settings saved', 'Thumbnails');
             renderServerAdminConfig(await requestServerAdmin('/api/server-admin/config/get'), { overwrite: true });
         } catch (error) {
-            console.error('Failed to save thumbnail settings.', error);
-            setServerAdminMessage(refs.thumbnailNote, error.message || 'Failed to save thumbnail settings.', 'danger');
-            toastr.error(error.message || 'Failed to save thumbnail settings', 'Thumbnails');
+            setServerAdminMessage(refs.thumbnailNote, reasonOf(error) || 'Failed to save thumbnail settings.', 'danger');
+            reportFailure(t`Your thumbnail settings could not be saved`, error);
         } finally {
             finishAdminOperation();
         }
@@ -866,9 +872,8 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
             setServerAdminMessage(refs.thumbnailNote, result?.message || 'Thumbnail cache cleared.', 'good');
             toastr.success(result?.message || 'Thumbnail cache cleared', 'Thumbnails');
         } catch (error) {
-            console.error('Failed to clear thumbnail cache.', error);
-            setServerAdminMessage(refs.thumbnailNote, error.message || 'Failed to clear thumbnail cache.', 'danger');
-            toastr.error(error.message || 'Failed to clear thumbnail cache', 'Thumbnails');
+            setServerAdminMessage(refs.thumbnailNote, reasonOf(error) || 'Failed to clear thumbnail cache.', 'danger');
+            reportFailure(t`The thumbnail cache could not be cleared`, error);
         } finally {
             finishAdminOperation();
         }
@@ -999,14 +1004,13 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
             if (!restarted) {
                 state.restarting = false;
                 setServerAdminMessage(refs.updateNote, 'Restart is taking longer than expected. Refresh the page once the server is back.', 'warn');
-                toastr.warning('Restart is taking longer than expected. Refresh manually once the server is back.', 'Restart pending');
+                toastr.warning(t`Reload the page once the server is back`, t`SillyBunny has not restarted yet`);
             }
         } catch (error) {
-            console.error('Failed to restart SillyBunny.', error);
             state.busy = false;
             updateServerAdminInteractivity();
-            setServerAdminMessage(refs.updateNote, error.message || 'Failed to restart SillyBunny.', 'danger');
-            toastr.error(error.message || 'Failed to restart SillyBunny', 'Server');
+            setServerAdminMessage(refs.updateNote, reasonOf(error) || 'Failed to restart SillyBunny.', 'danger');
+            reportFailure(t`SillyBunny could not be restarted`, error);
         }
     }
 
@@ -1042,21 +1046,14 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
                 renderServerAdminStatus(nextStatus);
                 const stashMessage = describeAutoStashState(result);
                 setServerAdminMessage(refs.updateNote, [result?.message || 'Already up to date.', stashMessage].filter(Boolean).join('\n'), stashMessage ? 'warn' : 'good');
-                if (stashMessage) {
-                    toastr.info(stashMessage, 'Auto-stash');
-                }
-                toastr.success(result?.message || 'Already up to date', 'Server update');
+                reportAutoStash(result);
+                toastr.success(t`SillyBunny is already up to date`);
                 return;
             }
 
             renderServerAdminStatus(nextStatus);
 
-            const stashMessage = describeAutoStashState(result);
-            if (result?.stashPopWarning) {
-                toastr.warning(stashMessage, 'Auto-stash warning', { timeOut: 10000 });
-            } else if (stashMessage) {
-                toastr.info(stashMessage, 'Auto-stash');
-            }
+            reportAutoStash(result);
 
             if (result?.install?.stdout || result?.install?.stderr) {
                 refs.updateOutput.hidden = false;
@@ -1068,8 +1065,8 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
             state.busy = false;
             state.restarting = true;
             updateServerAdminInteractivity();
-            setServerAdminMessage(refs.updateNote, result?.message || 'Update applied. Restarting SillyBunny…', 'warn');
-            toastr.info(result?.message || 'Update applied. Restarting SillyBunny…', 'Server update');
+            setServerAdminMessage(refs.updateNote, [result?.message || 'Update applied. Restarting SillyBunny…', result?.stashPopWarning].filter(Boolean).join('\n'), 'warn');
+            toastr.info(t`SillyBunny has updated successfully. Restarting…`);
 
             const expectedRevision = String(result?.version?.gitRevision ?? result?.repository?.currentCommit ?? '').trim();
             const autoClearCacheEnabled = Boolean(getSillyTavernContext()?.powerUserSettings?.auto_clear_cache_on_update);
@@ -1078,17 +1075,13 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
             if (!restarted) {
                 state.restarting = false;
                 setServerAdminMessage(refs.updateNote, 'Update completed, but restart is taking longer than expected. Refresh manually once the server is back.', 'warn');
-                toastr.warning('Update finished, but restart is taking longer than expected. Refresh manually once the server is back.', 'Restart pending');
+                toastr.warning(t`The latest update is installed. Please reload the page once the server is up again`, t`SillyBunny has not restarted yet`);
             }
         } catch (error) {
-            console.error('Failed to update SillyBunny.', error);
             state.busy = false;
-            const stashMessage = describeAutoStashState(error?.data);
-            if (stashMessage) {
-                toastr.warning(stashMessage, 'Auto-stash warning', { timeOut: 10000 });
-            }
-            setServerAdminMessage(refs.updateNote, [error.message || 'Failed to update SillyBunny.', stashMessage].filter(Boolean).join('\n'), 'danger');
-            toastr.error(error.message || 'Failed to update SillyBunny', 'Server update');
+            reportAutoStash(error?.data);
+            setServerAdminMessage(refs.updateNote, [reasonOf(error) || 'Failed to update SillyBunny.', describeAutoStashState(error?.data)].filter(Boolean).join('\n'), 'danger');
+            reportFailure(t`SillyBunny could not be updated`, error);
         } finally {
             setServerAdminButtonLabel(refs.updateButton, false, 'Updating…');
 
@@ -1191,23 +1184,16 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
             setServerAdminMessage(refs.updateNote, [message, result?.stashPopWarning].filter(Boolean).join('\n'), 'warn');
             toastr.info(message, 'Branch switch');
 
-            if (result?.stashPopWarning || (result?.stashed && !result?.stashRestored)) {
-                toastr.warning(
-                    result?.stashPopWarning || 'Your changes were stashed but could not be automatically restored. Use "git stash pop" after restart.',
-                    'Stash warning',
-                    { timeOut: 10000 },
-                );
-            }
+            reportAutoStash(result);
 
             const restarted = await waitForServerReturn();
             if (!restarted) {
                 state.restarting = false;
                 setServerAdminMessage(refs.updateNote, 'Branch switched, but restart is taking longer than expected. Refresh manually once the server is back.', 'warn');
-                toastr.warning('Branch switched, but restart is taking longer than expected. Refresh manually once the server is back.', 'Restart pending');
+                toastr.warning(t`The local branch has switched. Reload the page once the server is back`, t`SillyBunny has not restarted yet`);
             }
         } catch (error) {
             clearTimeout(abortTimeout);
-            console.error('Failed to switch branch.', error);
             state.busy = false;
             updateServerAdminInteractivity();
 
@@ -1218,17 +1204,13 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
             if (error.name === 'AbortError') {
                 const timeoutMessage = 'Branch switch is taking longer than expected. The server may still be working; refresh in a moment to see the result.';
                 setServerAdminMessage(refs.updateNote, timeoutMessage, 'warn');
-                toastr.warning(timeoutMessage, 'Branch switch', { timeOut: 10000 });
+                toastr.warning(t`Reload the page in a moment to see the result`, t`The branch switch is not finished yet`, { timeOut: 10000 });
                 return;
             }
 
-            const stashMessage = describeAutoStashState(error?.data);
-            if (stashMessage) {
-                toastr.warning(stashMessage, 'Auto-stash warning', { timeOut: 10000 });
-            }
-            const errorMessage = error.message || 'Failed to switch branch.';
-            setServerAdminMessage(refs.updateNote, [errorMessage, stashMessage].filter(Boolean).join('\n'), 'danger');
-            toastr.error(errorMessage, 'Branch switch');
+            reportAutoStash(error?.data);
+            setServerAdminMessage(refs.updateNote, [reasonOf(error) || 'Failed to switch branch.', describeAutoStashState(error?.data)].filter(Boolean).join('\n'), 'danger');
+            reportFailure(t`SillyBunny could not switch to “${targetBranch}”`, error);
         }
     }
 
@@ -1257,7 +1239,7 @@ export function createServerTools({ createElement, createShellPanel, getSillyTav
         const autoStashCheckbox = createElement('input', { attrs: { type: 'checkbox', id: 'auto_stash_before_pull', 'aria-label': 'Auto-Stash Local Changes Before Pulling' } });
         const autoStashRow = createSwitchRow({ label: 'Auto-Stash Local Changes Before Pulling', field: 'auto-stash', input: autoStashCheckbox });
         const updateCheckRow = createSwitchRow({
-            label: t`Check for updates`,
+            label: t`Check for updates daily`,
             subtitle: t`Checks for new updates from SillyBunny’s GitHub once per day`,
             field: 'update-check',
             id: 'sb-update-check',

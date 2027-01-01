@@ -276,7 +276,7 @@ import {
 import { convertLegacyTagFolders } from './scripts/sillybunny-folders.js';
 import { announceSignIn, fetchSave, fetchWithCsrfRetry, isTokenForThisPage, noteServerRun } from './scripts/csrf-token-refresh.js'; // SillyBunny: a page takes no token of another account, and a save waits for its own.
 import { seedQuickImageGenFirstRun, showFirstRunWelcome } from './scripts/sillybunny-first-run-defaults.js'; // SillyBunny: first-run extension defaults and the first-run Welcome dialog.
-import { extractProviderMessage, getThrownResponseFailure, isWorkHeld, noteRefusedSave, noteServerAnswer, noteSignedOut, runContinue, showRequestError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: failed generation requests say what went wrong and what to do.
+import { createAnswerError, createFailedResponseError, describeFailure, extractProviderMessage, getThrownResponseFailure, isWorkHeld, noteRefusedSave, noteServerAnswer, noteSignedOut, reportFailure, runAfterSave, runContinue, showRequestError, StatedError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: a failed action or request says what went wrong and what to do.
 import { checkOpenRouterAuth, initSecrets, readSecretState } from './scripts/secrets.js';
 import { markdownExclusionExt } from './scripts/showdown-exclusion.js';
 import { markdownUnderscoreExt } from './scripts/showdown-underscore.js';
@@ -1553,7 +1553,7 @@ async function firstLoadInit() {
         window.addEventListener('pagehide', rememberBootSurface);
     } catch (error) {
         console.error('Application initialization failed.', error);
-        toastr.error(t`SillyBunny couldn't finish starting. Please refresh the page.`, t`Startup error`, { timeOut: 0, extendedTimeOut: 0, preventDuplicates: true, kept: false }); // SillyBunny: capitalisation by DESIGN.md. `kept: false`: a load of the page ends it.
+        toastr.error(t`SillyBunny could not finish starting. Please refresh the page`, t`Startup error`, { timeOut: 0, extendedTimeOut: 0, preventDuplicates: true, kept: false }); // SillyBunny: capitalisation by DESIGN.md. `kept: false`: a load of the page ends it.
         throw error;
     } finally {
         restoreBootFetch?.();
@@ -7894,7 +7894,7 @@ export async function generateRawData({ prompt = '', api = null, instructOverrid
         // other frontend paths do not return data if calling the backend fails,
         // they throw things instead
         if (data.error) {
-            throw new Error(data.response);
+            throw createFailedResponseError({ body: data }); // SillyBunny: says that the words are the provider's.
         }
 
         if (jsonSchema) {
@@ -9843,7 +9843,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 if (errorMessage) {
                     toastr.error(errorMessage, t`API Error`, { preventDuplicates: true });
                 }
-                throw new Error(errorMessage || data?.response);
+                throw createFailedResponseError({ body: data }); // SillyBunny: says that the words are the provider's.
             }
 
             if (jsonSchema) {
@@ -10619,7 +10619,7 @@ export async function duplicateCharacter({ avatar = null, silent = false } = {})
     toastr.success(t`Character Duplicated`);
     const data = await response.json();
     await eventSource.emit(event_types.CHARACTER_DUPLICATED, { oldAvatar: targetAvatar, newAvatar: data.path });
-    await getCharacters();
+    await runAfterSave(t`The character list could not be updated`, getCharacters); // SillyBunny: the copy is there by now.
 
     return data.path;
 }
@@ -14565,7 +14565,7 @@ async function downloadMessageScreenshot(startId, endId) {
         toastr.success(copied ? `${successText} ${t`Copied!`}` : successText, t`Screenshot ready`);
     } catch (error) {
         console.error('Failed to create message screenshot', error);
-        toastr.error(t`Couldn't create the screenshot. Check the browser console for details.`, t`Screenshot failed`); // SillyBunny: capitalisation by DESIGN.md
+        toastr.error(t`Could not create the screenshot. Check the browser console for details`, t`Screenshot failed`); // SillyBunny: capitalisation by DESIGN.md
     }
 }
 
@@ -15437,7 +15437,7 @@ async function loadChatForAutoLabel(fileName, { isGroupChat, groupId, characterI
 async function generateChatAutoLabel(fileName, chatData, displayName, signal) {
     const transcript = buildChatLabelTranscript(chatData);
     if (!transcript) {
-        throw new Error('This chat does not have enough message text to label.');
+        throw new StatedError(t`This chat does not have enough message text to label`);
     }
 
     const prompt = [
@@ -15498,7 +15498,7 @@ ${transcript}`,
         throw generationError;
     }
 
-    throw new Error('The model did not return a usable chat label.');
+    throw new StatedError(t`The model did not return a usable chat label`);
 }
 
 async function buildAutoLabeledChatFileName(label, { displayName, isGroupChat, existingNames, oldFileName } = {}) {
@@ -15614,7 +15614,7 @@ export async function autoLabelCurrentChat() {
         if (result.status === 'renamed') {
             // SillyBunny: capitalisation by DESIGN.md
             toastr.success(t`Chat renamed to ${result.newFileName}`, t`Auto-label chat`);
-            await displayPastChats([result.newFileName]);
+            await displayPastChats([result.newFileName]).catch(error => console.error('Could not show the renamed chat:', error)); // SillyBunny: the chat has its name by now.
             endChatHistoryTool(t`Renamed current chat to ${result.newFileName}.`);
             return;
         }
@@ -15626,9 +15626,7 @@ export async function autoLabelCurrentChat() {
             return;
         }
 
-        console.error('Could not auto-label current chat:', error);
-        // SillyBunny: capitalisation by DESIGN.md
-        toastr.error(String(error?.message || error), t`Auto-label chat`);
+        reportFailure(t`Your chat could not be named`, error);
         endChatHistoryTool(t`Could not auto-label the current chat.`);
     }
 }
@@ -15638,9 +15636,7 @@ async function autoLabelDatedChats() {
     try {
         allChats = await searchPastChats('');
     } catch (error) {
-        console.error('Could not load chats for auto-labeling:', error);
-        // SillyBunny: capitalisation by DESIGN.md
-        toastr.error(String(error?.message || error), t`Auto-label chat`);
+        reportFailure(t`Your chats could not be loaded`, error);
         return;
     }
 
@@ -15705,10 +15701,10 @@ async function autoLabelDatedChats() {
             }
         }
 
-        await displayPastChats(renamed.slice(-1));
+        await displayPastChats(renamed.slice(-1)).catch(error => console.error('Could not show the renamed chats:', error)); // SillyBunny: the chats have their names by now.
         const message = `${t`Auto-labeled`} ${renamed.length}/${dirtyChats.length} ${t`chat(s).`}${skipped ? ` ${skipped} ${t`skipped.`}` : ''}`;
-        // SillyBunny: capitalisation by DESIGN.md
-        toastr.success(message, t`Auto-label chat`);
+        // SillyBunny: capitalisation by DESIGN.md. Chats without a name are a reason to look, which the notification centre keeps.
+        toastr[skipped ? 'warning' : 'success'](message, t`Auto-label chat`);
         endChatHistoryTool(message);
     } catch (error) {
         if (isChatHistoryToolAbort(error)) {
@@ -15717,9 +15713,7 @@ async function autoLabelDatedChats() {
             return;
         }
 
-        console.error('Could not auto-label dated chats:', error);
-        // SillyBunny: capitalisation by DESIGN.md
-        toastr.error(String(error?.message || error), t`Auto-label chat`);
+        reportFailure(t`SillyBunny could not finish naming your chats`, error);
         endChatHistoryTool(t`Could not finish auto-labeling chats.`);
     }
 }
@@ -17366,6 +17360,7 @@ export async function createOrEditCharacter(e, saveReceipt) {
             toastr.error(t`Failed to create character`);
         }
     } else {
+        let isSaved = false; // SillyBunny: what fails after the save is no failure of it.
         try {
             let url = '/api/characters/edit';
 
@@ -17404,9 +17399,10 @@ export async function createOrEditCharacter(e, saveReceipt) {
             }));
 
             if (!fetchResult.ok) {
-                throw new Error(await fetchResult.text() || 'Fetch result is not ok');
+                throw createAnswerError(fetchResult.status, await fetchResult.text()); // SillyBunny: says which words are the server's.
             }
 
+            isSaved = true;
             await getOneCharacter(formData.get('avatar_url'));
             favsToHotswap(); // Update fav state
 
@@ -17441,11 +17437,8 @@ export async function createOrEditCharacter(e, saveReceipt) {
                 await saveChatConditional();
             }
         } catch (error) {
-            console.log(error);
-            const message = error instanceof Error && error.message
-                ? error.message
-                : t`Something went wrong while saving the character, or the image file provided was in an invalid format. Double check that the image is not a webp.`;
-            toastr.error(message);
+            // SillyBunny: names the character, and says what the user can do in place of the browser's words.
+            reportFailure(isSaved ? t`The character list could not be updated` : t`Your character “${String(formData.get('ch_name') ?? '')}” could not be saved`, error);
         }
     }
 }
@@ -18050,7 +18043,7 @@ export async function runCharacterImport({ files = [], urls = [], data = new Map
     const results = [];
     const avatars = [];
     const mimeTypes = ['application/json', 'image/png', 'application/yaml', 'application/x-yaml', 'text/yaml', 'text/x-yaml'];
-    const failed = (name, error, kind = 'character') => ({ kind, id: null, name, ok: false, error: String(error?.message ?? error) });
+    const failed = (name, error, kind = 'character') => ({ kind, id: null, name, ok: false, error: typeof error === 'string' ? error : describeFailure(error) });
 
     async function importFile(file, preservedName, gate) {
         const extension = file.name.split('.').pop().toLowerCase();
@@ -18062,7 +18055,7 @@ export async function runCharacterImport({ files = [], urls = [], data = new Map
         }
         try {
             const avatar = await importCharacter(file, { preserveFileName: preservedName, throwOnError: true });
-            if (!avatar) throw new Error(t`Could not import character`);
+            if (!avatar) throw new StatedError(t`Could not import character`);
             avatars.push(avatar);
             results.push({ kind: 'character', id: avatar, name: avatar.replace(/\.png$/i, ''), ok: true, error: null });
         } catch (error) {
@@ -18079,7 +18072,7 @@ export async function runCharacterImport({ files = [], urls = [], data = new Map
             const response = await fetch(isValidUrl(url) ? '/api/content/importURL' : '/api/content/importUUID', {
                 method: 'POST', headers: getRequestHeaders(), body: JSON.stringify({ url }),
             });
-            if (!response.ok) throw new Error(await response.text() || response.statusText || `HTTP ${response.status}`);
+            if (!response.ok) throw createAnswerError(response.status, await response.text());
             kind = response.headers.get('X-Custom-Content-Type');
             const disposition = response.headers.get('Content-Disposition') || '';
             const match = disposition.match(/filename\*=(?:UTF-8'')?([^;]+)|filename="?([^";]+)"?/i);
@@ -18091,10 +18084,10 @@ export async function runCharacterImport({ files = [], urls = [], data = new Map
                 await importFile(file, '', 'drop');
                 continue;
             }
-            if (kind !== 'lorebook') throw new Error(t`Unknown content type`);
+            if (kind !== 'lorebook') throw new StatedError(t`Unknown content type`);
             // SillyBunny: the transport owns its result; unrelated WI updates cannot satisfy this import.
             const imported = await importWorldInfo(file, { returnResult: true });
-            if (!imported.ok) throw new Error(imported.error);
+            if (!imported.ok) throw new StatedError(imported.error);
             results.push({ kind, id: imported.name, name: imported.name, ok: true, error: null });
         } catch (error) {
             if (policy === 'select-last' && error.name === 'CharacterImportPreconditionError') throw error;
@@ -18157,7 +18150,7 @@ async function importCharacter(file, { preserveFileName = '', importTags = false
     if (is_group_generating || is_send_press) {
         toastr.error(t`Cannot import characters while generating. Stop the request and try again.`, t`Import aborted`);
         // SillyBunny: identify precondition failures independently of transport errors.
-        const error = new Error('Cannot import character while generating');
+        const error = new StatedError('Cannot import character while generating');
         error.name = 'CharacterImportPreconditionError';
         throw error;
     }
@@ -18192,14 +18185,14 @@ async function importCharacter(file, { preserveFileName = '', importTags = false
             const message = await result.text();
             let detail;
             try { detail = JSON.parse(message).error; } catch { /* Error responses may be plain text. */ }
-            throw new Error(String(detail || (message.trimStart().startsWith('<') ? '' : message) || result.statusText)); // A proxy answers with a page.
+            throw createAnswerError(result.status, detail || message);
         }
 
         const data = await result.json();
 
         if (data.error) {
             // SillyBunny: expose the original server message, not a presentation prefix.
-            throw new Error(String(data.error));
+            throw new StatedError(String(data.error));
         }
 
         if (data.file_name !== undefined) {
@@ -18224,9 +18217,8 @@ async function importCharacter(file, { preserveFileName = '', importTags = false
             return avatarFileName;
         }
     } catch (error) {
-        console.error('Error importing character', error);
         // SillyBunny: the server names the reason, such as a full disk, which is not always the file.
-        toastr.error(String(error?.message || error), t`Could not import character`);
+        reportFailure(t`Could not import character`, error);
         // SillyBunny: legacy callers still swallow failures; the operation returns a failed item.
         if (throwOnError) throw error;
     }
@@ -18611,7 +18603,7 @@ export async function deleteCharacter(characterKey, { deleteChats = true } = {})
         deleted = true;
     }
 
-    await removeCharacterFromUI();
+    await runAfterSave(t`The character list could not be updated`, removeCharacterFromUI); // SillyBunny: the character is gone by now.
     return deleted;
 }
 

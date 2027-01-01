@@ -183,13 +183,14 @@ describe('Import tab', () => {
     });
     test('URL lines are trimmed and loading errors restore controls', async () => {
         mountCharacterImport(host);
-        runCharacterImport.mockRejectedValue(new Error('Offline'));
+        runCharacterImport.mockRejectedValue(new TypeError('Failed to fetch'));
         host.querySelector('textarea').value = '\n first \n\nsecond\n';
         host.querySelector('#sb_character_import_url_action').click();
         await tick();
         expect(runCharacterImport).toHaveBeenCalledWith({ urls: ['first', 'second'], policy: 'stay' });
         expect(host.querySelector('#sb_character_import_results').dataset.state).toBe('error');
-        expect(host.textContent).toContain('Offline');
+        expect(host.textContent).toContain('Check the server connection, then try again');
+        expect(host.textContent).not.toContain('Failed to fetch');
         expect(host.querySelector('#sb_character_import_url_action').disabled).toBe(false);
     });
     test('failed deferred styles are removed so the next opening can retry', async () => {

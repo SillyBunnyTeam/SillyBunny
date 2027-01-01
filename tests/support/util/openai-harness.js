@@ -4,6 +4,7 @@ import { jest } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 import v8 from 'node:v8';
 import yaml from 'yaml';
+import * as requestErrors from '../../../public/scripts/sillybunny-request-errors.js';
 
 const pub = relative => fileURLToPath(new URL(`../../../public/${relative}`, import.meta.url));
 
@@ -503,7 +504,8 @@ export async function importOpenAiModule({
         ...koboldCppMock,
     }));
     const requestErrorsMock = {
-        createFailedResponseError: jest.fn(async () => new Error('Request failed')),
+        ...requestErrors,
+        createFailedResponseError: jest.fn(() => new Error('Request failed')),
         noteDraftWrite: jest.fn(),
         raiseNotice: jest.fn(),
         showRequestError: jest.fn(),

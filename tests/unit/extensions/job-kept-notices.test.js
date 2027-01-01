@@ -75,7 +75,7 @@ describe('Vectorize All', () => {
 
     test('that was pressed during a reply starts nothing and says why', async () => {
         await vectorize([4], { reply: 'before' });
-        expect(toastr.lines()).toEqual(['info | Vectorization aborted | Message generation is in progress.']);
+        expect(toastr.lines()).toEqual(['warning | Vectorization aborted | Message generation is in progress.']);
     });
 
     test.each([['to its end', [5, 0], [0, 0.5, 1]], ['until it was blocked', [5, undefined], [0, 0.5]]])('runs %s as work that says how far it is', async (_name, steps, shares) => {

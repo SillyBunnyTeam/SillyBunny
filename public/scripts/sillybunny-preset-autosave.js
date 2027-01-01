@@ -16,6 +16,7 @@ import { getChatCompletionPreset, oai_settings, openai_setting_names, openai_set
 import { power_user } from './power-user.js';
 import { getPresetManager, refreshPresetDirtyGuards } from './preset-manager.js';
 import { fetchSave } from './csrf-token-refresh.js';
+import { reportSavedPreset, reportUnsavedPreset } from './sillybunny-model-options.js';
 
 const AUTOSAVE_DELAY_MS = 1000;
 const PRESET_KINDS = Object.freeze(['openai', 'textgenerationwebui', 'kobold', 'novel', 'instruct', 'context', 'sysprompt', 'reasoning']);
@@ -232,7 +233,7 @@ async function writePreset(kind, name, preset, options) {
     const pending = pendingEdits.get(kind);
     if (pending?.name === name) pending.name = savedName;
     selectForkedPreset(kind, savedName, forkPreset);
-    toastr.info(t`Bundled presets are read-only. Your changes were saved to "${savedName}".`);
+    toastr.info(t`Bundled presets are read-only. Your changes were saved to “${savedName}”`);
     refreshPresetProtectionUi();
 }
 
@@ -242,9 +243,10 @@ function enqueueWrite(kind, name, preset, options = {}) {
     const previous = writeQueues.get(kind) ?? Promise.resolve();
     const next = previous
         .then(() => writePreset(kind, name, preset, options))
+        .then(() => reportSavedPreset(name, kind))
         .catch(error => {
             console.error(`[SillyBunny] Could not autosave ${kind} preset "${name}"`, error);
-            toastr.error(t`Check the server connection and reload the page to prevent data loss`, t`Preset could not be saved`);
+            reportUnsavedPreset(name, kind);
         })
         .finally(() => { activeWrites--; });
     writeQueues.set(kind, next);

@@ -496,8 +496,8 @@ describe('group row keyboard and pointer bindings', () => {
             else row.dispatchEvent(new KeyboardEvent('keydown', { key: activation, bubbles: true }));
             await settle();
 
-            expect(mocks.toastr.error).toHaveBeenCalledWith('Offline');
-            expect(errorSpy).toHaveBeenCalledWith(failure);
+            expect(mocks.toastr.error).toHaveBeenCalledWith('Please check your browser’s console for details', 'The members of “Test Group” could not be updated', { escapeHtml: true });
+            expect(errorSpy).toHaveBeenCalledWith(expect.any(String), failure);
             expect(document.querySelector('#rm_group_members .group_member[data-avatar="bob.png"]')).not.toBeNull();
             expect(document.querySelector('#rm_group_add_members .group_member[data-avatar="bob.png"]')).toBeNull();
             expect(updatedSpy).toHaveBeenCalled();
@@ -541,8 +541,8 @@ describe('group row keyboard and pointer bindings', () => {
             await viewItem.onSelect();
             await modelItem.onSelect();
             await settle();
-            expect(mocks.toastr.error).toHaveBeenCalledTimes(2);
-            expect(errorSpy).toHaveBeenCalledWith(failure);
+            expect(mocks.toastr.error.mock.calls.map(([, title]) => title)).toEqual(['“Alice” could not be opened', 'The model override for “Alice” could not be changed']);
+            expect(errorSpy.mock.calls.map(([, error]) => error)).toEqual([failure, failure]);
         } finally {
             errorSpy.mockRestore();
         }

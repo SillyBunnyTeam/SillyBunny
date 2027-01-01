@@ -1,3 +1,5 @@
+import { t } from '../i18n.js';
+import { StatedError } from '../sillybunny-request-errors.js';
 import { SCHEDULE_GENERATION_MIN_RESPONSE_TOKENS, SCHEDULE_GENERATION_RESPONSE_TOKENS } from './constants.js';
 import {
     getConversationGroupIdForAvatar,
@@ -24,7 +26,7 @@ export async function regenerateRoutine(avatar, { character, groupId, personaId 
 
     const schedule = await generateCharacterSchedule(character, { groupId, personaId });
     if (!schedule) {
-        throw new Error('The model answered no routine for this character. Try again.');
+        throw new StatedError(t`The model returned no routine. Try again`);
     }
     storeRoutineDays(avatar, schedule.days, { enabled: true, generatedAt: Date.now() });
 }

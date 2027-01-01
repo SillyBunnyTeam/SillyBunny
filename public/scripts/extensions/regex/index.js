@@ -1749,7 +1749,7 @@ function notifyReloadCurrentChat(presetName) {
     const reload = () => {
         if (readState() !== state) return;
         if (isGenerating()) {
-            toastr.info(t`Please stop the message generation first.`);
+            toastr.info(t`Please stop the message generation first`); // SillyBunny: no trailing period, by DESIGN.md.
             notifyReloadCurrentChat(presetName);
         } else if (getCurrentChatId()) {
             reloadCurrentChat();

@@ -9,7 +9,7 @@ import { getRequestHeaders, isGenerating } from '../script.js';
 import { t } from './i18n.js';
 import { getChatName, getTargetKey, isOpenChat, openRoleplayChat } from './server-generations.js';
 import { openShellTarget } from './sillybunny-home/shell-targets.js';
-import { hasNotice, noteServerAnswer, raiseNotice, withdrawNotice } from './sillybunny-request-errors.js';
+import { hasNotice, noteServerAnswer, raiseNotice, reportFailure, withdrawNotice } from './sillybunny-request-errors.js';
 import { notificationStore } from './sillybunny-toast-motion.js';
 
 const API = '/api/sillybunny/notifications';
@@ -102,6 +102,11 @@ export function showServerNotification(notification, { banner = false } = {}) {
     }
 }
 
+/** @param {ServerNotification} notification @returns {string} */
+const describePressFailure = ({ kind, values: { chat: file, avatar, group } }) => (kind === 'reply-ready'
+    ? t`The chat with “${getChatName({ chat: group ? { group } : { avatar }, file })}” could not be opened`
+    : t`The Server page could not be opened`);
+
 /** The notice goes as it is pressed. An action that could not do what it says, and returns false, brings it back. */
 async function press(notification, onPress) {
     const { id } = notification;
@@ -111,8 +116,7 @@ async function press(notification, onPress) {
     try {
         isDone = await onPress() !== false;
     } catch (error) {
-        console.error('[SillyBunny] The action of a notification failed:', error);
-        toastr.error(String(error?.message ?? error));
+        reportFailure(describePressFailure(notification), error);
     }
     pressed.delete(id);
     if (isDone) {
@@ -194,7 +198,7 @@ export function syncServerNotifications() {
 /** @returns {Promise<boolean|null>} False when the chat is not open after it, and null when it is gone. */
 async function openReply(target) {
     if (isGenerating()) {
-        toastr.info(t`Please stop the message generation first.`);
+        toastr.info(t`Please stop the message generation first`);
         return false;
     }
     return openRoleplayChat(target);

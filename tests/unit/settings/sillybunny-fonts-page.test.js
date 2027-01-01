@@ -60,7 +60,7 @@ beforeEach(() => {
     openedDialogs.length = 0;
     document.head.replaceChildren();
     document.documentElement.removeAttribute('style');
-    global.toastr = { error: jest.fn(), success: jest.fn() };
+    global.toastr = { error: jest.fn(), success: jest.fn(), warning: jest.fn() };
     uploads = [];
     deletes = [];
     global.FontFace = class {
@@ -230,7 +230,7 @@ describe('importing files', () => {
         expect(host.getFonts()).toEqual([expect.objectContaining({ family: 'Made Up', weight: 700, style: 'italic', format: 'truetype', file: `/user/files/${uploads[0].name}` })]);
         expect(host.save).toHaveBeenCalledTimes(1);
         expect(host.apply).toHaveBeenCalledTimes(1);
-        expect(global.toastr.success).toHaveBeenCalledWith('Font imported', 'Made Up');
+        expect(global.toastr.success).toHaveBeenCalledWith('Font “Made Up” was imported');
     });
 
     test('a failed save of the list deletes the files it just uploaded and leaves the list as it was', async () => {
@@ -251,7 +251,7 @@ describe('importing files', () => {
         const files = [fileOf(Buffer.from('MZ not a font'), 'virus.exe'), fileOf(Buffer.from('<svg></svg>'), 'fake.woff2'), fileOf(Buffer.from('ttcf....'), 'collection.ttf')];
         expect(await fonts.importFontFiles(files, host)).toEqual([]);
         expect(uploads).toHaveLength(0);
-        expect(global.toastr.error.mock.calls.map(call => call[1])).toEqual(['virus.exe', 'fake.woff2', 'collection.ttf']);
+        expect(global.toastr.error.mock.calls.map(call => call[1])).toEqual(['virus.exe', 'fake.woff2', 'collection.ttf'].map(name => `“${name}” could not be imported`));
         expect(host.save).not.toHaveBeenCalled();
         expect(host.getFonts()).toEqual([]);
     });
@@ -261,7 +261,7 @@ describe('importing files', () => {
         const big = fileOf(Buffer.concat([Buffer.from([0, 1, 0, 0]), Buffer.alloc(fonts.MAX_FONT_BYTES)]), 'big.ttf');
         await fonts.importFontFiles([big], host);
         expect(uploads).toHaveLength(0);
-        expect(global.toastr.error).toHaveBeenCalledWith('This file cannot be used as a font.', 'big.ttf');
+        expect(global.toastr.error).toHaveBeenCalledWith('This file cannot be used as a font', '“big.ttf” could not be imported');
     });
 
     test('a font that the browser refuses is not uploaded', async () => {
@@ -291,7 +291,7 @@ describe('importing files', () => {
         await fonts.importFontFiles([font({ family: 'Nope' }, 'a.ttf')], host);
         expect(host.getFonts()).toEqual([]);
         expect(host.save).not.toHaveBeenCalled();
-        expect(global.toastr.error).toHaveBeenCalledWith('This file cannot be used as a font.', 'a.ttf');
+        expect(global.toastr.error).toHaveBeenCalledWith('Check the server connection, then import the font again', '“a.ttf” could not be imported');
     });
 
     test('an upload path that is not a font path is discarded and its file deleted', async () => {
@@ -310,7 +310,7 @@ describe('importing files', () => {
         const files = Array.from({ length: 21 }, (_, index) => font({ family: `F${index}` }, `f${index}.ttf`));
         expect(await fonts.importFontFiles(files, host)).toEqual([]);
         expect(uploads).toHaveLength(0);
-        expect(global.toastr.error).toHaveBeenCalledWith('No more than 20 font files can be saved.');
+        expect(global.toastr.error).toHaveBeenCalledWith('No more than 20 font files can be saved');
     });
 
     test('the limit counts the files that are saved already', async () => {
@@ -318,7 +318,7 @@ describe('importing files', () => {
         const host = makeHost(saved);
         expect(await fonts.importFontFiles([font({ family: 'One More' }, 'a.ttf')], host)).toEqual([]);
         expect(uploads).toHaveLength(0);
-        expect(global.toastr.error).toHaveBeenCalledWith('No more than 20 font files can be saved.');
+        expect(global.toastr.error).toHaveBeenCalledWith('No more than 20 font files can be saved');
     });
 
     test('the same family, weight and style replaces the older file, which is deleted after the save', async () => {
@@ -409,7 +409,8 @@ describe('deleting', () => {
         alertResponse.mockResolvedValueOnce('delete');
         await fonts.removeFontFamily('Test Face', host);
         expect(host.getFonts()).toEqual([]);
-        expect(global.toastr.error).toHaveBeenCalledWith('Font not removed', 'Test Face');
+        expect(global.toastr.error).not.toHaveBeenCalled();
+        expect(global.toastr.warning).toHaveBeenCalledWith('Its file is still saved locally on the server', '“Test Face” was removed');
     });
 
     test('a family that is not in the list asks nothing', async () => {

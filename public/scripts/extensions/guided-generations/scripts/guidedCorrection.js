@@ -1,5 +1,7 @@
 import { Generate, eventSource, event_types, is_send_press } from '../../../../script.js';
 import { is_group_generating } from '../../../group-chats.js';
+import { t } from '../../../i18n.js';
+import { reportFailure } from '../../../sillybunny-request-errors.js';
 import {
     applyPromptTemplate,
     debugLog,
@@ -154,7 +156,7 @@ async function generateCorrection(target) {
 
 async function guidedCorrection() {
     if (is_send_press || is_group_generating) {
-        toastr.warning('Please wait for the current generation to complete', 'Guided Correction');
+        toastr.warning(t`Wait for the current reply to finish`);
         return;
     }
 
@@ -166,13 +168,13 @@ async function guidedCorrection() {
 
     const originalInput = textarea.value;
     if (!originalInput.trim()) {
-        toastr.warning('Please enter a correction instruction', 'Guided Correction');
+        toastr.warning(t`Enter your correction in the message box first`);
         return;
     }
 
     const target = getLastAiMessage();
     if (!target) {
-        toastr.error('No AI message found to correct', 'Guided Correction');
+        toastr.warning(t`There is no reply to correct yet`);
         return;
     }
 
@@ -193,7 +195,7 @@ async function guidedCorrection() {
         debugLog('[Correction] Executed command:', stscriptCommand);
 
         if (!await waitForInjection(guidedCorrectionInjectId)) {
-            toastr.error('Could not verify correction instruction injection', 'Guided Correction');
+            toastr.error(t`Your correction could not be added to the prompt`, t`The reply could not be corrected`);
             return;
         }
 
@@ -212,14 +214,12 @@ async function guidedCorrection() {
         if (!targetWasRegenerated && !targetWasUpdatedInPlace) {
             await restoreChatSnapshot(context, chatSnapshot, target.index);
             didRestoreSnapshot = true;
-            toastr.error('Guided Correction did not produce a replacement message', 'Guided Correction');
+            toastr.error(t`The model returned no text. The reply remains unchanged`, t`The reply could not be corrected`);
             return;
         }
 
         await restoreTrailingMessages(context, target.index, trailingMessages);
     } catch (error) {
-        console.error('[GuidedGenerations][Correction] Error during guided correction execution:', error);
-
         if (!didRestoreSnapshot) {
             try {
                 await restoreChatSnapshot(context, chatSnapshot, target.index);
@@ -228,7 +228,7 @@ async function guidedCorrection() {
             }
         }
 
-        toastr.error(String(error?.message || error), 'Guided Correction');
+        reportFailure(t`The reply could not be corrected`, error);
     } finally {
         textarea.value = originalInput;
         textarea.dispatchEvent(new Event('input', { bubbles: true }));

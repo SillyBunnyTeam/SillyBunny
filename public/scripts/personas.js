@@ -67,7 +67,7 @@ import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: nam
 import { t } from './i18n.js';
 // SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
 import { importOrReport } from './deferred-module.js';
-import { noteServerAnswer } from './sillybunny-request-errors.js'; // SillyBunny: what an answer says beside its body.
+import { createAnswerError, noteServerAnswer, runAfterSave } from './sillybunny-request-errors.js'; // SillyBunny: what an answer says beside its body, and a step after a saved change does not fail it.
 import { openWorldInfoEditor, world_info, world_names } from './world-info.js';
 import { renderTemplateAsync } from './templates.js';
 import { saveMetadataDebounced } from './extensions.js';
@@ -681,16 +681,19 @@ async function uploadUserAvatar(url, name, refreshOverwrite = false) {
     });
 
     if (!response.ok) {
-        throw new Error(`Failed to upload avatar: ${response.statusText}`);
+        throw createAnswerError(response.status, await response.text()); // SillyBunny: the server says what is wrong with the picture.
     }
 
     // Get the actual path from the response
     const data = await response.json();
     const avatarId = String(data?.path || name || '');
-    if (refreshOverwrite && avatarId) {
-        await refreshPersonaAvatar(avatarId);
-    }
-    await getUserAvatars(true, avatarId);
+    // SillyBunny: the picture is saved by now.
+    await runAfterSave(t`The persona list could not be updated`, async () => {
+        if (refreshOverwrite && avatarId) {
+            await refreshPersonaAvatar(avatarId);
+        }
+        await getUserAvatars(true, avatarId);
+    });
 }
 
 async function changeUserAvatar(e) {
@@ -1706,14 +1709,17 @@ async function deletePersona(avatarId, { silent = false } = {}) {
         saveSettingsDebounced();
         await eventSource.emit(event_types.PERSONA_DELETED, { avatarId, name });
 
-        if (avatarId === user_avatar) {
-            // Re-run persona selection for the current chat after removing the active persona.
-            personaLastLoadedChatId = null;
-            await loadPersonaForCurrentChat({ doRender: true });
-        } else {
-            await getUserAvatars(true);
-            updatePersonaUIStates();
-        }
+        // SillyBunny: the persona is gone by now.
+        await runAfterSave(t`The persona list could not be updated`, async () => {
+            if (avatarId === user_avatar) {
+                // Re-run persona selection for the current chat after removing the active persona.
+                personaLastLoadedChatId = null;
+                await loadPersonaForCurrentChat({ doRender: true });
+            } else {
+                await getUserAvatars(true);
+                updatePersonaUIStates();
+            }
+        });
         return true;
     }
 
@@ -2561,7 +2567,7 @@ async function duplicatePersona(avatarId, { silent = false, select = false } = {
     };
     await eventSource.emit(event_types.PERSONA_CREATED, eventData);
 
-    await getUserAvatars(true, newAvatarId);
+    await runAfterSave(t`The persona list could not be updated`, () => getUserAvatars(true, newAvatarId)); // SillyBunny: the copy is there by now.
     saveSettingsDebounced();
 
     if (select) {

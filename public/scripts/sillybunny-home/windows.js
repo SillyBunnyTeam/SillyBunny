@@ -100,7 +100,7 @@ function openOnce(name, load) {
 }
 
 function reportLoadFailure() {
-    globalThis.toastr?.error(t`This window couldn't open. Try again, or reload SillyBunny.`);
+    globalThis.toastr?.error(t`This window could not open. Try again, or reload SillyBunny`);
 }
 
 /**

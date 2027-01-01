@@ -62,6 +62,7 @@ import { commonEnumProviders } from '../../slash-commands/SlashCommandCommonEnum
 import { ToolManager } from '../../tool-calling.js';
 import { macros, MacroCategory } from '../../macros/macro-system.js';
 import { t, translate } from '../../i18n.js';
+import { reportFailure } from '../../sillybunny-request-errors.js';
 import { oai_settings } from '../../openai.js';
 import { power_user } from '/scripts/power-user.js';
 import { MacrosParser } from '/scripts/macros.js';
@@ -1247,7 +1248,7 @@ async function onViewAnlasClick() {
     }
     const unlimitedGeneration = getNovelUnlimitedImageGeneration();
 
-    toastr.info(`Free image generation: ${unlimitedGeneration ? 'Yes' : 'No'}`, `Anlas: ${anlas}`);
+    toastr.info(`Anlas: ${anlas} • Free image generation: ${unlimitedGeneration ? 'Yes' : 'No'}`); // SillyBunny: a toast shows its text alone.
 }
 
 function onNovelAnlasGuardInput() {
@@ -1593,17 +1594,19 @@ async function onModelChange() {
 
     // SillyBunny: the message stands for the work, and goes with it.
     const toast = toastr.info(t`Updating remote model...`, t`Image Generation`, { timeOut: 0, extendedTimeOut: 0 });
+    let isLoaded = false;
     try {
         if (extension_settings.sd.source === sources.extras) {
-            await updateExtrasRemoteModel();
+            isLoaded = await updateExtrasRemoteModel();
         }
         if (extension_settings.sd.source === sources.auto || extension_settings.sd.source === sources.vlad) {
-            await updateAutoRemoteModel();
+            isLoaded = await updateAutoRemoteModel();
         }
     } finally {
         toastr.clear(toast);
     }
-    toastr.success(t`Model successfully loaded!`, 'Image Generation');
+    // SillyBunny: upstream says so after an error too.
+    if (isLoaded) toastr.success(t`Model successfully loaded!`, 'Image Generation');
 }
 
 async function onCustomModelChange() {
@@ -1753,9 +1756,11 @@ async function updateAutoRemoteModel() {
         }
 
         console.log('Model successfully updated on SD WebUI remote.');
+        return true; // SillyBunny: for the message of the caller.
     } catch (error) {
         console.error(error);
         toastr.error(`Could not update SD WebUI model: ${error.message}`);
+        return false;
     }
 }
 
@@ -1770,6 +1775,7 @@ async function updateExtrasRemoteModel() {
     if (getCurrentModelResult.ok) {
         console.log('Model successfully updated on SD remote.');
     }
+    return getCurrentModelResult.ok; // SillyBunny: for the message of the caller.
 }
 
 async function loadSamplers() {
@@ -2086,7 +2092,7 @@ async function loadModels() {
         }
         select.value = selected;
         syncCustomInput(selected);
-        toastr.warning(error.message || t`Could not load models`, t`Image Generation`, { escapeHtml: true });
+        reportFailure(t`Could not load models`, error, { type: 'warning' });
     } finally {
         if (isCurrent()) {
             refresh.prop('disabled', false);

@@ -9,6 +9,7 @@ import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from '
 import { SlashCommandEnumValue, enumTypes } from '../../slash-commands/SlashCommandEnumValue.js';
 import { enumIcons } from '../../slash-commands/SlashCommandCommonEnumsProvider.js';
 import { applyLocale, t } from '/scripts/i18n.js';
+import { reportFailure } from '../../sillybunny-request-errors.js';
 import { registerExtensionCapability } from '../../sillybunny-conversation/extension-capabilities.js';
 import { adoptTtsProviderSettings } from '../../sillybunny-editor/adapters/utility-dialogs.js'; // SillyBunny: providers that build their settings in code get the page's groups and rows.
 
@@ -1006,6 +1007,16 @@ async function tts(text, voiceId, char, voiceMapKey = null) {
     }
 }
 
+/** SillyBunny: a browser names why its own voice failed with a code, which goes to the console. The words of a provider stay as they are. @param {any} error */
+function reportNarrationFailure(error) {
+    if (error?.name === 'SystemTtsError') {
+        reportFailure(t`The message could not be read aloud`, error);
+        return;
+    }
+    toastr.error(error.toString());
+    console.error(error);
+}
+
 function parseMessageSegments(text) {
     if (!extension_settings.tts.multi_voice_enabled) {
         return [{ type: 'other', text: text }];
@@ -1176,8 +1187,7 @@ async function processTtsQueue() {
             // Pass the full voiceMapKey (e.g., "User ("Quotes")") as well with character name
             await tts(segmentText, voiceId, char, voiceMapKey);
         } catch (error) {
-            toastr.error(error.toString());
-            console.error(error);
+            reportNarrationFailure(error); // SillyBunny: see its declaration.
             currentTtsJob = null;
             scheduleTtsQueueWakeup();
         }
@@ -1248,8 +1258,7 @@ async function processTtsQueue() {
         currentTtsJob = null;
         scheduleTtsQueueWakeup();
     } catch (error) {
-        toastr.error(error.toString());
-        console.error(error);
+        reportNarrationFailure(error); // SillyBunny: see its declaration.
         currentTtsJob = null;
         scheduleTtsQueueWakeup();
     }
@@ -1609,8 +1618,7 @@ function onTtsProviderChange() {
     extension_settings.tts.currentProvider = ttsProviderSelection;
     $('#playback_rate_block').toggle(extension_settings.tts.currentProvider !== 'System');
     void loadTtsProvider(ttsProviderSelection).catch(error => {
-        toastr.error(error.toString());
-        console.error(error);
+        reportFailure(t`The Text-to-Speech provider could not be loaded`, error); // SillyBunny: names what failed.
     });
 }
 

@@ -50,7 +50,7 @@ describe('a narration with a voice of the system', () => {
     test('ends with the reason when the browser cannot speak', async () => {
         const { end } = await speak('Hello there.');
         tell('error', 'synthesis-failed');
-        await expect(end).resolves.toEqual({ error: new Error('System TTS failed: synthesis-failed') });
+        expect((await end).error).toMatchObject({ name: 'SystemTtsError', message: 'System TTS failed: synthesis-failed' });
     });
 
     test.each(['canceled', 'interrupted'])('ends without an error when the page stops it, as %s', async (reason) => {

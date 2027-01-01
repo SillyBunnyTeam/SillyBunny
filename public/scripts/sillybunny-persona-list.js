@@ -1,6 +1,7 @@
 import { getThumbnailUrlForViewport, saveSettingsDebounced } from '../script.js';
 import { isFirefox } from './browser-fixes.js';
 import { t } from './i18n.js';
+import { reportFailure } from './sillybunny-request-errors.js';
 import { power_user } from './power-user.js';
 import {
     deletePersonaRecord, duplicatePersonaRecord, getPersonaDisplayAvatars, getPersonaEditorStates, getPersonaRecord,
@@ -51,8 +52,9 @@ function icon(name) {
     return node;
 }
 
-function run(action) {
-    Promise.resolve().then(action).catch(error => globalThis.toastr?.error(error?.message ?? String(error)));
+/** @param {string} title What the user reads when it fails. */
+function run(title, action) {
+    Promise.resolve().then(action).catch(error => reportFailure(title, error));
 }
 
 function rowButton(label, glyph, action, { menu = false } = {}) {
@@ -67,13 +69,13 @@ function rowButton(label, glyph, action, { menu = false } = {}) {
     node.append(icon(glyph));
     node.addEventListener('click', event => {
         event.stopPropagation();
-        run(() => action(node));
+        run(t`The persona list could not be updated`, () => action(node));
     });
     return node;
 }
 
-function menuItem(label, glyph, action, options = {}) {
-    return { label, icon: `fa-solid fa-${glyph}`, onSelect: () => run(action), ...options };
+function menuItem(label, glyph, action, { failure = t`The persona list could not be updated`, ...options } = {}) {
+    return { label, icon: `fa-solid fa-${glyph}`, onSelect: () => run(failure, action), ...options };
 }
 
 const batchSize = () => readListRowCount(accountStorage.getItem(ROW_COUNT_KEY));
@@ -159,7 +161,7 @@ export function mountPersonaList(container) {
         className: 'sb-character-list__header',
         actions: [
             { id: 'search', label: t`Search`, icon: 'magnifying-glass', toggle: true, onActivate: () => search.toggle() },
-            { id: 'new', label: t`New`, icon: 'plus', onActivate: () => run(createPersona) },
+            { id: 'new', label: t`New`, icon: 'plus', onActivate: () => run(t`The persona list could not be updated`, createPersona) },
             {
                 id: 'sort', label: t`View Options`, icon: 'caret-down', menu: true, toggle: true, onActivate: trigger => openViewMenu(trigger),
                 main: { id: 'view', label: t`Grid View`, icon: 'table-cells-large', onActivate: () => setGrid(!isGrid()) },
@@ -228,10 +230,10 @@ export function mountPersonaList(container) {
                 menuItem(t`Clear All Filters`, 'filter-circle-xmark', filters.clear, { disabled: !filters.isActive }),
             ] },
             { items: [menuItem(t`Rows Shown…`, 'list-ol', () => openRowCountMenu(trigger))] },
-            { items: [menuItem(t`Manage Folders`, 'folder', openFolderManager)] },
+            { items: [menuItem(t`Manage Folders`, 'folder', openFolderManager, { failure: t`Manage Folders could not be opened` })] },
             { items: [menuItem(t`Backup`, 'file-export', transport('#personas_backup')), menuItem(t`Restore`, 'file-import', transport('#personas_restore'))] },
             { items: [menuItem(t`Usage Stats`, 'chart-simple', transport('.user_stats_button'))] },
-            { items: [menuItem(t`Persona Settings`, 'gear', openSettings)] },
+            { items: [menuItem(t`Persona Settings`, 'gear', openSettings, { failure: t`Persona Settings could not be opened` })] },
         ].filter(({ items }) => items.length));
     }
 
@@ -288,12 +290,12 @@ export function mountPersonaList(container) {
         menu(trigger, record.name, [
             ...(select ? [{ items: [select] }] : []),
             { items: [
-                menuItem(t`Use This Persona`, 'circle-check', () => usePersona(avatarId), { disabled: getPersonaEditorStates(avatarId).inUse }),
-                menuItem(t`Favorites`, 'star', () => setPersonasFavorite([avatarId], !isPersonaFavorite(avatarId)), { kind: 'check', checked: isPersonaFavorite(avatarId) }),
+                menuItem(t`Use This Persona`, 'circle-check', () => usePersona(avatarId), { failure: t`Your persona could not be switched to “${record.name}”`, disabled: getPersonaEditorStates(avatarId).inUse }),
+                menuItem(t`Favorites`, 'star', () => setPersonasFavorite([avatarId], !isPersonaFavorite(avatarId)), { failure: t`Your favorite personas could not be updated`, kind: 'check', checked: isPersonaFavorite(avatarId) }),
             ] },
             { items: [
-                menuItem(t`Duplicate`, 'copy', () => duplicatePersona(avatarId)),
-                menuItem(t`Delete`, 'trash', () => deletePersonaRecord(avatarId), { danger: true }),
+                menuItem(t`Duplicate`, 'copy', () => duplicatePersona(avatarId), { failure: t`Your persona “${record.name}” could not be duplicated` }),
+                menuItem(t`Delete`, 'trash', () => deletePersonaRecord(avatarId), { failure: t`Your persona “${record.name}” could not be deleted`, danger: true }),
             ] },
         ], how);
     }
@@ -332,7 +334,7 @@ export function mountPersonaList(container) {
         const item = (label, folderId) => menuItem(label, 'folder', () => {
             setFolder('personas', avatarIds, folderId);
             selection.exit();
-        }, { kind: 'radio', checked: avatarIds.every(avatarId => folderOf(avatarId) === folderId) });
+        }, { failure: t`The selected personas could not be moved`, kind: 'radio', checked: avatarIds.every(avatarId => folderOf(avatarId) === folderId) });
         menu(selectionBar.querySelector('[data-action-id="folder"]'), t`Move to Folder`, [
             { items: [item(t`No Folder`, null), ...folders.map(folder => item(folder.name, folder.id))] },
         ]);
@@ -348,10 +350,10 @@ export function mountPersonaList(container) {
         const picker = openPicker({
             trigger: selectionBar.querySelector('[data-action-id="tag"]'), title: t`Tag`, multiple: true, items: tagPickerItems(), bounds: section,
             getItemState: tagId => (isApplied(tagId) ? 'selected' : null),
-            onSelect: tagId => run(() => setPersonasTag(avatarIds, tagId, !isApplied(tagId))),
+            onSelect: tagId => run(t`The tags on your personas could not be updated`, () => setPersonasTag(avatarIds, tagId, !isApplied(tagId))),
             create: {
                 label: text => t`Create Tag ${text}`,
-                onCreate: name => run(async () => {
+                onCreate: name => run(t`The tags on your personas could not be updated`, async () => {
                     await addPersonasTagByName(avatarIds, name);
                     picker.refresh(tagPickerItems());
                 }),
@@ -474,7 +476,7 @@ export function mountPersonaList(container) {
             description: empty ? undefined : t`Try a different search`,
             compact: true,
             actions: [
-                ...(empty ? [{ label: t`New`, primary: true, onActivate: () => run(createPersona) }] : []),
+                ...(empty ? [{ label: t`New`, primary: true, onActivate: () => run(t`The persona list could not be updated`, createPersona) }] : []),
                 ...(filters.isActive ? [{ label: t`Clear All Filters`, onActivate: filters.clear }] : []),
             ],
         }).element);
@@ -639,11 +641,11 @@ export function mountPersonaList(container) {
         canEnter: () => !bulkBusy && visibleRowKeys().length > 0,
         openRowMenu: (row, how) => openRowMenu(how.trigger, row.dataset.avatarId, how),
         actions: [
-            { id: 'favorite', label: t`Favorite`, icon: 'fa-solid fa-star', onActivate: () => run(() => bulkAction(favoriteSelected, 'favorite')) },
+            { id: 'favorite', label: t`Favorite`, icon: 'fa-solid fa-star', onActivate: () => run(t`Your favorite personas could not be updated`, () => bulkAction(favoriteSelected, 'favorite')) },
             { id: 'tag', label: t`Tag`, icon: 'fa-solid fa-tags', onActivate: tagSelected },
             { id: 'folder', label: t`Move to Folder`, icon: 'fa-solid fa-folder', onActivate: moveSelected },
-            { id: 'duplicate', label: t`Duplicate`, icon: 'fa-solid fa-copy', onActivate: () => run(() => bulkAction(duplicateSelected, 'duplicate')) },
-            { id: 'delete', label: t`Delete`, icon: 'fa-solid fa-trash', danger: true, onActivate: () => run(() => bulkAction(deleteSelected, 'delete')) },
+            { id: 'duplicate', label: t`Duplicate`, icon: 'fa-solid fa-copy', onActivate: () => run(t`Not all selected personas could be duplicated`, () => bulkAction(duplicateSelected, 'duplicate')) },
+            { id: 'delete', label: t`Delete`, icon: 'fa-solid fa-trash', danger: true, onActivate: () => run(t`Not all selected personas could be deleted`, () => bulkAction(deleteSelected, 'delete')) },
         ],
         onChange: syncSelection, onExit: syncSelection,
     });
@@ -653,7 +655,7 @@ export function mountPersonaList(container) {
         onOpen: row => {
             const entry = rowEntry(row);
             if (selection.isActive || !entry) return true;
-            if (entry.kind === 'persona') run(() => usePersona(entry.avatarId));
+            if (entry.kind === 'persona') run(t`Your persona could not be switched to “${getPersonaRecord(entry.avatarId)?.name ?? ''}”`, () => usePersona(entry.avatarId));
             else if (!entry.temporaryExpansion) {
                 folderMotion.toggle(row, entry.expanded, () => setFolderExpanded('personas', entry.folder.id, !entry.expanded));
                 row.focus({ preventScroll: true });

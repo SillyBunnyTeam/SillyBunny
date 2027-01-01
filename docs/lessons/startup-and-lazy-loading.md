@@ -40,7 +40,7 @@
 
 ## A lazy module that fails to load is reported
 
-- **Rule:** Load a lazy tab module through `loadControllerOrReport()` or `reportLazyModuleFailure()` in `sillybunny-tabs.js`. They log, show one `toastr.error` with `preventDuplicates` per failed import, and the action stops. A page that a lazy module builds shows its own error page and makes no toast.
+- **Rule:** Load a lazy tab module through `loadControllerOrReport()` in `sillybunny-tabs.js`, or report its failure with `reportImportFailure()` in `deferred-module.js`. They log, show one `toastr.error` with `preventDuplicates` per failed import, and the action stops. A page that a lazy module builds shows its own error page and makes no toast.
 - **Why:** Without a report, the settings search shows "No matching pages" and a chat action does nothing.
 - **Guard:** partial: `tests/unit/mobile/viewport-coordinator-and-tabs-split.test.js` ("a lazy controller that cannot load is reported, not dropped"; the search, the results, a chat pick and the Editor panel)
 

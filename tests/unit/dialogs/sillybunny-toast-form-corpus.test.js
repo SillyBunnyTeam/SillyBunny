@@ -323,11 +323,11 @@ const rows = [
         notifyNoServerKey({ server: '192.168.1.20:8000', isDeleted: false, previousKey: 'Cloud key', onUse: jest.fn() }, { toast: toastr });
     }, 'notification', 'title', element => {
         expect(element.querySelectorAll('.toast-message button.menu_button')).toHaveLength(1);
-        expect(element.querySelector('.toast-title').textContent).toBe('192.168.1.20:8000');
+        expect(element.querySelector('.toast-title').textContent).toBe('No API key was sent to 192.168.1.20:8000');
     }),
-    row('markup: draft recovery with Restore and Discard (sillybunny-editor/chrome.js:539)', () => showDraftRecoveryToast({ ts: 1700000000000 }, { restore: jest.fn(), discard: jest.fn() }), 'notification', 'buttons', element => {
+    row('markup: draft recovery with Restore and Discard (sillybunny-editor/chrome.js:539)', () => showDraftRecoveryToast('Nova <b>', { ts: 1700000000000 }, { restore: jest.fn(), discard: jest.fn() }), 'notification', 'title', element => {
         expect(element.querySelectorAll('.toast-message button.menu_button')).toHaveLength(2);
-        expect(element.querySelector('.toast-title')).toBeNull();
+        expect(element.querySelector('.toast-title').textContent).toBe('You have unsaved changes to “Nova <b>”');
     }),
 ];
 

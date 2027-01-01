@@ -2,9 +2,89 @@ import { hasHeldSaves, isAccountRefusal } from './csrf-token-refresh.js';
 import { importOrReport } from './deferred-module.js';
 import { MODEL_FAILURE_REASON } from './generation-commit-plan.js';
 import { t } from './i18n.js';
-import { extractProviderMessage } from './sillybunny-provider-message.js';
+import { extractProviderMessage, isMarkup } from './sillybunny-provider-message.js';
 
 export { extractProviderMessage };
+
+/*
+ * What a failed action tells the user: a title that says what failed, and one line that follows the cause. The browser's own words for a
+ * failure ("Failed to fetch", a module address, a TypeError) mean nothing to the user, so they go to the console and never into a message.
+ */
+
+/** An error whose message is for the user: what the server or a provider answered, or a rule of the app. Every other message is technical. */
+export class StatedError extends Error {
+    name = 'StatedError';
+}
+
+/**
+ * The error of a request that the server refused, with the server's words when its answer has any.
+ * @param {number} status
+ * @param {any} answer The answer: parsed, or as text when it is not JSON.
+ * @returns {Error & { status: number, data: any }}
+ */
+export function createAnswerError(status, answer) {
+    const reason = [answer?.error, answer?.message, answer].find(words => typeof words === 'string' && words.trim() && !isMarkup(words));
+    return Object.assign(reason ? new StatedError(reason.trim()) : new Error(`Request failed with status ${status}`), { status, data: answer });
+}
+
+/** How browsers word a request, a module, a stylesheet or a stream that did not arrive. */
+const CONNECTION_FAILURE = /^(?:TypeError: )?(?:Failed to fetch|NetworkError|Network ?error|Load failed|The network connection was lost|Error in input stream|error loading dynamically imported module|Importing a module script failed|Failed to load stylesheet|Server unreachable)/i;
+
+/** @param {any} error @returns {boolean} Whether the server could not be reached, so that there is no answer to read. */
+function isConnectionFailure(error) {
+    return error?.name === 'TimeoutError' || error?.code === 'network'
+        || CONNECTION_FAILURE.test(String(error?.message ?? error))
+        // jQuery gives the request in place of an error.
+        || (typeof error?.readyState === 'number' && error.status === 0)
+        || (Boolean(error?.cause) && isConnectionFailure(error.cause));
+}
+
+/** @param {any} error @returns {string} The words for the user that an error carries, or an empty string. */
+export function reasonOf(error) {
+    if (error instanceof StatedError) {
+        return error.message.trim();
+    }
+    // The generation code throws the body of a refused request: as it is, or as the text of an error.
+    const body = error instanceof Error ? error.message : error;
+    return typeof body === 'object' || /^\s*[{[]/.test(body) ? extractProviderMessage(body) : '';
+}
+
+/** @param {unknown} error @returns {string} One line about the cause. It is plain text. */
+export function describeFailure(error) {
+    return isConnectionFailure(error)
+        ? t`Check the server connection, then try again`
+        : reasonOf(error) || t`Please check your browser’s console for details`;
+}
+
+/**
+ * Runs the step that follows a change that is saved, such as drawing its list again. The user hears that this step failed, and the
+ * caller goes on, so that nobody reads it as a change that was not saved.
+ * @template T
+ * @param {string} title
+ * @param {() => Promise<T>|T} step
+ * @returns {Promise<T|undefined>}
+ */
+export async function runAfterSave(title, step) {
+    try {
+        return await step();
+    } catch (error) {
+        reportFailure(title, error);
+        return undefined;
+    }
+}
+
+/**
+ * Tells the user that an action failed, and writes the error to the console. Use it for the step that the title names: a page that could
+ * not be drawn again after its change was saved has not failed to save.
+ * @param {string} title What failed, such as “Your prompt could not be saved”. Shown as text.
+ * @param {unknown} error
+ * @param {object} [options] More options for toastr.
+ * @param {'error'|'warning'} [options.type]
+ */
+export function reportFailure(title, error, { type = 'error', ...options } = {}) {
+    console.error(`[SillyBunny] ${title}:`, error);
+    globalThis.toastr?.[type]?.(describeFailure(error), title, { ...options, escapeHtml: true });
+}
 
 /** The kinds of failure that a status code points at. Each has one hint for what the user can do. */
 export const REQUEST_ERROR_HINT_KINDS = Object.freeze({
@@ -41,13 +121,13 @@ export function hintKindFor(status) {
 export function getRequestErrorHint(kind) {
     switch (kind) {
         case REQUEST_ERROR_HINT_KINDS.key:
-            return t`The provider didn’t accept your API key. Check it in Backend ▸ Connections.`;
+            return t`The provider did not accept your API key. Check it in Backend ▸ Connections`;
         case REQUEST_ERROR_HINT_KINDS.model:
-            return t`The provider couldn’t find the selected model or address. Check both in Backend ▸ Connections.`;
+            return t`The provider could not find the selected model or address. Check both in Backend ▸ Connections`;
         case REQUEST_ERROR_HINT_KINDS.rate:
-            return t`The provider is limiting your requests, or your credits ran out. Wait a moment and try again, or check your account with the provider.`;
+            return t`The provider is limiting your requests, or your credits ran out. Wait a moment and try again, or check your account with the provider`;
         case REQUEST_ERROR_HINT_KINDS.down:
-            return t`The provider couldn’t be reached or is having problems. Try again in a few minutes.`;
+            return t`The provider could not be reached or is having problems. Try again in a few minutes`;
         default:
             return '';
     }
@@ -108,7 +188,8 @@ export function getThrownResponseFailure(thrown) {
  * @returns {Error}
  */
 export function createFailedResponseError({ status = 0, body = '' } = {}) {
-    return new Error(extractProviderMessage(body) || `Got response status ${status}`);
+    const message = extractProviderMessage(body);
+    return message ? new StatedError(message) : new Error(`Got response status ${status}`);
 }
 
 /**
@@ -444,6 +525,24 @@ export function noteAutomaticSummary(chat, name, worked, from) {
         });
     }
 }
+
+/**
+ * Says that a lorebook could not be saved. The user can have opened another one by then, so the message names its own and opens it.
+ * @param {string} name
+ * @param {(name: string) => unknown} open
+ */
+export function noteUnsavedLorebook(name, open) {
+    raiseNotice(unsavedLorebookNoticeOf(name), {
+        type: 'error',
+        title: t`World Info could not be saved`,
+        text: t`Check the entries in “${name}”, then save again`,
+        from: { page: 'world-info' },
+        onclick: () => open(name),
+        action: { name: 'open-lorebook', values: { name } },
+    });
+}
+
+export const unsavedLorebookNoticeOf = name => `world-info-save:${name}`;
 
 /** The storages of this browser that refused a draft since the page loaded. @type {Set<string>} */
 const refusedStorages = new Set();

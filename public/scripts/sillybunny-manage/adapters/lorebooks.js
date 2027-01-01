@@ -94,6 +94,7 @@ export function createAdapter() {
     return {
         id: 'lorebooks',
         title: () => t`Worlds/Lorebooks`,
+        failure: () => t`Your lorebooks could not be listed`,
         icon: 'fa-solid fa-book-atlas',
         emptyTitle: () => t`No Lorebooks`,
         list: async () => {

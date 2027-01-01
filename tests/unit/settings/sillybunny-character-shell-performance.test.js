@@ -258,7 +258,7 @@ describe('Characters tab shell', () => {
     });
 
     test('cold character-panel load deduplicates failure toasts and cancels stale observer, import-preserve, and list-view work', async () => {
-        const { createDeferredModule, createLoadGate, createLazyController, importOrReport } = await import('../../../public/scripts/deferred-module.js');
+        const { createDeferredModule, createLoadGate, createLazyController, importOrReport, reportImportFailure } = await import('../../../public/scripts/deferred-module.js');
         const loadError = new Error('chunk failed');
         let characterPanelImporter = () => Promise.reject(loadError);
 
@@ -271,6 +271,7 @@ describe('Characters tab shell', () => {
                         createDeferredModule,
                         createLoadGate,
                         importOrReport,
+                        reportImportFailure,
                         createLazyController: (url, create, importModule) => createLazyController(
                             url,
                             create,
@@ -289,7 +290,7 @@ describe('Characters tab shell', () => {
         await loaded.flush();
 
         expect(loaded.toastr.error).toHaveBeenCalledTimes(1);
-        expect(loaded.toastr.error).toHaveBeenCalledWith('chunk failed', undefined, { preventDuplicates: true });
+        expect(loaded.toastr.error).toHaveBeenCalledWith('Check the server connection, then reload the page', 'A part of SillyBunny could not be loaded', { preventDuplicates: true });
         expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
         loaded.cleanup();
         loaded = null;

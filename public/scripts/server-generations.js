@@ -382,12 +382,16 @@ export async function openRoleplayChat(target) {
         console.warn('Could not look for the chat of a notification:', error);
     });
     if (!isThere) {
-        if (isThere === false) {
+        const isGone = isThere === false;
+        toastr.warning(
+            isGone ? t`The chat was renamed or deleted` : t`Check the server connection, then try again`,
+            t`“${getChatName(target)}” could not be opened`,
+        );
+        if (isGone) {
             console.warn('The chat of a notification is gone:', target);
             forgetChat(target);
         }
-        toastr.warning(t`Failed to open recent chat. See console for details.`);
-        return isThere === false ? null : false;
+        return isGone ? null : false;
     }
     if (getPlace() !== placeOfPress) {
         return false;
@@ -525,7 +529,7 @@ async function regenerateLostReply(item, target, key) {
     // The next reply can be written during an edit of an earlier message, or of the user's own.
     const edit = captureOpenEdit();
     if (edit && (item.kind !== 'append' || (edit.mesId === chat.length - 1 && !chat[edit.mesId].is_user))) {
-        toastr.warning(t`Finish the edit before starting a generation.`, t`You cannot regenerate the message you are editing.`);
+        toastr.warning(t`Finish the edit before starting a generation.`, t`You cannot regenerate a message you are currently editing.`);
         return;
     }
     withdrawNotice(key);

@@ -3,6 +3,8 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
+import { loadDeclarations } from '../../support/util/load-declarations.js';
 
 const originalFetch = globalThis.fetch;
 
@@ -584,25 +586,36 @@ describe('syncing saved agents with the bundled templates', () => {
     });
 
     describe('the toasts of the extension entry', () => {
-        // The table sits in the entry file, which cannot be imported here. Its source is evaluated alone.
-        const readToastTable = () => {
-            const source = readFileSync(new URL('../../../public/scripts/extensions/in-chat-agents/index.js', import.meta.url), 'utf8');
-            const start = source.indexOf('const BUNDLED_AGENT_SYNC_TOASTS = {');
-            const end = source.indexOf('\n};', start) + 3;
-            return vm.runInNewContext(`(${source.slice(start, end).replace('const BUNDLED_AGENT_SYNC_TOASTS = ', '').replace(/;$/, '')})`);
+        // The tables sit in the entry file, which cannot be imported here.
+        const readMessages = () => {
+            const calls = [];
+            const say = kind => (...args) => { calls.push([kind, ...args]); };
+            const context = vm.createContext({ t: createI18nMock().t, toastr: { success: say('success'), warning: say('warning') } });
+            loadDeclarations(context, 'scripts/extensions/in-chat-agents/index.js', ['BUNDLED_AGENT_SYNC_TOASTS', 'BUNDLED_AGENT_SYNC_NOTICES', 'announceBundledAgentSync']);
+            return { calls, announce: context.announceBundledAgentSync, steps: vm.runInContext('[...Object.keys(BUNDLED_AGENT_SYNC_TOASTS), ...Object.keys(BUNDLED_AGENT_SYNC_NOTICES)]', context) };
         };
         const stepsWithoutToast = ['levelUpLinks'];
 
         test('every step that the module reports has a toast, and every toast belongs to a reported step', async () => {
             const { reported } = await runSync({ settings: { pathfinderEnabled: true } });
             const steps = reported.map(([step]) => step);
-            const table = readToastTable();
+            const messages = readMessages();
 
-            for (const step of steps.filter(name => !stepsWithoutToast.includes(name))) {
-                expect([step, typeof table[step]?.(2)]).toEqual([step, 'string']);
-            }
-            expect(Object.keys(table).filter(step => !steps.includes(step))).toEqual([]);
-            expect(stepsWithoutToast.filter(step => table[step])).toEqual([]);
+            for (const step of steps) messages.announce(step, 2);
+            expect(messages.calls).toHaveLength(steps.length - stepsWithoutToast.length);
+            expect([...messages.steps].filter(step => !steps.includes(step))).toEqual([]);
+            expect(steps.filter(step => !messages.steps.includes(step))).toEqual(stepsWithoutToast);
+        });
+
+        test('the notification centre keeps what an update did to the agents of the user, and a count of 1 reads as one', () => {
+            const messages = readMessages();
+            messages.announce('removedBundledAgents', 3);
+            messages.announce('trackerAutoLoop', 1);
+            messages.announce('removedBundledAgents', 0);
+            expect(messages.calls).toEqual([
+                ['warning', 'SillyBunny no longer includes these by default', '3 of your agents were deleted due to an update'],
+                ['warning', 'Trackers among them now run after each reply', '1 companion agent has new settings due to an update'],
+            ]);
         });
     });
 });

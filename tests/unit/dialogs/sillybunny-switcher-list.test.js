@@ -241,7 +241,7 @@ describe('the Scenario Notes', () => {
         row('Night Shift').click();
         await new Promise(resolve => setTimeout(resolve));
         expect(row('Night Shift').getAttribute('aria-checked')).toBe('false');
-        expect(globalThis.toastr.error).toHaveBeenCalledWith('save rejected');
+        expect(globalThis.toastr.error).toHaveBeenCalledWith('Please check your browser’s console for details', 'Your Scenario Notes could not be changed', { escapeHtml: true });
     });
 
     test('are edited on their own page, for which the switcher closes', () => {

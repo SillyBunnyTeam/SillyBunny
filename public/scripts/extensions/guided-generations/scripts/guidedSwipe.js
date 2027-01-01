@@ -1,4 +1,6 @@
 import { eventSource, event_types } from '../../../../script.js';
+import { t } from '../../../i18n.js';
+import { reportFailure } from '../../../sillybunny-request-errors.js';
 // SillyBunny: Errors stay non-blocking in a toast instead of opening a browser dialog.
 import {
     applyPromptTemplate,
@@ -22,13 +24,17 @@ async function executeSTScriptCommand(command) {
     await context.executeSlashCommandsWithOptions(command);
 }
 
+/** @param {string} reason For the console. */
+function reportNoStart(reason) {
+    console.error(`[GuidedGenerations][Swipe] ${reason}`);
+    globalThis.toastr?.error?.(t`Reload the page, then try again. Please check your browser’s console for details`, t`Guided Swipe could not start`);
+}
+
 async function generateNewSwipe() {
     let context = getContext();
     const missingProps = ['chat', 'messageFormatting'].filter(prop => context?.[prop] === undefined);
     if (missingProps.length > 0) {
-        const errorMessage = `Could not get required context properties: ${missingProps.join(', ')}`;
-        console.error(`[GuidedGenerations][Swipe] ${errorMessage}`);
-        globalThis.toastr?.error?.(`Guided Swipe error: ${errorMessage}`);
+        reportNoStart(`Could not get required context properties: ${missingProps.join(', ')}`);
         return false;
     }
 
@@ -72,7 +78,7 @@ async function generateNewSwipe() {
 
         context = getContext();
         if (typeof context?.swipe?.right !== 'function') {
-            globalThis.toastr?.error?.('Guided Swipe error: SillyTavern swipe generation API is not available');
+            reportNoStart('The swipe function of the chat is not available');
             return false;
         }
 
@@ -81,9 +87,7 @@ async function generateNewSwipe() {
         await context.swipe.right();
         return true;
     } catch (error) {
-        console.error('[GuidedGenerations][Swipe] Error during swipe generation process:', error);
-        const errorMessage = String(error?.message || error);
-        globalThis.toastr?.error?.(errorMessage.startsWith('Guided Swipe error:') ? errorMessage : `Guided Swipe error: ${errorMessage}`);
+        reportFailure(t`Guided Swipe could not finish`, error);
         return false;
     }
 }
@@ -131,7 +135,7 @@ async function guidedSwipe() {
             }
 
             if (!injectionFound) {
-                globalThis.toastr?.error?.('Guided Swipe error: Could not verify instruction injection. Aborting swipe generation.');
+                globalThis.toastr?.error?.(t`Your instruction could not be added to the prompt`, t`Guided Swipe could not start`);
                 textarea.value = originalInput;
                 await executeSTScriptCommand(`/flushinject ${guidedSwipeInjectId}`);
                 return;
@@ -139,11 +143,7 @@ async function guidedSwipe() {
 
             await generateNewSwipe();
         } catch (error) {
-            console.error('[GuidedGenerations][Swipe] Error during guided swipe execution:', error);
-            const errorMessage = String(error?.message || error);
-            if (!errorMessage.startsWith('Guided Swipe error:')) {
-                globalThis.toastr?.error?.(`Guided Swipe error: ${errorMessage}`);
-            }
+            reportFailure(t`Guided Swipe could not finish`, error);
         } finally {
             textarea.value = getPreviousImpersonateInput();
             textarea.dispatchEvent(new Event('input', { bubbles: true }));

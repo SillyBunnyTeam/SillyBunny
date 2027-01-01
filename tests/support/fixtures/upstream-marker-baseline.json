@@ -484,7 +484,6 @@
             "5b75d611c664": "if (creating) {",
             "b70f5ed37da7": "- formData.delete('alternate_greetings');",
             "8f23d980d583": "- $('#character_popup-button-h3').text('Create character');",
-            "96b8b7c949e8": "const message = error instanceof Error && error.message",
             "9349147d3eac": "* @param {GenerateOptions} [params.generationOptions] Controls for an ",
             "b9f95bbb031c": "let isOverswipeReplacement = false;",
             "e01c20551717": "delete message.extra[IN_CHAT_AGENT_TRANSFORM_HISTORY_KEY];",
@@ -521,8 +520,7 @@
             "027ee9adf02e": "if (this.#holdTimer) {",
             "9c788ce842ac": "const characterId = this.#getEntityKey(currentCharacter);",
             "0d7cb9b991e1": "const characterId = this.#getEntityKey(character);",
-            "a962c0319b3b": "const currentCharacterId = this.#getEntityKey(currentCharacter);",
-            "3ac0d80b5a52": "* @param {Array<number|string>} entityIds - The entities that are show"
+            "a962c0319b3b": "const currentCharacterId = this.#getEntityKey(currentCharacter);"
         },
         "public/scripts/PromptManager.js": {
             "701a068c58e4": "const PROMPT_MANAGER_DESKTOP_SPLIT_QUERY = '(min-width: 961px)';",
@@ -757,7 +755,6 @@
             "e52d68d69277": "<span><i class=\"fa-solid fa-fw fa-plane-slash\"></i><span data-i18n=\"Do"
         },
         "public/scripts/extensions/quick-reply/index.js": {
-            "a7f55db5b9a3": "// QuickReply imported lazily inside loadSets to avoid circular TDZ",
             "7402cc5547cd": "migratedSets.push(set);",
             "28de62f6654f": "];",
             "afc51bbb37cf": "export function init() {"
@@ -851,7 +848,6 @@
             "fac9b1ae84a4": "await Promise.all([",
             "5c37b7fe82f7": "$('#sd_model').empty();",
             "549bcaf5d805": "- async function onOpenAiDurationSelect() {",
-            "31984877e66e": "if (isNovelAIV5Model(extension_settings.sd.model)) {",
             "f9628fe9588f~2": "$('#sd_model_custom').val(extension_settings.sd.model || '');",
             "1fdade541463": "'k_dpmpp_2m_sde',",
             "c91fbf40b909": "{ value: 'sd3.5-large', text: 'Stable Diffusion 3.5 Large' },",
@@ -902,7 +898,6 @@
             "d0bbd41e770b": "const clone = safeClone(message);",
             "ebdf02152c87": "syncTtsWorkerTimer();",
             "68be0ae7e53d": "async function addAudioJob(response, char, epoch = ttsPlaybackEpoch) {",
-            "c394aa7337b4": "scheduleTtsQueueWakeup();",
             "f3533486be53": "syncTtsWorkerTimer();",
             "25719ce0703b": "const message = safeClone(context.chat[messageId]);",
             "6a74d91f8372": "const tmp = safeClone(message);",
@@ -1132,7 +1127,6 @@
             "92e42f5a7447": "const avatarUrl = getThumbnailUrlForViewport('persona', avatarId, isFi",
             "017eaf2c5671": "* @param {object} [options] SillyBunny list-readiness options.",
             "ac5ebe1d6393": "* @param {boolean} [refreshOverwrite=false] Whether to refresh an over",
-            "40c4553dead5": "const avatarId = String(data?.path || name || '');",
             "904eab36fd10": "if (overwriteName) {",
             "ccd57d7b7480": "appendices: [],",
             "65fa51268825": "const description = String(power_user.persona_description ?? $('#perso",
@@ -1140,7 +1134,6 @@
             "757987eb0e04": "syncPersonaDescriptionFromDescriptor();",
             "8473c7f78f93": "appendices: [],",
             "ccd57d7b7480~2": "appendices: [],",
-            "d5f660aee31c": "if (avatarId === user_avatar) {",
             "221a0780e2aa": "appendices: [],",
             "88fb5b817d4c": "await refreshPersonaAvatar(avatarId);",
             "3963d04ba751": "const avatarMatch = Object.entries(power_user.personas).find(([avatar,"
@@ -1385,7 +1378,6 @@
             "b1d6ad11ae8d": "saveSettings,",
             "24b8e739768b": "openrouter_service_tier: '',",
             "666fd3f0a42a": "await applyPresetSamplerVisibility(preset);",
-            "2a7154bb6a37": "if (typeof chat_template === 'string' && (wantsContextDerivation || wa",
             "bf63b06839c4": "}",
             "146786f4472f": "initSamplerOrderLock('#koboldcpp_order');",
             "e1618ab7e416": "initSamplerOrderLock('#llamacpp_samplers_sortable');",
@@ -1503,7 +1495,6 @@
             "5608f1d16b7a": "agentBlacklisted: { default: false, type: 'boolean' },",
             "9a002b653f8f": "if (power_user.persona_description_lorebook === oldName) {",
             "a1deb9bca9c3": "saveTarget = null;",
-            "ff0ccf880458": "const sanitizedWorldName = await getCanonicalWorldInfoName(worldName);",
             "f935e3e84192": "const fileName = getCharaFilename(characterId);",
             "2763f61f1307": "getCharacterLore(scanTarget),",
             "1d95b96540f5": "let newContent = '';",

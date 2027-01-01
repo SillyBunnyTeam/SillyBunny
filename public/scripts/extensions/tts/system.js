@@ -287,7 +287,7 @@ class SystemTtsProvider {
             // that the page cancels is no failure.
             const onerror = ({ error }) => reject(['canceled', 'interrupted'].includes(error)
                 ? new DOMException('System TTS stopped', 'AbortError')
-                : new Error(`System TTS failed: ${error}`));
+                : Object.assign(new Error(`System TTS failed: ${error}`), { name: 'SystemTtsError' }));
             speechUtteranceChunker(utterance, {
                 chunkLength: 200,
                 modifier: spoken => spoken.addEventListener('error', onerror),

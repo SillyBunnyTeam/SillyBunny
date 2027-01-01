@@ -9,6 +9,7 @@ import yaml from 'yaml';
 import { EventEmitter } from '../../../public/lib/eventemitter.js';
 import { event_types } from '../../../public/scripts/events.js';
 import * as csrfTokenRefresh from '../../../public/scripts/csrf-token-refresh.js';
+import * as requestErrors from '../../../public/scripts/sillybunny-request-errors.js';
 
 const pub = relative => fileURLToPath(new URL(`../../../public/${relative}`, import.meta.url));
 let cachedJQuerySource = null;
@@ -803,9 +804,11 @@ export async function importScriptModule(options = {}) {
             isTokenForThisPage: jest.fn(() => true),
         },
         'scripts/sillybunny-request-errors.js': {
+            ...requestErrors,
             noteRefusedSave: jest.fn(async () => false),
             noteServerAnswer: jest.fn(),
             noteSignedOut: jest.fn(),
+            noteUnsavedLorebook: jest.fn(),
             extractProviderMessage: jest.fn(() => ''),
             getThrownResponseFailure: jest.fn(() => null),
             followNotificationStore: jest.fn(),

@@ -23,6 +23,7 @@ import { getWorldInfoExportText } from './sillybunny-world-info-export.js'; // S
 import { StructuredCloneMap } from './util/StructuredCloneMap.js';
 import { renderTemplateAsync } from './templates.js';
 import { t } from './i18n.js';
+import { noteUnsavedLorebook, reportFailure, runAfterSave } from './sillybunny-request-errors.js';
 import { fetchSave } from './csrf-token-refresh.js'; // SillyBunny: see _save().
 // SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
 import { importOrReport } from './deferred-module.js';
@@ -3197,18 +3198,10 @@ async function displayWorldEntries(name, data, navigation = navigation_option.no
                 const copy = baseline && latest ? mergeWorldInfoData(baseline.data, data, latest) : data;
                 if (!copy) return;
                 const savedName = await replaceWorldInfoData(targetName, copy);
-                await updateWorldInfoList();
-
-                const selectedIndex = world_names.indexOf(savedName);
-                if (selectedIndex !== -1) {
-                    $('#world_editor_select').val(selectedIndex).trigger('change');
-                } else {
-                    await hideWorldEditor();
-                }
+                await showCreatedWorldInfo(savedName); // SillyBunny: a failure after the save is no failure of it.
             } catch (error) {
                 // SillyBunny: report duplicate save errors instead of leaving an unhandled rejection in the click handler.
-                console.error('Failed to duplicate World Info:', error);
-                toastr.error(String(error?.message ?? error), t`World Info save failed`);
+                reportFailure(t`The lorebook “${name}” could not be duplicated`, error);
             }
         }
     });
@@ -5248,7 +5241,7 @@ async function settleWorldInfoSave(name) {
                 await _save(name, pending.data, { snapshot: pending.snapshot });
             } catch (error) {
                 console.error(`Failed to flush pending World Info save for ${name}:`, error);
-                toastr.error(String(error), t`World Info save failed`);
+                noteUnsavedLorebook(name, openWorldInfoEditor);
             }
         }
         const pendingSave = worldInfoSaveQueues.get(name);
@@ -5353,7 +5346,7 @@ export async function saveWorldInfo(name, data, immediately = false) {
         // Another writer's draft must reach disk even if this replacement snapshot fails.
         _save(name, pending.data, { snapshot: pending.snapshot }).catch(error => {
             console.error(`Failed to save World Info ${name}:`, error);
-            toastr.error(String(error), t`World Info save failed`); // SillyBunny: capitalisation by DESIGN.md
+            noteUnsavedLorebook(name, openWorldInfoEditor); // SillyBunny: names the lorebook, and opens it.
         });
     } else if (pending) {
         pending.snapshot.cancelled = true;
@@ -5378,7 +5371,7 @@ export async function saveWorldInfo(name, data, immediately = false) {
         syncWorldInfoUnloadFlushListeners();
         _save(name, data, { snapshot }).catch(error => {
             console.error(`Failed to save World Info ${name}:`, error);
-            toastr.error(String(error), t`World Info save failed`); // SillyBunny: capitalisation by DESIGN.md
+            noteUnsavedLorebook(name, openWorldInfoEditor); // SillyBunny: names the lorebook, and opens it.
         });
     }, debounce_timeout.relaxed);
     pendingWorldInfoSaves.set(name, { timer, data, snapshot });
@@ -5756,16 +5749,22 @@ export async function createNewWorldInfo(worldName, { interactive = false } = {}
     }
 
     await replaceWorldInfoData(persistedWorldName, worldInfoTemplate);
-    await updateWorldInfoList();
-
-    const selectedIndex = world_names.indexOf(persistedWorldName);
-    if (selectedIndex !== -1) {
-        $('#world_editor_select').val(selectedIndex).trigger('change');
-    } else {
-        await hideWorldEditor();
-    }
+    await showCreatedWorldInfo(persistedWorldName); // SillyBunny: a failure after the save is no failure of it.
 
     return true;
+}
+
+/** SillyBunny: shows a lorebook that was just created. It is saved by then, so a failure here names the opening. */
+function showCreatedWorldInfo(name) {
+    return runAfterSave(t`“${name}” could not be opened`, async () => {
+        await updateWorldInfoList();
+        const selectedIndex = world_names.indexOf(name);
+        if (selectedIndex !== -1) {
+            $('#world_editor_select').val(selectedIndex).trigger('change');
+        } else {
+            await hideWorldEditor();
+        }
+    });
 }
 
 // SillyBunny: a scan target reads its own character's books and skips only the books its own scan covers.
@@ -8000,8 +7999,7 @@ export function initWorldInfo() {
                 await createNewWorldInfo(finalName, { interactive: true });
             } catch (error) {
                 // SillyBunny: surface creation failures instead of leaving an unhandled rejection in the click handler.
-                console.error('Failed to create World Info:', error);
-                toastr.error(String(error?.message ?? error), t`World Info save failed`);
+                reportFailure(t`The lorebook “${finalName}” could not be created`, error);
             }
         }
     });

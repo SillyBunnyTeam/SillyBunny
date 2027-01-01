@@ -3,11 +3,9 @@ import { extractProfileResponseText } from '../extensions/in-chat-agents/llm-uti
 import { onServerOwnedReplyMissing, registerGenerationCommitPlan, settleGenerationCommit } from '../resumable-generation.js';
 import { isAbortLikeError } from '../util/abort-error.js';
 import { t } from '../i18n.js';
-import { extractProviderMessage } from '../sillybunny-provider-message.js';
-import { raiseNotice, withdrawNotice } from '../sillybunny-request-errors.js';
+import { raiseNotice, reportFailure, withdrawNotice } from '../sillybunny-request-errors.js';
 import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from '../sillybunny-mobile-message-edit.js';
 import {
-    CONVERSATION_ERROR_DETAIL_MAX_LENGTH,
     SAFE_TOAST_OPTIONS,
     SCHEDULE_STATUSES,
 } from './constants.js';
@@ -424,51 +422,16 @@ export function commitCharacterReplyCommands(commandParts, avatar = getCurrentCh
     });
 }
 
-export function getConversationErrorDetail(error) {
-    let detail = '';
-    if (typeof error === 'string') {
-        detail = error;
-    } else if (error?.message) {
-        detail = error.message;
-    } else if (error?.response) {
-        detail = error.response;
-    } else if (error?.error?.message) {
-        detail = error.error.message;
-    } else if (error?.error) {
-        detail = error.error;
-    } else if (error) {
-        try {
-            detail = JSON.stringify(error);
-        } catch {
-            detail = String(error);
-        }
-    }
-
-    // Streaming failures throw the raw JSON body, which is unreadable in a toast.
-    const text = String(detail || '');
-    const providerMessage = /^\s*[{[]/.test(text) ? extractProviderMessage(text) : '';
-
-    return (providerMessage || text)
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, CONVERSATION_ERROR_DETAIL_MAX_LENGTH);
-}
-
-export function reportConversationGenerationError(context, error, { toast = true, level = 'error' } = {}) {
-    const detail = getConversationErrorDetail(error);
-    const label = context ? `Conversation ${context}` : 'Conversation generation';
-    const log = level === 'warning' ? console.warn : console.error;
-    log(`${label} failed${detail ? `: ${detail}` : ''}`, error);
-
-    if (!toast) {
-        return;
-    }
-
-    const message = `${label} failed${detail ? `: ${detail}` : '. Check the browser console for details.'}`;
-    if (level === 'warning') {
-        globalThis.toastr?.warning?.(message, '', SAFE_TOAST_OPTIONS);
+/**
+ * @param {string} context What failed, for the console.
+ * @param {unknown} error
+ * @param {{ title?: string, type?: 'error'|'warning' }} [notice] Without a title the user is not told.
+ */
+export function reportConversationGenerationError(context, error, { title, type } = {}) {
+    if (title) {
+        reportFailure(title, error, { ...SAFE_TOAST_OPTIONS, type });
     } else {
-        globalThis.toastr?.error?.(message, '', SAFE_TOAST_OPTIONS);
+        console.error(`Conversation ${context} failed`, error);
     }
 }
 

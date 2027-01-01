@@ -253,7 +253,7 @@ describe('in-chat-agents prompt-transform-history-ui', () => {
         undoBtn.trigger('click');
         await Promise.resolve();
         await Promise.resolve();
-        expect(globalThis.toastr.error).toHaveBeenCalledWith('token sync failed');
+        expect(globalThis.toastr.error).toHaveBeenCalledWith('Please check your browser’s console for details', 'The agent’s changes could not be undone', { escapeHtml: true });
         expect(undoBtn.prop('disabled')).toBe(false);
         expect(redoBtn.prop('disabled')).toBe(false);
         errorSpy.mockRestore();

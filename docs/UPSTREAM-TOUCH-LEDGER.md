@@ -544,6 +544,36 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-30, notification centre, phase 5 |
 | Owner | The toast and notification forms work. |
 
+### `public/script.js`, `public/scripts/custom-request.js`, `public/scripts/data-maid.js`, `public/scripts/group-chats.js`, `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/personas.js`, `public/scripts/world-info.js`, `public/scripts/BulkEditOverlay.js`, `public/scripts/extensions/connection-manager/index.js`, `public/scripts/extensions/quick-reply/index.js`, `public/scripts/extensions/tts/index.js` and `public/scripts/extensions/stable-diffusion/index.js` - what a failed action says
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`autoNameChats()` and its helpers; `createOrEditCharacter()`; `importCharacter()`; `runCharacterImport()`; `deleteCharacter()`; `duplicateCharacter()`; the thrown provider errors of `Generate()`]; `public/scripts/custom-request.js` [`throw` of a provider error, twice]; `public/scripts/data-maid.js` [opening Clean-Up]; `public/scripts/group-chats.js` [`runGroupEditorAction()` and its callers]; `public/scripts/openai.js` [`tryParseStreamingError()`]; `public/scripts/textgen-settings.js` [`tryParseStreamingError()`]; `public/scripts/personas.js` [`uploadUserAvatar()`; `deletePersona()`; `duplicatePersona()`]; `public/scripts/world-info.js` [`showCreatedWorldInfo()`; the three save errors]; `public/scripts/BulkEditOverlay.js` [three calls of `getCharacters()`]; `public/scripts/extensions/connection-manager/index.js` [`saveError()`; the failed load]; `public/scripts/extensions/quick-reply/index.js` [the failed start]; `public/scripts/extensions/tts/index.js` [`reportNarrationFailure()` and its two calls; the provider that did not load]; `public/scripts/extensions/stable-diffusion/index.js` [`loadModels()`] |
+| Area | Messages about actions that failed. |
+| Divergence reason | Upstream shows the text of the error, such as "Failed to fetch", and does not name the action. SillyBunny names it and says what the user can do. A failed redraw after a save must not read as a failed save. |
+| Target seam | `reportFailure()`, `describeFailure()`, `runAfterSave()`, `StatedError`, `createAnswerError()` and `createFailedResponseError()` in `public/scripts/sillybunny-request-errors.js`. |
+| Adapter shape | Each catch calls `reportFailure(title, error)` in place of `toastr.error(String(error))`. Words that a server or provider sent are thrown through `createAnswerError()`, `createFailedResponseError()` or `StatedError`, because any other message counts as technical and goes to the console only. A redraw that follows a save runs in `runAfterSave()`. The rest of upstream's own messages stay as they are. |
+| Protecting tests | `tests/unit/connections/sillybunny-request-failures.test.js`; `tests/unit/ci/raw-error-messages.test.js` (SillyBunny's own files); `tests/unit/data/account-action-notices.test.js`; `tests/unit/lists/sillybunny-group-list-adapters.test.js`; `tests/unit/data/character-import-operation.test.js`. |
+| Validation | 2027-01-01: root and tests lint; full unit suite. |
+| Rollback path | Put `toastr.error(String(error))` back in each catch, and throw a plain `Error` again. |
+| Last reviewed | 2027-01-01, notification centre, phase 13 |
+| Owner | The toast and notification forms work. |
+
+### `public/scripts/backgrounds.js`, `public/scripts/chats.js`, `public/scripts/extensions.js`, `public/scripts/openai.js`, `public/scripts/power-user.js`, `public/scripts/slash-commands.js`, `public/scripts/textgen-models.js`, `public/scripts/textgen-settings.js`, `public/scripts/extensions/connection-manager/index.js`, `public/scripts/extensions/gallery/index.js`, `public/scripts/extensions/memory/index.js`, `public/scripts/extensions/regex/index.js`, `public/scripts/extensions/stable-diffusion/index.js` and `public/scripts/extensions/vectors/index.js` - messages with SillyBunny's words or form
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/backgrounds.js` [the video upload]; `public/scripts/chats.js` [`allowExternalMedia()`; the blocked media message; the empty Data Bank download]; `public/scripts/extensions.js` [the toast of an installation; `autoUpdateExtensions()`]; `public/scripts/openai.js` [the moderation message]; `public/scripts/power-user.js` [the imported theme]; `public/scripts/slash-commands.js` [`/sysgen`; the unknown Vertex AI region]; `public/scripts/textgen-models.js` [`DOWNLOAD_NOTICE`]; `public/scripts/textgen-settings.js` [the changed context size]; `public/scripts/extensions/connection-manager/index.js` [the included settings]; `public/scripts/extensions/gallery/index.js` [the first opening]; `public/scripts/extensions/memory/index.js` [`skipReason`; no messages to summarize]; `public/scripts/extensions/regex/index.js` [`notifyReloadCurrentChat()`]; `public/scripts/extensions/stable-diffusion/index.js` [the Anlas balance; `onModelChange()`]; `public/scripts/extensions/vectors/index.js` [the stopped Vectorize All] |
+| Area | Texts of toasts and notifications. |
+| Divergence reason | A toast shows its text without its title, so upstream's "Please wait..." or a theme's bare name says nothing. A message that the user has to act on is a warning here, because the notification centre keeps warnings and drops plain information. |
+| Target seam | `public/scripts/sillybunny-blocked-media.js`; `public/scripts/sillybunny-toast-form.js` (which form a message takes); `ACTIONS` in `public/scripts/sillybunny-notification-kept.js`. |
+| Adapter shape | Calls of `toastr` with title and text exchanged, another type or other words, each marked `SillyBunny:`. Upstream's keys stay where its words stay. `chats.js` exports `allowExternalMedia()` for the button Allow, and imports the message on first use. `onModelChange()` reports a loaded model only when the two update functions answer true. `skipReason` in the memory extension carries why a summary did not start. |
+| Protecting tests | `tests/unit/extensions/job-kept-notices.test.js`; `tests/unit/extensions/regex-preset-reload-guard.test.js`; `tests/unit/chat/sillybunny-blocked-media.test.js`; `tests/unit/dialogs/sillybunny-notification-kept.test.js`. |
+| Validation | 2027-01-01: root and tests lint; full unit suite. |
+| Rollback path | Take upstream's calls back, and delete `public/scripts/sillybunny-blocked-media.js` with its action `allow-media`. |
+| Last reviewed | 2027-01-01, notification centre, phase 13 |
+| Owner | The toast and notification forms work. |
+
 ### `public/scripts/action-loader.js`, `public/scripts/action-loader-slashcommands.js`, `public/scripts/slash-commands.js`, `public/scripts/backgrounds.js`, `public/scripts/extensions.js`, `public/scripts/power-user.js`, `public/scripts/extensions/expressions/index.js`, `public/scripts/extensions/memory/index.js`, `public/scripts/extensions/stable-diffusion/index.js`, `public/scripts/extensions/translate/index.js`, `public/scripts/extensions/vectors/index.js`, `public/scripts/scrapers.js` and `public/scripts/textgen-models.js` - what runs, and how far it is
 
 | Field | Value |

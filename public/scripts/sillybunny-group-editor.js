@@ -88,7 +88,7 @@ const session = createEditorSession({
     persist: _persist,
     drafts,
     onStateChange: _renderChrome,
-    offerDraft: (draft, actions) => showDraftRecoveryToast(draft, actions, `group:${session.context.entityId}`),
+    offerDraft: (draft, actions) => showDraftRecoveryToast(_resolveTitle(), draft, actions, `group:${session.context.entityId}`),
 });
 
 const navigation = {

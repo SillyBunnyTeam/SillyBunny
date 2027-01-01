@@ -2620,7 +2620,7 @@ export async function installExtension(url, global, branch = '') {
 
     console.debug('Extension installation started', url);
 
-    toastr.info(t`Please wait...`, t`Installing extension`);
+    toastr.info(t`Installing extension`, t`Please wait...`); // SillyBunny: a toast shows its text alone, so that says what happens.
 
     const request = await fetch('/api/extensions/install', {
         method: 'POST',
@@ -2907,7 +2907,7 @@ async function autoUpdateExtensions(forceAll) {
         return;
     }
 
-    const banner = toastr.info(t`Please wait...`, t`Auto-updating extensions. This may take several minutes.`, { timeOut: 0, extendedTimeOut: 0, from: { page: 'extensions' } }); // SillyBunny: running work, which the notification centre keeps until every update has ended. Its title says what it is.
+    const banner = toastr.info(t`This may take several minutes`, t`Updating your extensions`, { timeOut: 0, extendedTimeOut: 0, from: { page: 'extensions' } }); // SillyBunny: running work, which the notification centre keeps until every update has ended. Its title says what it is.
     const isCurrentUserAdmin = isAdmin();
     const promises = [];
     const autoUpdateTimeout = 60 * 1000;

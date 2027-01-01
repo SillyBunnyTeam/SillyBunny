@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import { chat, is_send_press } from '../../script.js';
 import { pageId } from '../resumable-generation.js';
 import { isTemporaryChat } from '../sillybunny-temporary-chat-state.js';
@@ -265,7 +266,7 @@ export async function sendAutomaticMessage({ origin, anchorAvatar, speaker, grou
                 return 'committed';
             }
         }
-        reportConversationGenerationError(origin === 'reminder' ? 'reminder' : origin === 'auto_chat' ? 'character-to-character chat' : 'auto-message', error, { level: 'warning', toast: origin !== 'auto_chat' });
+        reportConversationGenerationError(origin, error, origin === 'auto_chat' ? {} : { title: t`${speaker.name}’s message could not be written`, type: 'warning' });
         return 'failed';
     } finally {
         conversationState.autoWorkerBusy = false;
@@ -602,7 +603,7 @@ export async function triggerGroupAside(character, options = {}) {
             }
         }
     } catch (err) {
-        reportConversationGenerationError('group aside message', err, { toast: false });
+        reportConversationGenerationError('group aside message', err);
     } finally {
         groupAsideBusyKeys.delete(key);
     }
@@ -655,7 +656,7 @@ export async function triggerRoleplayAside(options = {}) {
             return Boolean(postedText);
         }
     } catch (err) {
-        reportConversationGenerationError('roleplay side message', err, { toast: false });
+        reportConversationGenerationError('roleplay side message', err);
     }
     return false;
 }

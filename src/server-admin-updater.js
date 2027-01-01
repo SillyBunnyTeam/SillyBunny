@@ -492,8 +492,7 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
                     await autoStashPopper.popOnce('after the stash failed');
                     return response.status(500).json({
                         error: 'Failed to stash local changes: ' + stashError.message,
-                        stashed: autoStashPopper.wasStashed(),
-                        stashPopWarning: autoStashPopper.getWarning(),
+                        ...autoStashPopper.getOutcome(),
                     });
                 }
             }
@@ -503,8 +502,7 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
                 return response.status(409).json({
                     error: repository.message || 'This branch has diverged from upstream.',
                     repository,
-                    stashed: autoStashPopper.wasStashed(),
-                    stashPopWarning: autoStashPopper.getWarning(),
+                    ...autoStashPopper.getOutcome(),
                 });
             }
 
@@ -513,8 +511,7 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
                 return response.json({
                     updated: false,
                     restarting: false,
-                    stashed: autoStashPopper.wasStashed(),
-                    stashPopWarning: autoStashPopper.getWarning(),
+                    ...autoStashPopper.getOutcome(),
                     message: `Already up to date on ${repository.branch || 'current branch'} tracking ${repository.trackingBranch}.`,
                     repository,
                 });
@@ -532,8 +529,7 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
                     installed: androidAppGate.installed,
                     reason: androidAppGate.reason,
                     repository,
-                    stashed: autoStashPopper.wasStashed(),
-                    stashPopWarning: autoStashPopper.getWarning(),
+                    ...autoStashPopper.getOutcome(),
                 });
             }
 
@@ -550,13 +546,11 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
 
             scheduleGitRestart(response, { reloadSupervisor: true });
 
-            const stashPopWarning = autoStashPopper.getWarning();
             response.status(202).json({
                 updated: true,
                 restarting: true,
-                stashed: autoStashPopper.wasStashed(),
-                stashPopWarning,
-                message: stashPopWarning || `Update applied from ${repository.trackingBranch}. Restarting SillyBunny now.`,
+                ...autoStashPopper.getOutcome(),
+                message: `Update applied from ${repository.trackingBranch}. Restarting SillyBunny now.`,
                 version: nextVersion,
                 repository: nextRepository,
                 install: install ? {
@@ -570,8 +564,7 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
             await autoStashPopper.popOnce('after update failure');
             response.status(500).json({
                 error: error.message || 'Failed to update SillyBunny.',
-                stashed: autoStashPopper.wasStashed(),
-                stashPopWarning: autoStashPopper.getWarning(),
+                ...autoStashPopper.getOutcome(),
             });
         }
     }));
@@ -688,8 +681,7 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
                     installed: androidAppGate.installed,
                     reason: androidAppGate.reason,
                     branch,
-                    stashed: autoStashPopper.wasStashed(),
-                    stashPopWarning: autoStashPopper.getWarning(),
+                    ...autoStashPopper.getOutcome(),
                 });
             }
 
@@ -716,8 +708,7 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
                     return response.status(404).json({
                         error: `Branch "${branch}" was not found.`,
                         branch,
-                        stashed: autoStashPopper.wasStashed(),
-                        stashPopWarning: autoStashPopper.getWarning(),
+                        ...autoStashPopper.getOutcome(),
                     });
                 }
                 await git.checkout([branch, '--']);
@@ -728,14 +719,10 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
 
             scheduleGitRestart(response, { reloadSupervisor: true });
 
-            const stashed = autoStashPopper.wasStashed();
-            const stashPopWarning = autoStashPopper.getWarning();
             response.status(202).json({
                 ok: true,
                 branch,
-                stashed,
-                stashRestored: stashed && autoStashPopper.wasRestored(),
-                stashPopWarning,
+                ...autoStashPopper.getOutcome(),
                 restarting: true,
                 message: `Switched to branch "${branch}". Restarting SillyBunny now.`,
             });
@@ -744,8 +731,7 @@ export function registerServerAdminUpdaterRoutes(router, { scheduleRestart }) {
             console.error('Failed to switch branch.', error);
             response.status(error.status || 500).json({
                 error: error.message || 'Failed to switch branch.',
-                stashed: autoStashPopper.wasStashed(),
-                stashPopWarning: autoStashPopper.getWarning(),
+                ...autoStashPopper.getOutcome(),
             });
         }
     }));

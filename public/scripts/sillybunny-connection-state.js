@@ -1,3 +1,5 @@
+import { StatedError } from './sillybunny-request-errors.js';
+
 /** The attribute of the document element that says where the API connection stands. A stylesheet reads it, so no panel has to listen. */
 export const CONNECTION_ATTRIBUTE = 'data-sb-connection';
 
@@ -220,7 +222,7 @@ export const prepareConnection = reflection.prepare;
  */
 export async function waitForServerKey() {
     if (await prepareConnection() === false) {
-        throw new Error('This server\'s API key could not be selected');
+        throw new StatedError('This server\'s API key could not be selected');
     }
 }
 

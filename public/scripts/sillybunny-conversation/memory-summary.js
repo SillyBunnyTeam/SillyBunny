@@ -66,7 +66,7 @@ export async function updateConversationMemorySummary(avatar = getCurrentCharAva
     const messages = Array.isArray(chat?.messages) ? chat.messages.filter(message => hasConversationMessageContent(message) && message.role !== 'system' && !isPendingServerReply(message)) : [];
     if (!messages.length || (!force && messages.length < MEMORY_SUMMARY_MIN_MESSAGES)) {
         if (notify) {
-            toastr.info(`Memory appears after at least ${MEMORY_SUMMARY_MIN_MESSAGES} messages, or when there is enough chat to summarize`);
+            toastr.info(t`There are no messages to summarize yet`);
         }
         return false;
     }
@@ -126,7 +126,7 @@ export async function updateConversationMemorySummary(avatar = getCurrentCharAva
     } catch (error) {
         console.warn('Conversation Mode: memory summary update failed', error);
         if (notify) {
-            toastr.warning('Conversation memory refresh failed. Check console for details.');
+            toastr.warning(t`Check the connection, then refresh the memory again`, t`Conversation memory could not be refreshed`);
         } else {
             noteAutomaticSummary(memoryKey, name, false, { conversation: conversationRecord?.id });
         }

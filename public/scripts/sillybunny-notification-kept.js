@@ -73,6 +73,13 @@ const ACTIONS = {
             return { run: () => openWorldInfoEditor(name) };
         },
     },
+    'allow-media': {
+        values: { entity: isText },
+        create: async ({ entity }) => {
+            const { allowBlockedMedia } = await import('./sillybunny-blocked-media.js');
+            return { run: () => allowBlockedMedia(entity) };
+        },
+    },
     'open-companion-panel': {
         values: { target: isRoleplayChat },
         create: async (values) => {

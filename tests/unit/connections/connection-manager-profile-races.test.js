@@ -359,7 +359,7 @@ describe('connection-manager/index.js: profile races, fallback signal, and escap
             expect(order).toContain('note:secret-id');
             expect(order.slice(keys)).toEqual(['keys', 'api:openai', 'endpoint']);
             expect(mocks.openai.connectChatCompletion).toHaveBeenCalledTimes(1);
-            expect(mocks.toastr.error).toHaveBeenCalledWith('Could not apply profile setting model.', 'Could not load connection profile');
+            expect(mocks.toastr.error).toHaveBeenCalledWith('Could not apply profile setting model.', 'Could not load connection profile', { escapeHtml: true });
         });
 
         test('an overtaken apply whose key stays changed leaves the connection off and says so', async () => {

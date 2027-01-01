@@ -7,7 +7,7 @@ const MAX_NESTING_DEPTH = 3;
  * @param {string} text
  * @returns {boolean} True for a body that is a web page, such as the error page of a proxy.
  */
-function isMarkup(text) {
+export function isMarkup(text) {
     return /^\s*<(!doctype|html|head|body|\?xml)/i.test(text);
 }
 

@@ -102,6 +102,7 @@ export function createAdapter(id) {
     return {
         id,
         title: kind.title,
+        failure: () => (kind.template ? t`Your templates could not be listed` : t`Your presets could not be listed`),
         icon: 'fa-solid fa-sliders',
         emptyTitle: () => (kind.template ? t`No Templates` : t`No Presets`),
         async list() {

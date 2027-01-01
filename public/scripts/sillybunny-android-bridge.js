@@ -13,6 +13,8 @@
  * drive a CloseWatcher or a history sentinel.
  */
 
+import { t } from './i18n.js';
+import { describeFailure } from './sillybunny-request-errors.js';
 import { setHostKeyboardInset } from './viewport-coordinator.js';
 import { isCoarseTouchDevice, isTextEntryElement } from './sillybunny-editor/touch-focus.js';
 import { TOAST_LEAVING_CLASS } from './sillybunny-toast-motion.js';
@@ -733,7 +735,7 @@ export async function handleIncomingAndroidShare(payload, {
         }
         if (typeof win?.navigator?.clipboard?.writeText === 'function') {
             await win.navigator.clipboard.writeText(text);
-            win?.toastr?.info?.('Copied shared text to clipboard.');
+            win?.toastr?.info?.('Copied shared text to clipboard');
             triggerHaptic('confirm');
             return true;
         }
@@ -741,6 +743,14 @@ export async function handleIncomingAndroidShare(payload, {
     }
 
     return false;
+}
+
+/** @param {any} payload @param {Document|null} doc @returns {string} The title of the message when a share cannot be taken over. */
+function describeShareFailure(payload, doc) {
+    if (payload?.kind === 'file') {
+        return t`“${payload.fileName}” could not be imported`;
+    }
+    return doc?.getElementById?.('send_textarea') ? t`The shared text could not be inserted` : t`The shared text could not be copied`;
 }
 
 /**
@@ -1068,7 +1078,10 @@ export function initAndroidHostBridge({
                     return;
                 }
                 Promise.resolve(shareConsumer(payload)).catch(error => {
-                    win?.toastr?.error?.(error?.message || 'Could not process shared content.');
+                    // The import has told the user already.
+                    if (error?.name === 'CharacterImportPreconditionError') return;
+                    console.error('[SillyBunny] A share of the Android app failed:', error);
+                    win?.toastr?.error?.(describeFailure(error), describeShareFailure(payload, doc), { escapeHtml: true });
                 });
             }));
         }

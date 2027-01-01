@@ -3,6 +3,7 @@ import { Popup, POPUP_TYPE } from '../../popup.js';
 import { escapeHtml } from '../../utils.js';
 import { chat } from '../../../script.js';
 import { t } from '../../i18n.js';
+import { reportFailure } from '../../sillybunny-request-errors.js';
 import {
     getPreGenerationInterceptHistoryForMessage,
     getPromptTransformHistoryForMessage,
@@ -298,7 +299,7 @@ export async function openPromptTransformHistoryPopup(messageIndex) {
     let historyActionPending = false;
     const actionButtons = html.find('.ica-undo-btn, .ica-redo-btn');
 
-    const runHistoryAction = async (button, action, successText, failureText) => {
+    const runHistoryAction = async (button, action, successText, failureText, failureTitle) => {
         if (historyActionPending) {
             return;
         }
@@ -312,8 +313,7 @@ export async function openPromptTransformHistoryPopup(messageIndex) {
                 toastr.warning(failureText);
             }
         } catch (error) {
-            console.error('[InChatAgents] Could not update prompt transform history:', error);
-            toastr.error(String(error?.message || error));
+            reportFailure(failureTitle, error);
         } finally {
             historyActionPending = false;
             actionButtons.prop('disabled', false);
@@ -321,11 +321,11 @@ export async function openPromptTransformHistoryPopup(messageIndex) {
     };
 
     html.find('.ica-undo-btn').on('click', function () {
-        return runHistoryAction(this, undoPromptTransform, 'Transform undone', 'Could not undo transform');
+        return runHistoryAction(this, undoPromptTransform, 'Transform undone', 'Could not undo transform', t`The agent’s changes could not be undone`);
     });
 
     html.find('.ica-redo-btn').on('click', function () {
-        return runHistoryAction(this, redoPromptTransform, 'Transform redone', 'Could not redo transform');
+        return runHistoryAction(this, redoPromptTransform, 'Transform redone', 'Could not redo transform', t`The agent’s changes could not be redone`);
     });
 
     await new Popup(html, POPUP_TYPE.TEXT, '', {

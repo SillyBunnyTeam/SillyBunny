@@ -8,6 +8,7 @@ import { Popup, fixToastrForDialogs } from './popup.js';
 import { confirmDestructiveAction, confirmVerb } from './sillybunny-delete-confirm.js';
 import { getTokenCountAsync, getTokenizerModel } from './tokenizers.js';
 import { t, translate } from './i18n.js';
+import { reportFailure } from './sillybunny-request-errors.js';
 import { createSegmentedControl } from './sillybunny-segmented-control.js';
 import { createListEditor, loadListEditorStyles } from './sillybunny-editor/list-shell.js';
 import { mountEditorChrome, createDirtyMark, createTokenReadout, createSummaryRow, setSummaryText, nameByValue, attachToLabelRow, showDraftRecoveryToast, dismissDraftRecoveryToast } from './sillybunny-editor/chrome.js';
@@ -355,7 +356,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         restoreSnapshot,
         drafts,
         onStateChange: () => renderState(),
-        offerDraft: (stored, actions) => showDraftRecoveryToast(stored, actions, draftOwner()),
+        offerDraft: (stored, actions) => showDraftRecoveryToast(draft?.name || t`New Prompt`, stored, actions, draftOwner()),
     });
 
     // Assigned below; renderList returns early until synchronize() has produced state.
@@ -441,24 +442,38 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         return content ? getCachedContentCount(content) ?? '-' : '-';
     }
 
-    function run(action) {
+    /**
+     * @param {string} title What the user reads when it fails.
+     * @returns {any} What the action returns, and false when it failed.
+     */
+    function run(title, action) {
         try {
             const result = action();
-            if (result?.catch) result.catch(error => toastr.error(error.message));
+            if (result?.catch) result.catch(error => reportFailure(title, error));
             return result;
         } catch (error) {
-            toastr.error(error.message);
+            reportFailure(title, error);
             return false;
         }
     }
+
+    const failures = {
+        open: t`The prompt could not be opened`,
+        preview: t`The prompt preview could not be shown`,
+        send: t`Your prompt could not be sent to Agents`,
+        list: t`The prompt list could not be updated`,
+        order: t`The prompt order could not be changed`,
+        delete: t`Your prompt could not be deleted`,
+        restore: t`The default prompt could not be restored`,
+    };
 
     function menu(trigger, title, sections, how = {}) {
         openActionMenu({ trigger, title, sections: sections.filter(items => items.length).map(items => ({ items: items.filter(Boolean) })), ...how });
         markPromptMenus();
     }
 
-    function menuItem(label, glyph, action, danger = false) {
-        return { label, icon: `fa-solid fa-${glyph}`, onSelect: () => run(action), danger };
+    function menuItem(label, glyph, failure, action, danger = false) {
+        return { label, icon: `fa-solid fa-${glyph}`, onSelect: () => run(failure, action), danger };
     }
 
     function toast(message, undo) {
@@ -467,7 +482,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         if (undo) {
             // A press on the button of a toast takes the toast away.
             body.append(button(t`Undo`, null, () => {
-                run(undo);
+                run(failures.list, undo);
                 synchronize();
             }));
         }
@@ -501,7 +516,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         if (previous < 0) return false;
         ids.splice(previous, 1);
         ids.splice(Math.max(0, Math.min(ids.length, position)), 0, id);
-        const saved = run(() => model.reorder(ids, state.scope)) !== false;
+        const saved = run(failures.order, () => model.reorder(ids, state.scope)) !== false;
         state = model.snapshot();
         renderList();
         return saved;
@@ -527,7 +542,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         const name = promptFor(id)?.name;
         const row = rowFor(id);
         if (row) await new Promise(resolve => play(row, [{ opacity: 1 }, { opacity: 0, transform: 'translateX(12px)' }], { duration: MOTION_FAST, onEnd: resolve }));
-        const removed = run(() => model.remove(id, expectedScope));
+        const removed = run(failures.list, () => model.remove(id, expectedScope));
         if (!removed) return;
         if (draft?.identifier === id) closeNow();
         synchronize();
@@ -540,7 +555,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         if (!await Popup.show.confirm(t`Are you sure you want to delete this prompt?`, null, {
             ...confirmVerb(t`Delete`, { destructive: true }),
         })) return;
-        const result = run(() => model.delete(id, expectedScope));
+        const result = run(failures.delete, () => model.delete(id, expectedScope));
         if (result === false) return;
         if (draft?.identifier === id) closeNow();
         synchronize();
@@ -564,7 +579,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
             if (finished) return;
             finished = true;
             input.replaceWith(name);
-            if (save) run(() => model.rename(livePrompt.identifier, input.value, expectedScope));
+            if (save) run(t`Your prompt could not be renamed`, () => model.rename(livePrompt.identifier, input.value, expectedScope));
             if (draft?.identifier === livePrompt.identifier && save) {
                 draft.name = input.value;
                 session.rebase();
@@ -589,10 +604,10 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         const row = trigger.closest('.sb-prompt-row');
         menu(trigger, livePrompt.name, [
             [row && selection.menuItem(row)],
-            [permission.edit && menuItem(t`Edit`, 'pen', () => openPrompt(promptFor(id) ?? livePrompt)), permission.rename && menuItem(t`Rename`, 'i-cursor', () => rename(promptFor(id) ?? livePrompt)), menuItem(t`Preview`, 'eye', () => openPrompt(promptFor(id) ?? livePrompt, 'preview'))],
+            [permission.edit && menuItem(t`Edit`, 'pen', failures.open, () => openPrompt(promptFor(id) ?? livePrompt)), permission.rename && menuItem(t`Rename`, 'i-cursor', t`Your prompt could not be renamed`, () => rename(promptFor(id) ?? livePrompt)), menuItem(t`Preview`, 'eye', failures.preview, () => openPrompt(promptFor(id) ?? livePrompt, 'preview'))],
             available ? [] : moveItems(id),
-            [!livePrompt.marker && menuItem(t`Send to Agents`, 'robot', () => model.sendToAgents(id))],
-            [!available && permission.remove && menuItem(t`Remove From List`, 'minus', () => remove(id), true), permission.delete && menuItem(t`Delete`, 'trash', () => deletePrompt(id), true)],
+            [!livePrompt.marker && menuItem(t`Send to Agents`, 'robot', failures.send, () => model.sendToAgents(id))],
+            [!available && permission.remove && menuItem(t`Remove From List`, 'minus', failures.list, () => remove(id), true), permission.delete && menuItem(t`Delete`, 'trash', failures.delete, () => deletePrompt(id), true)],
         ], how);
     }
 
@@ -630,7 +645,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         let control = null;
         if (orderEntry) {
             control = switchControl(t`Enable ${prompt.name}`, orderEntry.enabled, () => {
-                run(() => model.toggle(id, state.scope));
+                run(failures.list, () => model.toggle(id, state.scope));
                 synchronize();
             }, !model.permissions(prompt).toggle);
             const target = element('label', 'sb-prompt-switch-target');
@@ -639,14 +654,14 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
             suffix.push(target);
         }
         if (available) suffix.push(rowButton(t`Add ${prompt.name}`, 'plus', () => {
-            run(() => model.insert(id, state.scope));
+            run(failures.list, () => model.insert(id, state.scope));
             synchronize();
         }));
         if (!prompt.runtime) {
             const more = rowButton(t`Actions for ${nameText}`, 'ellipsis-vertical', trigger => textCompletion
-                ? menu(trigger, nameText, [[menuItem(t`Edit`, 'pen', () => openTextCompletion(prompt)), menuItem(t`Preview`, 'eye', () => openTextCompletion(prompt, 'preview'))]])
+                ? menu(trigger, nameText, [[menuItem(t`Edit`, 'pen', failures.open, () => openTextCompletion(prompt)), menuItem(t`Preview`, 'eye', failures.preview, () => openTextCompletion(prompt, 'preview'))]])
                 : utility
-                    ? menu(trigger, nameText, [[menuItem(t`Edit`, 'pen', () => openUtility(prompt)), model.canRestoreUtility(id) && menuItem(t`Restore Default`, 'rotate-left', () => restoreUtility(id))]])
+                    ? menu(trigger, nameText, [[menuItem(t`Edit`, 'pen', failures.open, () => openUtility(prompt)), model.canRestoreUtility(id) && menuItem(t`Restore Default`, 'rotate-left', failures.restore, () => restoreUtility(id))]])
                     : promptMenu(trigger, promptFor(id) ?? prompt, available), 'sb-prompt-row-menu');
             more.setAttribute('aria-haspopup', 'menu');
             more.setAttribute('aria-expanded', 'false');
@@ -885,7 +900,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
             start: () => dragScope = state.scope,
             update: (_event, ui) => {
                 const ids = [...box.children].filter(row => row.classList.contains('sb-prompt-row--ordered')).map(row => row.dataset.promptId);
-                run(() => model.reorder(ids, dragScope));
+                run(failures.order, () => model.reorder(ids, dragScope));
                 state = model.snapshot();
                 movedByKeyboardOrDrag(ui.item[0].dataset.promptId);
             },
@@ -998,11 +1013,11 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
     function openAddMenu(trigger) {
         const count = state.prompts.filter(prompt => !isOrdered(prompt.identifier)).length;
         menu(trigger, t`Add Prompt`, [[
-            menuItem(t`New Prompt`, 'plus', async () => {
+            menuItem(t`New Prompt`, 'plus', failures.open, async () => {
                 if (!(await allowLeave())) return;
                 await openDraft(model.newDraft(), 'prompt', 'edit', true);
             }),
-            { ...menuItem(t`Add From Available (${count})`, 'folder-open', () => {
+            { ...menuItem(t`Add From Available (${count})`, 'folder-open', failures.list, () => {
                 searchControl.setQuery('');
                 const section = listBody.querySelector('.sb-prompt-available');
                 const top = listBody.scrollTop + section.getBoundingClientRect().top - listBody.getBoundingClientRect().top;
@@ -1014,10 +1029,10 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
 
     function openListMenu(trigger) {
         menu(trigger, t`Prompt List`, [
-            presetsInMenu() ? [{ ...menuItem(t`Presets`, 'sliders', openPresets), data: { sbEditorPresets: '' } }] : [],
+            presetsInMenu() ? [{ ...menuItem(t`Presets`, 'sliders', t`Presets could not be opened`, openPresets), data: { sbEditorPresets: '' } }] : [],
             foldedHeaderItems(sortButton, trigger, openSortMenu),
-            [menuItem(t`Import Prompt List`, 'file-import', async () => { if (await allowLeave()) model.importList(); }), menuItem(t`Export Prompt List`, 'file-export', () => model.exportList()), state.strategy === 'character' && state.character && menuItem(t`Export Character Prompts`, 'file-export', () => model.exportCharacter())],
-            [menuItem(t`Select`, 'list-check', () => selection.enter(null, trigger)), menuItem(t`Reset Order`, 'rotate-left', async () => { if (await allowLeave()) model.resetOrder(); })],
+            [menuItem(t`Import Prompt List`, 'file-import', t`The prompt import could not start`, async () => { if (await allowLeave()) model.importList(); }), menuItem(t`Export Prompt List`, 'file-export', t`Your prompts could not be exported`, () => model.exportList()), state.strategy === 'character' && state.character && menuItem(t`Export Character Prompts`, 'file-export', t`Your prompts could not be exported`, () => model.exportCharacter())],
+            [menuItem(t`Select`, 'list-check', failures.list, () => selection.enter(null, trigger)), menuItem(t`Reset Order`, 'rotate-left', failures.order, async () => { if (await allowLeave()) model.resetOrder(); })],
         ]);
     }
 
@@ -1080,17 +1095,17 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         try {
             if (action === 'on' || action === 'off') {
                 for (const { id, prompt, entry } of targets) {
-                    if (entry && model.permissions(prompt).toggle && Boolean(entry.enabled) !== (action === 'on')) run(() => model.toggle(id, expectedScope));
+                    if (entry && model.permissions(prompt).toggle && Boolean(entry.enabled) !== (action === 'on')) run(failures.list, () => model.toggle(id, expectedScope));
                 }
             } else if (action === 'remove') {
                 const removed = targets.filter(({ prompt, entry }) => entry && model.permissions(prompt).remove)
-                    .map(({ id }) => run(() => model.remove(id, expectedScope))).filter(Boolean);
+                    .map(({ id }) => run(failures.list, () => model.remove(id, expectedScope))).filter(Boolean);
                 if (removed.length) toast(removed.length === 1 ? t`Removed ${promptFor(removed[0].entry.identifier)?.name ?? ''}` : t`Removed ${removed.length} prompts`, () => [...removed].reverse().forEach(record => model.undoRemove(record)));
             } else if (action === 'delete') {
                 const deletable = targets.filter(({ prompt }) => model.permissions(prompt).delete);
                 const text = deletable.length === 1 ? t`Delete this prompt? This cannot be undone.` : t`Delete ${deletable.length} prompts? This cannot be undone.`;
                 if (!deletable.length || !await confirmDestructiveAction({ text, confirmLabel: t`Delete` })) return;
-                for (const { id } of deletable) run(() => model.delete(id, expectedScope));
+                for (const { id } of deletable) run(failures.delete, () => model.delete(id, expectedScope));
             }
         } finally {
             bulkBusy = false;
@@ -1143,11 +1158,11 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
 
     function save() {
         if (!draft || !dirty()) return true;
-        if (kind === 'prompt' && run(() => model.save(draft, draftScope)) === false) return false;
+        if (kind === 'prompt' && run(t`Your prompt could not be saved`, () => model.save(draft, draftScope)) === false) return false;
         if (kind === 'utility') {
-            if (run(() => model.saveUtility(draft, draftScope)) === false) return false;
+            if (run(t`Your prompt could not be saved`, () => model.saveUtility(draft, draftScope)) === false) return false;
         }
-        if (kind === 'text-completion' && run(() => model.saveTextCompletion(draft, draftScope)) === false) return false;
+        if (kind === 'text-completion' && run(t`Your template could not be saved`, () => model.saveTextCompletion(draft, draftScope)) === false) return false;
         unsaved = false;
         session.markSaved({ entityId: entityKey() });
         synchronize();
@@ -1188,7 +1203,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
 
     async function restoreUtility(identifier) {
         if (!(await allowLeave())) return;
-        if (run(() => model.restoreUtility(identifier, state.scope)) === false) return;
+        if (run(failures.restore, () => model.restoreUtility(identifier, state.scope)) === false) return;
         synchronize();
     }
 
@@ -1515,16 +1530,16 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         const persisted = kind === 'prompt' && (Boolean(promptFor(draft.identifier)) || draft.runtime);
         return [
             [
-                persisted && menuItem(t`Inspect`, 'list-check', () => setMode('inspect')),
-                persisted && !draft.marker && menuItem(t`Send to Agents`, 'robot', () => model.sendToAgents(draft.identifier)),
+                persisted && menuItem(t`Inspect`, 'list-check', failures.open, () => setMode('inspect')),
+                persisted && !draft.marker && menuItem(t`Send to Agents`, 'robot', failures.send, () => model.sendToAgents(draft.identifier)),
             ],
             [
-                kind === 'utility' && model.canRestoreUtility(draft.identifier) && menuItem(t`Restore Default`, 'rotate-left', () => restoreUtility(draft.identifier)),
-                permission.reset && menuItem(t`Reset to Default`, 'rotate-left', () => { draft = model.resetDraft(draft); renderEditor(); markDirty(); }),
+                kind === 'utility' && model.canRestoreUtility(draft.identifier) && menuItem(t`Restore Default`, 'rotate-left', failures.restore, () => restoreUtility(draft.identifier)),
+                permission.reset && menuItem(t`Reset to Default`, 'rotate-left', failures.restore, () => { draft = model.resetDraft(draft); renderEditor(); markDirty(); }),
             ],
             [
-                permission.remove && state.order.some(entry => entry.identifier === draft.identifier) && menuItem(t`Remove From List`, 'minus', () => remove(draft.identifier)),
-                persisted && permission.delete && menuItem(t`Delete`, 'trash', () => deletePrompt(draft.identifier), true),
+                permission.remove && state.order.some(entry => entry.identifier === draft.identifier) && menuItem(t`Remove From List`, 'minus', failures.list, () => remove(draft.identifier)),
+                persisted && permission.delete && menuItem(t`Delete`, 'trash', failures.delete, () => deletePrompt(draft.identifier), true),
             ],
         ].map(items => ({ items: items.filter(Boolean) })).filter(section => section.items.length);
     }
@@ -1622,7 +1637,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
             if (!messages.length) block.textContent = t`(Empty prompt)`;
             content.append(block);
         } else if (mode === 'preview' && kind !== 'text-completion') {
-            const block = element('pre', 'sb-prompt-preview', kind === 'prompt' ? run(() => model.preview(draft)) || t`(Empty prompt)` : draft.content);
+            const block = element('pre', 'sb-prompt-preview', kind === 'prompt' ? run(failures.preview, () => model.preview(draft)) || t`(Empty prompt)` : draft.content);
             block.tabIndex = 0;
             content.append(contentField(null, block));
         } else if (kind === 'text-completion') {
@@ -1633,7 +1648,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
                 let fieldNode;
                 if (mode === 'preview') {
                     // The same preview a prompt has, so a macro shows its value here as it does there.
-                    const block = element('pre', 'sb-prompt-preview', run(() => model.preview({ content: String(value ?? '') })) || '—');
+                    const block = element('pre', 'sb-prompt-preview', run(failures.preview, () => model.preview({ content: String(value ?? '') })) || '—');
                     block.tabIndex = 0;
                     fieldNode = contentField(null, block, label);
                 } else {
@@ -1660,7 +1675,7 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         } else {
             const textarea = element('textarea', 'sb-prompt-textarea');
             textarea.id = 'sb-prompt-form_prompt';
-            textarea.value = draft.marker ? run(() => model.preview(draft)) || '' : draft.content ?? '';
+            textarea.value = draft.marker ? run(failures.preview, () => model.preview(draft)) || '' : draft.content ?? '';
             textarea.readOnly = Boolean(draft.marker);
             if (draft.marker) textarea.placeholder = state.sources[draft.identifier] ?? t`Generation time`;
             textarea.setAttribute('aria-label', t`Prompt Content`);
@@ -1872,5 +1887,5 @@ export function initializePromptEditor(column, { openPresets = null } = {}) {
         window.SillyBunnyAssets.loadStylesheetAsync('css/sillybunny-prompt-editor.css?v=3eefefab7a', { id: 'deferred-prompt-editor-css' }),
     ])
         .then(() => { stylesReady = true; synchronize(); })
-        .catch(error => toastr.error(error.message));
+        .catch(error => reportFailure(t`The prompt editor could not be loaded`, error));
 }

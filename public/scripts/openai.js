@@ -2256,7 +2256,7 @@ function checkModerationError(data, { quiet = false } = {}) {
     if (moderationError && !quiet) {
         const moderationReason = `Reasons: ${data?.error?.metadata?.reasons?.join(', ') ?? '(N/A)'}`;
         const flaggedText = data?.error?.metadata?.flagged_input ?? '(N/A)';
-        toastr.info(flaggedText, moderationReason, { timeOut: 10000 });
+        toastr.warning(flaggedText, moderationReason, { timeOut: 10000 }); // SillyBunny: it explains the error that follows, so the notification centre keeps it.
     }
 }
 
@@ -4278,7 +4278,7 @@ async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null, ca
             const message = getChatCompletionErrorMessage(data, response);
             // SillyBunny: the toast shows the provider's message and a hint.
             showChatCompletionError(data, response, t`API returned an error`);
-            throw new Error(message);
+            throw createFailedResponseError({ status: getFailureStatus(response), body: message }); // SillyBunny: says that the words are the provider's.
         }
 
         if (type !== 'quiet') {

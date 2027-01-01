@@ -58,6 +58,7 @@ import { renderTemplateAsync } from './templates.js';
 import { t } from './i18n.js';
 // SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
 import { importOrReport } from './deferred-module.js';
+import { withdrawNotice } from './sillybunny-request-errors.js';
 import { humanizedDateTime } from './RossAscends-mods.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { MEDIA_DISPLAY, MEDIA_SOURCE, MEDIA_TYPE, SCROLL_BEHAVIOR, SWIPE_DIRECTION } from './constants.js';
@@ -1004,6 +1005,17 @@ function getStyleContentsFromMarkdown(text) {
         .join('\n\n');
 }
 
+/** SillyBunny: allows the media of other websites in the chats of a character or a group. @param {string} entityId */
+export function allowExternalMedia(entityId) {
+    power_user.external_media_allowed_overrides = [...new Set([...power_user.external_media_allowed_overrides, entityId])];
+    power_user.external_media_forbidden_overrides = power_user.external_media_forbidden_overrides.filter((v) => v !== entityId);
+    saveSettingsDebounced();
+    withdrawNotice(`blocked-media:${entityId}`);
+    if (getCurrentEntityId() === entityId) {
+        reloadCurrentChat();
+    }
+}
+
 async function openExternalMediaOverridesDialog() {
     const entityId = getCurrentEntityId();
 
@@ -1943,7 +1955,7 @@ async function runScraper(scraperId, target, callback) {
 
         if (files.length === 0) {
             console.warn('Scraping returned no files');
-            toastr.info(t`No files were scraped.`, t`Data Bank`);
+            toastr.warning(t`No files were scraped.`, t`Data Bank`); // SillyBunny: a download that brought nothing stays in the notification centre.
             return;
         }
 
@@ -2361,17 +2373,8 @@ export function addDOMPurifyHooks() {
             const warningShownKey = `mediaWarningShown:${entityId}`;
 
             if (accountStorage.getItem(warningShownKey) === null) {
-                const warningToast = toastr.warning(
-                    t`Use the 'Ext. Media' button to allow it. Click on this message to dismiss.`,
-                    t`External media has been blocked`,
-                    {
-                        // SillyBunny: without upstream's timeOut of 0, because the notification centre keeps the message.
-                        preventDuplicates: true,
-                        onclick: () => toastr.clear(warningToast),
-                        kept: { action: { name: 'dismiss', values: {} } }, // SillyBunny: the click works after a load of the page too.
-                    },
-                );
-
+                // SillyBunny: the message names the chat, and has a button that allows the media.
+                void importOrReport(import('./sillybunny-blocked-media.js'), 'the message about blocked media').then(loaded => loaded?.showBlockedMedia(entityId));
                 accountStorage.setItem(warningShownKey, 'true');
             }
         }
@@ -2641,10 +2644,7 @@ export function initChatUtilities() {
     $(document).on('input', '#forbid_media_override_allowed', function () {
         const entityId = getCurrentEntityId();
         if (!entityId) return;
-        power_user.external_media_allowed_overrides.push(entityId);
-        power_user.external_media_forbidden_overrides = power_user.external_media_forbidden_overrides.filter((v) => v !== entityId);
-        saveSettingsDebounced();
-        reloadCurrentChat();
+        allowExternalMedia(entityId); // SillyBunny: the message about blocked media does this too.
     });
     $(document).on('input', '#forbid_media_override_forbidden', function () {
         const entityId = getCurrentEntityId();

@@ -6609,7 +6609,7 @@
       "controls": [
         {"identity":"#sb-branch-select","identityKind":"id","kind":"select","name":"Branch","group":"App Status","where":"visible","driver":"select-row","exception":{"reason":"choosing a branch asks to switch the git checkout of the running server, and the confirmation stays open over the page","lands":"a request to the server admin API (/api/server-admin/switch-branch), not the settings"}},
         {"identity":"field:app-status:link","kind":"link","where":"hidden"},
-        {"identity":"#sb-update-check","identityKind":"id","kind":"switch","name":"Check for updates","group":"Updates & Restart","where":"visible","keys":["accountStorage.sillybunny_update_check_off"],"selfSaves":true},
+        {"identity":"#sb-update-check","identityKind":"id","kind":"switch","name":"Check for updates daily","group":"Updates & Restart","where":"visible","keys":["accountStorage.sillybunny_update_check_off"],"selfSaves":true},
         {"identity":"#auto_stash_before_pull","identityKind":"id","kind":"switch","name":"Auto-Stash Local Changes Before Pulling","group":"Updates & Restart","where":"visible","requests":["POST /api/server-admin/config/get","POST /api/server-admin/config/save"]},
         {"identity":"data:data-sb-editor-field=check-for-updates","identityKind":"data","kind":"button","name":"Check for Updates","group":"Updates & Restart","where":"visible"},
         {"identity":"data:data-sb-editor-field=update-restart","identityKind":"data","kind":"button","name":"Update & Restart","group":"Updates & Restart","where":"visible"},

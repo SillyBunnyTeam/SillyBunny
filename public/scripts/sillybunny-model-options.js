@@ -48,12 +48,12 @@ export function reportReplacedModel({ source, previous, builtIn, current }) {
     });
 }
 
-const presetNoticeOf = name => `chat-completion-preset:${name}`;
+const presetNoticeOf = (kind, name) => `preset-save:${kind}:${name}`;
 
-/** A Chat Completion preset that was not saved is named, because the user can read the message after another one was chosen. @param {string} name */
-export function reportUnsavedPreset(name) {
-    raiseNotice(presetNoticeOf(name), { type: 'error', title: t`Your preset could not be saved`, text: t`Check the server connection, then save “${name}” again`, from: { page: 'presets' } });
+/** A preset or template that was not saved is named, because the user can read the message after another one was chosen. @param {string} name @param {string} [kind] */
+export function reportUnsavedPreset(name, kind = 'openai') {
+    raiseNotice(presetNoticeOf(kind, name), { type: 'error', title: t`Your preset could not be saved`, text: t`Check the server connection, then save “${name}” again`, from: { page: 'presets' } });
 }
 
-/** @param {string} name */
-export const reportSavedPreset = name => withdrawNotice(presetNoticeOf(name));
+/** @param {string} name @param {string} [kind] */
+export const reportSavedPreset = (name, kind = 'openai') => withdrawNotice(presetNoticeOf(kind, name));

@@ -564,11 +564,11 @@ test.describe('the button row', () => {
         const result = await page.evaluate(async () => {
             const { showDraftRecoveryToast } = await import('/scripts/sillybunny-editor/chrome.js');
             const calls = [];
-            showDraftRecoveryToast({ ts: Date.now() - 5 * 60 * 1000 }, { restore: () => calls.push('restore'), discard: () => calls.push('discard') });
+            showDraftRecoveryToast('Nova', { ts: Date.now() - 5 * 60 * 1000 }, { restore: () => calls.push('restore'), discard: () => calls.push('discard') });
             window.__draftCalls = calls;
         });
         expect(result).toBeUndefined();
-        const card = notificationBoxes(page).filter({ hasText: 'Unsaved changes' });
+        const card = notificationBoxes(page).filter({ hasText: 'You have unsaved changes to “Nova”' });
         await settled(page);
         const gap = await card.evaluate((node) => {
             const wrapper = node.querySelector('.sb-draft-toast__actions');
@@ -726,7 +726,7 @@ test.describe('text that flows around Dismiss', () => {
 
     test('keeps a short line on one row at 390px: the draft recovery text is no longer wrapped early', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.evaluate(htmlOptions => window.toastr.info('<div>Unsaved changes were made 5 minutes ago</div>', 'Draft', htmlOptions), HTML);
+        await page.evaluate(htmlOptions => window.toastr.info('<div>Changes were made 5 minutes ago</div>', 'Draft', htmlOptions), HTML);
         await settled(page);
         const flow = await flowOf(notificationBoxes(page).filter({ hasText: 'Draft' }));
         expect(flow.body, 'one line').toHaveLength(1);

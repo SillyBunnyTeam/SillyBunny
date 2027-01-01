@@ -1,9 +1,10 @@
 import { createPrefGroup, createRow } from '../../../sillybunny-editor/rows.js';
 import { createStatusPage } from '../../../sillybunny-editor/status-page.js';
 import { t } from '../../../i18n.js';
+import { reportFailure } from '../../../sillybunny-request-errors.js';
 import { createAgentPage, pageElement } from './settings-page.js';
 import { createCompanionsPageController } from './companions-page-controller.js';
-import { companionSummary } from './agent-labels.js';
+import { agentFailure, companionSummary, pageFailure } from './agent-labels.js';
 
 export function mountCompanionsPage({ host, services, onClose, preparePopup }) {
     const page = createAgentPage({ host, title: t`Companions Overview`, onClose });
@@ -12,8 +13,9 @@ export function mountCompanionsPage({ host, services, onClose, preparePopup }) {
     const groups = new Map();
     let status;
     let controller;
-    const runAction = callback => Promise.resolve().then(callback).catch(error => toastr.error(error.message));
-    const action = (label, icon, callback) => {
+    const runAction = (title, callback) => Promise.resolve().then(callback).catch(error => reportFailure(title, error));
+    /** @param {string} failure What the user reads when it fails. */
+    const action = (label, icon, failure, callback) => {
         const button = pageElement('button', 'menu_button menu_button_icon ica-agents-page-action');
         button.type = 'button';
         button.title = label;
@@ -23,12 +25,12 @@ export function mountCompanionsPage({ host, services, onClose, preparePopup }) {
         button.append(glyph);
         button.addEventListener('click', () => {
             preparePopup?.(button);
-            runAction(callback);
+            runAction(failure, callback);
         });
         return button;
     };
-    const run = action(t`Run All on Last Message`, 'fa-solid fa-play', () => controller.runAll());
-    const panel = action(t`Open Companion Panel`, 'fa-solid fa-table-columns', () => controller.openPanel());
+    const run = action(t`Run All on Last Message`, 'fa-solid fa-play', t`The companions could not finish their notes`, () => controller.runAll());
+    const panel = action(t`Open Companion Panel`, 'fa-solid fa-table-columns', pageFailure(t`Companion Panel`), () => controller.openPanel());
     page.header.append(run, panel);
     const notice = pageElement('p', 'ica-agents-page-notice', t`Agents are off, so companions do not run`);
     page.body.append(notice);
@@ -65,11 +67,11 @@ export function mountCompanionsPage({ host, services, onClose, preparePopup }) {
                 let entry = cache.get(key);
                 if (!entry) {
                     const tokens = pageElement('span', 'ica-agents-page-tokens');
-                    const jump = action(t`Jump`, 'fa-solid fa-arrow-up-right-from-square', () => controller.jump(entry.value.messageIndex));
+                    const jump = action(t`Jump`, 'fa-solid fa-arrow-up-right-from-square', t`The message could not be shown`, () => controller.jump(entry.value.messageIndex));
                     const row = createRow({
                         label: '', field: key, subtitle: ' ', activatable: section.id === 'companions',
                         suffix: section.id === 'companions' ? tokens : jump,
-                        onActivate: () => runAction(() => controller.edit(entry.value.id)),
+                        onActivate: () => runAction(agentFailure('open', entry.value.name), () => controller.edit(entry.value.id)),
                     });
                     row.row.dataset.companionKey = key;
                     entry = { row, tokens, value };

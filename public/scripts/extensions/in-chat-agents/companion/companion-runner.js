@@ -2074,7 +2074,7 @@ async function applyAgentPostPassesToCompanionResult(transformerAgentId, message
     }
 
     if (!passResult.changed) {
-        toastr.info(`"${transformer.name}" made no changes to the companion note`, 'In-Chat Agents');
+        toastr.info(`“${transformer.name}” made no changes to the companion note`, 'In-Chat Agents');
         return passResult;
     }
 

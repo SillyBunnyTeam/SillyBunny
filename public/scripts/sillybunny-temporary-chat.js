@@ -54,7 +54,7 @@ let agreedToDiscard = null;
 
 /** Tells the user that a temporary chat could not start. */
 export function showTemporaryChatError() {
-    toastr.error(t`The temporary chat couldn't start. Try again.`);
+    toastr.error(t`The temporary chat could not start. Try again`);
 }
 
 function ensureFileBoundActionStyle() {

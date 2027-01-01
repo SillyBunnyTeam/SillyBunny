@@ -112,6 +112,7 @@ import {
     openCompanionPanel,
 } from './companion/companion-panel.js';
 import { t } from '../../i18n.js';
+import { reportFailure } from '../../sillybunny-request-errors.js';
 import { confirmDestructiveAction } from '../../sillybunny-delete-confirm.js';
 import { buildSettingsPageModel } from './ui/settings-page-controller.js';
 import {
@@ -568,7 +569,7 @@ async function registerAgentListUi(settingsStore, settingsFields) {
                 const message = document.querySelector(`.mes[mesid="${index}"]`);
                 const chatRoot = document.getElementById('chat');
                 if (!message || !chatRoot?.contains(message)) {
-                    toastr.info('That message is above the rendered window. Scroll up in the chat to load it.');
+                    toastr.info(t`Scroll up in the chat to load that message`);
                     return;
                 }
                 const chatRect = chatRoot.getBoundingClientRect();
@@ -1024,10 +1025,10 @@ function getFixTrackersUnavailableMessage() {
         return 'In-Chat Agents are disabled.';
     }
     if (!hasTrackerFixAgents()) {
-        return 'No tracker or connected companion agents are installed. Add one from Templates first.';
+        return t`Add a tracker agent from a template first`;
     }
     if (!hasAnyFixableAgents()) {
-        return `No tracker or connected companion agents are enabled for ${getAgentChatScopeLabel().toLowerCase()}.`;
+        return t`No tracker agents are enabled for ${getAgentChatScopeLabel().toLowerCase()}`;
     }
     return '';
 }
@@ -1081,12 +1082,10 @@ async function applyAgentExecutionConversion(agent, targetExecution) {
     refreshRegexSnapshotsForAgent(agent.id);
     syncToolAgentRegistrations();
     renderAgentList();
-    const companionDestination = getCompanionConfig(agent).displayMode === 'panel'
-        ? 'its state now appears in the slide-out Tracker panel'
-        : 'it now runs as a note card under assistant replies';
+    const isInPanel = getCompanionConfig(agent).displayMode === 'panel';
     toastr.success(targetExecution === 'companion'
-        ? `"${agent.name}" converted to companion — ${companionDestination}`
-        : `"${agent.name}" now runs inline again${movesToCustom ? ' (moved to the Custom category)' : ''}`);
+        ? isInPanel ? t`${agent.name} now writes in the companion panel` : t`${agent.name} now adds a note under replies`
+        : `“${agent.name}” now runs inline again${movesToCustom ? ' (moved to the Custom category)' : ''}`);
     return true;
 }
 
@@ -1240,7 +1239,7 @@ async function updateAgentFromSourceTemplate(agent) {
 
     await saveAgent(buildUpdatedAgentFromTemplate(agent, template));
     renderAgentList();
-    toastr.success(`Updated "${template.name}" to v${templateVersion}`);
+    toastr.success(`Updated “${template.name}” to v${templateVersion}`);
 }
 
 async function updateAllAgentsFromSourceTemplates() {
@@ -1385,7 +1384,7 @@ async function runTrackerFixFromButton(messageIndex, button, { inlineMessageInde
         const hasInlineTrackers = hasRunnableInlineTrackerAgents();
         const hasCompanionTrackers = hasRunnableCompanionTrackerAgents();
         if (!hasInlineTrackers && !hasCompanionTrackers) {
-            toastr.info('No enabled tracker or connected companion agents found');
+            toastr.info(t`No tracker agents are enabled for ${getAgentChatScopeLabel().toLowerCase()}`);
             return;
         }
 
@@ -1418,11 +1417,16 @@ async function runTrackerFixFromButton(messageIndex, button, { inlineMessageInde
     }
 }
 
+/** It follows changes that are saved, so a failure here stays in the console: the caller would report it as one of the change. */
 function renderAgentList() {
-    refreshAgentsPanels();
-    updateFixTrackersButtonVisibility();
-    updateCompanionButtonVisibility();
-    updateCompanionPanelHandleVisibility();
+    try {
+        refreshAgentsPanels();
+        updateFixTrackersButtonVisibility();
+        updateCompanionButtonVisibility();
+        updateCompanionPanelHandleVisibility();
+    } catch (error) {
+        console.error('[InChatAgents] The agents could not be drawn:', error);
+    }
 }
 
 // ===================== Editor Modal =====================
@@ -1534,7 +1538,7 @@ async function createCustomGroup(selectedKeys = null) {
     const entries = selectedKeys ? getAgentListEntries() : getAgentListEntries().filter(entry => entry.kind === 'agent');
     const currentAgents = entries.map(entry => entry.agent);
     if (currentAgents.length === 0) {
-        toastr.info('No agents to group. Add some agents first.');
+        toastr.info('No agents to group. Add some agents first');
         return;
     }
 
@@ -1617,7 +1621,7 @@ async function createCustomGroup(selectedKeys = null) {
 
     await saveGroup(group);
 
-    toastr.success(`Created group "${name}" with ${selectedIds.length} agent(s)`);
+    toastr.success(`Created group “${name}” with ${selectedIds.length} agent(s)`);
 }
 
 // ===================== Import / Export =====================
@@ -1959,19 +1963,31 @@ const BUNDLED_AGENT_SYNC_TOASTS = {
     latestTemplateDuplicates: count => `Removed ${count} redundant bundled agent duplicate${count !== 1 ? 's' : ''}`,
     cyoaChoiceRegex: count => `Updated ${count} bundled CYOA choice regex script${count !== 1 ? 's' : ''}`,
     templateCredits: count => `Updated ${count} bundled agent credit${count !== 1 ? 's' : ''}`,
-    trackerPromptPass: count => `Updated ${count} bundled tracker agent(s) to pre-generation defaults`,
-    regexPostDefaults: count => `Updated ${count} bundled regex agent(s) to post-generation defaults`,
-    pathfinderTools: count => `Updated ${count} Pathfinder agent(s) with default tool toggles`,
-    promptTransformImpersonate: count => `Updated ${count} bundled prompt pass agent(s) for impersonations`,
-    promptTransformTokens: count => `Updated ${count} agent(s) to the new 8192 prompt transform token default`,
-    removedBundledAgents: count => `Removed ${count} bundled agent(s) from the default catalog`,
+    trackerPromptPass: count => (count === 1 ? t`1 tracker agent has new default settings` : t`${count} tracker agents have new default settings`),
+    regexPostDefaults: count => (count === 1 ? t`1 regex agent has new default settings` : t`${count} regex agents have new default settings`),
+    pathfinderTools: () => t`New tools were added to Pathfinder`,
+    promptTransformImpersonate: count => (count === 1 ? t`1 agent has a new default for impersonation` : t`${count} agents have a new default for impersonation`),
+    promptTransformTokens: count => (count === 1 ? t`1 agent can now use up to 8192 tokens` : t`${count} agents can now use up to 8192 tokens`),
     redundantDuplicates: count => `Removed ${count} redundant bundled agent duplicate(s)`,
-    trackerAutoLoop: count => `${count} tracker companion(s) now run automatically with their own prompt, feed state back into context, and show in the Tracker panel`,
+};
+
+/** What an update did to the user's own agents. The notification centre keeps these. @type {Record<string, (count: number) => unknown>} */
+const BUNDLED_AGENT_SYNC_NOTICES = {
+    removedBundledAgents: count => toastr.warning(
+        t`SillyBunny no longer includes these by default`,
+        count === 1 ? t`1 of your agents was deleted due to an update` : t`${count} of your agents were deleted due to an update`,
+    ),
+    trackerAutoLoop: count => toastr.warning(
+        t`Trackers among them now run after each reply`,
+        count === 1 ? t`1 companion agent has new settings due to an update` : t`${count} companion agents have new settings due to an update`,
+    ),
 };
 
 function announceBundledAgentSync(step, count) {
     if (count > 0 && BUNDLED_AGENT_SYNC_TOASTS[step]) {
         toastr.success(BUNDLED_AGENT_SYNC_TOASTS[step](count));
+    } else if (count > 0) {
+        BUNDLED_AGENT_SYNC_NOTICES[step]?.(count);
     }
 }
 
@@ -2176,7 +2192,7 @@ async function reconcileBundledAgentsOnce() {
         renderAgentList();
         syncToolAgentRegistrations();
         toastr.info(separated
-            ? `Agent toggles are now scoped to ${getAgentChatScopeLabel().toLowerCase()}. Switch chat types to configure the other scope.`
+            ? t`Individual and group chats now have separate agents`
             : 'Agent toggles are shared across Individual and Group chats again');
     });
     $('#ica--promptTransformShowNotifications').on('change', function () {
@@ -2301,7 +2317,7 @@ async function reconcileBundledAgentsOnce() {
 
         await saveAgent(agent);
         renderAgentList();
-        toastr.success(`Created agent "${agent.name}" from prompt`);
+        toastr.success(`Created agent “${agent.name}” from prompt`);
     });
     // Sync tool agents when API settings change
     const apiSettingsEvents = [
@@ -2350,8 +2366,7 @@ async function reconcileBundledAgentsOnce() {
             }
             await openPromptTransformHistoryPopup(messageIndex);
         } catch (error) {
-            console.error('[InChatAgents] Could not load agent changes history:', error);
-            toastr.error(String(error?.message || error));
+            reportFailure(t`The agent’s changes could not be shown`, error);
         } finally {
             openingPromptTransformHistory = false;
         }

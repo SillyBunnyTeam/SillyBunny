@@ -1,5 +1,7 @@
 import { Popup, POPUP_TYPE, POPUP_RESULT } from '../../../popup.js';
 import { t } from '../../../i18n.js';
+import { reportFailure } from '../../../sillybunny-request-errors.js';
+import { agentFailure, pageFailure } from './agent-labels.js';
 import { createEntryRow, createSpinRow, createSwitchRow, createRow, releaseRowIds } from '../../../sillybunny-editor/rows.js';
 import { validateAgentRegexScript } from './agent-editor-model.js';
 import { createToggleRow } from '../../../sillybunny-editor/toggle-row.js';
@@ -15,7 +17,8 @@ export function createAgentEditorDialogs({
     let disposed = false;
     let activePopup = null;
     const current = () => !disposed && isCurrent();
-    async function run(action) {
+    /** @param {string} title What the user reads when it fails. */
+    async function run(title, action) {
         if (busy || !current() || document.querySelector('dialog[open]')) return null;
         busy = true;
         const focus = document.activeElement;
@@ -24,8 +27,7 @@ export function createAgentEditorDialogs({
             return current() ? result : null;
         } catch (error) {
             if (current()) {
-                console.error('[InChatAgents] Agent editor dialog failed:', error);
-                globalThis.toastr?.error(String(error?.message || error));
+                reportFailure(title, error);
             }
             return null;
         } finally {
@@ -55,10 +57,10 @@ export function createAgentEditorDialogs({
         return current() && result === POPUP_RESULT.AFFIRMATIVE;
     }
     return {
-        preview: agent => run(() => services.preview(agent)),
-        feedback: agent => run(() => services.feedback(agent)),
-        refine: agent => run(() => services.refine(agent.prompt, agent.category, agent.phase, agent.connectionProfile, current)),
-        regex: script => run(async () => {
+        preview: agent => run(agentFailure('preview-prompt'), () => services.preview(agent)),
+        feedback: agent => run(agentFailure('preview-feedback'), () => services.feedback(agent)),
+        refine: agent => run(pageFailure(t`Refine`), () => services.refine(agent.prompt, agent.category, agent.phase, agent.connectionProfile, current)),
+        regex: script => run(t`The regex script could not be edited`, async () => {
             const draft = services.normalizeRegex(structuredClone(script ?? services.createRegex()));
             const form = element('div');
             form.className = 'ica-agent-regex-dialog';
@@ -181,7 +183,7 @@ export function createAgentEditorDialogs({
                 releaseRowIds(form);
             }
         }),
-        maker: agent => run(async () => {
+        maker: agent => run(t`Your companion could not be created`, async () => {
             const form = element('div');
             const goal = element('textarea');
             goal.id = 'ica--companion-maker-goal';
@@ -238,7 +240,7 @@ export function createAgentEditorDialogs({
                 releaseRowIds(form);
             }
         }),
-        tracker: (agent, notes) => run(async () => {
+        tracker: (agent, notes) => run(t`Your tracker kit could not be generated`, async () => {
             const parsedFormat = await services.parseTrackerFormat(notes.format);
             if (!current()) return null;
             if (!parsedFormat) {
@@ -294,7 +296,7 @@ export function createAgentEditorDialogs({
                                     if (!current() || !popup.dlg?.open) return;
                                     $(popup.content).empty().append(refreshedPreview);
                                 } catch (error) {
-                                    if (current() && popup.dlg?.open) globalThis.toastr?.error(String(error?.message || error));
+                                    if (current() && popup.dlg?.open) reportFailure(t`Your tracker kit could not be generated`, error);
                                 } finally {
                                     button.disabled = false;
                                 }

@@ -811,7 +811,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
 
     /** For an action that saves at once, so the editor holds nothing of it. */
     function showActionError() {
-        toastr.error(t`The persona change could not be saved.`);
+        toastr.error(t`The persona change could not be saved`);
     }
 
     function showSaveError() {
@@ -993,7 +993,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
     });
     session = createEditorSession({
         captureSnapshot, restoreSnapshot, persist, drafts, onStateChange: renderState,
-        offerDraft: (stored, actions) => showDraftRecoveryToast(stored, {
+        offerDraft: (stored, actions) => showDraftRecoveryToast(draft.name || t`New Persona`, stored, {
             restore: actions.restore,
             discard: () => {
                 if (destroyed) return;

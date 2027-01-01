@@ -412,7 +412,7 @@ test('entity-scoped draft dismissal leaves another editor recovery toast untouch
         clear: jest.fn(() => hidden()),
     };
     try {
-        showDraftRecoveryToast({ ts: 1 }, { restore() {}, discard() {} }, 'group:g1');
+        showDraftRecoveryToast('Night Shift', { ts: 1 }, { restore() {}, discard() {} }, 'group:g1');
         dismissDraftRecoveryToast('character:alice.png');
         expect(global.toastr.clear).not.toHaveBeenCalled();
         dismissDraftRecoveryToast('group:g1');
@@ -433,7 +433,7 @@ test('the offer of a draft goes with Restore, and stays while Restore asks and w
     const restore = jest.fn(() => new Promise((resolve) => { answer = resolve; }));
     const press = () => listeners.get('#sb_draft_restore_btn')();
     try {
-        showDraftRecoveryToast({ ts: 1 }, { restore, discard() {} });
+        showDraftRecoveryToast('Nova', { ts: 1 }, { restore, discard() {} });
         const asked = press();
         await press();
         expect(restore).toHaveBeenCalledTimes(1);

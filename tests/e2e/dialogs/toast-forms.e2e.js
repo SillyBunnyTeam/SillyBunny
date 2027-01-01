@@ -372,7 +372,7 @@ test.describe('clear, remove and dialogs', () => {
             const { showDraftRecoveryToast } = await import('/scripts/sillybunny-editor/chrome.js');
             window.__popup = new Popup('<p>A dialog</p>', POPUP_TYPE.TEXT, '');
             void window.__popup.show();
-            showDraftRecoveryToast({ ts: Date.now() }, { restore() {}, discard() {} });
+            showDraftRecoveryToast('Nova', { ts: Date.now() }, { restore() {}, discard() {} });
         });
         await expect(page.locator('dialog[open]')).toHaveCount(1);
         await expect(page.locator('dialog[open] #sb_draft_discard_btn')).toBeVisible();

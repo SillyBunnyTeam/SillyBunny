@@ -23,7 +23,7 @@ import { getContext } from '../../extensions.js';
 import { eventSource, event_types } from '../../events.js';
 import { t } from '../../i18n.js';
 import { describeOpenChat } from '../../server-generations.js';
-import { raiseNotice, withdrawNotice } from '../../sillybunny-request-errors.js';
+import { raiseNotice, reportFailure, withdrawNotice } from '../../sillybunny-request-errors.js';
 import { is_group_generating } from '../../group-chats.js';
 import { POPUP_RESULT, POPUP_TYPE, callGenericPopup } from '../../popup.js';
 import { ToolManager } from '../../tool-calling.js';
@@ -2487,40 +2487,26 @@ function syncAssistantMessageStateToSwipe(message, messageIndex) {
     syncMesToSwipe(messageIndex);
 }
 
-function showPromptTransformResultToast(agent, result) {
+/** @param {unknown} [error] What an `error` result failed with. */
+function showPromptTransformResultToast(agent, result, error) {
     const agentName = agent?.name || result?.agentName || 'In-Chat Agent';
 
     switch (result?.status) {
         case 'changed':
-            toastr.success('', agentName, { timeOut: 3000 });
+            toastr.success(t`${agentName} made changes`, '', { timeOut: 3000 });
             break;
         case 'unchanged':
-            toastr.info('no change', agentName, { timeOut: 2000 });
+            toastr.info(t`${agentName} made no changes`, '', { timeOut: 2000 });
             break;
-        case 'empty-response': {
-            const targetLabel = describePromptTransformTarget(result?.profileId, result?.runner);
-            const modeLabel = describePromptTransformMode(result?.mode);
-            toastr.warning(`${modeLabel} ran via ${targetLabel} but returned an empty response`, agentName, {
+        case 'empty-response':
+            toastr.warning(t`The model returned an empty reply`, t`${agentName} could not finish`, {
                 timeOut: 7000,
                 extendedTimeOut: 10000,
             });
             break;
-        }
-        case 'error': {
-            const targetLabel = describePromptTransformTarget(result?.profileId, result?.runner);
-            const modeLabel = describePromptTransformMode(result?.mode);
-            toastr.error(
-                result?.error
-                    ? `${modeLabel} failed via ${targetLabel}: ${result.error}`
-                    : `${modeLabel} failed via ${targetLabel}`,
-                agentName,
-                {
-                    timeOut: 10000,
-                    extendedTimeOut: 12000,
-                },
-            );
+        case 'error':
+            reportFailure(t`${agentName} could not finish`, error, { timeOut: 10000, extendedTimeOut: 12000 });
             break;
-        }
     }
 }
 
@@ -3468,7 +3454,7 @@ async function transformWithAgent(agent, message, generationType, messageTextOve
         };
 
         if (showNotifications) {
-            showPromptTransformResultToast(agent, result);
+            showPromptTransformResultToast(agent, result, error);
         }
 
         return result;
@@ -5351,7 +5337,7 @@ async function onImpersonateReady(text = '') {
     }
 
     if (normalizeContentText(textarea.value) !== textareaTextAtStart) {
-        toastr.warning('Skipped applying the impersonation post passes because the input changed while they were running', 'In-Chat Agents');
+        toastr.warning(t`Post pass impersonation was skipped because the message was edited while it was running`, t`Your message was not changed by agents`);
         return;
     }
 
@@ -5743,12 +5729,12 @@ async function executeManualComposerAgentRun(agent, cancelRevision) {
     }
 
     if (!result.changed) {
-        toastr.info(`"${agent.name}" made no changes to the composer text`, 'In-Chat Agents');
+        toastr.info(`“${agent.name}” made no changes to the composer text`, 'In-Chat Agents');
         return result;
     }
 
     if (normalizeContentText(textarea.value) !== initialText) {
-        toastr.warning('Skipped applying the agent because the composer text changed while it was running', 'In-Chat Agents');
+        toastr.warning(t`The message was edited while the agent was running`, t`Your message was not changed by ${agent.name}`);
         return null;
     }
 
@@ -6219,6 +6205,6 @@ async function fixTrackersOnMessage(messageIndex, { cancelRevision = lifecycle.g
     } else if (parts.length > 0) {
         toastr.success(parts.join(', '), 'Trackers fixed');
     } else {
-        toastr.info('No changes made', 'Trackers fixed');
+        toastr.info(t`Fix Trackers made no changes`);
     }
 }

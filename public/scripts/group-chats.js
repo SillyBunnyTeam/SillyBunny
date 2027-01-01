@@ -120,7 +120,8 @@ import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { compressRequest } from './request-compression.js';
 import { fetchSave, fetchWithCsrfRetry } from './csrf-token-refresh.js';
-import { noteServerAnswer } from './sillybunny-request-errors.js'; // SillyBunny: what an answer says beside its body.
+import { noteServerAnswer, reportFailure } from './sillybunny-request-errors.js'; // SillyBunny: what an answer says beside its body, and the name of the action that failed.
+import { isStopError } from './util/abort-error.js';
 import { chat_completion_sources, oai_settings } from './openai.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
 import { ToolManager } from './tool-calling.js';
@@ -3268,7 +3269,7 @@ function select_group_chats(groupId, skipAnimation) {
     // SillyBunny: gate every native open path, not only shell navigation
     groupEditorReady = prepareGroupEditorReveal(document.getElementById('rm_group_chats_block'),
         () => ['group_edit', 'group_create'].includes(menu_type)).catch(error => {
-        reportGroupEditorError(error);
+        reportFailure(t`The group editor could not be loaded`, error);
         return false;
     });
     const loadResult = beginGroupEditorLoad(groupId ?? null);
@@ -3508,17 +3509,14 @@ function onGroupActionClick(event) {
     event.stopPropagation();
     const action = $(this).data('action');
     const member = $(this).closest('.group_member');
-    return runGroupEditorAction(() => runGroupMemberAction(action, member));
+    return runGroupEditorAction(describeMembersFailure(), () => runGroupMemberAction(action, member));
 }
+
+const describeMembersFailure = () => t`The members of “${getEditedGroup()?.name ?? ''}” could not be updated`;
 
 // SillyBunny: DOM callbacks consume errors; awaited command APIs still reject
-function reportGroupEditorError(error) {
-    console.error(error);
-    toastr.error(error?.message || t`Error`);
-}
-
-function runGroupEditorAction(action) {
-    return Promise.resolve().then(action).catch(reportGroupEditorError);
+function runGroupEditorAction(title, action) {
+    return Promise.resolve().then(action).catch(error => reportFailure(title, error));
 }
 
 // SillyBunny: delegated clicks, switches and menus use one action path, including
@@ -3585,7 +3583,9 @@ async function applyGroupMemberAction(action, member) {
     if (action === 'speak') {
         const chid = Number(member.attr('data-chid'));
         if (Number.isInteger(chid)) {
-            Generate('normal', { force_chid: chid }).catch(reportGroupEditorError);
+            Generate('normal', { force_chid: chid }).catch((error) => {
+                if (!isStopError(error)) reportFailure(t`${characters[chid]?.name ?? ''} could not reply`, error);
+            });
         }
     }
 }
@@ -3726,7 +3726,7 @@ function bindGroupListKeyboard(container, onlyMembers) {
         onOpen: (row, event) => {
             if (!onlyMembers) {
                 if (event.type === 'click' && !isGroupCandidateRowClick(event)) return false;
-                return runGroupEditorAction(() => runGroupMemberAction('add', $(row)));
+                return runGroupEditorAction(describeMembersFailure(), () => runGroupMemberAction('add', $(row)));
             }
             row.focus({ preventScroll: true });
             return openGroupMemberEditor(row.dataset.avatar);
@@ -3736,7 +3736,7 @@ function bindGroupListKeyboard(container, onlyMembers) {
 
 // SillyBunny: the row press and the member menu share one route to the character editor
 function openGroupMemberEditor(avatarId) {
-    return runGroupEditorAction(() => objectNavigation.navigate({ kind: 'character-editor', id: avatarId, via: 'group-member' }, {
+    return runGroupEditorAction(t`“${characters.find(({ avatar }) => avatar === avatarId)?.name ?? ''}” could not be opened`, () => objectNavigation.navigate({ kind: 'character-editor', id: avatarId, via: 'group-member' }, {
         // SillyBunny: a leave-guard Save may turn a create draft into a persisted group
         from: () => ({ kind: 'group-editor', id: openGroupId ?? 'create' }),
     }));
@@ -3745,7 +3745,7 @@ function openGroupMemberEditor(avatarId) {
 function onGroupMemberSwitchChange() {
     const action = this.checked ? 'enable' : 'disable';
     const member = $(this).closest('.group_member');
-    return runGroupEditorAction(() => runGroupMemberAction(action, member));
+    return runGroupEditorAction(describeMembersFailure(), () => runGroupMemberAction(action, member));
 }
 
 function onGroupMemberMenuClick(event) {
@@ -3760,7 +3760,7 @@ function onGroupMemberMenuClick(event) {
     const actionItem = (label, icon, action, extra = {}) => ({
         label,
         icon: `fa-solid fa-${icon}`,
-        onSelect: () => runGroupEditorAction(() => runGroupMemberAction(action, member)),
+        onSelect: () => runGroupEditorAction(describeMembersFailure(), () => runGroupMemberAction(action, member)),
         ...extra,
     });
     const actions = [];
@@ -3768,8 +3768,8 @@ function onGroupMemberMenuClick(event) {
     if (openGroupId) actions.push(actionItem(t`Speak Now`, 'comment', 'speak'));
     // SillyBunny: the row has no chevron, so the menu names the row's press
     actions.push({ label: t`View Character Card`, icon: 'fa-solid fa-address-card', onSelect: () => openGroupMemberEditor(avatarId) });
-    actions.push({ label: t`Model Override…`, icon: 'fa-solid fa-microchip', onSelect: () => runGroupEditorAction(() => editGroupMemberModel(member)) });
     const title = member.find('.ch_name').text();
+    actions.push({ label: t`Model Override…`, icon: 'fa-solid fa-microchip', onSelect: () => runGroupEditorAction(t`The model override for “${title}” could not be changed`, () => editGroupMemberModel(member)) });
     // SillyBunny: the move items come from the shared reorder helper, which leaves them out at an end of the order and while a search or filter hides members
     const moves = reorderMenuItems({
         index,
@@ -3777,7 +3777,7 @@ function onGroupMemberMenuClick(event) {
         filtered: groupMembersFilter.hasAnyFilter() || Boolean($('#rm_group_members_filter').val()),
         name: title,
         move: async (to) => {
-            await runGroupEditorAction(() => runGroupMemberAction(to < index ? 'up' : 'down', member));
+            await runGroupEditorAction(describeMembersFailure(), () => runGroupMemberAction(to < index ? 'up' : 'down', member));
             return (getEditedGroup()?.members ?? []).indexOf(avatarId) === to;
         },
         focus: () => member[0]?.querySelector('.sb-group-member-menu') ?? null,

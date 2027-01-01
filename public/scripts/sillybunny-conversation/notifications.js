@@ -366,7 +366,7 @@ const saveNoticeOf = ({ conversationId, chatId }) => `conversation-save:${conver
 function showListStatus(state) {
     if (state === 'failed' && !isListMissing) {
         isListMissing = true;
-        raiseNotice(LIST_NOTICE, { type: 'error', title: 'Conversations are not available', text: 'Loading is tried again automatically.', kept: false });
+        raiseNotice(LIST_NOTICE, { type: 'error', title: t`Your conversations could not be loaded`, text: t`SillyBunny will try again automatically`, kept: false });
     } else if (state === 'ready') {
         isListMissing = false;
         withdrawNotice(LIST_NOTICE);
@@ -379,7 +379,9 @@ function showDataError({ code, address, unsaved }) {
         raiseNotice(saveNoticeOf(address), {
             type: 'error',
             title: t`Your conversation with ${getConversationName(address.conversationId)} could not be saved`,
-            text: t`Check the server connection and keep this page open until the chat saves`,
+            text: code === 'integrity'
+                ? t`Another page or device is currently editing this conversation. Keep this page open until the chat saves`
+                : t`Check the server connection and keep this page open until the chat saves`,
             from: { conversation: address.conversationId },
             critical: true,
             kept: false,
@@ -388,8 +390,10 @@ function showDataError({ code, address, unsaved }) {
     } else if (address && code === 'destructive') {
         withdrawNotice(saveNoticeOf(address));
         globalThis.toastr?.error?.(t`Saving them would have removed most of its messages`, t`Your changes to the conversation with ${getConversationName(address.conversationId)} were undone`, { ...SAFE_TOAST_OPTIONS, about: `conversation-undone:${address.conversationId}:${address.chatId}`, from: { conversation: address.conversationId } });
+    } else if (code === 'not_found') {
+        globalThis.toastr?.error?.(t`The conversation no longer exists`, t`Your change could not be saved`, { ...SAFE_TOAST_OPTIONS, preventDuplicates: true });
     } else {
-        globalThis.toastr?.error?.('Try the change again.', 'A conversation change was not saved', { ...SAFE_TOAST_OPTIONS, preventDuplicates: true });
+        globalThis.toastr?.error?.('Try the change again', 'A conversation change was not saved', { ...SAFE_TOAST_OPTIONS, preventDuplicates: true });
     }
 }
 
@@ -408,7 +412,7 @@ function showDataEvent(event) {
             withdrawNotice(saveNoticeOf(event.address));
         }
         if (event.lostEdits > 0 || event.lostDeletes > 0) {
-            globalThis.toastr?.warning?.('Some edits or deletions made on this page were replaced by the version saved elsewhere.', 'The chat changed elsewhere', { ...SAFE_TOAST_OPTIONS, preventDuplicates: true });
+            globalThis.toastr?.warning?.(t`Some of your edits or deletions on this page were replaced`, t`Your conversation with ${getConversationName(event.address.conversationId)} changed elsewhere`, { ...SAFE_TOAST_OPTIONS, preventDuplicates: true, from: { conversation: event.address.conversationId } });
         }
     }
 }

@@ -262,7 +262,7 @@ async function onVectorizeAllClick() {
             if (is_send_press) {
                 // SillyBunny: a reply that starts during the run stops it, as other causes do.
                 if (elapsedLog.length > 0) reportStop();
-                else toastr.info(t`Message generation is in progress.`, 'Vectorization aborted');
+                else toastr.warning(t`Message generation is in progress.`, 'Vectorization aborted');
                 throw new Error('Message generation is in progress.');
             }
 

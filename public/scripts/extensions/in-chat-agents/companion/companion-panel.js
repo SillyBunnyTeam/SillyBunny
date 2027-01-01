@@ -1253,7 +1253,7 @@ async function handlePanelAction(event) {
             await sendCompanionResultToLorebook(result.content);
         } catch (error) {
             console.error('[InChatAgents] Could not send companion note to lorebook:', error);
-            toastr.error('Could not send entries to the lorebook.');
+            toastr.error('Could not send entries to the lorebook');
         } finally {
             button.prop('disabled', false);
         }
@@ -1277,7 +1277,7 @@ async function handlePanelAction(event) {
         if (messageElement) {
             scrollChatMessageIntoView(messageElement);
         } else {
-            toastr.info('That message is above the rendered window. Scroll up in the chat to load it.');
+            toastr.info(t`Scroll up in the chat to load that message`);
         }
         return;
     }

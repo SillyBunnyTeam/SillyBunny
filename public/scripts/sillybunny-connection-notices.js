@@ -77,7 +77,7 @@ export function notifyNotConnected({ toast = globalThis.toastr, openTarget = ope
         return;
     }
 
-    const body = createNoticeBody(CONNECTION_NOTICE_KINDS.notConnected, t`Your message wasn't sent. Connect a model first, then send it again.`);
+    const body = createNoticeBody(CONNECTION_NOTICE_KINDS.notConnected, t`Your message was not sent. Connect a model first, then send it again`);
 
     const showMe = document.createElement('button');
     showMe.type = 'button';
@@ -112,7 +112,7 @@ export function flagMissingKey(keyInput, { toast = globalThis.toastr } = {}) {
     if (isNoticeLive(title)) {
         return;
     }
-    showNotice(createNoticeBody(CONNECTION_NOTICE_KINDS.missingKey, t`Enter your API key, then press Connect.`), title, toast);
+    showNotice(createNoticeBody(CONNECTION_NOTICE_KINDS.missingKey, t`Enter your API key, then press Connect`), title, toast);
 }
 
 /**
@@ -131,8 +131,8 @@ export function flagMissingKey(keyInput, { toast = globalThis.toastr } = {}) {
 export function notifyNoServerKey({ server, isDeleted, previousKey, onUse, about, values }, { toast = globalThis.toastr } = {}) {
     const message = document.createElement('div');
     message.append(createNoticeBody(CONNECTION_NOTICE_KINDS.noServerKey, isDeleted
-        ? t`The server's API key was deleted. Choose another one in Manage API keys`
-        : t`No API key was sent to this server. Choose one in Manage API keys`));
+        ? t`Choose another one in Manage API keys`
+        : t`Choose one in Manage API keys`));
     if (previousKey) {
         const use = document.createElement('button');
         use.type = 'button';
@@ -147,7 +147,7 @@ export function notifyNoServerKey({ server, isDeleted, previousKey, onUse, about
     }
     // The address is the user's own text, so it is never read as markup.
     const title = document.createElement('span');
-    title.textContent = server;
+    title.textContent = isDeleted ? t`The API key for ${server} was deleted` : t`No API key was sent to ${server}`;
     const shown = toast.warning(message, title, {
         escapeHtml: false,
         about,
@@ -185,7 +185,7 @@ export function watchServerKeys() {
             if (!serverKeys && (!isServerKey(key) || !secret_state[key])) return null;
             const change = serverKeys ? serverKeys.settleServerKey() : loadServerKeys().then(loaded => loaded ? loaded.settleServerKey() ?? true : false);
             return change?.catch(error => {
-                toastr.error(t`Could not select this server's API key`);
+                toastr.error(t`Could not select this server’s API key`);
                 throw error;
             }) ?? null;
         },

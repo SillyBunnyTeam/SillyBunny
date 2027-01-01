@@ -1,3 +1,5 @@
+import { StatedError } from './sillybunny-request-errors.js';
+
 const ANDROID_HOST_API = Symbol.for('sillybunny.androidHost');
 
 const FAILURES = {
@@ -29,7 +31,7 @@ export function picksImportFolder() {
 /**
  * @param {'account' | 'extensions'} part What `open()` copies for the server.
  * @returns {Promise<ImportFolder | null>} Null when the user picks none.
- * @throws {Error} When the folder holds no account, with a message for the user.
+ * @throws {StatedError} When the folder holds no account, with a message for the user.
  */
 export async function pickImportFolder(part) {
     const { folders } = globalThis[ANDROID_HOST_API];
@@ -43,7 +45,7 @@ export async function pickImportFolder(part) {
         open: async (onProgress) => {
             const copied = expectState(await folders.copy(part, onProgress), 'copied');
             if (!copied) {
-                throw new Error(UNREADABLE);
+                throw new StatedError(UNREADABLE);
             }
             return copied.path;
         },
@@ -65,7 +67,7 @@ export function typedImportFolder(path) {
 
 function expectState(answer, state) {
     if (answer.state === 'failed') {
-        throw new Error(FAILURES[answer.reason] ?? UNREADABLE);
+        throw new StatedError(FAILURES[answer.reason] ?? UNREADABLE);
     }
     return answer.state === state ? answer : null;
 }

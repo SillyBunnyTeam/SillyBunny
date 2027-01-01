@@ -126,8 +126,8 @@ function maybeWarnOldExtensionDeprecated() {
     }
 
     const toast = toastr.warning(
-        'The old Guided Generations fork is deprecated and can conflict with the native Guided Generations port. Uninstall or disable the third-party fork.',
-        'Guided Generations fork deprecated',
+        t`It can conflict with the built-in version. Disable or uninstall the old one`,
+        t`An old version of Guided Generations is installed`,
         { tapToDismiss: false, preventDuplicates: true },
     );
     // Dismiss, Delete and Clear all mean that the user has seen it. A message that only times out stays in the notification centre.

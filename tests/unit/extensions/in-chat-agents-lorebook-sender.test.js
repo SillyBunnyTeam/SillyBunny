@@ -198,8 +198,8 @@ describe('Lorebook Scout sender', () => {
         expect(context.saveWorldInfo).toHaveBeenCalledTimes(1);
         expect(context.createNewWorldInfo).not.toHaveBeenCalled();
         expect(context.callGenericPopup).not.toHaveBeenCalled();
-        expect(notifier.success).toHaveBeenCalledWith('Added 1 lorebook entry to "Campaign Lore". Skipped 1 duplicate.');
-        expect(notifier.info).toHaveBeenCalledWith('No new entries added to "Campaign Lore"; 2 already exist.');
+        expect(notifier.success).toHaveBeenCalledWith('Added 1 lorebook entry to “Campaign Lore”. Skipped 1 duplicate');
+        expect(notifier.info).toHaveBeenCalledWith('No new entries added to “Campaign Lore”; 2 already exist');
     });
 
     test('synchronizes new entries into imported character-book data', async () => {

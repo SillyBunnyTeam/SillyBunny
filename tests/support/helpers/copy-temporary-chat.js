@@ -3,6 +3,6 @@ export const TC_COPY = Object.freeze({
     banner: 'This chat isn\'t being saved',
     leaveHead: 'Keep this chat?',
     leaveBody: 'This temporary chat hasn\'t been saved. It will be deleted if you leave without saving.',
-    openError: 'The temporary chat couldn\'t start. Try again.',
+    openError: 'The temporary chat could not start. Try again',
     commandError: 'A temporary chat has no file to branch or checkpoint from. Save it as a new chat first.',
 });

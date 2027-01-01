@@ -288,7 +288,7 @@ describe('a dialog import that fails to load is reported', () => {
         await expect(importOrReport(Promise.reject(error), 'the dialog')).resolves.toBeUndefined();
         expect(consoleError).toHaveBeenCalledWith('[SillyBunny] Could not load the dialog:', error);
         expect(toastr.error).toHaveBeenCalledTimes(1);
-        expect(toastr.error).toHaveBeenCalledWith(error.message, undefined, { preventDuplicates: true });
+        expect(toastr.error).toHaveBeenCalledWith('Check the server connection, then reload the page', 'A part of SillyBunny could not be loaded', { preventDuplicates: true });
     }));
 
     test('two callers that share one failed import report it once', () => withToastr(async ({ toastr }) => {

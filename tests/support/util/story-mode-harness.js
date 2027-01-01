@@ -234,7 +234,7 @@ function buildStoryModeMocks({
             noteDraftWrite: jest.fn(),
             raiseNotice: jest.fn(),
             withdrawNotice: jest.fn(),
-            createFailedResponseError: jest.fn(async () => new Error('Request failed')),
+            createFailedResponseError: jest.fn(() => new Error('Request failed')),
             extractProviderMessage: jest.fn(() => ''),
             getThrownResponseFailure: jest.fn(() => null),
             showRequestError: jest.fn(),

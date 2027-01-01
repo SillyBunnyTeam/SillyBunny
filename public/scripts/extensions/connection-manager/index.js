@@ -17,6 +17,7 @@ import { SlashCommandParser } from '../../slash-commands/SlashCommandParser.js';
 import { SlashCommandScope } from '../../slash-commands/SlashCommandScope.js';
 import { cancelDebounce, collapseSpaces, escapeHtml, getUniqueName, isFalseBoolean, isTrueBoolean, uuidv4, waitUntilCondition } from '../../utils.js';
 import { t } from '../../i18n.js';
+import { StatedError, reportFailure } from '../../sillybunny-request-errors.js';
 import { getSecretLabelById } from '../../secrets.js';
 import { beginDeferUnboundPresetContextCap, chat_completion_sources, custom_endpoint_presets, endDeferUnboundPresetContextCap, getEndpointSecretId, maybeApplyModelSamplingProfile, oai_settings, selected_custom_endpoint_preset, syncCustomEndpointPresetSelectionForSnapshot, syncCustomEndpointPresetSelectionBySecretId } from '../../openai.js';
 import { resolveNamedCustomEndpointProfile } from '../../openai-preset-utils.js'; // SillyBunny: an old Custom profile takes its endpoint profile's URL and key.
@@ -1246,7 +1247,7 @@ async function applyConnectionProfile(profile, isCurrent, qualifyConnection) {
                     throw new Error(PROFILE_APPLICATION_ABORTED);
                 }
 
-                throw new Error(`Could not apply profile setting ${command}.`, { cause: error });
+                throw new StatedError(`Could not apply profile setting ${command}.`, { cause: error });
             }
 
             if (spinner.isAborted()) {
@@ -2002,11 +2003,11 @@ export async function init() {
     }
     function selectionError(error) {
         profiles.value = extension_settings.connectionManager.selectedProfile ?? '';
-        toastr.error(error.message, t`Could not load connection profile`);
+        reportFailure(t`Could not load connection profile`, error); // SillyBunny: says what the user can do in place of the browser's words.
     }
     /** SillyBunny: New and Update save the profile, so their failure is not one of a load. */
     function saveError(error) {
-        toastr.error(error.message, t`Could not save connection profile`);
+        reportFailure(t`Your connection profile could not be saved`, error);
     }
     profiles.addEventListener('change', () => { void selectProfile(profiles.value).catch(selectionError); });
 
@@ -2035,6 +2036,7 @@ export async function init() {
 
     const createButton = document.getElementById('create_connection_profile');
     createButton.addEventListener('click', async () => {
+        let isSaved = false;
         try {
             const profile = await createConnectionProfile();
             if (!profile) return;
@@ -2042,13 +2044,16 @@ export async function init() {
             extension_settings.connectionManager.selectedProfile = profile.id;
             noteUserSwitch(); // SillyBunny: creating a profile via UI selects it as a user switch.
             await saveSettings();
+            isSaved = true;
             renderConnectionProfiles(profiles);
             await renderDetailsContent(detailsContent);
             toggleProfileSpecificButtons();
             await eventSource.emit(event_types.CONNECTION_PROFILE_CREATED, profile);
             await eventSource.emit(event_types.CONNECTION_PROFILE_LOADED, profile.name);
         } catch (error) {
-            saveError(error);
+            // SillyBunny: what fails after the save is no failure of it.
+            if (isSaved) console.error('[Connection Manager] The new profile is saved, and could not be shown:', error);
+            else saveError(error);
         }
     });
 
@@ -2078,10 +2083,12 @@ export async function init() {
             offerProfileUpdateUndo({ profile, before: oldProfile, onRestored: () => renderDetailsContent(detailsContent) });
             return true;
         } catch (error) {
-            if (!saved) {
-                restoreProfileRecord(profile, oldProfile);
-                await renderDetailsContent(detailsContent).catch(() => {});
+            if (saved) {
+                console.error('[Connection Manager] The profile is saved, and could not be shown:', error);
+                return true;
             }
+            restoreProfileRecord(profile, oldProfile);
+            await renderDetailsContent(detailsContent).catch(() => {});
             throw error;
         } finally {
             isUpdatingSelectedProfile = false;
@@ -2200,7 +2207,7 @@ export async function init() {
             if (saveChanges) {
                 await updateConnectionProfile(profile);
             } else {
-                toastr.info(t`Press "Update" to record them into the profile.`, 'Included settings list updated');
+                toastr.warning(t`Press "Update" to record them into the profile.`, 'Included settings list updated'); // SillyBunny: the profile lacks them until then, so the notification centre keeps it.
             }
         }
 

@@ -2,7 +2,7 @@
 /* global globalThis */
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import vm from 'node:vm';
-import { raiseNotice, withdrawNotice } from '../../../public/scripts/sillybunny-request-errors.js';
+import { StatedError, createAnswerError, raiseNotice, reportFailure, withdrawNotice } from '../../../public/scripts/sillybunny-request-errors.js';
 import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { loadDeclarations } from '../../support/util/load-declarations.js';
 import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
@@ -84,18 +84,18 @@ describe('an import that the server refuses', () => {
         const context = vm.createContext({
             $: () => ({ val: () => ({ trigger: () => {} }) }),
             characters: [], console, FormData, getRequestHeaders: () => ({}), is_group_generating: false, is_send_press: false, name1: 'You',
-            power_user: {}, t: createI18nMock().t, toastr,
+            power_user: {}, t: createI18nMock().t, toastr, createAnswerError, reportFailure, StatedError,
             fetch: (...args) => respond(...args),
         });
         loadDeclarations(context, 'script.js', ['importCharacter']);
         await context.importCharacter(new File(['{}'], 'nova.json'));
     }
 
-    const refuse = (body, statusText = '') => async () => ({ ok: false, statusText, text: async () => body });
+    const refuse = (body, statusText = '', status = 413) => async () => ({ ok: false, status, statusText, text: async () => body });
 
     test.each([
         ['the reason of the server', refuse('{"error":"Not enough free storage."}'), 'Not enough free storage.'],
-        ['the status when a proxy answers with a page', refuse('<html><body>413</body></html>', 'Payload Too Large'), 'Payload Too Large'],
+        ['the console when a proxy answers with a page', refuse('<html><body>413</body></html>', 'Payload Too Large'), 'Please check your browser’s console for details'],
     ])('names %s for a character', async (name, response, reason) => {
         respond = response;
         await importCharacter();

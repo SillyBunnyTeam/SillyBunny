@@ -370,7 +370,7 @@ export async function submitConversationInput() {
                 return;
             }
             if (!String(messageInput.mes || '').trim() && !getConversationMediaAttachments(messageInput).length && !getConversationFileAttachments(messageInput).length) {
-                toastr.warning('No attachments were added. Try a different file.');
+                toastr.warning('No attachments were added. Try a different file');
                 return;
             }
 

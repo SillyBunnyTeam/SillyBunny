@@ -150,17 +150,17 @@ function createText(text) {
  */
 function showNotice(profile, { key, parameters }) {
     const lines = [
-        key === 'missing' && t`This profile has no API key. Choose one and press Update`,
-        key === 'deleted' && t`This profile's API key was deleted. Choose another one and press Update`,
+        key === 'missing' && t`It has no API key. Choose one and press Update`,
+        key === 'deleted' && t`Its API key was deleted. Choose another one and press Update`,
         // Update saves into the selected profile, which is another one.
-        key === 'request' && t`A request through this profile was sent without an API key. Switch to it, choose a key and press Update`,
-        parameters && t`The previous server's Additional Parameters weren't sent to this server. Set them and press Update`,
+        key === 'request' && t`A request was sent without an API key. Switch to the profile, choose a key and press Update`,
+        parameters && t`The previous server’s Additional Parameters were not sent. Set them and press Update`,
     ].filter(Boolean);
     if (!lines.length) return;
     closeNotice(profile.id);
     const message = document.createElement('div');
     message.append(...lines.map(createText));
-    const toast = toastr.warning(message, createText(profile.name ?? ''), { escapeHtml: false, about: aboutOf(profile.id) });
+    const toast = toastr.warning(message, createText(t`Connection profile “${profile.name ?? ''}” is incomplete`), { escapeHtml: false, about: aboutOf(profile.id) });
     notices.set(profile.id, { toast, content: describeAppliedContent(profile) });
 }
 

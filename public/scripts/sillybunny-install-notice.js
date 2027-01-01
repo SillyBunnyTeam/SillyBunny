@@ -55,7 +55,7 @@ export async function doInstallNoticeCheck({
         return false;
     }
 
-    notify('This copy of SillyBunny was not installed with Git, so it cannot update. Reinstall with the installer from the latest release to keep getting updates: https://github.com/SillyBunnyTeam/SillyBunny/releases/latest', 'Updates unavailable');
+    notify(t`Reinstall SillyBunny with an installer from the latest release to keep getting updates: https://github.com/SillyBunnyTeam/SillyBunny/releases/latest`, t`This copy of SillyBunny cannot automatically update itself`);
     return true;
 }
 

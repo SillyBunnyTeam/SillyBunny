@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import {
     default_user_avatar,
     getThumbnailUrl,
@@ -1554,7 +1555,7 @@ export async function regenerateConversationMessage(messageId) {
         });
         globalThis.toastr?.success?.('Message regenerated');
     } catch (error) {
-        reportConversationGenerationError('regenerate', error, { level: 'warning' });
+        reportConversationGenerationError('regenerate', error, { title: t`${speakerName} could not reply`, type: 'warning' });
     } finally {
         regenerationBusyKeys.delete(operationKey);
         endConversationGenerationOperation(operation);

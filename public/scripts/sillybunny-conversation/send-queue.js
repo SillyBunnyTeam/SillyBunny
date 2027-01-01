@@ -4,6 +4,7 @@
  * which is why it does not live with the composer.
  */
 
+import { t } from '../i18n.js';
 import { is_send_press } from '../../script.js';
 import { MAX_REPLY_TRIGGERS } from '../conversation-commit-plan.js';
 import { pageId } from '../resumable-generation.js';
@@ -499,7 +500,7 @@ async function runGroupRound(queueItem, { anchorAvatar, groupId, conversationSet
                 roundStarted,
             });
         } catch (error) {
-            reportConversationGenerationError('group reply', error);
+            reportConversationGenerationError('group reply', error, { title: t`${replyCandidate.character.name} could not reply` });
         }
     }
 }
@@ -606,7 +607,7 @@ export async function processQueuedConversationReply(queueItem) {
             skipAvailabilityWait: true,
         });
     } catch (error) {
-        reportConversationGenerationError('reply', error);
+        reportConversationGenerationError('reply', error, { title: t`${getCharacterForAvatar(avatar)?.name || getCurrentCharName()} could not reply` });
     } finally {
         endConversationGenerationOperation(operation);
         scheduleInterfaceRefresh();

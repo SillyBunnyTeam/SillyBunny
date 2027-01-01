@@ -4,6 +4,7 @@
  */
 
 import { t } from '../i18n.js';
+import { reportFailure } from '../sillybunny-request-errors.js';
 import { createSearchEntry } from '../sillybunny-editor/search-entry.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { setFolderExpanded } from '../sillybunny-folders.js';
@@ -125,8 +126,7 @@ export function createSwitcherList({ notes, onPick, onLeave, onResize }) {
         try {
             await notes.set(ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id]);
         } catch (error) {
-            console.error('[SillyBunny] Could not change the Scenario Notes:', error);
-            globalThis.toastr?.error(error?.message ?? String(error));
+            reportFailure(t`Your Scenario Notes could not be changed`, error);
         }
         render({ keepPlace: true });
     }

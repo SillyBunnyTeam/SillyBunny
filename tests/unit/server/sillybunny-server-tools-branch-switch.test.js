@@ -176,7 +176,7 @@ describe('Server Tools switch-branch stashPopWarning UI', () => {
         branchSelect.dispatchEvent(new Event('change', { bubbles: true }));
         await flushAsync();
 
-        expect(toastr.warning).toHaveBeenCalledWith(warningText, 'Stash warning', { timeOut: 10000 });
+        expect(toastr.warning).toHaveBeenCalledWith('They remain in git stash', 'Your local changes could not be restored', { timeOut: 10000 });
         expect(setServerAdminMessage).toHaveBeenCalledWith(
             expect.anything(),
             `Switched to branch "release". Restarting SillyBunny now.\n${warningText}`,
@@ -189,6 +189,8 @@ describe('Server Tools switch-branch stashPopWarning UI', () => {
         const { branchSelect, toastr, setServerAdminMessage } = await mountServerTools({ switchBranchResponse: () => jsonResponse({
             error: 'checkout failed',
             stashed: true,
+            stashRestored: false,
+            stashId: '5f2c1a9',
             stashPopWarning: warningText,
         }, 500) });
 
@@ -196,8 +198,8 @@ describe('Server Tools switch-branch stashPopWarning UI', () => {
         branchSelect.dispatchEvent(new Event('change', { bubbles: true }));
         await flushAsync();
 
-        expect(toastr.warning).toHaveBeenCalledWith(warningText, 'Auto-stash warning', { timeOut: 10000 });
-        expect(toastr.error).toHaveBeenCalledWith('checkout failed', 'Branch switch');
+        expect(toastr.warning).toHaveBeenCalledWith('They remain in git stash as 5f2c1a9', 'Your local changes could not be restored', { timeOut: 10000 });
+        expect(toastr.error).toHaveBeenCalledWith('checkout failed', 'SillyBunny could not switch to “release”', { escapeHtml: true });
         expect(setServerAdminMessage).toHaveBeenCalledWith(
             expect.anything(),
             `checkout failed\n${warningText}`,
@@ -249,7 +251,7 @@ describe('the switch of the daily update check', () => {
     test.each([true, false])('shows the stored choice (%s) and stores a new one', async (updateCheckOn) => {
         const { updateCheck } = await mountServerTools({ updateCheckOn });
         const control = row().querySelector('input[role="switch"]');
-        expect(row().querySelector('.ds-row-label').textContent).toBe('Check for updates');
+        expect(row().querySelector('.ds-row-label').textContent).toBe('Check for updates daily');
         expect(row().querySelector('.ds-row-subtitle').textContent).toBe('Checks for new updates from SillyBunny’s GitHub once per day');
         expect([control.checked, row().hidden]).toEqual([updateCheckOn, false]);
 
@@ -308,7 +310,7 @@ describe('Server and Thumbnails share config.yaml', () => {
         revision++;
         click('thumbnail-save');
         await flushAsync(40);
-        expect(toastr.error).toHaveBeenCalledWith('File changed', 'Thumbnails');
+        expect(toastr.error).toHaveBeenCalledWith('File changed', 'Your thumbnail settings could not be saved', { escapeHtml: true });
     });
 
     test('Reload File keeps unsaved thumbnail edits', async () => {

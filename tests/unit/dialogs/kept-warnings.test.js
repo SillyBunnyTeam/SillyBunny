@@ -51,6 +51,7 @@ describe('the warning about the old Guided Generations fork', () => {
             extensionNames: [], oldExtensionName: '', shouldWarnOldExtensionDeprecated: () => true,
             markOldExtensionWarningDismissed: dismissed,
             notificationStore: harness.toastQueue.notificationStore,
+            t: strings => strings[0],
             toastr: harness.toastr,
         });
         loadDeclarations(context, 'scripts/extensions/guided-generations/index.js', ['maybeWarnOldExtensionDeprecated']);

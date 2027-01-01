@@ -6,7 +6,7 @@ import { startTemporaryChat } from '../sillybunny-temporary-chat.js';
 import { createAssistantActions } from './assistant-actions.js';
 
 function reportFailure() {
-    globalThis.toastr?.error(t`This chat couldn't open. Try again, or reload SillyBunny.`);
+    globalThis.toastr?.error(t`This chat could not open. Try again, or reload SillyBunny`);
 }
 
 function findCharacterId(avatar) {

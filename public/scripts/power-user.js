@@ -3535,7 +3535,7 @@ async function importTheme(file) {
         applyCustomCSS();
     }
     saveSettingsDebounced();
-    toastr.success(parsed.name, 'Theme imported');
+    toastr.success(t`Theme imported`, parsed.name); // SillyBunny: a toast shows its text alone, so that says what happened.
 }
 
 /**

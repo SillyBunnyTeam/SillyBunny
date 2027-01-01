@@ -124,7 +124,7 @@ describe('the key of a profile that brings another server', () => {
         expect(writeSecret).toHaveBeenCalledWith(VLLM, '', 'No key', { allowEmpty: true });
         expect(secretState[VLLM].map(entry => [entry.id, entry.active])).toEqual([['ka', false], ['kb', false], ['empty', true]]);
         expect(clearTypedSecret).toHaveBeenCalledWith(VLLM);
-        expect(noticeText()).toEqual(['Server B: This profile has no API key. Choose one and press Update']);
+        expect(noticeText()).toEqual(['Connection profile “Server B” is incomplete: It has no API key. Choose one and press Update']);
     });
 
     test('is the same empty one on the next switch', async () => {
@@ -192,7 +192,7 @@ describe('the key of a profile that brings another server', () => {
         deleted.notify({ ...profile, 'secret-id': 'gone' });
 
         expect(activeId(VLLM)).toBe('empty');
-        expect(noticeText()).toEqual(['Server B: This profile\'s API key was deleted. Choose another one and press Update']);
+        expect(noticeText()).toEqual(['Connection profile “Server B” is incomplete: Its API key was deleted. Choose another one and press Update']);
     });
 
     test('fails the switch when its key did not become active, unless the key state was old', async () => {
@@ -256,7 +256,7 @@ describe('the key of a profile that brings another server', () => {
         expect(credentials.dropKey(named)).toBeNull();
         credentials.notify(named);
 
-        expect(noticeText()).toEqual(['Server B: This profile\'s API key was deleted. Choose another one and press Update']);
+        expect(noticeText()).toEqual(['Connection profile “Server B” is incomplete: Its API key was deleted. Choose another one and press Update']);
         expect(writeSecret).not.toHaveBeenCalled();
     });
 
@@ -370,7 +370,7 @@ describe('the Additional Parameters that a profile does not record', () => {
         expect([HEADERS, 'custom-include-body', 'custom-exclude-body', 'model'].map(command => credentials.replaceParameter(profile, command, {}))).toEqual(['', undefined, '', undefined]);
 
         credentials.notify(profile);
-        expect(noticeText()).toEqual(['Server B: The previous server\'s Additional Parameters weren\'t sent to this server. Set them and press Update']);
+        expect(noticeText()).toEqual(['Connection profile “Server B” is incomplete: The previous server’s Additional Parameters were not sent. Set them and press Update']);
     });
 
     test('are the ones that the server was used with last after a switch back, also when an unbound preset stores empty ones', () => {
@@ -570,7 +570,7 @@ describe('a request that uses a profile without a switch to it', () => {
     const VLLM_API = { selected: 'textgenerationwebui', type: 'vllm' };
     const KOBOLD_API = { selected: 'openai', source: 'koboldcpp' };
     const CUSTOM_API = { selected: 'openai', source: 'custom' };
-    const NOTICE = 'A request through this profile was sent without an API key. Switch to it, choose a key and press Update';
+    const NOTICE = 'A request was sent without an API key. Switch to the profile, choose a key and press Update';
 
     beforeEach(() => {
         useText('vllm', { vllm: URL_A });
@@ -583,7 +583,7 @@ describe('a request that uses a profile without a switch to it', () => {
         expect(getRequestConnection(profile, VLLM_API).secretId).toBe('no-key');
 
         expect(secretState[VLLM].some(entry => entry.id === 'no-key')).toBe(false);
-        expect(noticeText()).toEqual([`Server B: ${NOTICE}`]);
+        expect(noticeText()).toEqual([`Connection profile “Server B” is incomplete: ${NOTICE}`]);
         expect(activeId(VLLM)).toBe('ka');
     });
 
@@ -601,7 +601,7 @@ describe('a request that uses a profile without a switch to it', () => {
 
     test('names its own key that was deleted, for which the server sends none, and says so', () => {
         expect(getRequestConnection({ id: 'gone', name: 'Server B', 'secret-id': 'gone', 'api-url': URL_B }, VLLM_API).secretId).toBe('gone');
-        expect(noticeText()).toEqual([`Server B: ${NOTICE}`]);
+        expect(noticeText()).toEqual([`Connection profile “Server B” is incomplete: ${NOTICE}`]);
     });
 
     test.each([
@@ -626,7 +626,7 @@ describe('a request that uses a profile without a switch to it', () => {
         secretState[CUSTOM].splice(1, 1);
         getRequestConnection(profile, CUSTOM_API);
         getRequestConnection(profile, CUSTOM_API);
-        expect(noticeText()).toEqual([`Named: ${NOTICE}`]);
+        expect(noticeText()).toEqual([`Connection profile “Named” is incomplete: ${NOTICE}`]);
         for (const field of ['model', 'custom_include_headers']) delete endpointProfiles[2][field];
     });
 
@@ -634,7 +634,7 @@ describe('a request that uses a profile without a switch to it', () => {
         useChat('custom', { custom_url: URL_A });
 
         expect(getRequestConnection({ id: 'typed-over', name: 'Typed', 'custom-endpoint-profile': 'Endpoint B', 'api-url': URL_C }, CUSTOM_API)).toMatchObject({ url: URL_C, secretId: 'no-key' });
-        expect(noticeText()).toEqual([`Typed: ${NOTICE}`]);
+        expect(noticeText()).toEqual([`Connection profile “Typed” is incomplete: ${NOTICE}`]);
     });
 
     test('goes to the server of the caller, of the profile, of its bound preset or in use, in this order, and gets the key for that one', () => {

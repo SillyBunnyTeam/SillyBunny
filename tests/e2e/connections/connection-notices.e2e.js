@@ -66,7 +66,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
                 await page.locator('#send_textarea').press('Enter');
 
                 await expect(notice(page)).toHaveCount(1);
-                await expect(notice(page).locator('[data-sb-connection-notice="not-connected"]')).toHaveText('Your message wasn\'t sent. Connect a model first, then send it again.');
+                await expect(notice(page).locator('[data-sb-connection-notice="not-connected"]')).toHaveText('Your message was not sent. Connect a model first, then send it again');
                 await expect(page.locator('#send_textarea')).toHaveValue('Is anyone there?');
                 await expect(page.locator('#chat .mes')).toHaveCount(messages);
 
@@ -124,7 +124,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             await expect(key.locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " ds-row-entry--floating ")][1]')).toHaveCSS('outline-color', dangerBorder);
             const toast = page.locator('.toast', { hasText: 'Missing key' });
             await expect(toast).toHaveCount(1);
-            await expect(toast.locator('[data-sb-connection-notice="missing-key"]')).toHaveText('Enter your API key, then press Connect.');
+            await expect(toast.locator('[data-sb-connection-notice="missing-key"]')).toHaveText('Enter your API key, then press Connect');
 
             await key.pressSequentially('sk');
             await expect(key).not.toHaveAttribute('aria-invalid');

@@ -147,7 +147,7 @@ describe('every chat reload of the regex extension needs an open chat', () => {
             set({ generating: true });
             click();
             expect(reloadCurrentChat).not.toHaveBeenCalled();
-            expect(toastr.info.mock.calls.map(([text]) => text)).toContain('Please stop the message generation first.');
+            expect(toastr.info.mock.calls.map(([text]) => text)).toContain('Please stop the message generation first');
             set({});
             click();
             expect(reloadCurrentChat).toHaveBeenCalledTimes(1);

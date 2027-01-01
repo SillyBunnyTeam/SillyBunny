@@ -9,7 +9,7 @@ const GROUP = 'conv_2_group01';
 const REMINDER = { id: 'rem_1', avatar: 'Nova.png', chatId: 'main', text: 'water the plants', triggerAt: new Date(2026, 0, 2, 9, 30).getTime(), fired: false, skippedAt: 1 };
 const UNSAVED = 'error | Your conversation with Nova could not be saved | Check the server connection and keep this page open until the chat saves';
 const UNDONE = 'error | Your changes to the conversation with Nova were undone | Saving them would have removed most of its messages';
-const NO_LIST = 'error | Conversations are not available | Loading is tried again automatically.';
+const NO_LIST = 'error | Your conversations could not be loaded | SillyBunny will try again automatically';
 const mode = name => `../../../public/scripts/sillybunny-conversation/${name}.js`;
 
 const selectConversation = jest.fn();
@@ -182,7 +182,7 @@ describe('a chat that is not saved', () => {
         expect(toastr.lines()).toEqual([UNSAVED]);
     });
 
-    test('keeps its message through a conflict while its own additions are not saved', async () => {
+    test('keeps its message through a conflict while its own additions are not saved, and names the conflict', async () => {
         answers.delete('/chat/save');
         await write('mine');
         expect(toastr.lines()).toEqual([UNSAVED]);
@@ -190,7 +190,7 @@ describe('a chat that is not saved', () => {
         // The server has another version, and takes nothing after the merge either.
         answers.set('/chat/save', [409, { error: 'integrity' }]);
         await write('mine too');
-        expect(toastr.lines()).toEqual([UNSAVED]);
+        expect(toastr.lines()).toEqual(['error | Your conversation with Nova could not be saved | Another page or device is currently editing this conversation. Keep this page open until the chat saves']);
     });
 
     test('keeps its message when it could not be deleted, and loses it once it is deleted', async () => {

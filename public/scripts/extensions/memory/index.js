@@ -44,6 +44,8 @@ let lastMessageHash = null;
 let lastMessageId = null;
 let inApiCall = false;
 let isExtensionActive = false;
+/** SillyBunny: what the user can do about the last summary that did not start, for the message of Summarize now. */
+let skipReason = '';
 
 /**
  * Count the number of tokens in the provided text.
@@ -531,8 +533,9 @@ async function forceSummarizeChat(quiet) {
     const context = getContext();
     const skipWIAN = extension_settings.memory.SkipWIAN;
     const { key, name, chat } = describeOpenChat(); // SillyBunny: another chat can be open when the summary ends.
+    skipReason = '';
 
-    const toast = quiet ? jQuery() : toastr.info(t`Please wait...`, t`Summarizing chat...`, { timeOut: 0, extendedTimeOut: 0 }); // SillyBunny: the title says what runs.
+    const toast = quiet ? jQuery() : toastr.info('', t`Summarizing chat`, { timeOut: 0, extendedTimeOut: 0 }); // SillyBunny: the title says what runs.
     // SillyBunny: a request that failed left the progress message on screen, and the failure was not named.
     let value;
     try {
@@ -556,7 +559,7 @@ async function forceSummarizeChat(quiet) {
 
     if (!value) {
         // SillyBunny: nothing was done, such as during a reply or without a prompt. After null the user knows why.
-        if (value === undefined && !quiet) raiseNotice(summaryNoticeOf(key), { type: 'error', title: t`Your chat could not be summarized`, text: '', chat });
+        if (value === undefined && !quiet) raiseNotice(summaryNoticeOf(key), { type: 'error', title: t`Your chat could not be summarized`, text: skipReason, chat });
         return '';
     }
 
@@ -640,6 +643,7 @@ async function getSummaryPromptForNow(context, force) {
         await waitUntilCondition(() => is_send_press === false, 30000, 100);
     } catch {
         console.debug('Timeout waiting for is_send_press');
+        skipReason = t`Wait for the current reply to finish, then try again`; // SillyBunny: see its declaration.
         return '';
     }
 
@@ -682,6 +686,7 @@ async function getSummaryPromptForNow(context, force) {
 
     if (!prompt) {
         console.debug('Summarization prompt is empty. Skipping summarization.');
+        skipReason = t`Your Summary Prompt is empty. Fill it in, then try again`; // SillyBunny: see its declaration.
         return '';
     }
 
@@ -703,7 +708,7 @@ async function summarizeChatWebLLM(context, force) {
 
     if (lastUsedIndex === null || lastUsedIndex === -1) {
         if (force) {
-            toastr.info(t`To try again, remove the latest summary.`, 'No messages found to summarize');
+            toastr.warning(t`To try again, remove the latest summary.`, 'No messages found to summarize'); // SillyBunny: the action was refused, so the notification centre keeps the way out.
         }
 
         return null;
@@ -783,7 +788,7 @@ async function summarizeChatMain(context, force, skipWIAN) {
 
             if (lastUsedIndex === null || lastUsedIndex === -1) {
                 if (force) {
-                    toastr.info(t`To try again, remove the latest summary.`, 'No messages found to summarize');
+                    toastr.warning(t`To try again, remove the latest summary.`, 'No messages found to summarize'); // SillyBunny: the action was refused, so the notification centre keeps the way out.
                 }
 
                 return null;

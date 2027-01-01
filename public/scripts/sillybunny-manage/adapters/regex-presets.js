@@ -18,6 +18,7 @@ export function createAdapter(id) {
     return {
         id,
         title: () => t`Regex Presets`,
+        failure: () => t`Your regex presets could not be listed`,
         icon: 'fa-solid fa-sliders',
         emptyTitle: () => t`No Regex Presets`,
         async list() {

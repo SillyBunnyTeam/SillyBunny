@@ -6,7 +6,7 @@ const API = '/api/backends/text-completions/koboldcpp';
 const SERVER_URL = 'http://127.0.0.1:5001';
 const NEW_SERVER_URL = 'http://127.0.0.1:5002';
 const ACTIONS = ['initial_model', 'unload_model'];
-const STOPPED_WAITING = 'Stopped waiting for KoboldCpp. Click Connect when it has finished loading.';
+const STOPPED_WAITING = 'Stopped waiting for KoboldCpp. Click Connect when it has finished loading';
 const OLD_WORKER = { online: true, uptime: 3600 };
 const NEW_WORKER = { online: true, uptime: 1 };
 
@@ -341,7 +341,7 @@ describe('/kcpp-model names', () => {
         await expect(runCommand('Mistral-Small')).resolves.toBe('');
 
         expect(server.loads).toEqual([]);
-        expect(toasts.warning).toHaveBeenCalledWith('2 KoboldCpp files match "Mistral-Small". Use a longer part of the name.', 'KoboldCpp');
+        expect(toasts.warning).toHaveBeenCalledWith('2 files match “Mistral-Small”. Use a longer part of the name', 'KoboldCpp’s model was not switched');
     });
 
     test('accepts a file name, a stem or a label that one entry has, in any letter case', async () => {
@@ -369,8 +369,8 @@ describe('/kcpp-model names', () => {
 
         expect(server.loads).toEqual(['Mistral-Small.kcpps']);
         expect(toasts.warning.mock.calls.map(([message]) => message)).toEqual([
-            '2 KoboldCpp files match "mistral". Use a longer part of the name.',
-            'No KoboldCpp file matches "llama".',
+            '2 files match “mistral”. Use a longer part of the name',
+            'No file matches “llama”',
         ]);
     });
 });
@@ -409,7 +409,7 @@ describe('restart check', () => {
         await expect(runCommand('beta.gguf')).resolves.toBe('');
 
         expect(server.polls).toBe(15 * 60 * 1000 / 2000);
-        expect(toasts.warning).toHaveBeenCalledWith('KoboldCpp did not come back within 15 minutes. Check the KoboldCpp console, then click Connect.', 'KoboldCpp');
+        expect(toasts.warning).toHaveBeenCalledWith('Check KoboldCpp’s console, then click Connect', 'KoboldCpp has not restarted yet');
         expect(script.resultCheckStatus).toHaveBeenCalledTimes(1);
         expect(script.getStatusTextgen).not.toHaveBeenCalled();
         expect(getDropdown().labels).toEqual(['-- Connect to the API --']);
@@ -730,18 +730,18 @@ describe('Chat Completion state', () => {
 
 describe('report after the restart', () => {
     const NAMES = ['alpha.gguf', 'beta.gguf', 'gamma.kcpps', 'delta.kcppt', ...ACTIONS];
-    const NO_MODEL = 'KoboldCpp restarted without a model. Check the KoboldCpp console for load errors.';
-    const MODEL_UNKNOWN = 'KoboldCpp restarted, but SillyBunny could not read which model it loaded. Click Connect to check.';
+    const NO_MODEL = ['KoboldCpp restarted without a model', 'Check KoboldCpp’s console for errors'];
+    const MODEL_UNKNOWN = ['KoboldCpp’s model is unknown', 'KoboldCpp was restarted. Click Connect to check its model'];
 
     test.each([
-        ['a model that loaded', 'beta.gguf', { loadedModel: 'koboldcpp/beta', loadedFiles: ['beta.gguf'] }, 'success', 'Loaded beta.gguf.', 'beta.gguf'],
-        ['a model when KoboldCpp came back with another model', 'beta.gguf', { loadedModel: 'koboldcpp/alpha', loadedFiles: ['alpha.gguf'] }, 'warning', 'KoboldCpp restarted with alpha.gguf instead of beta.gguf. Check the KoboldCpp console for load errors.', ''],
-        ['a model when KoboldCpp came back without a model', 'beta.gguf', { loadedModel: 'inactive' }, 'warning', 'KoboldCpp restarted without a model instead of loading beta.gguf. Check the KoboldCpp console for load errors.', ''],
-        ['an unload that worked', 'unload_model', { loadedModel: 'inactive' }, 'success', 'Model unloaded.', 'unload_model'],
-        ['an unload when the model stayed loaded', 'unload_model', { loadedModel: 'koboldcpp/alpha', loadedFiles: ['alpha.gguf'] }, 'warning', 'KoboldCpp restarted with alpha.gguf still loaded.', ''],
-        ['a reload of the launch model with the model KoboldCpp reports', 'initial_model', { loadedModel: 'koboldcpp/alpha', loadedFiles: ['alpha.gguf'] }, 'success', 'KoboldCpp restarted with alpha.', 'initial_model'],
+        ['a model that loaded', 'beta.gguf', { loadedModel: 'koboldcpp/beta', loadedFiles: ['beta.gguf'] }, 'success', ['KoboldCpp', 'Loaded beta.gguf'], 'beta.gguf'],
+        ['a model when KoboldCpp came back with another model', 'beta.gguf', { loadedModel: 'koboldcpp/alpha', loadedFiles: ['alpha.gguf'] }, 'warning', ['“beta.gguf” could not be loaded', '“alpha.gguf” is loaded instead. Check KoboldCpp’s console for errors'], ''],
+        ['a model when KoboldCpp came back without a model', 'beta.gguf', { loadedModel: 'inactive' }, 'warning', ['“beta.gguf” could not be loaded', 'No model is loaded. Check KoboldCpp’s console for errors'], ''],
+        ['an unload that worked', 'unload_model', { loadedModel: 'inactive' }, 'success', ['KoboldCpp', 'Model unloaded'], 'unload_model'],
+        ['an unload when the model stayed loaded', 'unload_model', { loadedModel: 'koboldcpp/alpha', loadedFiles: ['alpha.gguf'] }, 'warning', ['KoboldCpp’s model could not be unloaded', '“alpha.gguf” is still loaded'], ''],
+        ['a reload of the launch model with the model KoboldCpp reports', 'initial_model', { loadedModel: 'koboldcpp/alpha', loadedFiles: ['alpha.gguf'] }, 'success', ['KoboldCpp', 'KoboldCpp restarted with alpha'], 'initial_model'],
         ['a reload of the launch model when KoboldCpp came back without a model', 'initial_model', { loadedModel: 'inactive' }, 'warning', NO_MODEL, ''],
-        ['a config with the model KoboldCpp reports', 'gamma.kcpps', { loadedModel: 'koboldcpp/beta', loadedFiles: ['beta.gguf'] }, 'success', 'KoboldCpp restarted with beta.', 'gamma.kcpps'],
+        ['a config with the model KoboldCpp reports', 'gamma.kcpps', { loadedModel: 'koboldcpp/beta', loadedFiles: ['beta.gguf'] }, 'success', ['KoboldCpp', 'KoboldCpp restarted with beta'], 'gamma.kcpps'],
         ['a config when KoboldCpp came back without a model', 'delta.kcppt', { loadedModel: 'inactive' }, 'warning', NO_MODEL, ''],
         ['a config when KoboldCpp did not report a model', 'gamma.kcpps', { loadedModel: null }, 'warning', MODEL_UNKNOWN, 'gamma.kcpps'],
     ])('reports %s', async (_case, name, loaded, type, message, result) => {
@@ -753,7 +753,7 @@ describe('report after the restart', () => {
 
         await expect(runCommand(name)).resolves.toBe(result);
 
-        expect(toasts[type].mock.calls.map(([text]) => text)).toEqual([message]);
+        expect(toasts[type].mock.calls.map(([text, title]) => [title, text])).toEqual([message]);
     });
 
     test.each(['beta.gguf', 'unload_model', 'gamma.kcpps', 'initial_model'])('reports that the model is unknown when KoboldCpp cannot be read after a restart for %s', async name => {
@@ -768,12 +768,12 @@ describe('report after the restart', () => {
         await expect(runCommand(name)).resolves.toBe(name);
 
         expect(toasts.success).not.toHaveBeenCalled();
-        expect(toasts.warning.mock.calls.map(([text]) => text)).toEqual([MODEL_UNKNOWN]);
+        expect(toasts.warning.mock.calls.map(([text, title]) => [title, text])).toEqual([MODEL_UNKNOWN]);
     });
 
     test.each([
-        ['a config with the model KoboldCpp reports', 'gamma.kcpps', { loadedModel: 'koboldcpp/beta', loadedFiles: ['beta.gguf'] }, 'success', 'KoboldCpp restarted with beta.', 'gamma.kcpps'],
-        ['a reload of the launch model with the model KoboldCpp reports', 'initial_model', { loadedModel: 'koboldcpp/alpha', loadedFiles: ['alpha.gguf'] }, 'success', 'KoboldCpp restarted with alpha.', 'initial_model'],
+        ['a config with the model KoboldCpp reports', 'gamma.kcpps', { loadedModel: 'koboldcpp/beta', loadedFiles: ['beta.gguf'] }, 'success', ['KoboldCpp', 'KoboldCpp restarted with beta'], 'gamma.kcpps'],
+        ['a reload of the launch model with the model KoboldCpp reports', 'initial_model', { loadedModel: 'koboldcpp/alpha', loadedFiles: ['alpha.gguf'] }, 'success', ['KoboldCpp', 'KoboldCpp restarted with alpha'], 'initial_model'],
         ['a config when KoboldCpp came back without a model', 'delta.kcppt', { loadedModel: 'inactive' }, 'warning', NO_MODEL, ''],
         ['a reload of the launch model when KoboldCpp came back without a model', 'initial_model', { loadedModel: 'inactive' }, 'warning', NO_MODEL, ''],
         ['a config when KoboldCpp did not report a model', 'gamma.kcpps', { loadedModel: null }, 'warning', MODEL_UNKNOWN, 'gamma.kcpps'],
@@ -787,7 +787,7 @@ describe('report after the restart', () => {
         await expect(runCommand(name)).resolves.toBe(result);
 
         expect(script.getStatusOpen).toHaveBeenCalledTimes(1);
-        expect(toasts[type].mock.calls.map(([text]) => text)).toEqual([message]);
+        expect(toasts[type].mock.calls.map(([text, title]) => [title, text])).toEqual([message]);
     });
 
     test('reports that the model is unknown when KoboldCpp cannot be read after a restart in Chat Completion', async () => {
@@ -803,7 +803,7 @@ describe('report after the restart', () => {
 
         expect(script.getStatusOpen).toHaveBeenCalledTimes(1);
         expect(toasts.success).not.toHaveBeenCalled();
-        expect(toasts.warning.mock.calls.map(([text]) => text)).toEqual([MODEL_UNKNOWN]);
+        expect(toasts.warning.mock.calls.map(([text, title]) => [title, text])).toEqual([MODEL_UNKNOWN]);
     });
 
     test('accepts the loaded file when another file gives KoboldCpp the same model name', async () => {
@@ -817,7 +817,7 @@ describe('report after the restart', () => {
 
         expect(server.loads).toEqual(['b/model.gguf']);
         expect(toasts.warning).not.toHaveBeenCalled();
-        expect(toasts.success).toHaveBeenCalledWith('Loaded b/model.gguf.', 'KoboldCpp');
+        expect(toasts.success).toHaveBeenCalledWith('Loaded b/model.gguf', 'KoboldCpp');
         expect(getDropdown()).toMatchObject({ labels: ['model (loaded)', 'a/model.gguf', 'b/model.gguf', 'Reload launch model', 'Unload model'], value: '' });
     });
 });
@@ -831,7 +831,7 @@ describe('load requests that fail', () => {
         await expect(runCommand('beta.gguf')).resolves.toBe('');
 
         expect(server.polls).toBe(0);
-        expect(toasts.error).toHaveBeenCalledWith('KoboldCpp did not accept "beta.gguf". Click Connect to refresh the list.', 'KoboldCpp');
+        expect(toasts.error).toHaveBeenCalledWith('KoboldCpp refused the chosen model. Click Connect to refresh the list', '“beta.gguf” could not be loaded');
         expect(script.setOnlineStatus).not.toHaveBeenCalled();
         expect(script.resultCheckStatus).toHaveBeenCalledTimes(1);
         expect(getDropdown()).toMatchObject({ values: ['alpha.gguf', 'beta.gguf', ...ACTIONS], value: 'alpha.gguf' });
@@ -846,7 +846,7 @@ describe('load requests that fail', () => {
         await expect(runCommand('beta.gguf')).resolves.toBe('');
 
         expect(server.polls).toBe(0);
-        expect(toasts.error).toHaveBeenCalledWith('Could not reach KoboldCpp.', 'KoboldCpp');
+        expect(toasts.error).toHaveBeenCalledWith('Check that it is running and that its API URL is correct', 'KoboldCpp could not be reached');
         expect(script.resultCheckStatus).toHaveBeenCalledTimes(1);
         expect(getDropdown()).toMatchObject({ values: ['alpha.gguf', 'beta.gguf', ...ACTIONS], value: 'alpha.gguf' });
     });
@@ -860,7 +860,7 @@ describe('/kcpp-model results', () => {
         await expect(runCommand('beta.gguf')).resolves.toBe('');
 
         expect(fetch).not.toHaveBeenCalled();
-        expect(toasts.warning).toHaveBeenCalledWith('Set the KoboldCpp API URL in API Connections first.', 'KoboldCpp');
+        expect(toasts.warning).toHaveBeenCalledWith('Enter its API URL in Connections first', 'KoboldCpp has no API URL');
     });
 
     test('returns an empty string when KoboldCpp cannot be reached', async () => {
@@ -869,7 +869,7 @@ describe('/kcpp-model results', () => {
 
         await expect(runCommand('beta.gguf')).resolves.toBe('');
 
-        expect(toasts.error).toHaveBeenCalledWith('Could not reach KoboldCpp.', 'KoboldCpp');
+        expect(toasts.error).toHaveBeenCalledWith('Check that it is running and that its API URL is correct', 'KoboldCpp could not be reached');
     });
 
     test('returns an empty string and shows why when admin mode is off', async () => {
@@ -878,7 +878,7 @@ describe('/kcpp-model results', () => {
 
         await expect(runCommand('beta.gguf')).resolves.toBe('');
 
-        expect(toasts.warning).toHaveBeenCalledWith('Start KoboldCpp with --admin and --admindir to switch models here.', 'KoboldCpp');
+        expect(toasts.warning).toHaveBeenCalledWith('Start KoboldCpp with --admin and --admindir', 'KoboldCpp’s model cannot be switched');
         expect(getDropdown()).toMatchObject({ labels: ['Admin mode is off'], hint: 'Start KoboldCpp with --admin and --admindir to switch models here.' });
     });
 
@@ -937,7 +937,7 @@ describe('/kcpp-model results', () => {
         restart();
 
         await expect(switching).resolves.toBe('beta.gguf');
-        expect(toasts.info).toHaveBeenCalledWith('KoboldCpp is still restarting.', 'KoboldCpp');
+        expect(toasts.info).toHaveBeenCalledWith('KoboldCpp is still restarting', 'KoboldCpp');
         expect(server.loads).toEqual(['beta.gguf']);
     });
 });
@@ -955,7 +955,7 @@ describe('dropdown', () => {
         await settle();
 
         expect(server.loads).toEqual(['beta.gguf']);
-        expect(toasts.success).toHaveBeenCalledWith('Loaded beta.gguf.', 'KoboldCpp');
+        expect(toasts.success).toHaveBeenCalledWith('Loaded beta.gguf', 'KoboldCpp');
         expect(getDropdown()).toMatchObject({ values: ['alpha.gguf', 'beta.gguf', ...ACTIONS], value: 'beta.gguf' });
     });
 

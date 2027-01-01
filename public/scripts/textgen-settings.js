@@ -896,7 +896,7 @@ export async function getStatusTextgen() {
                             }
                             if (old_value !== max_context) {
                                 console.log(`Auto-switched max context from ${old_value} to ${max_context}`);
-                                toastr.info(`${old_value} ⇒ ${max_context}`, 'Context Size Changed');
+                                toastr.info(t`Context size changed from ${old_value} to ${max_context}`); // SillyBunny: a toast shows its text alone, and two numbers say nothing.
                             }
                         }
                     }
@@ -1598,7 +1598,7 @@ function tryParseStreamingError(response, decoded) {
 
     if (message) {
         showRequestError({ title: 'Text Completion API', status: getFailureStatus(response), body: data, message });
-        throw new Error(message);
+        throw createFailedResponseError({ body: message }); // SillyBunny: says that the words are the provider's.
     }
 }
 

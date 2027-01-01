@@ -37,7 +37,7 @@ const hosts = page => page.locator('dialog.sb-dialog-host:not([closing])');
 const alertOf = page => hosts(page).locator('.sb-dialog--alert');
 const restoreOf = (page, key = 'assistant-reisen') => cardOf(page, key).locator('.sbHomeFootButton', { hasText: 'Restore' });
 // Every failure toast of an assistant card ends the same way, so a check that none is shown covers all three.
-const failureToast = page => page.locator(TOAST_MESSAGE_SELECTOR, { hasText: 'Try again, or reload SillyBunny.' });
+const failureToast = page => page.locator(TOAST_MESSAGE_SELECTOR, { hasText: 'Try again, or reload SillyBunny' });
 const stored = (page, key) => page.evaluate(async storageKey => (await import('/scripts/util/AccountStorage.js')).accountStorage.getItem(storageKey), key);
 const renderHome = page => page.evaluate(async () => (await import('/scripts/welcome-screen.js')).openWelcomeScreen({ force: true }));
 // The app shows other success toasts of its own at start, so the message is told by its text.
@@ -469,7 +469,7 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
                 await alertOf(page).getByRole('button', { name: 'Update' }).click();
 
                 await expect(hosts(page)).toHaveCount(0);
-                await expect(updatedToast(page)).toHaveText('Updated Reisen. A backup of your version was kept.');
+                await expect(updatedToast(page)).toHaveText('Updated Reisen. A backup of your version was kept');
                 await expect(updatedToast(page)).not.toHaveAttribute('data-sb-copy-placeholder', 'true');
                 expect(world.requests).toEqual([{ action: 'apply', filename: REISEN }]);
                 await homeRendered(page);

@@ -1,7 +1,7 @@
 import { DEFAULT_SCROLL_EDGE_SETTLE_DELAYS, jumpScrollElementToEdge } from './chat-scroll-edges.js';
 import { clearPanelPage, createDeferredPanel, holdPanel, releasePanel, showPanelPage } from './deferred-panel.js';
 import { createMessageAvatarSync } from './chat-render-lifecycle/index.js';
-import { createDeferredModule, createLazyController, createLoadGate, importOrReport } from './deferred-module.js';
+import { createDeferredModule, createLazyController, createLoadGate, importOrReport, reportImportFailure } from './deferred-module.js';
 import { hasServerReturnedAfterRestart } from './server-restart-monitor.js';
 import { initInstallNotice } from './sillybunny-install-notice.js';
 import {
@@ -55,7 +55,7 @@ import {
 } from './sillybunny-motion.js';
 import { createPresetApiSyncLifecycle } from './preset-api-sync-lifecycle/index.js';
 import { fetchWithCsrfRetry } from './csrf-token-refresh.js';
-import { noteServerAnswer } from './sillybunny-request-errors.js';
+import { noteServerAnswer, reportFailure } from './sillybunny-request-errors.js';
 import {
     CONVERSATION_UNREAD_CHANGED_EVENT,
     CONVERSATION_UNREAD_DATASET,
@@ -471,25 +471,6 @@ function toggleNotificationCentre({ keyboard = false, returnFocusTo = null } = {
     );
 }
 
-/** The failures that have been reported: callers that share one import share its error, and it is reported once. */
-const sbReportedLazyFailures = new WeakSet();
-
-/**
- * Shows that a lazy module did not load for an action that has no page to show it: the console and a toast with the error,
- * as the settings panel does for its own load failure. A page that a lazy module builds shows its own error page instead
- * (`markPanelsBusyUntilBuilt`) and uses `logHeldPageFailure`. The next call that needs the module imports it again on a new URL.
- * @param {string} label What did not load, for the console.
- * @param {unknown} error
- */
-function reportLazyModuleFailure(label, error) {
-    if (error !== null && typeof error === 'object') {
-        if (sbReportedLazyFailures.has(error)) return;
-        sbReportedLazyFailures.add(error);
-    }
-    console.error(`[SillyBunny] Could not load ${label}:`, error);
-    toastr.error(String(error?.message || error), undefined, { preventDuplicates: true });
-}
-
 /**
  * Logs that a lazy module did not load for a page that is held until the module builds it. The error page of that page is the
  * report, with its Retry, so there is no toast: the same form as an on-demand panel (`createOnDemandShellPanel`).
@@ -508,7 +489,7 @@ function logHeldPageFailure(label, error) {
  * @returns {Promise<T|undefined>}
  */
 function loadControllerOrReport(load, label) {
-    return load().catch(error => reportLazyModuleFailure(label, error));
+    return load().catch(error => reportImportFailure(label, error));
 }
 
 /** The split Customize pages hold raw upstream rows until the Appearance module has regrouped them, so settings passes wait. */
@@ -4335,7 +4316,7 @@ function setChatSidebarOpenState(shouldOpen, options = {}) {
             if (token === chatSidebarOpenRequestToken) {
                 getChatbarState().sidebarOpen = false;
             }
-            reportLazyModuleFailure('Chat Sidebar', error);
+            reportImportFailure('Chat Sidebar', error);
         });
 }
 
@@ -4413,7 +4394,7 @@ function clearChatSearchHighlights() {
 function scheduleChatSearchHighlight(options = {}) {
     void loadChatActionsSearchController()
         .then(controller => controller.scheduleChatSearchHighlight(options))
-        .catch(error => reportLazyModuleFailure('Chat Search', error));
+        .catch(error => reportImportFailure('Chat Search', error));
 }
 
 function setChatSearchQuery(value, { source = null } = {}) {
@@ -4867,7 +4848,7 @@ function runCharacterPanelReveal(pendingTab, action, menuType = pendingTab) {
     });
     pending.catch(error => {
         if (token === characterPanelActionToken) characterPanelPendingTab = null;
-        if (!controllerLoaded) reportLazyModuleFailure('Characters panel', error);
+        if (!controllerLoaded) reportImportFailure('Characters panel', error);
     });
     characterPanelRevealPromise = pending;
     return pending;
@@ -4894,7 +4875,7 @@ function showCharacterListView(view = 'characters') {
     });
     pending.catch(error => {
         if (actionToken === characterPanelActionToken) characterPanelPendingTab = null;
-        if (!controllerLoaded) reportLazyModuleFailure('Characters panel', error);
+        if (!controllerLoaded) reportImportFailure('Characters panel', error);
     });
     characterListViewPromise = pending;
     return pending;
@@ -6556,8 +6537,7 @@ async function revealSearchMatch(shellKey, match) {
         try {
             await match.action();
         } catch (error) {
-            console.error('[SillyBunny] Could not open search result.', error);
-            globalThis.toastr?.error?.(error?.message || t`Could not open this page.`);
+            reportFailure(match.failure ?? t`${match.displayText} could not be opened`, error);
         }
         return;
     }

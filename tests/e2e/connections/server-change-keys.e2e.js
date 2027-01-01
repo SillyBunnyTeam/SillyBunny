@@ -13,8 +13,8 @@ test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMoti
 
 const CLOUD_KEY = 'key-of-the-cloud-server';
 const HOME_KEY = 'key-of-the-home-server';
-const NEW_SERVER = 'No API key was sent to this server. Choose one in Manage API keys';
-const DELETED_KEY = 'The server\'s API key was deleted. Choose another one in Manage API keys';
+const NEW_SERVER = 'No API key was sent to';
+const DELETED_KEY = 'Choose another one in Manage API keys';
 
 const NO_ENDPOINT = { name: 'None', url: '', key: '', model: '' };
 const chat = (source, settings) => (all, url) => {

@@ -69,7 +69,7 @@ export async function narrateConversationMessage(message, { isStillVisible = nul
     } catch (error) {
         console.warn('Conversation Mode: TTS narration failed', error);
         if (manual || force) {
-            globalThis.toastr?.warning?.('TTS narration failed. Check the TTS extension settings.');
+            globalThis.toastr?.warning?.('TTS narration failed. Check the TTS extension settings');
         }
         return false;
     }

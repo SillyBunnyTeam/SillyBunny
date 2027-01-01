@@ -176,6 +176,19 @@ function getUnavailableReason(state) {
     return '';
 }
 
+/** @param {SwitcherState} state A state with nothing to load @returns {string} What the user does about it, away from the Connections page */
+function getUnavailableHint(state) {
+    if (!state.admin) {
+        return t`Start KoboldCpp with --admin and --admindir`;
+    }
+    return state.admin === 2
+        ? t`Enter KoboldCpp’s admin password as the API key in Connections, then click Connect`
+        : t`KoboldCpp listed no files. Check the folder set with --admindir`;
+}
+
+const warnOfMissingUrl = () => toastr.warning(t`Enter its API URL in Connections first`, t`KoboldCpp has no API URL`);
+const reportUnreachable = () => toastr.error(t`Check that it is running and that its API URL is correct`, t`KoboldCpp could not be reached`);
+
 /**
  * @param {SwitcherState} state Switcher state
  * @returns {string} Label for the select option that stands for the loaded model
@@ -405,7 +418,7 @@ function reportLoaded(name, state) {
     const isConfigOrLaunch = name === 'initial_model' || /\.kcpp[st]$/i.test(name);
 
     if (!state || (isConfigOrLaunch && !state.loadedModel)) {
-        toastr.warning(t`KoboldCpp restarted, but SillyBunny could not read which model it loaded. Click Connect to check.`, title, { timeOut: 10000 });
+        toastr.warning(t`KoboldCpp was restarted. Click Connect to check its model`, t`KoboldCpp’s model is unknown`, { timeOut: 10000 });
         return true;
     }
 
@@ -414,28 +427,28 @@ function reportLoaded(name, state) {
     const loadedName = state.loadedFile ?? reportedName;
 
     if (name === 'unload_model' && loadedModel && loadedModel !== 'inactive') {
-        toastr.warning(t`KoboldCpp restarted with ${loadedName} still loaded.`, title, { timeOut: 10000 });
+        toastr.warning(t`“${loadedName}” is still loaded`, t`KoboldCpp’s model could not be unloaded`, { timeOut: 10000 });
         return false;
     }
     if (/\.gguf$/i.test(name) && loadedModel && !state.loadedFiles.includes(name)) {
         toastr.warning(loadedModel === 'inactive'
-            ? t`KoboldCpp restarted without a model instead of loading ${name}. Check the KoboldCpp console for load errors.`
-            : t`KoboldCpp restarted with ${loadedName} instead of ${name}. Check the KoboldCpp console for load errors.`, title, { timeOut: 10000 });
+            ? t`No model is loaded. Check KoboldCpp’s console for errors`
+            : t`“${loadedName}” is loaded instead. Check KoboldCpp’s console for errors`, t`“${name}” could not be loaded`, { timeOut: 10000 });
         return false;
     }
     if (isConfigOrLaunch) {
         if (loadedModel === 'inactive') {
-            toastr.warning(t`KoboldCpp restarted without a model. Check the KoboldCpp console for load errors.`, title, { timeOut: 10000 });
+            toastr.warning(t`Check KoboldCpp’s console for errors`, t`KoboldCpp restarted without a model`, { timeOut: 10000 });
             return false;
         }
-        toastr.success(t`KoboldCpp restarted with ${reportedName}.`, title);
+        toastr.success(t`KoboldCpp restarted with ${reportedName}`, title);
         return true;
     }
 
     if (name === 'unload_model') {
-        toastr.success(t`Model unloaded.`, title);
+        toastr.success(t`Model unloaded`, title);
     } else {
-        toastr.success(t`Loaded ${name}.`, title);
+        toastr.success(t`Loaded ${name}`, title);
     }
     return true;
 }
@@ -454,16 +467,16 @@ async function switchKoboldCppModel(name, mode, scriptSignal) {
     const isActive = isActiveConnection(mode);
 
     if (!serverUrl) {
-        toastr.warning(t`Set the KoboldCpp API URL in API Connections first.`, title);
+        warnOfMissingUrl();
         return false;
     }
     if (loadingEntry) {
-        toastr.info(t`KoboldCpp is still restarting.`, title);
+        toastr.info(t`KoboldCpp is still restarting`, title);
         return false;
     }
     // KoboldCpp restarts its worker process to load an entry, which ends any generation in progress.
     if (isActive && is_send_press) {
-        toastr.warning(t`Wait for the current generation to finish before switching models.`, title);
+        toastr.warning(t`Wait for the current reply to finish, then try again`, t`KoboldCpp’s model was not switched`);
         return false;
     }
 
@@ -524,16 +537,16 @@ async function switchKoboldCppModel(name, mode, scriptSignal) {
         }
         switch (outcome) {
             case 'rejected':
-                toastr.error(t`KoboldCpp did not accept "${getEntryLabel(name)}". Click Connect to refresh the list.`, title);
+                toastr.error(t`KoboldCpp refused the chosen model. Click Connect to refresh the list`, t`“${getEntryLabel(name)}” could not be loaded`);
                 break;
             case 'failed':
-                toastr.error(t`Could not reach KoboldCpp.`, title);
+                reportUnreachable();
                 break;
             case 'timeout':
-                toastr.warning(t`KoboldCpp did not come back within ${SWITCH_TIMEOUT_MS / 60_000} minutes. Check the KoboldCpp console, then click Connect.`, title);
+                toastr.warning(t`Check KoboldCpp’s console, then click Connect`, t`KoboldCpp has not restarted yet`);
                 break;
             case 'cancelled':
-                toastr.info(t`Stopped waiting for KoboldCpp. Click Connect when it has finished loading.`, title);
+                toastr.info(t`Stopped waiting for KoboldCpp. Click Connect when it has finished loading`, title);
                 break;
         }
         return false;
@@ -680,17 +693,16 @@ async function pickEntry(state) {
  * @returns {Promise<string>} Name of the loaded entry, or an empty string
  */
 async function koboldCppModelCallback(args, value) {
-    const title = t`KoboldCpp`;
     const mode = getCommandMode();
     const serverUrl = getServerUrl(mode);
     if (!serverUrl) {
-        toastr.warning(t`Set the KoboldCpp API URL in API Connections first.`, title);
+        warnOfMissingUrl();
         return '';
     }
 
     const state = await fetchSwitcherState(serverUrl);
     if (!state) {
-        toastr.error(t`Could not reach KoboldCpp.`, title);
+        reportUnreachable();
         return '';
     }
     if (!loadingEntry) {
@@ -699,9 +711,8 @@ async function koboldCppModelCallback(args, value) {
         renderModelSelect(mode);
     }
 
-    const reason = getUnavailableReason(state);
-    if (reason) {
-        toastr.warning(reason, title);
+    if (getUnavailableReason(state)) {
+        toastr.warning(getUnavailableHint(state), t`KoboldCpp’s model cannot be switched`);
         return '';
     }
 
@@ -712,8 +723,8 @@ async function koboldCppModelCallback(args, value) {
         name = match.name;
         if (!name) {
             toastr.warning(match.matches > 1
-                ? t`${match.matches} KoboldCpp files match "${query}". Use a longer part of the name.`
-                : t`No KoboldCpp file matches "${query}".`, title);
+                ? t`${match.matches} files match “${query}”. Use a longer part of the name`
+                : t`No file matches “${query}”`, t`KoboldCpp’s model was not switched`);
             return '';
         }
     } else {

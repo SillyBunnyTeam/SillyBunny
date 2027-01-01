@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { CARD_SCRIPT_MARKER_TAG, getCardScriptSnapshot } from './card-script-detection.js';
 import {
     DEFAULT_LIMITS,
@@ -429,7 +430,7 @@ async function handleRunButtonClick(event) {
     } catch (error) {
         button.classList.remove('script-running');
         console.warn('Could not start card script sandbox.', error);
-        runtimeDependencies.toastr?.()?.warning?.('Could not start card scripts for this message.', 'Card scripts blocked', {
+        runtimeDependencies.toastr?.()?.warning?.(t`Please check the browser’s console for details`, t`Card scripts could not start`, {
             timeOut: 6000,
             preventDuplicates: true,
         });

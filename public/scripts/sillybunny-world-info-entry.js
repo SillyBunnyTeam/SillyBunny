@@ -843,7 +843,7 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
         getActionSections: () => actions?.sections(more) ?? [],
         actionMenuTitle: () => model.entryTitle(draft, t`Untitled entry`),
     });
-    session = createEditorSession({ captureSnapshot, restoreSnapshot, persist, drafts, offerDraft: showDraftRecoveryToast, onStateChange: renderState });
+    session = createEditorSession({ captureSnapshot, restoreSnapshot, persist, drafts, offerDraft: (stored, actions) => showDraftRecoveryToast(model.entryTitle(draft, t`Untitled entry`), stored, actions), onStateChange: renderState });
     refreshVisibility();
     session.open({ mode: 'edit', entityId: String(entryUid) });
     scheduleTokens();

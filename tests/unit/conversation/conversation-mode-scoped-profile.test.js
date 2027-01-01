@@ -95,6 +95,7 @@ async function importGenerationAndPromptHarness({
     }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-provider-message.js'), () => ({
         extractProviderMessage: err => String(err?.message ?? err ?? ''),
+        isMarkup: () => false,
     }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/context.js'), () => ({
         getConversationChatName: () => 'Nova',

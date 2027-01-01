@@ -54,7 +54,7 @@
     },
     {
         "file": "public/scripts/sillybunny-server-tools.js",
-        "text": "Check for updates",
+        "text": "Check for updates daily",
         "role": "row title",
         "reason": "The maintainer's own wording for this switch, which they approved with its caption (notification centre, row 43)."
     },
