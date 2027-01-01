@@ -3,11 +3,11 @@
 import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterAll, afterEach, describe, expect, jest, test } from '@jest/globals';
 import express from 'express';
-import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { setConfigFilePath } from '../../../src/util.js';
+import { openRawHttpRequest } from '../../support/util/raw-http-request.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const originalWorkingDirectory = process.cwd();
@@ -21,36 +21,6 @@ const {
 } = await import('../../../src/endpoints/stats.js');
 
 const { invalidateWorldInfoSearchCache, resetSearchContextAccessor } = await import('../../../public/scripts/sillybunny-search-entities.js');
-
-function openRawHttpRequest(url, { method = 'GET', headers = {}, body = null, timeoutMs = 0 } = {}) {
-    return new Promise((resolve, reject) => {
-        const parsed = new URL(url);
-        const req = http.request({
-            hostname: parsed.hostname,
-            port: parsed.port,
-            path: `${parsed.pathname}${parsed.search}`,
-            method,
-            headers,
-        }, response => {
-            const chunks = [];
-            response.on('data', chunk => chunks.push(chunk));
-            response.on('end', () => resolve({
-                statusCode: response.statusCode,
-                headers: response.headers,
-                body: Buffer.concat(chunks),
-            }));
-            response.on('error', reject);
-        });
-        req.on('error', reject);
-        if (timeoutMs > 0) {
-            req.setTimeout(timeoutMs, () => req.destroy(new Error(`No answer within ${timeoutMs} ms`)));
-        }
-        if (body !== null) {
-            req.write(body);
-        }
-        req.end();
-    });
-}
 
 afterAll(() => {
     globalThis.DATA_ROOT = originalDataRoot;

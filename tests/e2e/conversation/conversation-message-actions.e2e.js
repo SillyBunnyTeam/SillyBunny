@@ -1,56 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { OPEN_ACTION_SHEET } from '../../support/helpers/action-sheet.js';
-import { resetConversations, seedConversation, uniquePersona } from '../../support/helpers/conversation-seed.js';
-import { fetchJsonOrSkip } from '../../support/helpers/route-fetch.js';
-import { applyWelcomeSettings } from '../../support/helpers/welcome-dialog.js';
-import { bootApp } from '../../support/app/boot.js';
+import { resetConversations, seedConversation } from '../../support/helpers/conversation-seed.js';
+import { bootConversationMessages } from '../../support/helpers/conversation-message-boot.js';
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 async function openConversation(page, baseURL, { ooc = false, text = 'A disposable message for focus checks.' } = {}) {
-    const origin = new URL(baseURL).origin;
     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(new URL(baseURL).hostname);
-    let settingsVersion = Date.now();
-    const persona = uniquePersona();
-    const readEndpoints = new Set([
-        '/api/characters/all', '/api/characters/chats', '/api/groups/all', '/api/backgrounds/all',
-        '/api/avatars/get', '/api/stats/get', '/api/secrets/read', '/api/users/me',
-    ]);
-    await page.route('**/*', async route => {
-        const request = route.request();
-        const url = new URL(request.url());
-        if (url.origin !== origin) return route.abort();
-        if (url.pathname === '/api/extensions/discover') {
-            const extensions = await fetchJsonOrSkip(route);
-            if (!extensions) return;
-            return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
-        }
-        if (url.pathname === '/api/settings/save') {
-            return route.fulfill({ json: { version: ++settingsVersion } });
-        }
-        // The conversations are on the server of the test, which the spec seeds through the routes.
-        if (readEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/') || url.pathname.startsWith('/api/sillybunny-conversation/')) {
-            return route.fallback();
-        }
-        if (url.pathname.startsWith('/api/backends/')) {
-            return route.fulfill({ json: { data: [] } });
-        }
-        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) {
-            return route.fulfill({ json: {} });
-        }
-        return route.fallback();
-    });
-    await bootApp(page, {
-        writes: 'real',
-        settings: (settings, answer) => {
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings.user_avatar = persona;
-            settings.power_user.auto_connect = false;
-            settings.power_user.reduced_motion = false;
-            answer.request_compression = { ...answer.request_compression, enabled: false };
-        },
-    });
+    await bootConversationMessages(page, baseURL);
     const avatar = await page.evaluate(() => {
         document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
         const character = window.SillyTavern.getContext().characters.find(entry => /Seraphina/.test(entry?.name ?? ''));

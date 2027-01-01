@@ -1325,41 +1325,8 @@ body.reduced-motion :is(.ica--tpanel, .ica--companion-card) .fa-spin {
     flex: none;
 }
 
-/* Header geometry, titles, and icon buttons match the World Info list header (`.sb-wi-list-header`). */
-.ica-agents-editor .sb-list-header {
-    display: flex;
-    align-items: center;
-    flex: none;
-    flex-wrap: nowrap;
-    box-sizing: border-box;
-    height: 60px;
-    min-height: 60px;
-    max-height: 60px;
-    gap: 6px;
-    min-width: 0;
-    padding: 6px;
-}
-
 .ica-agents-editor .sb-list-header__titles {
     line-height: 1.2;
-}
-
-.ica-agents-editor .sb-list-header__button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    box-sizing: border-box;
-    width: var(--sb-control-icon-physical-size);
-    min-width: var(--sb-control-icon-physical-size);
-    height: var(--sb-control-icon-physical-size);
-    margin: 0;
-    padding: 0;
-    border: 0;
-    border-radius: var(--sb-icon-control-radius);
-    font-size: var(--sb-type-control);
-    line-height: 1;
-    cursor: pointer;
 }
 
 .ica-agents-search {
@@ -1655,7 +1622,6 @@ body.reduced-motion :is(.ica--tpanel, .ica--companion-card) .fa-spin {
         min-height: 44px;
     }
 
-    .ica-agents-editor .sb-list-header__button,
     .ica-agents-editor .ica-agent-grip {
         min-width: 44px;
         min-height: 44px;
