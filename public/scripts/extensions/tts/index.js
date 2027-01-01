@@ -1164,7 +1164,9 @@ async function processTtsQueue() {
             }
 
             updateUiAudioPlayState(); // SillyBunny: the worker waits for the voice, which can take long to make.
+            const jobEpoch = ttsPlaybackEpoch;
             const voice = await ttsProvider.getVoice(voiceMapEntry);
+            if (!isTtsEpochCurrent(jobEpoch)) return; // SillyBunny: stopped while the provider looked for the voice.
             const voiceId = voice.voice_id;
             if (voiceId == null) {
                 toastr.error(`Specified voice for ${char} was not found. Check the TTS extension settings.`);

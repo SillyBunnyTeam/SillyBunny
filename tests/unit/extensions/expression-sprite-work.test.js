@@ -1,6 +1,8 @@
 /** @jest-environment jsdom */
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import vm from 'node:vm';
 import { createI18nMock } from '../../support/util/i18n-mock.js';
+import { loadDeclarations } from '../../support/util/load-declarations.js';
 
 // One sprite in the making has one row among the running work, until its task is over.
 let row = null;
@@ -16,6 +18,27 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 10));
 beforeEach(() => {
     row = null;
     syncWork.mockClear();
+});
+
+test('a sprite keeps its picture when Stop comes while the new one loses its background', async () => {
+    let process;
+    const uploadSpriteCommand = jest.fn(async () => 'joy');
+    const context = vm.createContext({
+        console, DOMException, URL: { revokeObjectURL: jest.fn() }, t: String.raw, toastr: {}, spriteCache: { Mona: [] }, inSpriteGeneration: true,
+        extension_settings: { expressions: { agentSpriteRemoveBackground: true } },
+        getExpressionGenerationTarget: () => ({ characterName: 'Mona', characterAvatar: 'Mona.png', uploadName: 'Mona' }),
+        maybeGenerateExpressionSprite: async () => '/new.png',
+        postProcessSpriteImage: () => new Promise((resolve) => { process = resolve; }),
+        setExpressionGenerationBusy: () => {},
+        uploadSpriteCommand,
+    });
+    loadDeclarations(context, 'scripts/extensions/expressions/index.js', ['expressionGenerationCancelRequested', 'isExpressionGenerationAbortError', 'throwIfExpressionGenerationStopped', 'generateAndUploadExpressionSprite']);
+    const run = vm.runInContext('generateAndUploadExpressionSprite("joy", "Mona", { replaceExisting: true })', context).catch(error => error.name);
+    await settle();
+    vm.runInContext('expressionGenerationCancelRequested = true', context);
+    process('blob:new');
+    await expect(run).resolves.toBe('AbortError');
+    expect(uploadSpriteCommand).not.toHaveBeenCalled();
 });
 
 describe('a sprite in the making', () => {

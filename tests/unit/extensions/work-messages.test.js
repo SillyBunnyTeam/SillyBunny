@@ -87,6 +87,14 @@ describe('the files that Vector Storage prepares', () => {
             }
         }).toThrow('a');
         expect(rows).toEqual([['1 of 4', 0, false]]);
+        // The user asks for theirs while the other ones are prepared, so the ring shows until theirs are done.
+        for (const file of trackFiles(['own'], { isAsked: true })) {
+            showFileProgress(0);
+            expect(rows.at(-1)).toEqual(['1 of 5', 0, true]);
+            expect(file).toBe('own');
+        }
+        showFileProgress(0);
+        expect(rows.at(-1)).toEqual(['2 of 5', 0.2, false]);
         other.return();
         expect(rows.at(-1)).toBeNull();
     });

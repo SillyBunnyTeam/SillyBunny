@@ -1392,9 +1392,12 @@ async function runTrackerFixFromButton(messageIndex, button, { inlineMessageInde
         const inlineMessage = chat[inlineMessageIndex];
         const companionMessage = chat[companionMessageIndex];
         const fixChatId = getCurrentChatId();
+        const getCompanionSwipeId = () => companionMessage?.swipe_id ?? 0;
+        const companionSwipeId = getCompanionSwipeId();
         const isFixContextCurrent = () => getCurrentChatId() === fixChatId
             && chat[inlineMessageIndex] === inlineMessage
-            && chat[companionMessageIndex] === companionMessage;
+            && chat[companionMessageIndex] === companionMessage
+            && getCompanionSwipeId() === companionSwipeId;
         const canRunInlineTrackers = inlineMessage && !inlineMessage.is_user && !inlineMessage.is_system;
         const canRunCompanionTrackers = companionMessage && !companionMessage.is_system;
 

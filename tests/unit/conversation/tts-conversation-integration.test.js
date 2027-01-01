@@ -896,7 +896,7 @@ describe('TTS Conversation integration', () => {
 
     describe('the row of a narration', () => {
         /** A narration of three paragraphs, whose sounds end, fail and load when the test says so. */
-        async function narrate(mes = 'One\nTwo\nThree', settings = {}, { generate = async text => `/${text}.wav`, press: isPressed = false } = {}) {
+        async function narrate(mes = 'One\nTwo\nThree', settings = {}, { generate = async text => `/${text}.wav`, find = async () => {}, press: isPressed = false } = {}) {
             const voices = [{ name: 'Voice', voice_id: 'voice', lang: 'en-US' }];
             class Provider {
                 settings = {};
@@ -904,7 +904,10 @@ describe('TTS Conversation integration', () => {
                 async loadSettings(settings) { this.settings = settings || {}; }
                 async checkReady() {}
                 async fetchTtsVoiceObjects() { return voices; }
-                async getVoice() { return voices[0]; }
+                async getVoice() {
+                    await find();
+                    return voices[0];
+                }
                 async processText(text) { return text; }
                 async generateTts(text) { return generate(text); }
             }
@@ -971,6 +974,18 @@ describe('TTS Conversation integration', () => {
                 await fire('ended');
             }
             expect(read).toEqual([['/She smiled..wav', 'She smiled. "Hello"'], ['/Hello.wav', 'She smiled. "Hello"'], ['/Then she left..wav', 'Then she left.']]);
+        });
+
+        test('is over for good after Stop while the provider still looks for the voice', async () => {
+            let found;
+            const generate = jest.fn(async text => `/${text}.wav`);
+            const { pass, press, row } = await narrate('One', {}, { generate, find: () => new Promise((resolve) => { found = resolve; }) });
+            expect(row()).toContain('Stop');
+            await press('Stop');
+            found();
+            await pass();
+            expect(generate).not.toHaveBeenCalled();
+            expect(row()).toBeNull();
         });
 
         test('shows the message when it is read in one piece', async () => {

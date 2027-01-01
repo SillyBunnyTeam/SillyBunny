@@ -2828,6 +2828,7 @@ describe('in-chat agent post-processing runner', () => {
             answers[0]('Note of the second');
             await running;
             await waitFor(() => rows.size === 0);
+            expect(rows.size).toBe(0);
         });
 
         test('keeps the notes of a message that has no record of its swipes', async () => {
@@ -2883,6 +2884,83 @@ describe('in-chat agent post-processing runner', () => {
 
             expect(noteOf(message, 1, agent.id)).toMatchObject({ status: 'error', error: 'No model' });
             expect(message.extra.inChatAgentCompanionResults[agent.id].status).toBe('done');
+        });
+
+        test('keeps its earlier note when it has not asked the model yet', async () => {
+            const agent = createCompanionAgent({ id: 'kept', companion: { includeWorldInfo: true } });
+            enabledAgents = [agent];
+            let finishScan;
+            getWorldInfoPrompt.mockImplementation(() => new Promise((resolve) => { finishScan = () => resolve({ worldInfoString: '' }); }));
+            const companionRunner = await import('../../../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            const message = makeMessage();
+            switchToSwipe(message, 0);
+            chat.push(message);
+
+            const running = companionRunner.runCompanionAgentOnMessage(agent.id, 0);
+            await waitFor(() => finishScan);
+            leaveFor(message, 1);
+            finishScan();
+            await running;
+            await waitFor(() => rows.size === 0);
+            expect(rows.size).toBe(0);
+
+            expect(generateQuietPrompt).not.toHaveBeenCalled();
+            expect(noteOf(message, 0, agent.id)).toEqual({ status: 'done', content: 'Note of the first' });
+        });
+
+        test('writes its note when the model went on with the reply meanwhile, which makes a new record', async () => {
+            const agent = createCompanionAgent({ id: 'kept' });
+            enabledAgents = [agent];
+            const answers = holdModel();
+            const companionRunner = await import('../../../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            const message = makeMessage();
+            chat.push(message);
+
+            const running = companionRunner.runCompanionAgentOnMessage(agent.id, 0);
+            await waitFor(() => answers.length === 1);
+            message.swipe_info[1] = { extra: structuredClone(message.extra) };
+            answers[0]('Note of the second');
+            await running;
+            expect(noteOf(message, 1, agent.id)).toMatchObject({ status: 'done', content: 'Note of the second' });
+            expect(message.extra.inChatAgentCompanionResults[agent.id].status).toBe('done');
+        });
+
+        test('has no row left for a note that was deleted while it waited', async () => {
+            globalSettings.companionExecutionMode = 'sequential';
+            const first = createCompanionAgent({ id: 'first-companion' });
+            const second = createCompanionAgent({ id: 'second-companion' });
+            enabledAgents = [first, second];
+            const answers = holdModel();
+            const companionRunner = await import('../../../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            const message = makeMessage();
+            chat.push(message);
+
+            const running = companionRunner.runCompanionsOnMessage(0);
+            await waitFor(() => rows.size === 2 && answers.length === 1);
+            companionRunner.deleteCompanionResult(message, second.id);
+            leaveFor(message, 0);
+            answers[0]('Note of the second');
+            await running;
+            await waitFor(() => rows.size === 0);
+            expect(rows.size).toBe(0);
+        });
+
+        test('keeps its note as the model wrote it, without the agents that read the text that shows now', async () => {
+            const agent = createCompanionAgent({ id: 'kept' });
+            enabledAgents = [agent, createCompanionOutputTransformAgent({ id: 'transformer' })];
+            const answers = holdModel();
+            const companionRunner = await import('../../../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            const message = makeMessage();
+            chat.push(message);
+
+            const running = companionRunner.runCompanionAgentOnMessage(agent.id, 0);
+            await waitFor(() => answers.length === 1);
+            leaveFor(message, 0);
+            answers[0]('Note of the second');
+            await waitFor(() => answers.length === 2);
+            expect(answers).toHaveLength(1);
+            await running;
+            expect(noteOf(message, 1, agent.id)).toMatchObject({ status: 'done', content: 'Note of the second' });
         });
 
         test.each(['sequential', 'parallel'])('begins nothing for the swipe that shows now, with %s runs', async (mode) => {

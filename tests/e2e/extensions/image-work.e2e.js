@@ -186,12 +186,18 @@ test.describe('a picture in Conversation mode', () => {
         await expectNothingLeft(page);
     });
 
-    test('at a phone width shows nothing over the composer', async ({ page }) => {
+    test('at a phone width shows nothing over the composer, and the ring while the list is in its place', async ({ page }) => {
         await page.setViewportSize(PHONE);
         const { jobs } = await start(page);
         await askForSelfie(page);
         await expect.poll(() => jobs.length).toBe(1);
         expect(await overlays(page)).toEqual([]);
+        expect(await isRinging(page)).toBe(0);
+        const turnTo = name => page.evaluate(async fn => (await import('/scripts/sillybunny-conversation/conversation-pages.js'))[fn](), name);
+        await turnTo('openConversationList');
+        await expect.poll(() => isRinging(page)).toBe(1);
+        await turnTo('closeConversationList');
+        await expect.poll(() => isRinging(page)).toBe(0);
         await openCentre(page);
         await expect(rows(page)).toHaveCount(1);
         jobs[0].finish('image');

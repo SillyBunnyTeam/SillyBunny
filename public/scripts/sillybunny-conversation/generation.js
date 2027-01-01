@@ -781,8 +781,9 @@ export async function generateSelfieFromContext(context, settings, avatar = getC
                 groupId,
                 personaId,
                 id: messageId,
+                signal: work.signal,
             }, anchorAvatar);
-            return true;
+            return !work.signal.aborted;
         }
 
         return false;

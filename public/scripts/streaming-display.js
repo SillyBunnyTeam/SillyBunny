@@ -390,10 +390,10 @@ export class StreamingDisplay {
      *
      * Changes the LED indicator to solid red, removes the stop button, and keeps the display
      * visible until the user manually closes it with the close button (no auto-hide).
+     * SillyBunny: with a `delay` of 0 or more it also hides by itself after that time, as in `complete()`.
      *
      * @param {Object} [options={}]
      * @param {string|null} [options.label=null] - Optional label override (e.g. `'Generating... [Stopped]'`).
-     * SillyBunny: the delay after which it hides, as in `complete()`.
      * @param {number|null} [options.delay=null]
      * @returns {StreamingDisplay} this instance for chaining
      */

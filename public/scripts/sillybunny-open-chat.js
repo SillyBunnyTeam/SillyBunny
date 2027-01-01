@@ -16,6 +16,7 @@ const isPageOpen = () => document.documentElement.dataset.sbSettingsOpen === 'tr
 
 /** Whether the open Conversation is there to see. A narrow window shows its list in its place. @param {string} selector What it has to show. */
 export const isShownInConversation = selector => conversationState.conversationWorkspaceOpen && !isPageOpen()
+    && !document.querySelector('#sheld[data-sb-conversation-layout="pages"][data-sb-conversation-page="list"]')
     && Boolean(document.querySelector(`#sb_conversation_timeline ${selector}`)?.getClientRects().length);
 
 /** Whether something lies over the Roleplay chat. */
@@ -24,12 +25,12 @@ export const isChatCovered = () => isPageOpen() || conversationState.conversatio
 /** Runs when something may have come over the open chat or gone from it. @param {() => void} listener */
 export function followChatCover(listener) {
     const observer = new MutationObserver(listener);
-    for (const [node, attribute] of /** @type {[Element|null, string][]} */ ([
+    for (const [node, ...attributes] of /** @type {[Element|null, ...string[]][]} */ ([
         [document.documentElement, 'data-sb-settings-open'],
-        [document.getElementById('sheld'), 'data-sb-conversation-mode'],
+        [document.getElementById('sheld'), 'data-sb-conversation-mode', 'data-sb-conversation-page', 'data-sb-conversation-layout'],
         [document.getElementById('right-nav-panel'), 'class'],
     ])) {
-        if (node) observer.observe(node, { attributes: true, attributeFilter: [attribute] });
+        if (node) observer.observe(node, { attributes: true, attributeFilter: attributes });
     }
 }
 

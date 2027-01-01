@@ -471,29 +471,37 @@ let runCount = 0;
 /**
  * The notes of the swipe that a message shows at this moment. The user can look at another swipe while a companion works, so the run keeps
  * these notes: what it writes goes to its own swipe, and it begins nothing new while that swipe does not show, because a prompt is built from
- * the text that shows. A note that is being written has a row among the running work.
+ * the text that shows. A note that is being written has a row among the running work, which the caller ends.
  * @param {number} messageIndex
  */
 function pinNotes(messageIndex) {
     const message = chat[messageIndex];
-    const swipe = getShownSwipe(message);
+    const chatId = getCurrentChatId();
+    let record = getShownSwipe(message);
+    const swipeId = message?.swipe_id;
+    const swipeCount = message?.swipe_info?.length;
+    /** The record of the swipe. A reply that the model goes on with gets a new one in the same place, and a deleted swipe has none. */
+    const swipe = () => {
+        const records = message?.swipe_info;
+        if (record && Array.isArray(records) && !records.includes(record) && records.length >= swipeCount) record = records[swipeId] ?? record;
+        return record;
+    };
     const run = runCount += 1;
     const showRow = (agentId, name) => showRunningWork(`companion:${run}:${agentId}`, name ? { title: name, text: t`Writing a note…`, from: { extension: 'in-chat-agents' } } : null);
-    const isShown = () => swipe === null || getShownSwipe(message) === swipe;
-    const results = () => getCompanionResults(message, swipe);
+    const isShown = () => getCurrentChatId() === chatId && chat[messageIndex] === message && getShownSwipe(message) === swipe();
+    const results = () => getCompanionResults(message, swipe());
     return {
         isShown,
         results,
         content: agentId => normalizeText(results()[agentId]?.content),
         write(agent, update) {
             showRow(agent.id, update.status === 'pending' ? agent.name || agent.id : null);
-            setCompanionResult(message, agent, update, swipe);
+            setCompanionResult(message, agent, update, swipe());
         },
-        update: (agentId, update) => updateCompanionResult(message, agentId, update, swipe),
-        restore(agentId, previousResult) {
-            showRow(agentId, null);
-            restoreCompanionResult(message, agentId, previousResult, swipe);
-        },
+        update: (agentId, update) => updateCompanionResult(message, agentId, update, swipe()),
+        restore: (agentId, previousResult) => restoreCompanionResult(message, agentId, previousResult, swipe()),
+        /** The work on a note is over, also when the user edited or deleted the note meanwhile. */
+        end: agentId => showRow(agentId, null),
         /** The page shows nothing of another swipe. */
         announce: agentId => (isShown() ? emitCompanionResultsUpdated(messageIndex, agentId) : undefined),
     };
@@ -1345,8 +1353,8 @@ function isValidCompanionTargetMessage(message, { allowUserMessage = false } = {
  * mid-pass cancellations fall back to the untouched companion output so the note itself
  * is never lost to a post-pass problem.
  */
-async function applyCompanionOutputPostPassesToContent(agent, content, messageIndex, cancelRevision) {
-    if (!normalizeText(content)) {
+async function applyCompanionOutputPostPassesToContent(agent, content, messageIndex, cancelRevision, notes) {
+    if (!normalizeText(content) || !notes.isShown()) {
         return content;
     }
 
@@ -1397,8 +1405,11 @@ async function runSingleCompanionAgent(agent, messageIndex, generationType, canc
         }
 
         const promptMessages = await buildCompanionPromptMessages(agent, messageIndex, generationType, { repair, extraContextSections });
-        if (!isTargetCurrent() || !notes.isShown()) {
-            throw new DOMException('Companion target changed.', 'AbortError');
+        if (!isTargetCurrent() || getAgentGenerationCancelRevision() !== cancelRevision) {
+            throw new DOMException('Companion run cancelled.', 'AbortError');
+        }
+        if (!notes.isShown()) {
+            return { agentId: agent.id, changed: false, result: null };
         }
         const response = await requestPromptTransform(agent, promptMessages, companion.maxTokens);
 
@@ -1412,7 +1423,7 @@ async function runSingleCompanionAgent(agent, messageIndex, generationType, canc
         if (!isTargetCurrent()) {
             throw new DOMException('Companion target changed.', 'AbortError');
         }
-        let content = await applyCompanionOutputPostPassesToContent(agent, rawContent, messageIndex, cancelRevision);
+        let content = await applyCompanionOutputPostPassesToContent(agent, rawContent, messageIndex, cancelRevision, notes);
         if (!isTargetCurrent() || getAgentGenerationCancelRevision() !== cancelRevision) {
             throw new DOMException('Companion run cancelled.', 'AbortError');
         }
@@ -1559,6 +1570,10 @@ async function runBatchCompanionAgents(agents, messageIndex, generationType, can
 
         const extraContextSections = getUnitExtraContextSections(agents, extraContextSectionsByAgentId);
         const { promptMessages, taskPayloads } = await buildBatchPromptPayload(agents, messageIndex, generationType, { extraContextSections });
+        if (getAgentGenerationCancelRevision() !== cancelRevision) {
+            await cancelCompanionAgentResults(notes, agents);
+            return getResults();
+        }
         if (!notes.isShown()) {
             return getResults();
         }
@@ -1581,7 +1596,7 @@ async function runBatchCompanionAgents(agents, messageIndex, generationType, can
 
             const rawContent = capResultContent(parsed.get(agent.id));
             const outputTokens = await countCompanionTokens({ role: 'assistant', content: rawContent });
-            const content = await applyCompanionOutputPostPassesToContent(agent, rawContent, messageIndex, cancelRevision);
+            const content = await applyCompanionOutputPostPassesToContent(agent, rawContent, messageIndex, cancelRevision, notes);
             if (getAgentGenerationCancelRevision() !== cancelRevision) {
                 await cancelCompanionAgentResults(notes, agents, response.profileId);
                 return getResults();
@@ -1744,6 +1759,7 @@ async function runCompanionAgentSet(agents, messageIndex, generationType, cancel
     } finally {
         // Skipped runs leave only a pending placeholder; keep the previous note intact.
         for (const agentId of pendingAgentIds) {
+            notes.end(agentId);
             if (notes.results()[agentId]?.status !== 'pending') continue;
             notes.restore(agentId, previousResults.get(agentId));
             await notes.announce(agentId);
@@ -1959,23 +1975,28 @@ export async function runCompanionAgentOnMessage(agentId, messageIndex, { cancel
         error: '',
         tokenUsage: null,
     });
-    await notes.announce(agent.id);
-    if (!isTargetCurrent()) {
-        notes.restore(agent.id, previousResult);
-        return previousResult;
+    let changed, result;
+    try {
+        await notes.announce(agent.id);
+        if (!isTargetCurrent()) {
+            notes.restore(agent.id, previousResult);
+            return previousResult;
+        }
+        ({ changed, result } = await runSingleCompanionAgent(agent, messageIndex, 'normal', cancelRevision, {
+            notes,
+            repair,
+            extraContextSections: [
+                ...linkedContextSections,
+                ...(repair && previousContent ? [{ title: 'Current companion agent note', content: previousContent }] : []),
+                ...extraContextSections,
+            ],
+            allowUserMessage,
+            previousContent,
+            previousResult,
+        }));
+    } finally {
+        notes.end(agent.id);
     }
-    const { changed, result } = await runSingleCompanionAgent(agent, messageIndex, 'normal', cancelRevision, {
-        notes,
-        repair,
-        extraContextSections: [
-            ...linkedContextSections,
-            ...(repair && previousContent ? [{ title: 'Current companion agent note', content: previousContent }] : []),
-            ...extraContextSections,
-        ],
-        allowUserMessage,
-        previousContent,
-        previousResult,
-    });
 
     if (result === null && notes.results()[agent.id]?.status === 'pending') {
         notes.restore(agent.id, previousResult);

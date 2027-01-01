@@ -804,8 +804,9 @@ let fileRun = null;
 
 /** SillyBunny: gives the files of a run one by one, and knows which one is at work and that the run has ended, also with an error. */
 function* trackFiles(files, { isAsked = false } = {}) {
-    const run = fileRun ??= { users: 0, done: 0, total: 0, isAsked };
+    const run = fileRun ??= { users: 0, asked: 0, done: 0, total: 0 };
     run.users += 1;
+    run.asked += Number(isAsked);
     run.total += files.length;
     try {
         for (const file of files) {
@@ -814,6 +815,7 @@ function* trackFiles(files, { isAsked = false } = {}) {
         }
     } finally {
         run.users -= 1;
+        run.asked -= Number(isAsked);
         if (run.users === 0) {
             fileRun = null;
             showRunningWork('vectorize-files', null);
@@ -824,8 +826,8 @@ function* trackFiles(files, { isAsked = false } = {}) {
 /** SillyBunny: see trackFiles(). @param {number} share How far the file is, from 0 to 1. */
 function showFileProgress(share) {
     if (!fileRun) return;
-    const { done, total, isAsked } = fileRun;
-    showRunningWork('vectorize-files', { title: t`Vectorizing your files`, text: t`${Math.min(done + 1, total)} of ${total}`, progress: (done + share) / total, from: { extension: 'vectors' }, hasRing: isAsked });
+    const { asked, done, total } = fileRun;
+    showRunningWork('vectorize-files', { title: t`Vectorizing your files`, text: t`${Math.min(done + 1, total)} of ${total}`, progress: (done + share) / total, from: { extension: 'vectors' }, hasRing: asked > 0 });
 }
 
 /**

@@ -392,7 +392,6 @@ test.describe('work and failures that had no row and no message', () => {
             settings.extension_settings.attachments = ['one', 'two', 'three'].map(name => ({ url: `/user/files/sb-${name}.txt`, size: 20, name: `${name}.txt`, created: Date.now() }));
         });
         await page.route('**/user/files/sb-*.txt', route => route.fulfill({ body: 'Some text of a file.' }));
-        // The first one is ready, and the other two are not.
         await page.route('**/api/vector/list', route => route.fulfill({ json: [] }));
         const inserts = await hold(page, '**/api/vector/insert');
         await page.evaluate(() => { document.getElementById('vectors_files_vectorize_all').click(); });

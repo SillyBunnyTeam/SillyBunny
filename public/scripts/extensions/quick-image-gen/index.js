@@ -4462,7 +4462,8 @@ function enqueueExternalGeneration(task, parentSignal = null, onProgress = null)
     };
     const result = externalGenerationTail.catch(() => {}).then(execute);
     externalGenerationTail = result.then(() => undefined, () => undefined);
-    return result;
+    // SillyBunny divergence: a run that is stopped while it waits for the one before it is over at once for its caller.
+    return waitForPromiseWithSignal(result, run.signal);
 }
 
 async function waitForPromiseWithSignal(promise, signal) {

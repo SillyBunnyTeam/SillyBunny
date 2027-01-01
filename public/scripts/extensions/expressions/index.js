@@ -1209,6 +1209,7 @@ async function generateAndUploadExpressionSprite(expression, spriteFolderName, {
     }
 
     try {
+        throwIfExpressionGenerationStopped(); // SillyBunny: the upload replaces the sprite that is there.
         const uploadedSpriteName = await uploadSpriteCommand({
             name: uploadName,
             label: expression,
