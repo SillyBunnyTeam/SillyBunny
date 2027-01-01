@@ -334,6 +334,7 @@ export async function importWorldInfoModule(options = {}) {
         saveSettingsDebounced: jest.fn(),
         substituteParams,
         getRequestHeaders: jest.fn(() => ({ 'Content-Type': 'application/json' })),
+        refreshCsrfToken: jest.fn(async () => 'csrf-token'),
         chat_metadata: state.chat_metadata,
         this_chid: state.this_chid,
         characters: state.characters,

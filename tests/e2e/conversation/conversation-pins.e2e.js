@@ -1,9 +1,8 @@
-import { randomUUID } from 'node:crypto';
-import http from 'node:http';
 import { expect, test } from '@playwright/test';
 import { OPEN_ACTION_SHEET } from '../../support/helpers/action-sheet.js';
 import { DETAILS_HOST, shownPage } from '../../support/helpers/conversation-details.js';
-import { seedConversation } from '../../support/helpers/conversation-seed.js';
+import { seedConversation, uniquePersona } from '../../support/helpers/conversation-seed.js';
+import { GatedModel } from '../../support/helpers/gated-model.js';
 import { bootApp, reloadApp } from '../../support/app/boot.js';
 
 // Pins of a conversation: the Pinned mark under a bubble, the line between the messages that says a message was pinned, the
@@ -21,55 +20,9 @@ const LINE = '.sb-conversation-event';
 const SEE_ALL = '[data-sb-conversation-action="open-pinned-messages"]';
 const SHOW = '[data-sb-conversation-action="show-pinned-message"]';
 
-/** An OpenAI-compatible model that holds each request until the test answers it, and keeps what it was asked. */
-class GatedModel {
-    constructor() {
-        this.requests = [];
-        this.server = null;
-    }
-
-    async start() {
-        this.server = http.createServer((request, response) => {
-            if (request.method === 'GET' && request.url.endsWith('/models')) {
-                response.writeHead(200, { 'Content-Type': 'application/json' });
-                response.end(JSON.stringify({ object: 'list', data: [{ id: 'fake-model', object: 'model' }] }));
-                return;
-            }
-            const chunks = [];
-            request.on('data', chunk => chunks.push(chunk));
-            request.on('end', () => {
-                let body = {};
-                try {
-                    body = JSON.parse(Buffer.concat(chunks).toString() || '{}');
-                } catch {
-                    // The request body was not JSON; the entry keeps an empty body.
-                }
-                this.requests.push({ body, text: JSON.stringify(body.messages ?? []), response });
-            });
-        });
-        await new Promise(resolve => this.server.listen(0, '127.0.0.1', resolve));
-        this.port = this.server.address().port;
-    }
-
-    async stop() {
-        this.server?.closeAllConnections?.();
-        await new Promise(resolve => this.server?.close(resolve) ?? resolve());
-    }
-
-    answer(index, text) {
-        const { response } = this.requests[index];
-        response.writeHead(200, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify({ choices: [{ finish_reason: 'stop', index: 0, message: { role: 'assistant', content: text } }], created: 0, model: 'fake-model' }));
-    }
-
-    async waitForRequests(count) {
-        await expect.poll(() => this.requests.length, { message: `the model has ${count} request(s)`, timeout: 60_000, intervals: [100] }).toBeGreaterThanOrEqual(count);
-    }
-}
-
 /** @type {GatedModel} */
 let model;
-const persona = `qa-persona-${randomUUID().slice(0, 8)}.png`;
+const persona = uniquePersona();
 
 test.beforeEach(async () => {
     model = new GatedModel();

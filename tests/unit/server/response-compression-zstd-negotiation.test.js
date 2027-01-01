@@ -4,7 +4,6 @@ import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from '@
 import compression from 'compression';
 import express from 'express';
 import fs from 'node:fs';
-import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +11,7 @@ import zlib from 'node:zlib';
 
 import { setConfigFilePath } from '../../../src/util.js';
 import { removeTempDir } from '../../support/util/remove-temp-dir.js';
+import { openRawHttpRequest } from '../../support/util/raw-http-request.js';
 import getResponseCompressionMiddleware, {
     compressZstdBuffer,
     isZstdSupported,
@@ -26,36 +26,6 @@ const originalWorkingDirectory = process.cwd();
 const originalDataRoot = globalThis.DATA_ROOT;
 process.chdir(repoRoot);
 setConfigFilePath(path.join(repoRoot, 'default', 'config.yaml'));
-
-function openRawHttpRequest(url, { method = 'GET', headers = {}, body = null, timeoutMs = 0 } = {}) {
-    return new Promise((resolve, reject) => {
-        const parsed = new URL(url);
-        const req = http.request({
-            hostname: parsed.hostname,
-            port: parsed.port,
-            path: `${parsed.pathname}${parsed.search}`,
-            method,
-            headers,
-        }, response => {
-            const chunks = [];
-            response.on('data', chunk => chunks.push(chunk));
-            response.on('end', () => resolve({
-                statusCode: response.statusCode,
-                headers: response.headers,
-                body: Buffer.concat(chunks),
-            }));
-            response.on('error', reject);
-        });
-        req.on('error', reject);
-        if (timeoutMs > 0) {
-            req.setTimeout(timeoutMs, () => req.destroy(new Error(`No answer within ${timeoutMs} ms`)));
-        }
-        if (body !== null) {
-            req.write(body);
-        }
-        req.end();
-    });
-}
 
 afterAll(() => {
     globalThis.DATA_ROOT = originalDataRoot;
