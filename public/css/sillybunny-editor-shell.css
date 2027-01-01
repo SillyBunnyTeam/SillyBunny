@@ -1159,7 +1159,14 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
 }
 
 .sb-dialog:is(.sb-world-info-properties-dialog, .sb-persona-properties-dialog, .sb-prompt-properties-dialog) :is(.sb-wi-property, .sb-persona-property, .sb-prompt-property):not([hidden]) ~ :is(.sb-wi-property, .sb-persona-property, .sb-prompt-property):not([hidden]) {
-    border-top: 1px solid var(--SmartThemeBorderColor);
+    border-top: 1px solid var(--sb-shell-border);
+}
+
+@media (forced-colors: active) {
+    .sb-dialog:is(.sb-world-info-properties-dialog, .sb-persona-properties-dialog, .sb-prompt-properties-dialog) :is(.sb-wi-properties, .sb-persona-properties, .sb-prompt-properties) {
+        outline: 1px solid CanvasText;
+        outline-offset: -1px;
+    }
 }
 
 #sb-settings-page .sb-wi-editor[data-collapsed='true'] .sb-wi-property-summary,
