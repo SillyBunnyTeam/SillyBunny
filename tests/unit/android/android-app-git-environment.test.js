@@ -93,8 +93,8 @@ async function invoke(router, routePath, body = {}) {
     return response;
 }
 
-function extensionSites(...sites) {
-    return sites.map(site => `${site} in src/endpoints/extensions.js`);
+function extensionSites(route) {
+    return ['ensureExtensionRepo() in src/extension-repo-bootstrap.js', `${route} in src/endpoints/extensions.js`];
 }
 
 const CALL_SITES = [
@@ -122,23 +122,23 @@ const CALL_SITES = [
     {
         name: 'extension update',
         // /update passes its simple-git instance into checkIfRepoIsUpToDate().
-        sites: extensionSites('ensureExtensionRepo()', '/update'),
+        sites: extensionSites('/update'),
         run: () => invoke(modules.extensions, '/update', { extensionName: EXTENSION_NAME }),
     },
     {
         name: 'extension branch list',
-        sites: extensionSites('ensureExtensionRepo()', '/branches'),
+        sites: extensionSites('/branches'),
         run: () => invoke(modules.extensions, '/branches', { extensionName: EXTENSION_NAME }),
     },
     {
         name: 'extension branch switch',
-        sites: extensionSites('ensureExtensionRepo()', '/switch'),
+        sites: extensionSites('/switch'),
         run: () => invoke(modules.extensions, '/switch', { extensionName: EXTENSION_NAME, branch: 'main' }),
     },
     {
         name: 'extension version',
         // /version passes its simple-git instance into checkIfRepoIsUpToDate().
-        sites: extensionSites('ensureExtensionRepo()', '/version'),
+        sites: extensionSites('/version'),
         run: () => invoke(modules.extensions, '/version', { extensionName: EXTENSION_NAME }),
     },
     {

@@ -46,7 +46,7 @@
 
 ## A route that reads untrusted input has a ceiling
 
-- **Rule:** Give each route that reads or fetches untrusted input a ceiling on bytes and on time, as the existing ones do: the import budget and download cap of `src/external-media-import.js`, the ZIP32 limits of a backup in `src/users.js`, `MAX_ACCEPT_ENCODING_LENGTH`, and `MAX_SAFE_COVER_DIMENSION`.
+- **Rule:** Give each route that reads or fetches untrusted input a ceiling on bytes and on time, as the existing ones do: the import budget and download cap of `src/external-media-import.js`, the ZIP32 limits of a backup in `src/user-backup-files.js` and `src/users.js`, `MAX_ACCEPT_ENCODING_LENGTH`, and `MAX_SAFE_COVER_DIMENSION`.
 - **Why:** One request holds the single server thread or fills memory, and the server stops.
 - **Guard:** none: each ceiling has its own test, and nothing checks that a new route has one.
 
