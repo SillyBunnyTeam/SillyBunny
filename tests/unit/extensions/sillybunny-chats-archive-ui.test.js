@@ -512,12 +512,12 @@ describe('dom helpers', () => {
         expect(ui.banner.hidden).toBe(true);
     });
 
-    test('the banner stays hidden behind the status page, even while busy or alerting', () => {
+    test('the banner stays hidden behind a status page that owns the state, even while busy or alerting', () => {
         const ui = statusUi();
         ui.banner.dataset.busy = 'true';
         syncBanner(ui);
         expect(ui.banner.hidden).toBe(false);
-        ui.statusPageShown = true;
+        ui.statusPageOwnsState = true;
         syncBanner(ui);
         expect(ui.banner.hidden).toBe(true);
     });

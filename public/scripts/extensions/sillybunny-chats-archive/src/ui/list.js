@@ -86,14 +86,15 @@ function syncListHeading(ui, location) {
 }
 
 /**
- * A status page replaces the list and owns the message: the banner stays hidden while it shows, so one state is
- * never told twice. The live region still announces it.
+ * A status page replaces the list. The page of a load (`ownsState`) has the message and the action of the banner, which stays
+ * hidden then, so one state is never told twice. The live region still announces it. The page of an empty list says nothing
+ * about a search or a scan that still runs, or about its errors, so the banner shows above it.
  */
-function showStatusPage(ui, options) {
+function showStatusPage(ui, { ownsState = false, ...options }) {
     ui.list.replaceChildren();
     ui.listFooter.hidden = true;
     ui.listScroll.replaceChildren(createStatusPage({ compact: true, ...options }).element);
-    ui.statusPageShown = true;
+    ui.statusPageOwnsState = ownsState;
     syncBanner(ui);
 }
 
@@ -162,6 +163,7 @@ function paintList(ctx, state, ui) {
             state.matchingRows = [];
             setCount(ui, '');
             showStatusPage(ui, {
+                ownsState: true,
                 state: 'loading',
                 title: tr(ctx, 'Loading Chats'),
                 actions: [{ label: tr(ctx, 'Cancel'), onActivate: () => stopBusyTask(ctx, state, ui) }],
@@ -173,6 +175,7 @@ function paintList(ctx, state, ui) {
         state.matchingRows = [];
         setCount(ui, '');
         showStatusPage(ui, {
+            ownsState: true,
             state: 'error',
             title: tr(ctx, 'Chats Not Loaded'),
             description: tr(ctx, 'The chat list could not be loaded'),
@@ -195,7 +198,7 @@ function paintList(ctx, state, ui) {
     ui.list.replaceChildren(...rows.slice(0, state.visibleLimit).map(row => buildRow(ctx, state, ui, row)));
     syncShowMore(state, ui, rows);
     ui.listScroll.replaceChildren(ui.listBox);
-    ui.statusPageShown = false;
+    ui.statusPageOwnsState = false;
     syncBanner(ui);
 }
 
