@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for a DOM helper. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { HOME_COPY } from '../../support/helpers/copy-home.js';
 
@@ -10,9 +11,7 @@ jest.unstable_mockModule('../../../public/script.js', () => ({
     getCharacterRowData: character => character,
 }));
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 jest.unstable_mockModule('../../../public/scripts/sillybunny-character-list-state.js', () => ({
     buildGroupMemberIndex: () => ({}), resolveGroupRowData: () => ({}),
 }));

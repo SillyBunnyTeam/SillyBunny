@@ -19,6 +19,6 @@ Your model may only write a set number of tokens for each reply. If you notice a
 
 > **Note:** Be mindful that a higher limit has the potential to leave less room for your chat history, so don't raise it further than you need.
 
-If you'd like SillyBunny to continue short replies automatically, open **Customize ▸ Messages**, then turn on **Auto-Continue**.
+If you'd like SillyBunny to continue short replies automatically, open **Customize ▸ Replies**, then turn on **Auto-Continue**.
 
 If you only want to hide a half-finished last sentence, turn on **Trim Incomplete Sentences** in **Backend ▸ Formatting**.

@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest DOM assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 import { stylesheetHref } from '../../support/util/stylesheet-keys.js';
 
@@ -13,7 +14,7 @@ const extension_settings = { disabledExtensions: [] };
 await jest.unstable_mockModule('../../../public/scripts/extensions.js', () => ({ extensionNames, extension_settings }));
 const emit = jest.fn();
 await jest.unstable_mockModule('../../../public/scripts/events.js', () => ({ eventSource: { emit }, event_types: { OPEN_CHARACTER_LIBRARY: 'library' } }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: (parts, ...values) => parts.reduce((text, part, index) => text + part + (values[index] ?? ''), '') }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const providerMarkup = '<div class="sources_list"><span>Supported sources:</span><ul><li><span>Chub</span><br>Example</li></ul></div>';
 const renderTemplateAsync = jest.fn(async () => providerMarkup);
 await jest.unstable_mockModule('../../../public/scripts/templates.js', () => ({ renderTemplateAsync }));

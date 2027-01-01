@@ -394,7 +394,6 @@ describe('the keyboard viewport of the layout above 768px', () => {
 
             expect(scroller.scrollTop).toBe(500 - 348);
         });
-
         test('shows its end when it is taller than its scroller', async () => {
             const { scroller, resize } = await loadFieldInScroller({ fieldTop: 20, fieldHeight: 500 });
             resize({ height: 400 });

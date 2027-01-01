@@ -6,7 +6,7 @@ The *chat style* sets how messages look in a Roleplay chat. It controls how char
 
 ## Steps
 
-1. Open **Customize ▸ Appearance**.
+1. Open **Customize ▸ Chat Style**.
 2. Under **Chat Display**, select **Chat Style**.
 3. Pick a style: **Flat**, **Bubbles**, **Document**, **Echo**, **Whisper**, **Hush**, **Ripple**, or **Tide**.
 4. If you'd like to change how character avatars look, select **Avatars**, then pick a shape.

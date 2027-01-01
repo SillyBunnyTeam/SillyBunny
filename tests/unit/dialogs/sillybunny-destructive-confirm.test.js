@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/prefer-web-first-assertions -- Jest/jsdom assertions are synchronous. */
 import { jest, describe, test, expect, beforeEach } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 let popup;
 class FakePopup {
@@ -26,7 +27,7 @@ class FakePopup {
 jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({
     Popup: FakePopup, POPUP_TYPE: { CONFIRM: 1 }, POPUP_RESULT: { AFFIRMATIVE: 1, NEGATIVE: 0, CANCELLED: null },
 }));
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: strings => strings.join('') }));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const { confirmDestructiveAction, confirmVerb } = await import('../../../public/scripts/sillybunny-delete-confirm.js');
 
 beforeEach(() => document.body.replaceChildren());

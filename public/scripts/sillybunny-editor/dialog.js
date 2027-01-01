@@ -159,8 +159,8 @@ function icon(glyph) {
     return node;
 }
 
-export function createIconButton(label, glyph, className = '') {
-    const node = element('button', `sb-dialog__icon-button ${className}`);
+export function createIconButton(label, glyph, className = '', baseClass = 'sb-dialog__icon-button') {
+    const node = element('button', `${baseClass} ${className}`.trim());
     node.type = 'button';
     node.title = label;
     node.setAttribute('aria-label', label);
@@ -786,8 +786,8 @@ export function openDialog({
         return stack.at(-1);
     }
 
-    function openMenu(trigger, sections, label) {
-        openActionMenu({ trigger, title: label, sections, bounds: surface });
+    function openMenu(trigger, sections, label, { keyboard = false } = {}) {
+        openActionMenu({ trigger, title: label, sections, bounds: surface, keyboard });
     }
 
     function attempt(reason, response, offset = 0) {
@@ -1288,7 +1288,7 @@ export function openDialog({
             },
         });
         if (view.menuButton) {
-            view.menuButton.addEventListener('click', () => openMenu(view.menuButton, spec.menu(view.menuButton), spec.menuLabel ?? spec.title));
+            view.menuButton.addEventListener('click', event => openMenu(view.menuButton, spec.menu(view.menuButton), spec.menuLabel ?? spec.title, { keyboard: event.detail === 0 }));
         }
         let resolve;
         const pageClosed = new Promise(done => resolve = done);

@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom uses synchronous DOM assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const confirmDestructiveAction = jest.fn();
@@ -38,10 +39,7 @@ const chatElement = {
     },
 };
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((out, string, index) => out + string + (index < values.length ? values[index] : ''), ''),
-    translate: value => value,
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-delete-confirm.js', () => ({
     confirmDestructiveAction,
 }));

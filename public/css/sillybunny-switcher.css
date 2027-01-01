@@ -1,0 +1,308 @@
+/*
+ * The quick switcher (scripts/sillybunny-switcher): a popover on a desktop and a bottom sheet in the mobile layout, both hosted by
+ * sillybunny-action-menu.js.
+ */
+
+/* The surface that hosts it does not scroll, because the rows scroll inside it. */
+.sb-action-popover:has(> .sb-switcher) {
+    display: flex;
+    inline-size: min(360px, calc(100vw - 16px));
+    max-inline-size: none;
+    overflow: hidden;
+}
+
+.sb-action-sheet-body:has(> .sb-switcher) {
+    display: flex;
+    min-block-size: 0;
+    overflow: hidden;
+}
+
+.sb-switcher,
+.sb-switcher * {
+    text-shadow: none;
+}
+
+.sb-switcher {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-inline-size: 0;
+    /* While a search runs, the switcher keeps the height that it had, as far as the window has room for it. */
+    min-block-size: min(var(--sb-switcher-held-size, 0px), calc(100dvh - var(--sb-keyboard-inset, 0px) - 110px));
+}
+
+.sb-action-popover > .sb-switcher {
+    max-block-size: min(624px, calc(66dvh - 16px));
+}
+
+.sb-switcher:focus {
+    outline: none;
+}
+
+.sb-switcher__list[hidden] {
+    display: none;
+}
+
+.sb-switcher__head {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 6px;
+    padding-block-end: 6px;
+}
+
+.sb-switcher__views.sb-segmented-control--compact {
+    display: flex;
+    inline-size: 100%;
+}
+
+.sb-switcher__views .sb-boolean-radio-option {
+    flex: 1 1 0;
+}
+
+.sb-switcher .sb-switcher__search {
+    inline-size: 100%;
+    margin: 0;
+}
+
+.sb-switcher__list {
+    position: relative;
+    margin-block-end: 6px;
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+
+.sb-switcher__section + .sb-switcher__section {
+    margin-block-start: 6px;
+}
+
+.sb-switcher__heading {
+    padding: 6px 12px 3px;
+    color: var(--sb-muted-fg);
+    font-size: var(--sb-type-meta);
+    font-weight: 700;
+}
+
+.sb-switcher__row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    min-block-size: 40px;
+    padding: 3px 12px;
+    border-radius: var(--sb-radius-control);
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
+}
+
+.sb-switcher__row.is-active {
+    background: var(--sb-flat-hover-bg);
+}
+
+.sb-switcher__row:active {
+    background: var(--sb-flat-active-bg);
+}
+
+.sb-switcher__text {
+    display: grid;
+    flex: 1 1 auto;
+    min-inline-size: 0;
+}
+
+.sb-switcher__title,
+.sb-switcher__subtitle {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sb-switcher__subtitle {
+    color: var(--sb-muted-fg);
+    font-size: var(--sb-type-caption);
+}
+
+.sb-switcher__avatar {
+    flex: none;
+    inline-size: 32px;
+    block-size: 32px;
+    border-radius: var(--sb-radius-pill);
+    object-fit: cover;
+    object-position: 50% 20%;
+}
+
+/* The app's avatar frame has sizes of its own, and a group's collage has a least width. */
+.sb-switcher .avatar.sb-switcher__avatar {
+    min-inline-size: 0;
+    margin: 0;
+    overflow: hidden;
+}
+
+.sb-switcher .avatar.sb-switcher__avatar:not(.avatar_collage) > img {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+}
+
+.sb-switcher__check,
+.sb-switcher__chevron {
+    flex: none;
+}
+
+.sb-switcher__check {
+    color: var(--sb-accent);
+}
+
+.sb-switcher__chevron {
+    color: var(--sb-muted-fg);
+    font-size: var(--sb-type-meta);
+    transition: transform var(--sb-transition-fast);
+}
+
+.sb-switcher__row[aria-expanded='true'] > .sb-switcher__chevron {
+    color: var(--sb-accent);
+    transform: rotate(180deg);
+}
+
+.sb-switcher__folder {
+    font-weight: 700;
+}
+
+.sb-switcher__folder > .sb-switcher__title {
+    flex: 1 1 auto;
+}
+
+.sb-switcher__dot {
+    flex: none;
+    inline-size: 12px;
+    block-size: 12px;
+    border-radius: var(--sb-radius-pill);
+    background: var(--sb-folder-color, var(--sb-muted-fg));
+}
+
+.sb-switcher__count {
+    color: var(--sb-muted-fg);
+    font-size: var(--sb-type-caption);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}
+
+.sb-switcher__more {
+    justify-content: center;
+    font-weight: 700;
+}
+
+.sb-switcher__notes {
+    margin-block: 3px 6px;
+    margin-inline-start: 24px;
+    border-radius: var(--sb-radius-control);
+    background: var(--sb-nested-list-bg);
+}
+
+.sb-switcher__box {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    inline-size: 18px;
+    block-size: 18px;
+    border: 2px solid color-mix(in srgb, var(--SmartThemeBodyColor) 40%, transparent);
+    border-radius: var(--sb-radius-inner);
+    font-size: var(--sb-type-caption);
+}
+
+.sb-switcher__row[aria-checked='true'] > .sb-switcher__box {
+    border-color: transparent;
+    background: var(--sb-accent);
+    color: var(--sb-on-solid-accent, var(--SmartThemeBodyColor));
+}
+
+.sb-switcher__glyph {
+    flex: none;
+    inline-size: 18px;
+    text-align: center;
+    color: var(--sb-muted-fg);
+}
+
+.sb-switcher__footer {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    min-block-size: 40px;
+    margin-block-start: auto;
+    padding: 3px 12px;
+    border: 0;
+    border-radius: var(--sb-radius-control);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+.sb-switcher__footer:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+@media (hover: hover) {
+    .sb-switcher__footer:hover {
+        background: var(--sb-flat-hover-bg);
+    }
+}
+
+.sb-switcher__footer:active {
+    background: var(--sb-flat-active-bg);
+}
+
+.sb-action-sheet .sb-switcher__row,
+.sb-action-sheet .sb-switcher__footer {
+    min-block-size: 44px;
+}
+
+@media (pointer: coarse) {
+    .sb-switcher__row,
+    .sb-switcher__footer {
+        min-block-size: 44px;
+    }
+}
+
+@media (forced-colors: active) {
+    .sb-switcher__row.is-active {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+
+    .sb-switcher__dot {
+        outline: 1px solid CanvasText;
+    }
+
+    .sb-switcher__footer {
+        outline: 1px solid ButtonBorder;
+        outline-offset: -1px;
+    }
+
+    .sb-switcher__row[aria-checked='true'] > .sb-switcher__box {
+        forced-color-adjust: none;
+        border-color: Highlight;
+        background: Highlight;
+        color: HighlightText;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sb-switcher__chevron {
+        transition: none;
+    }
+}
+
+body.reduced-motion .sb-switcher__chevron {
+    transition: none;
+}

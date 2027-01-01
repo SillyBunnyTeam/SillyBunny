@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from './i18n-mock.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { jest } from '@jest/globals';
@@ -270,9 +271,7 @@ export async function loadExpressionsModule(options = {}) {
         confirmVerb: jest.fn(async () => false),
     }));
 
-    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-        t: (strings, ...values) => strings.reduce((acc, part, idx) => acc + part + (values[idx] ?? ''), ''),
-    }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
 
     await jest.unstable_mockModule(pub('scripts/reasoning.js'), () => ({
         removeReasoningFromString: s => s,

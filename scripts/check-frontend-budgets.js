@@ -50,7 +50,7 @@ export function stripCssComments(cssSource) {
     return String(cssSource ?? '').replace(/\/\*[\s\S]*?\*\//g, '');
 }
 
-export function formatBytes(bytes) {
+function formatBytes(bytes) {
     return `${(bytes / 1024).toFixed(1)} KiB`;
 }
 
@@ -278,7 +278,7 @@ export function evaluateFrontendBudgets(snapshot, budgets = FRONTEND_BUDGETS) {
     return failures;
 }
 
-export function run(repoRoot = defaultRepoRoot, budgets = FRONTEND_BUDGETS) {
+function run(repoRoot = defaultRepoRoot, budgets = FRONTEND_BUDGETS) {
     const snapshot = collectFrontendAssetSnapshot(repoRoot);
     const failures = evaluateFrontendBudgets(snapshot, budgets);
 

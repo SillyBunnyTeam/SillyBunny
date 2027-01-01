@@ -138,7 +138,7 @@ describe('surface registry lookups', () => {
         expect(backendsOf(surfaceById('settings.backend.presets'))).toEqual(['chat-completion', 'text-completion', 'novelai', 'horde']);
     });
 
-    test('the settings family holds the 15 settings surfaces', () => {
+    test('the settings family holds the settings surfaces', () => {
         expect(surfacesByFamily('settings').map(surface => surface.id)).toEqual([
             'settings.backend.connections',
             'settings.backend.sampling',
@@ -147,10 +147,17 @@ describe('surface registry lookups', () => {
             'settings.backend.formatting',
             'settings.backend.agents',
             'settings.customize.appearance',
-            'settings.customize.extensions',
+            'settings.customize.backgrounds',
             'settings.customize.interface',
+            'settings.customize.bars',
+            'settings.customize.chat-style',
             'settings.customize.messages',
+            'settings.customize.replies',
+            'settings.customize.characters-prompts',
+            'settings.customize.extensions',
             'settings.customize.data-security',
+            'settings.customize.thumbnails',
+            'settings.customize.server',
             'settings.customize.logs',
             'settings.worldinfo.global',
             'settings.persona.global',
@@ -336,17 +343,6 @@ describe('surface filter and a family that failed to load', () => {
         expect(problem).toContain('list.js could not be loaded: boom');
         expect(selectSurfaces({ SURFACE_ID: 'dialog.rows.main' }, { surfaces: SURFACES, loadProblems }).problem).not.toContain('boom');
         expect(loadProblemsFor(['list'], loadProblems)).toEqual(['list.js could not be loaded: boom']);
-    });
-});
-
-describe('the ready of Persona Global Settings', () => {
-    const ready = surfaceById('settings.persona.global').ready;
-
-    test('a phone names the settings pane, a desktop the fixture row', () => {
-        expect(ready({ viewport: '390x844' })).toContain('.sb-persona-settings');
-        expect(ready({ viewport: '768x1024' })).toContain('.sb-persona-settings');
-        expect(ready({ viewport: '1440x900' })).toContain('Audit Persona');
-        expect(ready({})).toContain('Audit Persona');
     });
 });
 

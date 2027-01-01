@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import http from 'node:http';
 import express from 'express';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
@@ -113,6 +114,7 @@ async function importGenerationAndPromptHarness({
         getParticipantNamesForDisplay: jest.fn(list => list.map(p => p.name)),
     }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/message-writer.js'), () => ({
+        onIncomingMessage: jest.fn(),
         appendConversationMessage: jest.fn(async (text, opts, anchorAvatar) => {
             const msg = {
                 id: `m-${appended.length + 1}`,
@@ -183,9 +185,11 @@ async function importGenerationAndPromptHarness({
 
     const generation = await import(pub('scripts/sillybunny-conversation/generation.js'));
     const promptMod = await import(pub('scripts/sillybunny-conversation/prompt.js'));
+    const memorySummaryMod = await import(pub('scripts/sillybunny-conversation/memory-summary.js'));
     return {
         generation,
         promptMod,
+        memorySummaryMod,
         appended,
         cmrsSendRequest,
         generateRaw,
@@ -374,7 +378,7 @@ describe('conversation mode scoped connection profile', () => {
         expect(harness.cmrsSendRequest).toHaveBeenCalledTimes(1);
         expect(harness.generateRaw).not.toHaveBeenCalled();
 
-        const updated = await harness.promptMod.updateConversationMemorySummary('alice.png', { force: true });
+        const updated = await harness.memorySummaryMod.updateConversationMemorySummary('alice.png', { force: true });
         expect(updated).toBe(true);
         expect(harness.cmrsSendRequest).toHaveBeenCalledTimes(2);
         expect(harness.generateRaw).not.toHaveBeenCalled();
@@ -424,7 +428,7 @@ describe('conversation mode scoped connection profile', () => {
         const messages = [{ id: 'u1', role: 'user', name: 'Alex', mes: 'Remember my tea order.' }];
         const harness = await importGenerationAndPromptHarness({ messages, memoryChat: { messages } });
 
-        await harness.promptMod.updateConversationMemorySummary('alice.png', { force: true });
+        await harness.memorySummaryMod.updateConversationMemorySummary('alice.png', { force: true });
 
         expect(harness.capToPresetResponseLength).toHaveBeenCalledWith(MEMORY_SUMMARY_RESPONSE_TOKENS, { id: 'prof-1', name: 'Scoped Profile' }, 2048);
         expect(harness.cmrsSendRequest.mock.calls[0][2]).toBe(2048);
@@ -604,7 +608,6 @@ describe('conversation mode scoped connection profile', () => {
             splitMemberChatroomMessages: s => [s],
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/prompt.js'), () => ({
-            buildConversationMemoryPrompt: jest.fn(() => ''),
             buildConversationPromptMessages: jest.fn(async () => []),
             buildConversationSystemPrompt: jest.fn(() => ''),
             convertImageUrlToBase64: jest.fn(async u => u),
@@ -612,8 +615,6 @@ describe('conversation mode scoped connection profile', () => {
             formatConversationFileSize: jest.fn(() => ''),
             formatConversationTranscript: jest.fn(() => ''),
             renderConversationAttachments: jest.fn(),
-            scheduleConversationMemorySummary: jest.fn(),
-            updateConversationMemorySummary: jest.fn(async () => false),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/pin-events-ui.js'), () => ({
             createPinnedMark: jest.fn(() => document.createElement('span')),
@@ -631,7 +632,9 @@ describe('conversation mode scoped connection profile', () => {
             createStatusPage: jest.fn(() => document.createElement('div')),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/settings-store.js'), () => ({
+            getConversationMemorySummary: jest.fn(() => ''),
             getSettings: jest.fn(() => ({ ...DEFAULT_SETTINGS })),
+            saveConversationMemorySummary: jest.fn(),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/context.js'), () => ({
             getActiveConversationChat: jest.fn(() => ({ id: 'main', messages: storedMessages })),
@@ -691,6 +694,7 @@ describe('conversation mode scoped connection profile', () => {
             getCharacterIndexForAvatar: jest.fn(() => 0),
             getConversationParticipants: jest.fn(() => []),
             getEffectiveConversationStatus: jest.fn(() => 'online'),
+            getParticipantNamesForDisplay: participants => participants.map(participant => participant.name),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/context.js'), () => ({
             getActiveConversationChat: jest.fn(() => ({ id: 'main', messages: storedMessages })),
@@ -893,9 +897,7 @@ describe('conversation mode scoped connection profile', () => {
             openGroupChat: jest.fn(),
         }));
         await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({ extension_settings: {} }));
-        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-            t: (s, ...v) => String.raw({ raw: s }, ...v),
-        }));
+        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
         await jest.unstable_mockModule(pub('scripts/popup.js'), () => ({
             callGenericPopup: jest.fn(),
             POPUP_TYPE: { CONFIRM: 2, INPUT: 3 },

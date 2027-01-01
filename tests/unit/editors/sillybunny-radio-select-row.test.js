@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom DOM assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { jest, describe, test, expect, beforeEach } from '@jest/globals';
 
 let pickerOptions;
@@ -9,9 +10,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/picker
     closePicker: jest.fn(),
     isPickerOpen: () => false,
 }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (index < values.length ? values[index] : ''), ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({ openActionMenu: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-settings-presentation.js', () => ({
     adoptButtonRows: jest.fn(), adoptFieldRow: jest.fn(), bindDependentSets: jest.fn(), readRowTitle: jest.fn(), unwrapLoneSelects: jest.fn(),

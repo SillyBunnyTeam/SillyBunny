@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 /* eslint-disable playwright/no-standalone-expect -- Jest unit tests for shared settings descriptors and DOM helpers. */
+import fs from 'node:fs';
 import { afterEach, describe, expect, test } from '@jest/globals';
 import {
     SB_EDITOR_GROUPS,
@@ -132,25 +133,41 @@ describe('shared settings DOM helpers', () => {
 });
 
 describe('unified shell, tab, route, and stylesheet descriptors', () => {
+    test('the section markers in the page have the names and the order of the Characters tabs', () => {
+        const page = new DOMParser().parseFromString(fs.readFileSync(new URL('../../../public/index.html', import.meta.url), 'utf8'), 'text/html');
+        const markers = [...page.querySelectorAll('[data-sb-character-tab]')].map(marker => [marker.dataset.sbCharacterTab, marker.textContent.trim()]);
+        expect(markers).toEqual(SB_CHARACTER_PANEL_TABS.map(({ id, label }) => [id, label]));
+    });
+
     test('derives capability sets and tab migrations from SB_SHELLS', () => {
         expect(SB_SHELLS.left.defaultTabId).toBe('connections');
         expect(SB_SHELLS.right.defaultTabId).toBe('appearance');
         expect(SB_CHARACTER_PANEL_DEFAULT_TAB).toBe('characters');
-        expect(SB_CHARACTER_PANEL_TABS.map(tab => tab.id)).toEqual(['characters', 'groups', 'editor', 'world-info', 'persona', 'import']);
+        expect(SB_CHARACTER_PANEL_TABS.map(tab => tab.id)).toEqual(['characters', 'groups', 'persona', 'editor', 'world-info', 'import']);
 
         expect([...SB_COLLAPSIBLE_DRAWER_TAB_IDS].sort()).toEqual(['connections', 'extensions']);
         expect([...SB_SUBPAGE_TAB_IDS]).toEqual(['extensions']);
         expect([...SB_SEARCH_NO_ROW_TABS].sort()).toEqual(['agents', 'editor', 'extensions']);
         expect([...SB_SEARCH_ENTRY_TABS].sort()).toEqual(['agents', 'extensions']);
-        expect([...SB_CUSTOMIZE_TABS].sort()).toEqual(['appearance', 'data-security', 'interface', 'logs', 'messages']);
+        const pages = [SB_SHELLS.right.baseTab, ...SB_SHELLS.right.customTabs];
+        const remedy = 'See docs/FEATURE-DESIGN-RULES.md § Settings Pages. Use a page of the same subject with room, move an occasional group to a subpage, merge two short pages of the category, or ask the maintainers about a separate system section.';
+        if (pages.length > 13) throw new Error(`Customize has ${pages.length} pages (limit 13). ${remedy}`);
+        const categories = [...new Set(pages.map(page => page.category))];
+        for (const category of categories) {
+            const count = pages.filter(page => page.category === category).length;
+            if (count > 5) throw new Error(`${category} has ${count} pages (limit 5). ${remedy}`);
+        }
+        expect(categories).toEqual(['app', 'chat', 'system']);
+        expect(pages.map(page => page.category)).toEqual(categories.flatMap(category => pages.filter(page => page.category === category).map(page => page.category)));
+        expect([...SB_CUSTOMIZE_TABS].sort()).toEqual(['appearance', 'backgrounds', 'bars', 'characters-prompts', 'chat-style', 'data-security', 'interface', 'logs', 'messages', 'replies', 'server', 'thumbnails']);
         expect(SB_CUSTOMIZE_TABS.has('console-logs')).toBe(false);
 
         expect(migrateTabId('left', 'presets')).toBe('prompting');
         expect(migrateTabId('left', 'api')).toBe('connections');
         expect(migrateTabId('left', 'advanced-formatting')).toBe('context');
         expect(migrateTabId('right', 'settings')).toBe('appearance');
-        expect(migrateTabId('right', 'background')).toBe('appearance');
-        expect(migrateTabId('right', 'server')).toBe('data-security');
+        expect(migrateTabId('right', 'background')).toBe('backgrounds');
+        expect(migrateTabId('right', 'server')).toBe('server');
         expect(migrateTabId('right', 'console-logs')).toBe('logs');
         expect(migrateTabId('left', 'sampling')).toBe('sampling');
 

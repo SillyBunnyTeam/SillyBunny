@@ -1,5 +1,6 @@
 /* eslint-disable playwright/no-duplicate-hooks, playwright/no-standalone-expect */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { describe, test, expect, jest, beforeEach, afterEach } from '@jest/globals';
 
 function createEventSource() {
@@ -340,9 +341,7 @@ describe('in-chat agent post-processing runner', () => {
             power_user: { sysprompt: { enabled: true, content: 'Global system prompt text.' } },
         }));
 
-        await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-            t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
-        }));
+        await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
         await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({
             POPUP_RESULT: {

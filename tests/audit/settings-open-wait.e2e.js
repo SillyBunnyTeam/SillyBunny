@@ -28,10 +28,17 @@ const PAGES = [
     { id: 'settings.customize.appearance', tab: 'appearance', pending: APPEARANCE_PENDING },
     { id: 'settings.customize.interface', tab: 'interface', pending: APPEARANCE_PENDING },
     { id: 'settings.customize.messages', tab: 'messages', pending: APPEARANCE_PENDING },
+    { id: 'settings.customize.backgrounds', tab: 'backgrounds', pending: APPEARANCE_PENDING },
+    { id: 'settings.customize.bars', tab: 'bars', pending: APPEARANCE_PENDING },
+    { id: 'settings.customize.chat-style', tab: 'chat-style', pending: APPEARANCE_PENDING },
+    { id: 'settings.customize.replies', tab: 'replies', pending: APPEARANCE_PENDING },
+    { id: 'settings.customize.characters-prompts', tab: 'characters-prompts', pending: APPEARANCE_PENDING },
     { id: 'settings.backend.formatting', tab: 'context', built: '#AdvancedFormatting[data-sb-formatting-presented="true"]' },
     { id: 'settings.backend.presets', tab: 'prompting', built: '#ai_response_configuration [data-sb-presented="true"]' },
     { id: 'settings.backend.sampling', tab: 'sampling', built: '[data-sb-panel="sampling"] .sb-backend-section-header' },
     { id: 'settings.customize.data-security', tab: 'data-security', built: '[data-sb-panel="data-security"] button:has-text("Usage Stats")' },
+    { id: 'settings.customize.thumbnails', tab: 'thumbnails', built: '[data-sb-panel="thumbnails"] button:has-text("Save Thumbnails")' },
+    { id: 'settings.customize.server', tab: 'server', built: '[data-sb-panel="server"] textarea.sb-server-config-editor' },
     { id: 'settings.customize.logs', tab: 'logs', built: '[data-sb-panel="logs"] .sb-console-log-note' },
 ];
 
@@ -74,6 +81,11 @@ const HELD_PAGES = [
     { id: 'settings.customize.appearance', shell: 'right', tab: 'appearance' },
     { id: 'settings.customize.interface', shell: 'right', tab: 'interface' },
     { id: 'settings.customize.messages', shell: 'right', tab: 'messages' },
+    { id: 'settings.customize.backgrounds', shell: 'right', tab: 'backgrounds' },
+    { id: 'settings.customize.bars', shell: 'right', tab: 'bars' },
+    { id: 'settings.customize.chat-style', shell: 'right', tab: 'chat-style' },
+    { id: 'settings.customize.replies', shell: 'right', tab: 'replies' },
+    { id: 'settings.customize.characters-prompts', shell: 'right', tab: 'characters-prompts' },
 ];
 
 for (const { id, shell, tab } of HELD_PAGES) {

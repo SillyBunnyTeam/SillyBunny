@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 await import('../../../public/lib/jquery-3.5.1.min.js');
@@ -60,9 +61,7 @@ beforeAll(async () => {
         chat: mockChat,
     }));
 
-    await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-        t: (strings, ...values) => strings.reduce((acc, part, idx) => acc + part + (values[idx] ?? ''), ''),
-    }));
+    await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
     await jest.unstable_mockModule('../../../public/scripts/extensions/in-chat-agents/agent-runner.js', () => ({
         getPreGenerationInterceptHistoryForMessage: getPreGenerationInterceptHistoryForMessageMock,

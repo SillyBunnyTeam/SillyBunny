@@ -4,6 +4,7 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 import { loadTtsModule } from '../../support/util/tts-module-harness.js';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 const pub = rel => fileURLToPath(new URL(`../../../public/${rel}`, import.meta.url));
 
@@ -75,7 +76,7 @@ test('SpeechT5 speaker deletion runs only after the destructive Alert response',
     const openAlert = jest.fn();
 
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/dialog.js'), () => ({ openAlert }));
-    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({ t: parts => parts.join('') }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
     await jest.unstable_mockModule(pub('scripts/extensions/tts/index.js'), () => ({
         getPreviewString: jest.fn(() => ''),
         saveTtsProviderSettings: jest.fn(),

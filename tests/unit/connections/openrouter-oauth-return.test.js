@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterAll, describe, expect, jest, test } from '@jest/globals';
 
 const OPENROUTER_KEYS_URL = 'https://openrouter.ai/api/v1/auth/keys';
@@ -18,10 +19,7 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
     saveSettingsDebounced: jest.fn(),
 }));
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => `${text}${part}${values[index] ?? ''}`, ''),
-    translate: (text) => text,
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({
     chat_completion_sources: {},

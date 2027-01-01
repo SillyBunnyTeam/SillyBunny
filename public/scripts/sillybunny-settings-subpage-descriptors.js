@@ -16,6 +16,7 @@
  * User-installed Extensions, which show their name alone.
  */
 
+import { t } from './i18n.js';
 import { createButtonRow, createEntryRow, createPrefGroup, createSwitchRow, moveCaption } from './sillybunny-editor/rows.js';
 
 /**
@@ -671,12 +672,21 @@ export const SB_CHARACTER_PANEL_TABS = Object.freeze([
         pageWidth: 'wide',
     },
     {
+        id: 'persona',
+        label: 'Personas',
+        icon: 'fa-face-smile',
+        tooltip: 'Manage User Persona/Personality',
+        description: 'Choose your user persona in your chats, or edit a persona!',
+        searchAliases: ['personas', 'persona description', 'impersonate'],
+        pageWidth: 'wide',
+    },
+    {
         id: 'editor',
         label: 'Editor',
         icon: 'fa-pen-to-square',
-        tooltip: 'Edit Character Cards and Groups',
-        description: 'Edit your character cards or group chats in great detail here!',
-        searchAliases: ['character editor', 'group editor', 'edit card', 'first message', 'greetings'],
+        tooltip: 'Edit Character Cards, Groups and Personas',
+        description: 'Edit your characters, groups and personas in great detail here!',
+        searchAliases: ['character editor', 'group editor', 'persona editor', 'edit card', 'first message', 'greetings'],
         pageWidth: 'wide',
     },
     {
@@ -690,15 +700,6 @@ export const SB_CHARACTER_PANEL_TABS = Object.freeze([
         pageWidth: 'wide',
     },
     {
-        id: 'persona',
-        label: 'Persona',
-        icon: 'fa-face-smile',
-        tooltip: 'Manage User Persona/Personality',
-        description: 'Edit your own persona here for roleplay and chats!',
-        searchAliases: ['personas', 'persona description', 'impersonate'],
-        pageWidth: 'wide',
-    },
-    {
         id: 'import',
         label: 'Import',
         icon: 'fa-file-import',
@@ -709,6 +710,20 @@ export const SB_CHARACTER_PANEL_TABS = Object.freeze([
 ]);
 
 export const SB_CHARACTER_PANEL_DEFAULT_TAB = 'characters';
+
+/** The switches of the Persona Settings dialog, which Search finds without loading it. All but the first are SillyTavern's inputs. */
+export const SB_PERSONA_SETTINGS = Object.freeze([
+    { id: 'sb_persona_chat_memory', label: 'Persona for Each Chat', subtitle: 'Open each chat with the persona you last sent a message as' },
+    { id: 'persona_show_notifications', label: 'Show notifications on switching personas' },
+    {
+        id: 'persona_allow_multi_connections', label: 'Allow multiple persona connections per character',
+        subtitle: 'When multiple personas are connected to a character, a popup will appear to select which one to use',
+    },
+    {
+        id: 'persona_auto_lock', label: 'Auto-lock a chosen persona to the chat',
+        subtitle: 'Whenever a persona is selected, it will be locked to the current chat and automatically selected when the chat is opened.',
+    },
+]);
 
 /**
  * Single source of truth for the Backend (`left`) and Customize (`right`) settings shells.
@@ -739,7 +754,6 @@ export const SB_SHELLS = Object.freeze({
             legacyIds: ['api'],
             keepCollapsibleDrawers: true,
         },
-        embeddedTabs: [],
         customTabs: [
             {
                 id: 'sampling',
@@ -814,19 +828,90 @@ export const SB_SHELLS = Object.freeze({
         defaultTabId: 'appearance',
         baseTab: {
             id: 'appearance',
-            label: 'Appearance',
+            category: 'app',
+            get label() { return t`Appearance`; },
             icon: 'fa-palette',
-            tooltip: 'Change or modify the appearance of the SillyBunny graphical shell',
-            description: 'Customize SillyBunny\'s visual appearance, themes, backgrounds, and UI scale',
-            searchPlaceholder: 'Search themes, backgrounds, blur, or UI scale',
-            searchExamples: ['theme', 'background', 'blur', 'scale'],
-            searchAliases: ['colors', 'colours', 'wallpaper', 'fonts', 'UI scale'],
-            legacyIds: ['settings', 'background'],
+            get tooltip() { return this.label; },
+            get description() { return t`Choose a theme, colors, fonts, and page size`; },
+            searchAliases: ['colors', 'colours', 'fonts', 'UI scale'],
+            legacyIds: ['settings'],
             customizeCopy: true,
         },
-        embeddedTabs: [
+        customTabs: [
+            {
+                id: 'backgrounds',
+                category: 'app',
+                get label() { return t`Backgrounds & Effects`; },
+                icon: 'fa-panorama',
+                get tooltip() { return this.label; },
+                get description() { return t`Choose a background image or video, and set motion, blur, and shadows`; },
+                searchAliases: ['Appearance', 'wallpaper'],
+                legacyIds: ['background'],
+                customizeCopy: true,
+            },
+            {
+                id: 'interface',
+                category: 'app',
+                get label() { return t`Interface`; },
+                icon: 'fa-screwdriver-wrench',
+                get tooltip() { return this.label; },
+                get description() { return t`Adjust navigation, typing, autocomplete, and script settings`; },
+                searchAliases: ['UI', 'behavior', 'stscript', 'Appearance'],
+                customizeCopy: true,
+            },
+            {
+                id: 'bars',
+                category: 'app',
+                get label() { return t`Bars & Panels`; },
+                icon: 'fa-grip-lines',
+                get tooltip() { return this.label; },
+                get description() { return t`Adjust the top bar, shortcuts, the bars below the chat, panels, and notifications`; },
+                searchAliases: ['Appearance', 'Interface', 'top bar'],
+                customizeCopy: true,
+            },
+            {
+                id: 'chat-style',
+                category: 'chat',
+                get label() { return t`Chat Style`; },
+                icon: 'fa-comments',
+                get tooltip() { return this.label; },
+                get description() { return t`Choose how messages, avatars, and message details look`; },
+                searchAliases: ['Appearance'],
+                customizeCopy: true,
+            },
+            {
+                id: 'messages',
+                category: 'chat',
+                get label() { return t`Messages`; },
+                icon: 'fa-message',
+                get tooltip() { return this.label; },
+                get description() { return t`Adjust sending, chat history, message display, and sounds`; },
+                searchAliases: ['chat'],
+                customizeCopy: true,
+            },
+            {
+                id: 'replies',
+                category: 'chat',
+                get label() { return t`Replies`; },
+                icon: 'fa-reply',
+                get tooltip() { return this.label; },
+                get description() { return t`Adjust swipes, automatic continuation, and streaming`; },
+                searchAliases: ['Messages', 'chat'],
+                customizeCopy: true,
+            },
+            {
+                id: 'characters-prompts',
+                category: 'chat',
+                get label() { return t`Characters & Prompts`; },
+                icon: 'fa-address-card',
+                get tooltip() { return this.label; },
+                get description() { return t`Choose what goes into prompts and how character cards are handled`; },
+                searchAliases: ['Messages', 'chat'],
+                customizeCopy: true,
+            },
             {
                 id: 'extensions',
+                category: 'system',
                 drawerId: 'extensions-settings-button',
                 label: 'Extensions',
                 icon: 'fa-cubes',
@@ -840,44 +925,39 @@ export const SB_SHELLS = Object.freeze({
                 searchNoRows: true,
                 searchEntries: true,
             },
-        ],
-        customTabs: [
-            {
-                id: 'interface',
-                label: 'Interface',
-                icon: 'fa-screwdriver-wrench',
-                tooltip: 'Toggle UI Settings',
-                description: 'Configure interface behavior, power user features, and UI preferences',
-                searchPlaceholder: 'Search top bar, auto-scroll, power user, or chat features',
-                searchExamples: ['top bar', 'auto-scroll', 'power user'],
-                searchAliases: ['UI', 'behavior', 'stscript'],
-                customizeCopy: true,
-            },
-            {
-                id: 'messages',
-                label: 'Messages',
-                icon: 'fa-message',
-                tooltip: 'View All Chat-Related Settings and Configuration',
-                description: 'Configure message display, actions, swipes, and interaction preferences',
-                searchPlaceholder: 'Search message actions, swipes, auto-scroll, or display',
-                searchExamples: ['swipes', 'message actions', 'auto-scroll'],
-                searchAliases: ['chat'],
-                customizeCopy: true,
-            },
             {
                 id: 'data-security',
-                label: 'Data & Security',
+                category: 'system',
+                get label() { return t`Data`; },
+                icon: 'fa-database',
+                get tooltip() { return this.label; },
+                get description() { return t`Manage language, account, backups, and imports`; },
+                searchAliases: ['Data & Security', 'backup', 'restore', 'data path'],
+                customizeCopy: true,
+            },
+            {
+                id: 'thumbnails',
+                category: 'system',
+                get label() { return t`Thumbnails`; },
+                icon: 'fa-images',
+                get tooltip() { return this.label; },
+                get description() { return t`Set image sizes and quality for desktop and mobile`; },
+                searchAliases: ['Data & Security'],
+                customizeCopy: true,
+            },
+            {
+                id: 'server',
+                category: 'system',
+                get label() { return t`Server`; },
                 icon: 'fa-server',
-                tooltip: 'View SillyBunny\'s Server Configuration and Backend',
-                description: 'Manage the SillyBunny backend and server settings here',
-                searchPlaceholder: 'Search backup, data path, security, or config.yaml',
-                searchExamples: ['backup', 'data path', 'security'],
-                searchAliases: ['backup', 'restore', 'data path'],
-                legacyIds: ['server'],
+                get tooltip() { return this.label; },
+                get description() { return t`Check server status, install updates, and edit config.yaml`; },
+                searchAliases: ['Data & Security'],
                 customizeCopy: true,
             },
             {
                 id: 'logs',
+                category: 'system',
                 label: 'Logs',
                 icon: 'fa-terminal',
                 tooltip: 'View and Gather SillyBunny\'s Backend Logs',
@@ -894,13 +974,12 @@ export const SB_SHELLS = Object.freeze({
 
 const allShellTabs = Object.values(SB_SHELLS).flatMap(shell => [
     shell.baseTab,
-    ...shell.embeddedTabs,
     ...shell.customTabs,
 ]);
 
 const SB_TAB_MIGRATIONS = Object.freeze(Object.fromEntries(
     Object.entries(SB_SHELLS).map(([shellKey, shell]) => {
-        const tabs = [shell.baseTab, ...shell.embeddedTabs, ...shell.customTabs];
+        const tabs = [shell.baseTab, ...shell.customTabs];
         const map = new Map();
         for (const tab of tabs) {
             for (const legacyId of tab.legacyIds ?? []) {
@@ -968,51 +1047,61 @@ export const SB_DRAWER_ROUTES = Object.freeze({
     'WI-SP-button': { shell: 'characters', tab: 'world-info' },
     'extensions-settings-button': { shell: 'right', tab: 'extensions' },
     'persona-management-button': { shell: 'characters', tab: 'persona' },
-    'backgrounds-button': { shell: 'right', tab: 'appearance' },
+    'backgrounds-button': { shell: 'right', tab: 'backgrounds' },
 });
 
 export const SB_PANEL_STYLESHEETS = Object.freeze({
     'left:editor': [
-        { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=300551699b', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-prompt-editor.css?v=066992967b', id: 'deferred-prompt-editor-css' },
+        { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-prompt-editor.css?v=3eefefab7a', id: 'deferred-prompt-editor-css' },
     ],
     // SillyBunny: Presets builds the Edit Prompts button row, which the editor shell sheet styles. NovelAI's Logit Bias entries are entity rows, which the entity list sheet styles.
     'left:prompting': [
-        { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=300551699b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
     ],
     'characters:world-info': [
         { href: 'css/world-info.css?v=640a6e097b', id: 'deferred-world-info-css' },
         // SillyBunny: the rebuilt World Info shell stays deferred like the Prompt Editor.
-        { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=300551699b', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-world-info-editor.css?v=27d1befb63', id: 'deferred-world-info-editor-css' },
+        { href: 'css/sillybunny-world-info-editor.css?v=70048306ae', id: 'deferred-world-info-editor-css' },
     ],
     'characters:persona': [
-        // SillyBunny: persona editor assets stay deferred like World Info
-        { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=300551699b', id: 'deferred-editor-shell-css' },
         { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
-        { href: 'css/sillybunny-persona-editor.css?v=1c6e4c0ade', id: 'deferred-persona-editor-css' },
-        { href: 'css/sillybunny-persona-detail.css?v=b098693f06', id: 'deferred-persona-detail-css' },
+        { href: 'css/sillybunny-character-list.css?v=4c76e529d9', id: 'deferred-character-list-css' },
+    ],
+    'characters:persona-editor': [
+        { href: 'css/sillybunny-editor-shell.css?v=300551699b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
+        { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-persona-editor.css?v=3c7b70a0a4', id: 'deferred-persona-editor-css' },
+        { href: 'css/sillybunny-persona-detail.css?v=0e8f153a15', id: 'deferred-persona-detail-css' },
+    ],
+    // SillyBunny: the quick switcher, which opens over any page. The editor shell sheet styles its search field and status page.
+    switcher: [
+        { href: 'css/sillybunny-editor-shell.css?v=300551699b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-switcher.css?v=0ea75518f4', id: 'deferred-switcher-css' },
     ],
     'characters:characters': [
         // SillyBunny: the shared list and its selection UI stay deferred until the mount gate resolves.
-        { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
         { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-character-list.css?v=a6ef0c3b77', id: 'deferred-character-list-css' },
+        { href: 'css/sillybunny-character-list.css?v=4c76e529d9', id: 'deferred-character-list-css' },
     ],
     'characters:groups': [
         // SillyBunny: Characters and Groups use the same deferred selection UI.
-        { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
         { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' },
-        { href: 'css/sillybunny-character-list.css?v=a6ef0c3b77', id: 'deferred-character-list-css' },
+        { href: 'css/sillybunny-character-list.css?v=4c76e529d9', id: 'deferred-character-list-css' },
     ],
     'characters:import': [
-        { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=300551699b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
         { href: 'css/sillybunny-character-import.css?v=97365eb06e', id: 'deferred-character-import-css' },
     ],
     'left:context': [
@@ -1020,16 +1109,11 @@ export const SB_PANEL_STYLESHEETS = Object.freeze({
     ],
     // SillyBunny: the Extensions list builds button, entry and activatable rows, which the editor shell sheet styles. The Regex page lists its scripts as entity rows.
     'right:extensions': [
-        { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' },
-        { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
+        { href: 'css/sillybunny-editor-shell.css?v=300551699b', id: 'deferred-editor-shell-css' },
+        { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
         { href: 'css/extensions-panel.css?v=ecd6f00167', id: 'deferred-extensions-panel-css' },
     ],
-    // SillyBunny: Data & Security builds button, property and text-area rows, which the deferred editor shell sheet styles.
-    'right:data-security': [
-        { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' },
-    ],
-    // SillyBunny: Appearance builds entry, text-area and button rows, which the same sheet styles.
-    'right:appearance': [
-        { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' },
-    ],
+    ...Object.fromEntries([...SB_CUSTOMIZE_TABS].filter(id => id !== 'logs').map(id => [`right:${id}`, [
+        { href: 'css/sillybunny-editor-shell.css?v=300551699b', id: 'deferred-editor-shell-css' },
+    ]])),
 });

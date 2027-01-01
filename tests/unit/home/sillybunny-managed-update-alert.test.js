@@ -2,11 +2,10 @@
  * @jest-environment jsdom
  */
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for a DOM helper. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 /** What the alert builds around its arguments, as far as the module under test relies on it. */
 const openAlert = jest.fn((options) => {

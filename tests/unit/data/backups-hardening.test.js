@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterAll, beforeAll, describe, expect, jest, test } from '@jest/globals';
 import express from 'express';
 import { JSDOM } from 'jsdom';
@@ -87,9 +88,7 @@ describe('chat backup route hardening', () => {
         const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
         try {
             jest.resetModules();
-            await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-                t: (strings, ...values) => strings.reduce((out, part, idx) => out + part + (values[idx] ?? ''), ''),
-            }));
+            await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
             await jest.unstable_mockModule(pub('scripts/popup.js'), () => ({
                 callGenericPopup: jest.fn(async () => null),
                 Popup: { show: { confirm: jest.fn(async () => false) } },

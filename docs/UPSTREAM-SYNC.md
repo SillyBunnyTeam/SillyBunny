@@ -137,5 +137,7 @@ This section is history. You do not need it for the procedure. The facts in it a
 - **2026-09-13, PR #843 (`1cb50e8b0`)** — the merge base moved to `c0a417b240c640037bab69529aa1e0c466c69397`, an upstream `staging` commit that tag 1.19.0 contains.
 - **2026-11-09, PR #958 (`4df25e977`)** — a merge of upstream `staging` at `ad29cbda6`.
 - **2026-11-23, PR #1017 (`b97b0a882`)** — a merge of tag 1.19.1 (`82b64a45c34facbc98ff4b9f33c067d3ccab6a17`) on the branch `sync/st-1.19.1`. The merge base moved from `ad29cbda6` to `82b64a45c`. In this merge, SillyBunny kept its own `package.json`, `package-lock.json` and `src/endpoints/` checks, and the deleted `.github/workflows/npm-publish.yml`. It took upstream's changes in `public/scripts/chats.js` and `src/charx.js`.
+- **2026-12-22, PR #1195 (`aeaf9c252`)** — merges of tag 1.20.0 (`474801c4f8bb74425e8f62bbe4c81c52bf0bc5e4`) and tag 1.20.1 (`591f1ebe607ef8939317be695b4c6235b98ae4fc`) on the branch `sync/st-1.20.0`. The merge base moved from `82b64a45c` to `591f1ebe6`.
+- **2026-12-29, PR #1257 (`5b153ec45`)** — a merge of tag 1.20.2 (`ee4bd4fd7bcafc58e35bbad0df2af8b8498859e4`) on the branch `sync/st-1.20.2`. The merge base moved from `591f1ebe6` to `ee4bd4fd7`. The branch started at `release` (v2.0.0), so that the v2.0.1 hotfix can take the same commits.
 
-As of 2026-12-06, the newest upstream release tag is 1.19.1, and `staging` contains it.
+As of 2026-12-29, the newest upstream release tag is 1.20.2, and `staging` contains it.

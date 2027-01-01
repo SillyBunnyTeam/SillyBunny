@@ -2,13 +2,12 @@
  * @jest-environment jsdom
  */
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for DOM helpers. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const HOME = '../../../public/scripts/sillybunny-home/';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/list-shell.js', () => ({ loadListEditorStyles: jest.fn(() => Promise.resolve()) }));
 jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/status-page.js', () => ({ createStatusPage: jest.fn(() => ({ element: document.createElement('div') })) }));
 const heroStops = [];
@@ -24,15 +23,6 @@ jest.unstable_mockModule(`${HOME}assistants-view.js`, () => ({ mountAssistants: 
 jest.unstable_mockModule(`${HOME}getting-started-boot.js`, () => ({}));
 jest.unstable_mockModule(`${HOME}welcome-boot.js`, () => ({}));
 jest.unstable_mockModule(`${HOME}menu.js`, () => ({ openHomeMenu: jest.fn() }));
-jest.unstable_mockModule(`${HOME}windows.js`, () => ({
-    openAbout: jest.fn(),
-    openAssistantPicker: jest.fn(),
-    openBundledExtras: jest.fn(),
-    openGettingStarted: jest.fn(),
-    openHelp: jest.fn(),
-    openKeyboardShortcuts: jest.fn(),
-    showWelcome: jest.fn(),
-}));
 
 const actualGettingStarted = await import(`${HOME}getting-started.js`);
 let subscribers = { active: 0 };

@@ -1,9 +1,8 @@
 /* eslint-disable playwright/no-standalone-expect -- Jest label contracts do not use a browser. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { describe, expect, jest, test } from '@jest/globals';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const { agentDestructiveActionCopy, agentSaveErrorCopy, companionLabels, companionSummary } = await import('../../../public/scripts/extensions/in-chat-agents/ui/agent-labels.js');
 
 describe('companion editor and overview labels', () => {

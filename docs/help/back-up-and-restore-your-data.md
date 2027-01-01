@@ -8,12 +8,12 @@ A SillyBunny *backup* is a ZIP file with your characters, chats, conversations, 
 
 To make a backup:
 
-1. Open **Customize ▸ Data & Security**.
+1. Open **Customize ▸ Data**.
 2. Select **Download Backup**. Your browser saves a ZIP file with your data. We suggest keeping it somewhere safe, away from the SillyBunny folder. An external drive is ideal for this.
 
 To restore a backup:
 
-1. Open **Customize ▸ Data & Security**.
+1. Open **Customize ▸ Data**.
 2. Under **Import & Restore**, select **Import Backup ZIP**.
 3. Choose your ZIP file. Be mindful that SillyBunny replaces any files that have the same name, then reloads the page.
 

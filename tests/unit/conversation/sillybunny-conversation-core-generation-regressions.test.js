@@ -51,7 +51,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     getCharacterForAvatar: avatar => ({ avatar, name: avatar === 'char.png' ? 'Aster' : 'Partner' }),
     getCharacterImageDetails: () => '',
 }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/message-writer.js', () => ({ appendConversationMessage }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/message-writer.js', () => ({ appendConversationMessage, onIncomingMessage: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/members.js', () => ({
     stripSpeakerPrefix: value => String(value || '').trim(),
 }));

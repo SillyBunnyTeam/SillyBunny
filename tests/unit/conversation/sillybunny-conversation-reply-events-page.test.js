@@ -323,6 +323,9 @@ describe('the wiring of the mode', () => {
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/round-resume-browser.js'), () => ({
             installRoundResume: jest.fn(),
         }));
+        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/memory-summary.js'), () => ({
+            installMemorySummary: jest.fn(),
+        }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/state.js'), () => ({
             conversationState: { initialized: false, conversationWorkspaceOpen: false, autoWorkerStarted: false },
             sendQueue: [],

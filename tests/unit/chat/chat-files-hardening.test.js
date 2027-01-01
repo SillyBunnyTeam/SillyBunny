@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import express from 'express';
 import { JSDOM } from 'jsdom';
@@ -287,10 +288,7 @@ describe('chat file hardening', () => {
         let openDialogPromise = null;
         let dialog = null;
         try {
-            await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-                t: (strings, ...values) => strings.reduce((out, part, idx) => out + part + (values[idx] ?? ''), ''),
-                translate: value => value,
-            }));
+            await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
             await jest.unstable_mockModule(pub('scripts/popup.js'), () => ({
                 callGenericPopup,
                 Popup: { show: { confirm: jest.fn(async () => false) } },

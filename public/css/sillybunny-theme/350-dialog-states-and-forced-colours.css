@@ -90,7 +90,6 @@
         .sb-search-results,
         .streaming-display,
         #sb-mode-menu,
-        #sb-persona-picker,
         .select2-container--default .select2-dropdown,
         .ui-autocomplete.ui-widget-content,
         .list-group.ctx-menu,
@@ -107,7 +106,7 @@
     }
 
     /* Forced colours remove the fill that is a flat control's only edge. */
-    :is(.menu_button, .sb-dialog__icon-button, .sb-dialog__close, .sb-dialog__back, .sb-action-menu-item, .sb-action-sheet-close, .sb-boolean-radio-option > span) {
+    :is(.menu_button, .sb-dialog__icon-button, .sb-dialog__close, .sb-dialog__back, .sb-settings-close-button, .sb-action-menu-item, .sb-action-sheet-close, .sb-boolean-radio-option > span) {
         outline: 1px solid ButtonBorder;
         outline-offset: -1px;
     }

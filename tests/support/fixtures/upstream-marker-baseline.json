@@ -92,19 +92,9 @@
             "8f2e0f8b7e03": "- head-branch: ['^perf[/-]', '\\bperformance\\b']",
             "84017177c89a": "- head-branch: ['^refactor[/-]', '\\brefactor(s|ed)?\\b']"
         },
-        ".github/workflows/issues-auto-manager.yml": {
-            "3c40f32c1618": "types: [opened, edited, labeled, unlabeled]"
-        },
-        ".github/workflows/issues-updates-on-merge.yml": {
-            "6de43bb7be9b": "permissions:"
-        },
         ".github/workflows/job-close-stale.yml": {
-            "6e17990614ea": "permissions:",
-            "e66e0768ee43": "repo-token: ${{ steps.app.outputs.token || github.token }}",
+            "e9107c5aa203": "repo-token: ${{ steps.app.outputs.token || github.token }}",
             "95c3c5bfdd54": "repo-token: ${{ steps.app.outputs.token || github.token }}"
-        },
-        ".github/workflows/pr-check-merge-conflicts.yaml": {
-            "dc65c101030a": "# Non-push events scan every open PR, so this clears `dirtyLabel` once"
         },
         ".gitignore": {
             "21dc26a178bd": "public/scripts/extensions/third-party/*",
@@ -363,7 +353,6 @@
             "6304a6d87752": "<small class=\"ds-row-subtitle\" data-i18n=\"Manage saved themes and choo",
             "50f048ea378d": "<small class=\"ds-row-subtitle\" data-i18n=\"Choose the layout for chat m",
             "c9505936b281": "</div>",
-            "ece9255a88fb": "<div name=\"MiscellaneousToggles\" class=\"ds-pref-group\">",
             "9f05ad45d2e7": "<small class=\"ds-row-subtitle\" data-i18n=\"Reveal streamed replies char",
             "fe850d1257d6": "<small class=\"ds-row-subtitle\" data-i18n=\"Choose whether to prioritize",
             "12ca7ac4679e": "<small class=\"ds-row-subtitle\" data-i18n=\"Choose whether swiping past ",
@@ -397,7 +386,6 @@
             "450b327d8dd1": "<textarea id=\"send_textarea\" name=\"text\" class=\"mdHotkeys\" data-i18n=\"",
             "8fafcd0d717f": "<div id=\"sb_prose_polisher_but\" class=\"fa-solid fa-wand-magic-sparkles",
             "ec4b89742cfd": "- <a id=\"option_close_chat\" class=\"displayNone\">",
-            "78b55dda2ba1": "<a id=\"option_toggle_bottom_bar\">",
             "b76f63047eba": "- <a id=\"option_delete_mes\">"
         },
         "public/login.html": {
@@ -1163,8 +1151,6 @@
         "public/scripts/personas.js": {
             "fc791f427876": "getCharaFilename,",
             "393c6b14bfea": "- uuidv4,",
-            "7e967e28d74d": "import { isMobile } from './RossAscends-mods.js';",
-            "5c10a2935137": "const PERSONA_APPENDICES_METADATA_KEY = 'persona_appendices';",
             "92e42f5a7447": "const avatarUrl = getThumbnailUrlForViewport('persona', avatarId, isFi",
             "017eaf2c5671": "* @param {object} [options] SillyBunny list-readiness options.",
             "ac5ebe1d6393": "* @param {boolean} [refreshOverwrite=false] Whether to refresh an over",
@@ -1174,14 +1160,11 @@
             "65fa51268825": "const description = String(power_user.persona_description ?? $('#perso",
             "e5d147267a86": "const descriptor = power_user.persona_descriptions?.[user_avatar];",
             "757987eb0e04": "syncPersonaDescriptionFromDescriptor();",
-            "10da1d8e7ff9": "- power_user.persona_description = descriptor.description ?? '';",
             "8473c7f78f93": "appendices: [],",
             "ccd57d7b7480~2": "appendices: [],",
             "8996476f9d2a": "const appendixMetadata = getLegacyPersonaAppendicesMetadata();",
             "d5f660aee31c": "if (avatarId === user_avatar) {",
             "221a0780e2aa": "appendices: [],",
-            "757987eb0e04~2": "syncPersonaDescriptionFromDescriptor();",
-            "9acaa95850b6": "appendices: getPersonaAppendices(avatarId).map(appendix => ({ ...appen",
             "88fb5b817d4c": "await refreshPersonaAvatar(avatarId);",
             "3963d04ba751": "const avatarMatch = Object.entries(power_user.personas).find(([avatar,"
         },
@@ -1201,7 +1184,6 @@
             "4d899f4e20c7": "$('#messageModelNameEnabled').prop('checked', power_user.timestamp_mod",
             "cf87c34843b0": "const chatDisplaySelect = $('#chat_display');",
             "09411ed388f7": "$('#ooc_context_depth').val(power_user.ooc_context_depth);",
-            "2df828e9defe": "* @param {{ sort_field?: string, sort_order?: string, sort_rule?: stri",
             "47c5d259e54b": "return sortFunc(a.item, b.item, sortSettings);",
             "299c431cef8c": "theme = getThemeSaveObject(name);",
             "d21a1fdbe911": "- 'WorldInfo',",

@@ -365,7 +365,6 @@ describe('sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
         { file: 'character-panel.js', factory: 'createCharacterPanelController' },
         { file: 'chat-actions-search.js', factory: 'createChatActionsSearchController' },
         { file: 'universal-search-panel.js', factory: 'createUniversalSearchController' },
-        { file: 'persona-picker.js', factory: 'createPersonaPickerController' },
     ];
 
     test('shrinks eager public/scripts/sillybunny-tabs.js boot chunk by >120 KiB from the ~579 KiB monolith', () => {
@@ -411,7 +410,7 @@ describe('sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
                 getChatFilesForContext: jest.fn(async () => { calls.push('fetch'); return files; }),
                 normalizeChatInfo: id => ({ fileName: id }),
                 loadChatActionsSearchController: jest.fn(() => { calls.push('load module'); return loadModule(); }),
-                chatActionsSearchController: controller,
+                chatActionsSearchLoader: { current: controller },
                 getChatSidebarRefs: () => ({ list: listElement }),
                 openChatById: jest.fn(),
                 setChatSidebarOpenState: jest.fn(),
@@ -557,7 +556,7 @@ describe('sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
             const loadBackendPanelsController = failingLoader();
             const compiled = compileShell(['updateEditorPanel', 'logHeldPageFailure'], {
                 loadBackendPanelsController,
-                backendPanelsController: null,
+                backendPanelsLoader: { current: null },
                 getShellState: () => null,
                 Promise,
             });
@@ -633,9 +632,9 @@ describe('sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
         expect(tabsSource).toContain('function expandHiddenAccordions(');
         expect(tabsSource).toContain('function pulseSearchTarget(');
         expect(tabsSource).toContain('function revealSettingsCategoryFor(');
-        expect(tabsSource).not.toContain('universalSearchController?.revealSettingsCategoryFor');
-        expect(tabsSource).not.toContain('universalSearchController?.expandHiddenAccordions');
-        expect(tabsSource).not.toContain('universalSearchController?.pulseSearchTarget');
+        expect(tabsSource).not.toContain('universalSearchLoader.current?.revealSettingsCategoryFor');
+        expect(tabsSource).not.toContain('universalSearchLoader.current?.expandHiddenAccordions');
+        expect(tabsSource).not.toContain('universalSearchLoader.current?.pulseSearchTarget');
 
         // Chat sidebar lazy-load race protection tracks desired state synchronously via a request token.
         expect(tabsSource).toContain('let chatSidebarOpenRequestToken = 0;');

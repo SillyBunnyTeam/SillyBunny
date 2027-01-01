@@ -1,35 +1,14 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom uses synchronous DOM assertions. */
+import { mockSettingsRowPeers } from '../../support/util/settings-row-peers.js';
 import { jest, describe, test, expect, beforeAll, afterAll, afterEach, beforeEach } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SETTINGS_COPY } from '../../support/helpers/copy-settings.js';
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((out, string, index) => out + string + (index < values.length ? values[index] : ''), ''),
-    translate: value => value,
-}));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-motion.js', () => ({
-    animateHeightFrom: jest.fn(),
-    animateIn: jest.fn(),
-    animateOut: jest.fn((_element, _frames, hide) => hide()),
-    play: jest.fn(),
-    stopMotion: jest.fn(),
-    MOTION_FAST: 200,
-    MOTION_SLOW: 250,
-    MOTION_POPOVER_CLOSE: 150,
-    MOTION_EASE_OUT_CUBIC: 'cubic-bezier(0.33, 1, 0.68, 1)',
-    SPRING_SHEET: {},
-}));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({
-    positionPopover: jest.fn(() => '0px 0'),
-}));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-sheet.js', () => ({
-    blockUpstreamDrawerClose: jest.fn(),
-    createSheetController: jest.fn(),
-}));
+await mockSettingsRowPeers();
 
 const { splitUserSettingsContent } = await import('../../../public/scripts/sillybunny-settings-content.js');
 const { bindClearCookiesAndCacheButton, buildImportGroup, presentDataSecurity } = await import('../../../public/scripts/sillybunny-data-security.js');

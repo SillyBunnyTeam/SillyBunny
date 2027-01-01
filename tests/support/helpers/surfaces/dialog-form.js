@@ -486,7 +486,7 @@ export const surfaces = [
             await closeDialogs(page);
             await closeMenus(page);
             await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
-            const list = page.locator('.sb-character-list[data-mounted="true"]');
+            const list = page.locator('#rm_characters_block .sb-character-list[data-mounted="true"]');
             await list.locator('.character_select').first().waitFor({ state: 'visible' });
             await list.locator('.sb-character-list__header [data-action-id="more"]').click();
             await page.locator('.sb-action-menu').last().getByRole('menuitem', { name: 'Select', exact: true }).click();

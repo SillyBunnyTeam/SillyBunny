@@ -215,7 +215,7 @@ function treeFiles() {
 
 /** Part of the name of a cache file: raise it when the extraction changes, so that an old file is not read. */
 const CACHE_VERSION = 5;
-export const cacheDirectory = () => path.join(os.tmpdir(), 'sb-copy-strings');
+const cacheDirectory = () => path.join(os.tmpdir(), 'sb-copy-strings');
 
 function readOrBuild(file, build) {
     if (fs.existsSync(file)) {

@@ -27,6 +27,21 @@ async function openInterfaceSettings(options = {}) {
     return loaded;
 }
 
+describe('Customize shortcut routes', () => {
+    test.each([['settings', 'appearance'], ['background', 'backgrounds']])('the %s slot and openTab open %s', async (stored, expected) => {
+        loaded = await importTabsModule({ storage: { 'sb-shortcut-left': `right:${stored}`, 'sb-right-tab': 'messages' } });
+        const selected = () => document.querySelector('.sb-settings-tab[aria-selected="true"]')?.dataset.sbSettingsTab;
+        document.getElementById('sb-shortcut-left').click();
+        await loaded.flush();
+        expect(selected()).toBe(expected);
+        loaded.shell.openTab('right', 'interface');
+        loaded.shell.openTab('right', stored);
+        await loaded.flush();
+        expect(selected()).toBe(expected);
+        expect(document.getElementById('sb-shortcut-left-select').value).toBe(`right:${stored}`);
+    });
+});
+
 describe('Backend shortcut routes', () => {
     test.each([
         ['left:presets', 'left:prompting'],

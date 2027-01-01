@@ -34,7 +34,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/media.js', () => ({ getCharacterForAvatar }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/members.js', () => ({ getConversationMemberSettings }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/message-writer.js', () => ({ afterIncomingMessage }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/message-writer.js', () => ({ afterIncomingMessage, onIncomingMessage: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/settings-store.js', () => ({ getSettings }));
 
 const { cleanUpServerReply, finalizePendingReplies, installReplyFinalizer, wasReplyLanded } = await import('../../../public/scripts/sillybunny-conversation/reply-finalizer-browser.js');
@@ -190,6 +190,9 @@ describe('the finalizer of this page', () => {
 
 describe('the wiring of the mode', () => {
     test('installs the hook when the mode starts', async () => {
+        const installReplyEvents = jest.fn();
+        const installMemorySummary = jest.fn();
+        const installRoundResume = jest.fn();
         await jest.unstable_mockModule(pub('scripts/group-chats.js'), () => ({ selected_group: null }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/auto-engine.js'), () => ({
             captureGroupAsideRequest: jest.fn(),
@@ -210,10 +213,13 @@ describe('the wiring of the mode', () => {
             getCurrentGroupConversationMembers: jest.fn(() => []),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/reply-events-browser.js'), () => ({
-            installReplyEvents: jest.fn(),
+            installReplyEvents,
+        }));
+        await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/memory-summary.js'), () => ({
+            installMemorySummary,
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/round-resume-browser.js'), () => ({
-            installRoundResume: jest.fn(),
+            installRoundResume,
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/state.js'), () => ({
             conversationState: { autoWorkerStarted: false },
@@ -228,6 +234,8 @@ describe('the wiring of the mode', () => {
 
         const runtime = await import(pub('scripts/sillybunny-conversation/runtime.js'));
         runtime.installConversationReplyStream();
+        expect(installMemorySummary.mock.invocationCallOrder[0]).toBeLessThan(installReplyEvents.mock.invocationCallOrder[0]);
+        expect(installMemorySummary.mock.invocationCallOrder[0]).toBeLessThan(installRoundResume.mock.invocationCallOrder[0]);
 
         await data.loadChat(ADDRESS);
         await settle();

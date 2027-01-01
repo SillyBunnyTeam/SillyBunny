@@ -19,6 +19,7 @@ import { getConversationPersonaId, getRoleplayCurrentCharacter, getRoleplayGroup
 import { getCharacterForGroupChatMessage, getCurrentGroupConversationMembers } from './conversation-list.js';
 import { installReplyEvents } from './reply-events-browser.js';
 import { installReplyFinalizer } from './reply-finalizer-browser.js';
+import { installMemorySummary } from './memory-summary.js';
 import { installRoundResume } from './round-resume-browser.js';
 import { getSettings } from './settings-store.js';
 import { conversationState } from './state.js';
@@ -28,12 +29,14 @@ export { stopConversationAutoWorker } from './auto-engine.js';
 
 /** Lands the replies that the server wrote and follows the event stream. Each part installs itself once. */
 export function installConversationReplyStream() {
+    installMemorySummary();
     installReplyFinalizer();
     installRoundResume();
     installReplyEvents();
 }
 
 export function startConversationWorker() {
+    installMemorySummary();
     if (!conversationState.autoWorkerStarted) {
         startConversationAutoWorker();
     }
@@ -41,6 +44,7 @@ export function startConversationWorker() {
 
 /** A message of the user in a roleplay group chat can name a member, who then answers in Conversation Mode. */
 export function handleRoleplayUserMessage(messageId) {
+    installMemorySummary();
     if (selected_group) {
         checkGroupChatMention(messageId);
     }
@@ -51,6 +55,7 @@ export function handleRoleplayUserMessage(messageId) {
  * @param {number} messageId The index of the message in the roleplay chat.
  */
 export function handleRoleplayCharacterMessage(messageId) {
+    installMemorySummary();
     if (Math.random() >= GROUP_ASIDE_RANDOM_CHANCE) {
         return;
     }

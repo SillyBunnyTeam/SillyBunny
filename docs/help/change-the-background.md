@@ -6,7 +6,7 @@ A *background* is an image of your choice behind the interface. It can set a spe
 
 ## Steps
 
-1. Open **Customize ▸ Appearance**.
+1. Open **Customize ▸ Backgrounds & Effects**.
 2. Go to the **Background** group.
 3. Select a picture to use it.
 4. If you'd like to use a picture of your own, select **Add Background**, then choose a file.

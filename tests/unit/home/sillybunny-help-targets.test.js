@@ -1,9 +1,8 @@
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for pure functions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const { SHELL_TARGETS } = await import('../../../public/scripts/sillybunny-home/shell-targets.js');
 const { HELP_TARGETS, getTargetPageName, isHelpTarget, openHelpTarget, rememberHelpReturn, takeHelpReturn } = await import('../../../public/scripts/sillybunny-help/help-targets.js');
 const { getHelpSections } = await import('../../../public/scripts/sillybunny-help/topics.js');
@@ -37,9 +36,12 @@ describe('Help targets', () => {
             'world-info': 'World Info',
             agents: 'Agents',
             extensions: 'Extensions',
+            'chat-style': 'Chat Style',
+            backgrounds: 'Backgrounds & Effects',
+            server: 'Server',
             appearance: 'Appearance',
             interface: 'Interface',
-            'data-security': 'Data & Security',
+            'data-security': 'Data',
             shortcuts: 'Keyboard Shortcuts',
             'bundled-extras': 'Bundled Extras',
         });

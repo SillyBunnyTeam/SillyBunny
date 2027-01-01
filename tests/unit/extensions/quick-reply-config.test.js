@@ -1,3 +1,4 @@
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 // The presentation adapters build shared rows and need a DOM; these tests are about the extension's own logic.
@@ -8,7 +9,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/adapte
     quickReplyTransferOptions: () => ({ onClose() {} }),
 }));
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: (strings, ...values) => String.raw({ raw: strings }, ...values) }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 await jest.unstable_mockModule('../../../public/script.js', () => ({
     getRequestHeaders: jest.fn(() => ({})),

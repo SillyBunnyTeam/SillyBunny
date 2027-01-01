@@ -2,6 +2,7 @@
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom DOM assertions. */
 import { afterEach, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -10,7 +11,7 @@ import { importWorldInfoModule } from '../../support/util/world-info-module-harn
 const pub = relative => fileURLToPath(new URL(`../../../public/${relative}`, import.meta.url));
 const cachedJQuerySource = readFileSync(pub('lib/jquery-3.5.1.min.js'), 'utf8');
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: parts => parts.join('') }));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const openPicker = jest.fn();
 jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/picker.js', () => ({ closePicker: jest.fn(), isPickerOpen: () => false, openPicker }));
 const realDialogs = await import('../../../public/scripts/sillybunny-editor/adapters/preset-lorebook-dialogs.js');
@@ -297,7 +298,7 @@ async function loadPresetManager() {
         this_chid: undefined,
     }));
     await jest.unstable_mockModule(pub('scripts/group-chats.js'), () => ({ groups: [], selected_group: null }));
-    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({ t: parts => parts.join('') }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
     await jest.unstable_mockModule(pub('scripts/instruct-mode.js'), () => ({ instruct_presets: [{ name: 'Default', input_sequence: '', output_sequence: '' }] }));
     await jest.unstable_mockModule(pub('scripts/kai-settings.js'), () => ({ kai_settings: {} }));
     await jest.unstable_mockModule(pub('scripts/nai-settings.js'), () => ({ convertNovelPreset: v => v }));

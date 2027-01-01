@@ -7,7 +7,7 @@ SillyBunny changes its layout to fit a phone's screen, so you can do everything 
 ## How It Works
 
 - The top bar shows icons only, and it hides the Quick Access buttons to save room.
-- A settings page shows its list of tabs first. Select a tab to open it, and select **Back to Settings Navigation** to return.
+- A settings page shows its list of tabs first. Select a tab to open it, and select **Back** or swipe right to return.
 - Menus and pickers open from the bottom of your screen, where your thumb can reach them.
 - In Roleplay, **Chat Actions** opens from the bottom of your screen.
 - In Conversation, the conversation list gets a screen of its own. **Details** opens from the bottom of your screen.
@@ -17,5 +17,5 @@ Please note that SillyBunny hides the settings that only apply to a wide window,
 
 ## Where to Find It
 
-- **Customize ▸ Interface ▸ Mobile** holds the button size and **Compact Mode**, which fits more on your screen.
-- **Customize ▸ Messages** holds **iOS Streaming Stability**, **Android Streaming Stability**, **Swipes**, and **Gestures**. If you notice replies stutter while they arrive, try turning on the streaming option for your device.
+- **Customize ▸ Interface ▸ Mobile** holds the button size. **Customize ▸ Interface ▸ General** holds **Compact Mode**, which fits more on your screen.
+- **Customize ▸ Replies** holds **iOS Streaming Stability**, **Android Streaming Stability**, **Swipes**, and **Gestures**. If you notice replies stutter while they arrive, try turning on the streaming option for your device.

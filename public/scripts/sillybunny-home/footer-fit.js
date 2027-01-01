@@ -90,10 +90,13 @@ export function fitCardFooters(panel) {
     if (cards.length === 0) {
         return () => {};
     }
+    return watchFit(cards, () => updateFooterLabels(cards));
+}
 
+function watchFit(elements, measure, textRoot) {
     let stopped = false;
     let queued = false;
-    // The write changes the card, and a resize observed inside its own callback raises a loop error. A frame
+    // The write can resize the element, and a resize observed inside its own callback raises a loop error. A frame
     // of its own also merges a burst of resizes into one measure.
     const schedule = () => {
         if (stopped || queued) {
@@ -103,14 +106,16 @@ export function fitCardFooters(panel) {
         requestAnimationFrame(() => {
             queued = false;
             if (!stopped) {
-                updateFooterLabels(cards);
+                measure();
             }
         });
     };
 
     const observer = new ResizeObserver(schedule);
-    cards.forEach(card => observer.observe(card));
-    // A web font that arrives late changes the label widths without resizing the card.
+    elements.forEach(element => observer.observe(element));
+    const textObserver = textRoot ? new MutationObserver(schedule) : null;
+    textObserver?.observe(textRoot, { childList: true, characterData: true, subtree: true });
+    // A web font that arrives late can change text widths without resizing the container.
     document.fonts?.ready.then(schedule);
     document.fonts?.addEventListener?.('loadingdone', schedule);
     schedule();
@@ -118,6 +123,7 @@ export function fitCardFooters(panel) {
     return () => {
         stopped = true;
         observer.disconnect();
+        textObserver?.disconnect();
         document.fonts?.removeEventListener?.('loadingdone', schedule);
     };
 }
@@ -169,40 +175,9 @@ export function fitHomeHeader(panel) {
         return () => {};
     }
 
-    let stopped = false;
-    let queued = false;
-    // The write changes the height of the header, and a resize observed inside its own callback raises a loop
-    // error. A frame of its own also merges a burst of resizes into one measure.
-    const schedule = () => {
-        if (stopped || queued) {
-            return;
-        }
-        queued = true;
-        requestAnimationFrame(() => {
-            queued = false;
-            if (!stopped) {
-                updateVersionPlacement(header);
-            }
-        });
-    };
-
-    const observer = new ResizeObserver(schedule);
-    observer.observe(header);
-    header.querySelectorAll(`${VERSION_SELECTOR}, .sbHomeTitle`).forEach(node => observer.observe(node));
+    const elements = [header, ...header.querySelectorAll(`${VERSION_SELECTOR}, .sbHomeTitle`)];
     // Below the title the version has no width, so a new text does not resize it and the observer stays silent.
-    const textObserver = new MutationObserver(schedule);
-    textObserver.observe(header, { childList: true, characterData: true, subtree: true });
-    // A web font that arrives late changes the widths without resizing the header.
-    document.fonts?.ready.then(schedule);
-    document.fonts?.addEventListener?.('loadingdone', schedule);
-    schedule();
-
-    return () => {
-        stopped = true;
-        observer.disconnect();
-        textObserver.disconnect();
-        document.fonts?.removeEventListener?.('loadingdone', schedule);
-    };
+    return watchFit(elements, () => updateVersionPlacement(header), header);
 }
 
 /** @type {(() => void) | null} */

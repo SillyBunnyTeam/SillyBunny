@@ -32,7 +32,7 @@ import { MOTION_FAST, prefersReducedMotion } from './sillybunny-motion.js';
 import { adoptTagField, attachTagFilterMenu } from './sillybunny-editor/tag-filter-menu.js';
 import { adoptEditorFields } from './sillybunny-editor/rows.js';
 import { swallowDragEndClick } from './sillybunny-editor/list-rows.js';
-import { createSelectRow } from './sillybunny-editor/select-row.js';
+import { createSelectRow, replaceSelectOptions } from './sillybunny-editor/select-row.js';
 import { getFolders, subscribe as subscribeFolders } from './sillybunny-folders.js';
 import { LIST_EDITOR_STYLESHEET, EDITOR_CHROME_STYLESHEET, ENTITY_LIST_STYLESHEET, GROUP_EDITOR_STYLESHEET } from './sillybunny-editor/list-shell.js';
 import { loadStylesheetAsync } from './dynamic-styles.js';
@@ -314,7 +314,7 @@ function _mountFolderField() {
     const select = document.createElement('select');
     select.id = 'group_folder';
     select.setAttribute('aria-label', t`Folder`);
-    fillFolderSelect(select, folderOptions());
+    replaceSelectOptions(select, folderOptions());
     select.value = callbacks.getFolderValue?.() ?? '';
     folderSelectRow = createSelectRow({
         select,
@@ -332,18 +332,9 @@ function _mountFolderField() {
         if (scope && scope !== 'groups') return;
         const value = folderSelectRow.getValue();
         const options = folderOptions();
-        fillFolderSelect(folderSelectRow.control, options);
+        replaceSelectOptions(folderSelectRow.control, options);
         folderSelectRow.setValue(options.some(option => option.value === value) ? value : '', { silent: true });
     });
-}
-
-function fillFolderSelect(select, options) {
-    select.replaceChildren(...options.map(option => {
-        const element = document.createElement('option');
-        element.value = option.value;
-        element.textContent = option.label;
-        return element;
-    }));
 }
 
 export function setGroupEditorFolderValue(value) {

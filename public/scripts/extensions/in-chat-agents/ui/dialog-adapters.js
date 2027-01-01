@@ -1,5 +1,5 @@
 import { t } from '../../../i18n.js';
-import { createCheckRow, createEntryRow, createPrefGroup, moveCaption } from '../../../sillybunny-editor/rows.js';
+import { createCheckRow, createEntryRow, createPrefGroup, createSelectAllCheckRow, moveCaption } from '../../../sillybunny-editor/rows.js';
 import { createSelectRow } from '../../../sillybunny-editor/select-row.js';
 import { createToggleRow } from '../../../sillybunny-editor/toggle-row.js';
 
@@ -36,31 +36,9 @@ function checkboxGroup(labels, field) {
     });
     if (rows.length <= 5) return createPrefGroup({ field, rows });
 
-    const selectAll = createCheckRow({ label: t`Select All`, field: `${field}-all` });
-    selectAll.control.dataset.sbSelectAll = 'true';
     const inputs = rows.map(row => row.control);
-    const sync = () => {
-        const enabled = inputs.filter(input => !input.disabled);
-        const checked = enabled.filter(input => input.checked).length;
-        selectAll.control.disabled = enabled.length === 0;
-        selectAll.control.checked = enabled.length > 0 && checked === enabled.length;
-        selectAll.control.indeterminate = checked > 0 && checked < enabled.length;
-    };
-    selectAll.control.addEventListener('change', () => {
-        const checked = selectAll.control.checked;
-        for (const input of inputs) {
-            if (input.disabled || input.checked === checked) continue;
-            input.checked = checked;
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-            input.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-        sync();
-    });
-    inputs.forEach(input => {
-        input.addEventListener('input', sync);
-        input.addEventListener('change', sync);
-    });
-    sync();
+    const selectAll = createSelectAllCheckRow({ label: t`Select All`, field: `${field}-all`, inputs });
+    selectAll.control.dataset.sbSelectAll = 'true';
     return createPrefGroup({ field, rows: [selectAll, ...rows] });
 }
 

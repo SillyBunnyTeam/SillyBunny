@@ -1,19 +1,12 @@
 import { characters, doNewChat, getPastCharacterChats, selectCharacterById } from '../../script.js';
 import { t } from '../i18n.js';
 import { getLastChatMode } from '../sillybunny-chat-mode-memory.js';
-import { conversationState } from '../sillybunny-conversation/state.js';
+import { closeConversationWorkspace } from '../sillybunny-conversation/state.js';
 import { startTemporaryChat } from '../sillybunny-temporary-chat.js';
 import { createAssistantActions } from './assistant-actions.js';
 
 function reportFailure() {
     globalThis.toastr?.error(t`This chat couldn't open. Try again, or reload SillyBunny.`);
-}
-
-/** The same event that the Conversation workspace listens to for every other way out of it. */
-function closeConversationWorkspace() {
-    if (conversationState.conversationWorkspaceOpen) {
-        window.dispatchEvent(new CustomEvent('sb:close-conversation-workspace'));
-    }
 }
 
 function findCharacterId(avatar) {
@@ -63,12 +56,16 @@ function openTemporaryChat(avatar) {
 export function createAppAssistantActions({ openConversation }) {
     // A new Conversation is a new chat of the character's direct conversation, which Recent Chats lists.
     async function openConversationChat(avatar) {
-        const { createConversationChat, ensureDirectConversation, getConversationChats, getConversationGroupIdForAvatar } = await import('../sillybunny-conversation/context.js');
-        const groupId = getConversationGroupIdForAvatar(avatar);
+        const [{ createConversationChat, ensureDirectConversation, getConversationChats, getConversationGroupIdForAvatar }, { getConversationModePersona }] = await Promise.all([
+            import('../sillybunny-conversation/context.js'),
+            import('../sillybunny-persona-memory.js'),
+        ]);
+        const personaId = getConversationModePersona() || undefined;
+        const groupId = getConversationGroupIdForAvatar(avatar, { personaId });
         if (!groupId) {
-            await ensureDirectConversation(avatar);
+            await ensureDirectConversation(avatar, { personaId });
         }
-        const chat = createConversationChat(avatar, `Chat ${getConversationChats(avatar, { groupId }).length + 1}`, { groupId });
+        const chat = createConversationChat(avatar, `Chat ${getConversationChats(avatar, { groupId, personaId }).length + 1}`, { groupId, personaId });
         if (!chat) {
             throw new Error(`No Conversation chat could be made for "${avatar}".`);
         }

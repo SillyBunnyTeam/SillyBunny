@@ -90,6 +90,36 @@ async function expectDialogPresentation(page, className, width, height, { menuRu
     return host.locator(`.sb-dialog.${className}`);
 }
 
+/** The properties sheet draws its rows as a boxed list: a filled, rounded group with a line between rows (DESIGN.md, Boxed Lists and Rows). */
+async function expectBoxedList(surface, name) {
+    const list = await surface.locator(`.sb-${name}-properties`).evaluate((node, rowSelector) => {
+        const style = getComputedStyle(node);
+        const frame = node.getBoundingClientRect();
+        const dialog = node.closest('.sb-dialog').getBoundingClientRect();
+        return {
+            filled: style.backgroundColor !== 'rgba(0, 0, 0, 0)',
+            rounded: parseFloat(style.borderTopLeftRadius) > 0,
+            inset: Math.min(frame.left - dialog.left, dialog.right - frame.right),
+            rows: [...node.querySelectorAll(rowSelector)].filter(row => row.getClientRects().length).map(row => ({
+                height: row.getBoundingClientRect().height,
+                line: getComputedStyle(row).borderTopWidth,
+                gutter: Math.min(...[...row.children].flatMap(child => {
+                    const box = child.getBoundingClientRect();
+                    return [box.left - frame.left, frame.right - box.right];
+                })),
+            })),
+        };
+    }, `.sb-${name}-property`);
+    expect(list).toMatchObject({ filled: true, rounded: true });
+    expect(list.inset).toBeGreaterThanOrEqual(12);
+    expect(list.rows.length).toBeGreaterThan(0);
+    for (const [index, row] of list.rows.entries()) {
+        expect(row.height).toBeGreaterThanOrEqual(50);
+        expect(row.line).toBe(index === 0 ? '0px' : '1px');
+        expect(row.gutter).toBeGreaterThanOrEqual(11.5);
+    }
+}
+
 inEngines(() => {
     for (const layout of layouts) {
         test.describe(`${layout.name} property overlays (${layout.width}×${layout.height})`, () => {
@@ -112,6 +142,7 @@ inEngines(() => {
 
                 await summary.click();
                 const surface = await expectDialogPresentation(page, 'sb-persona-properties-dialog', layout.width, layout.height);
+                await expectBoxedList(surface, 'persona');
                 const position = surface.locator('.sb-persona-property').filter({ hasText: 'Position' });
                 const positionButton = position.locator('button');
                 await expect(positionButton).toBeVisible();
@@ -141,6 +172,7 @@ inEngines(() => {
                 await expect(summary).toHaveAccessibleName(`Prompt Properties: ${(await summary.textContent()).replace(/\s*›\s*$/, '')}`);
                 await summary.click();
                 const surface = await expectDialogPresentation(page, 'sb-prompt-properties-dialog', layout.width, layout.height);
+                await expectBoxedList(surface, 'prompt');
                 await expect(surface.locator('.sb-prompt-properties')).toBeVisible();
                 const lastProperty = surface.locator('.sb-prompt-property:visible').last();
                 await lastProperty.scrollIntoViewIfNeeded();
@@ -163,6 +195,7 @@ inEngines(() => {
 
                 await summary.click();
                 const surface = await expectDialogPresentation(page, 'sb-world-info-properties-dialog', layout.width, layout.height);
+                await expectBoxedList(surface, 'wi');
                 const position = surface.locator('.sb-wi-property').filter({ hasText: 'Position' });
                 await expect(position.getByRole('button', { name: /^Position:/ })).toBeVisible();
                 await position.scrollIntoViewIfNeeded();

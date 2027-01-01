@@ -162,16 +162,18 @@ const menuTitle = { index: 1, role: 'heading' };
 const caption = index => ({ index, role: 'caption' });
 export const POSITIONAL_HELPERS = {
     'public/scripts/sillybunny-server-tools.js': {
-        createServerButtonRow: button, createServerSection: heading, createServerToolsGroup: heading,
+        createServerButtonRow: button, createServerSection: heading,
         createThumbnailFormatRow: rowTitle, createThumbnailQualityRow: rowTitle, createThumbnailSizeRow: rowTitle,
     },
     'public/scripts/sillybunny-appearance.js': { item: { index: 1, role: 'menu item' } },
     'public/scripts/sillybunny-background-gallery.js': { item: menuItem, iconButton: tooltip },
     'public/scripts/sillybunny-character-editor.js': { _createGreetingButton: { index: 1, role: 'tooltip' } },
     'public/scripts/sillybunny-character-list.js': { makeMenuItem: menuItem, actionButton: tooltip, menu: menuTitle },
+    'public/scripts/sillybunny-console-logs.js': { createServerToolsGroup: heading },
     'public/scripts/sillybunny-folder-manager.js': { rowButton: tooltip },
     'public/scripts/sillybunny-persona-detail.js': { iconButton: tooltip, button },
-    'public/scripts/sillybunny-persona-editor.js': { menuItem, menu: menuTitle, button },
+    'public/scripts/sillybunny-persona-filters.js': { filterButton: tooltip },
+    'public/scripts/sillybunny-persona-list.js': { menuItem, menu: menuTitle, rowButton: button },
     'public/scripts/sillybunny-prompt-editor.js': { menuItem, menu: menuTitle, headerIconButton: tooltip, button, actionButton: tooltip, rowButton: tooltip, property: rowTitle, segmented: rowTitle, switchControl: rowTitle, group: heading },
     'public/scripts/sillybunny-tag-manager.js': { item: menuItem, rowButton: tooltip, openMenu: { index: 2, role: 'heading' } },
     'public/scripts/sillybunny-world-info-editor.js': { menuItem, menu: menuTitle, action: button, button },
@@ -239,12 +241,18 @@ export function scriptLabels(source, file = '') {
     walk(parseScript(source), (node, ancestors) => {
         ancestry = ancestors;
         if (node.type === 'Property' && !node.computed) {
-            const text = staticText(node.value);
+            const valueNode = node.kind === 'get'
+                && node.value?.type === 'FunctionExpression'
+                && node.value.body?.body?.length === 1
+                && node.value.body.body[0].type === 'ReturnStatement'
+                ? node.value.body.body[0].argument
+                : node.value;
+            const text = staticText(valueNode);
             const parent = ancestors[ancestors.length - 1];
             if (text === null || parent?.type !== 'ObjectExpression') return;
             const siblings = new Set(parent.properties.map(property => (property.type === 'Property' ? keyName(property) : null)).filter(Boolean));
             const call = enclosingCall(ancestors);
-            add(node.value, text, roleOfKey(keyName(node), siblings, call), `${keyName(node)} in ${call.name || 'an object'}`);
+            add(valueNode, text, roleOfKey(keyName(node), siblings, call), `${keyName(node)} in ${call.name || 'an object'}`);
         } else if (node.type === 'AssignmentExpression' && node.left.type === 'MemberExpression' && !node.left.computed) {
             const role = { title: 'tooltip', ariaLabel: 'accessible name', placeholder: 'placeholder' }[node.left.property.name];
             add(node.right, staticText(node.right), role, `${node.left.property.name} assignment`);

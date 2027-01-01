@@ -6,10 +6,10 @@ import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget } from './tou
 
 const DEFAULT_COLLAPSE_AT = 720;
 
-export const LIST_EDITOR_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' };
+export const LIST_EDITOR_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=300551699b', id: 'deferred-editor-shell-css' };
 /** The header, action, field and section rules that every explicit-save editor shares. index.html preloads it. */
 export const EDITOR_CHROME_STYLESHEET = { href: 'css/sillybunny-character-editor.css?v=af11d207f5', id: 'deferred-editor-chrome-css' };
-export const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' };
+export const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' };
 export const GROUP_EDITOR_STYLESHEET = { href: 'css/rm-groups.css?v=3658c10dd7', id: 'deferred-rm-groups-css' };
 
 /**
@@ -337,7 +337,11 @@ export function createListEditor(config) {
         detail.classList.add('sb-list-editor__detail--travelling');
         // The list reflows to its target width; the detail keeps its settled width and slides over it.
         detail.style.width = `${collapsed ? containerWidth : containerWidth - targetListWidth - 1}px`;
-        detail.style.transform = opening ? 'translateX(100%)' : 'none';
+        // A swipe back holds the pane where the finger let go, and the slide starts there.
+        const heldAt = Number.parseFloat(detail.style.translate) || 0;
+        detail.style.removeProperty('translate');
+        const detailStart = opening ? 'translateX(100%)' : heldAt ? `translateX(${heldAt}px)` : 'none';
+        detail.style.transform = detailStart;
         sidebar.style.width = `${startListWidth}px`;
         // The sheet turns the sidebar's size container off in the slide. The marks keep its rows in their form at the split width,
         // the narrow end of both slides, because a narrow list in its wide form wraps its titles.
@@ -352,10 +356,8 @@ export function createListEditor(config) {
         };
         const start = () => {
             if (transition !== frame) return;
-            frame.handles.push(play(detail, opening
-                ? [{ transform: 'translateX(100%)' }, { transform: 'none' }]
-                : [{ transform: 'none' }, { transform: 'translateX(100%)' }],
-            { ...SPRING_NAVIGATION, fill: 'both', styles: { 'will-change': 'transform' }, onEnd: finish }));
+            frame.handles.push(play(detail, [{ transform: detailStart }, { transform: opening ? 'none' : 'translateX(100%)' }],
+                { ...SPRING_NAVIGATION, fill: 'both', styles: { 'will-change': 'transform' }, onEnd: finish }));
             frame.handles.push(play(sidebar, collapsed
                 ? opening
                     ? [{ transform: 'none', opacity: 1 }, { transform: 'translateX(-26%)', opacity: 0.42 }]

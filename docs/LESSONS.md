@@ -71,7 +71,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 | `src/conversation-*.js`, `src/endpoints/sillybunny-conversation.js`, `src/endpoints/data-maid.js`, `public/scripts/sillybunny-conversation/legacy-import.js`, `public/scripts/sillybunny-conversation/constants.js`, `public/scripts/sillybunny-conversation/context.js`, `public/scripts/sillybunny-conversation/conversation-data-browser.js` | [Conversation storage on the server](lessons/conversation-server-storage.md) |
 | `public/scripts/sillybunny-conversation/details/**` | [Conversation details window](lessons/conversation-details-window.md) |
 | `public/scripts/sillybunny-conversation/conversation-list-view.js`, `message-menu.js`, `timeline-render.js`, `composer-draft.js` in the same folder | [Conversation list, timeline and composer](lessons/conversation-list-timeline-and-composer.md) |
-| `public/scripts/viewport-coordinator.js`, `public/css/sillybunny-mobile-shell.css`, `public/css/sillybunny-tabs/`, `public/css/sillybunny-conversation.css`, `public/scripts/sillybunny-editor/touch-focus.js`, `public/scripts/sillybunny-editor/side-panel.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js` | [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) |
+| `public/scripts/viewport-coordinator.js`, `public/css/sillybunny-mobile-shell.css`, `public/css/sillybunny-tabs/`, `public/css/sillybunny-conversation.css`, `public/scripts/sillybunny-editor/touch-focus.js`, `public/scripts/sillybunny-swipe-back.js`, `public/scripts/sillybunny-editor/side-panel.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js` | [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) |
 | `public/sw.js`, `public/index.html` (`?v=` keys), `public/css/**` (a changed sheet), `scripts/stamp-css-cache-keys.js`, `scripts/compose-stylesheets.js`, `src/middleware/response-compression.js`, `src/server-boot-marker.js` | [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) |
 | A new start-up import, a name read from `import()`, `public/scripts/deferred-module.js`, `public/scripts/sillybunny-conversation/lazy-parts.js` | [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) |
 | `public/scripts/performance-loader.js`, `public/scripts/dynamic-styles.js`, `public/scripts/sillybunny-editor/list-shell.js` | [Stylesheet loading](lessons/stylesheet-loading.md) |
@@ -116,13 +116,13 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Dependencies, lock files and Android packaging](lessons/dependencies-and-android-packaging.md) (14): lock files, version floors, Termux pins, Bun in the APK, WebKit source fetch, runtime switch, user paths in the app
 - [CI workflows and ratchets](lessons/ci-workflows-and-ratchets.md) (10): workflow copies, required checks, pins, typecheck ratchet, markers on upstream files
 - [Cache keys and static serving](lessons/cache-keys-and-static-serving.md) (8): module URLs, stylesheet keys, service worker cache key, static cache, boot scans
-- [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (14): start-up imports, lazy modules, names read from `import()`, held pages
+- [Start-up requests and lazy loading](lessons/startup-and-lazy-loading.md) (15): start-up imports, lazy modules, names read from `import()`, held pages
 - [Stylesheet loading](lessons/stylesheet-loading.md) (10): deferred sheets, panel sheets, `media`, when a sheet is in effect, fonts, focus into the held settings body, a style read right after a control is shown
 - [UI hot paths, long lists and containment](lessons/ui-performance.md) (18): layout reads, pollers, `:has()`, long lists, containment, animated size containers
 - [CSS specificity, cascade and upstream rules](lessons/css-specificity-and-cascade.md) (21): specificity, `[hidden]`, upstream rules, imported sheets, quote marks, dead rules, text-shadow resets, adopted `small` text, classes of message HTML
 - [CSS focus rings, forced colours and tokens](lessons/css-focus-rings-and-tokens.md) (13): focus rings, forced colours, row tokens, theme focus shadows
 - [Bars and fit decisions](lessons/bars-and-fit-decisions.md) (8): measuring fit, folded forms, top bar controls
-- [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) (13): visible viewport, keyboard, full-height layers, touch focus, side panels, a button that keeps the focus in a field
+- [Mobile viewport, touch and side panels](lessons/mobile-viewport-and-side-panels.md) (14): visible viewport, keyboard, full-height layers, touch focus, side panels, a button that keeps the focus in a field, a gesture that hands over to a slide
 - [Dialog frame, Popup adapters, pages and Windows](lessons/dialogs-frame-pages-and-windows.md) (16): Popup adapters, dialog pages, Window rows, a disabled opener
 - [Menus, popovers and pickers](lessons/menus-and-pickers.md) (11): popovers, pickers, glyph boxes, context-menu key, secondary click, clicks that a control stops, a press on a popover trigger, arrow keys, a first focus that a frame delays, a field for a stored ID
 - [Toasts and in-app notifications](lessons/toasts-and-notifications.md) (8): toast rules, timeouts, toastr calls, colours
@@ -141,7 +141,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Testing: waits, timers, clocks and animation](lessons/testing-waiting-and-timing.md) (22): polling, timers, clocks, animation waits
 - [Testing: engine differences, mobile and what emulation cannot show](lessons/testing-engines-mobile-and-emulation.md) (20): WebKit, Firefox, phone and keyboard emulation
 - [Testing: locators, routes and asserted values](lessons/testing-locators-and-routes.md) (15): locators, routes, recorded requests, the data of one dry run
-- [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (15): harnesses, module mocks, jsdom, worker memory, coverage
+- [Testing: unit harnesses, module mocks and jsdom](lessons/testing-unit-harnesses.md) (16): harnesses, module mocks, jsdom, worker memory, coverage
 - [Testing: server routes, files, processes and platforms](lessons/testing-server-units-and-platforms.md) (23): route harnesses, git, servers, storage timers, process locks, Windows paths, the conversation index, Android
 - [Testing: audit baselines, ratchets and parity rules](lessons/testing-audit-baselines.md) (10): baselines, parity rules, allow-lists
 - [Testing: audit specs, the surface registry and accessibility probes](lessons/testing-audit-specs.md) (17): opt-in audits, surface registry, probes

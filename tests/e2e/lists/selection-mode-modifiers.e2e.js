@@ -49,7 +49,7 @@ async function openPersonaList(page) {
     });
     await bootApp(page, { writes: 'stubbed' });
     await openPage(page, 'characters:persona');
-    const editor = page.locator('#PersonaManagement .sb-persona-editor');
+    const editor = page.locator('#PersonaManagement .sb-persona-list');
     const rows = editor.locator('.sb-persona-row');
     await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(SYNTHETIC_AVATARS.length);
     return { editor, rows };
@@ -235,7 +235,7 @@ inEngines(() => {
     test.describe('on a desktop', () => {
         test.use({ viewport: { width: 1440, height: 900 } });
 
-        test('the Persona list takes Ctrl+click, Shift+click, Shift+ArrowDown and Shift+Ctrl+A', async ({ page }) => {
+        test('the Personas list takes Ctrl+click, Shift+click, Shift+ArrowDown and Shift+Ctrl+A', async ({ page }) => {
             const { editor, rows } = await openPersonaList(page);
 
             await expectModifierSelection(page, { root: editor, rows, opened: editor.locator('.sb-persona-entry') });

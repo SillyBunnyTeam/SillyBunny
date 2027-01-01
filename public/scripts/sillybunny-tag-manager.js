@@ -13,16 +13,20 @@ import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 
 const STYLESHEETS = [
-    { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' },
-    { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' },
+    { href: 'css/sillybunny-editor-shell.css?v=300551699b', id: 'deferred-editor-shell-css' },
+    { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' },
     { href: 'css/sillybunny-tag-manager.css?v=ecb20f3d9e', id: 'deferred-tag-manager-css' },
 ];
 const BATCH_SIZE = 50;
+// An avatar file of a persona can have the name of a character's.
+const PERSONA_MEMBER = 'persona:';
 /** @type {typeof import('./sillybunny-editor/list-show-more.js').createListShowMore|null} */
 let createListShowMore = null;
 /** @type {typeof import('./sillybunny-editor/selection-mode.js').createSelectionMode|null} */
 let createSelectionMode = null;
 let subtitles;
+/** @type {typeof import('./sillybunny-persona-labels.js')} */
+let personaLabels;
 let activeManager = null;
 let opening = null;
 let refreshQueued = false;
@@ -64,14 +68,19 @@ export function parseTagName(value, tags, ownId = null) {
     return { ok: true, name };
 }
 
-/** Counts each existing character/group once, ignoring duplicate assignments and dead map keys. */
-export function countLiveTagEntities(tagMap, characters, groups) {
+/**
+ * Counts each existing character, group and persona once, ignoring duplicate assignments and dead map keys.
+ * @param {Record<string, string[]>} tagMap
+ * @param {{ avatar: string }[]} characters
+ * @param {{ id: string|number }[]} groups
+ * @param {{ tagIds: string[] }[]} [personas]
+ */
+export function countLiveTagEntities(tagMap, characters, groups, personas = []) {
     const counts = new Map();
     const liveKeys = new Set([...characters.map(character => String(character.avatar)), ...groups.map(group => String(group.id))]);
-    for (const key of liveKeys) {
-        for (const id of new Set(Array.isArray(tagMap[key]) ? tagMap[key] : [])) {
-            counts.set(id, (counts.get(id) ?? 0) + 1);
-        }
+    const assignments = [...[...liveKeys].map(key => (Array.isArray(tagMap[key]) ? tagMap[key] : [])), ...personas.map(persona => persona.tagIds)];
+    for (const tagIds of assignments) {
+        for (const id of new Set(tagIds)) counts.set(id, (counts.get(id) ?? 0) + 1);
     }
     return counts;
 }
@@ -99,10 +108,11 @@ export function updateTagColors(tag, root = document) {
 
 /** The Show More row and the selection mode are only needed once the dialog opens, so their modules stay out of the startup graph. */
 export async function loadTagManagerModules() {
-    [{ createListShowMore }, { createSelectionMode }, subtitles] = await Promise.all([
+    [{ createListShowMore }, { createSelectionMode }, subtitles, personaLabels] = await Promise.all([
         import('./sillybunny-editor/list-show-more.js'),
         import('./sillybunny-editor/selection-mode.js'),
         import('./sillybunny-library-subtitles.js'),
+        import('./sillybunny-persona-labels.js'),
     ]);
 }
 
@@ -161,6 +171,10 @@ export async function openTagManager(adapter) {
  */
 export function createTagManager(adapter) {
     const { getState, commit, create, rename, actions } = adapter;
+    const countEntries = () => {
+        const { tagMap, characters, groups } = getState();
+        return countLiveTagEntities(tagMap, characters, groups, personaLabels.listTaggablePersonas());
+    };
     const layout = window.matchMedia(LAYOUT_MOBILE_QUERY);
     const cache = new Map();
     const controls = new Map();
@@ -347,7 +361,7 @@ export function createTagManager(adapter) {
     function move(tag, direction) {
         const state = getState();
         if (state.settings.tag_sort_mode !== 'manual' || search.query) return false;
-        const ordered = adapter.sort(state.tags, countLiveTagEntities(state.tagMap, state.characters, state.groups));
+        const ordered = adapter.sort(state.tags, countEntries());
         const index = ordered.indexOf(tag);
         // An infinite direction (Alt+Home, Alt+End) goes to the first or last place of the whole list, past the loaded batches.
         const target = Math.max(0, Math.min(ordered.length - 1, index + direction));
@@ -361,7 +375,7 @@ export function createTagManager(adapter) {
 
     function rowSections(tag, row) {
         const state = getState();
-        const ordered = adapter.sort(state.tags, countLiveTagEntities(state.tagMap, state.characters, state.groups));
+        const ordered = adapter.sort(state.tags, countEntries());
         const index = ordered.indexOf(tag);
         const moves = reorderMenuItems({
             index,
@@ -395,7 +409,17 @@ export function createTagManager(adapter) {
                 value: String(group.id), label: String(group.name ?? group.id),
                 subtitle: subtitles.getGroupSubtitle(group, memberIndex), avatar: assigned ? adapter.getGroupAvatar?.(group) : null,
             })),
+            ...personaLabels.listTaggablePersonas().filter(persona => persona.tagIds.includes(tag.id) === assigned).map(({ avatarId, name, subtitle, avatar }) => ({
+                value: `${PERSONA_MEMBER}${avatarId}`, label: name, subtitle, avatar: assigned ? avatar : null,
+            })),
         ];
+    }
+
+    /** A persona keeps its tags in its own record, so its key says that it is one. */
+    function setMember(tag, key, applied) {
+        if (key.startsWith(PERSONA_MEMBER)) void personaLabels.setPersonasTag([key.slice(PERSONA_MEMBER.length)], tag.id, applied);
+        else if (applied) actions.addMember(tag, key);
+        else actions.removeMember(tag, key);
     }
 
     function renderTagMembers(tag, container, onAdd) {
@@ -404,7 +428,7 @@ export function createTagManager(adapter) {
         if (members.length) {
             for (const member of members) {
                 const remove = rowButton(t`Remove`, 'minus', () => {
-                    actions.removeMember(tag, member.value);
+                    setMember(tag, member.value, false);
                     renderTagMembers(tag, container, onAdd);
                     commit();
                 }, 'sb-tag-manager__member-remove');
@@ -446,7 +470,7 @@ export function createTagManager(adapter) {
                 bounds: frame?.surface ?? null,
                 onSelect: key => {
                     if (getState().tagMap[key]?.includes(tag.id)) return;
-                    actions.addMember(tag, key);
+                    setMember(tag, key, true);
                     commit();
                     renderTagMembers(tag, list, onAdd);
                 },
@@ -586,7 +610,7 @@ export function createTagManager(adapter) {
     function refresh() {
         if (disposed || dragging || reconciling) return;
         const state = getState();
-        const counts = countLiveTagEntities(state.tagMap, state.characters, state.groups);
+        const counts = countEntries();
         const sorted = adapter.sort(state.tags, counts);
         const query = search.query.trim().toLowerCase();
         if (query !== lastQuery) {
@@ -714,7 +738,7 @@ export function createTagManager(adapter) {
             const tag = getState().tags.find(candidate => candidate.id === row.id);
             if (!tag || selection?.isActive || getState().settings.tag_sort_mode !== 'manual' || search.query) return false;
             if (!move(tag, direction)) return;
-            const ordered = adapter.sort(getState().tags, countLiveTagEntities(getState().tagMap, getState().characters, getState().groups));
+            const ordered = adapter.sort(getState().tags, countEntries());
             announceReorder({ name: tag.name, position: ordered.indexOf(tag) + 1, count: ordered.length });
             // The move builds the list again, so the row is found by its tag, not by the node that had focus.
             controls.get(tag.id)?.entity.row.focus({ preventScroll: true });
@@ -725,7 +749,7 @@ export function createTagManager(adapter) {
         start: () => { dragging = true; }, update: () => {
             const state = getState();
             // Rows beyond the loaded batches keep the order they had, after the rows that were dragged.
-            const previous = adapter.sort(state.tags, countLiveTagEntities(state.tagMap, state.characters, state.groups));
+            const previous = adapter.sort(state.tags, countEntries());
             const loaded = new Set([...list.children].map(row => row.id));
             const order = [...loaded, ...previous.map(tag => tag.id).filter(id => !loaded.has(id))];
             state.tags.forEach(tag => tag.sort_order = order.indexOf(tag.id));

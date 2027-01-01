@@ -1,10 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { fetchJsonOrSkip } from '../../support/helpers/route-fetch.js';
 import { showSettingsSidebar } from '../../support/helpers/settings-phone-pane.js';
-import { applyWelcomeSettings } from '../../support/helpers/welcome-dialog.js';
 import { waitForFocusInside } from '../../support/helpers/overlay-focus.js';
 import { openPage } from '../../support/app/open.js';
-import { bootApp } from '../../support/app/boot.js';
+import { bootSettingsPage } from '../../support/helpers/settings-test-boot.js';
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
@@ -16,39 +14,8 @@ const CLEAR_BUDGET_MS = 100;
 const HIGHLIGHT_NAME = 'sb-settings-search-text';
 
 async function loadApp(page, baseURL, { viewport }) {
-    const origin = new URL(baseURL).origin;
     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(new URL(baseURL).hostname);
-    let version = Date.now();
-    const readEndpoints = new Set([
-        '/api/characters/all', '/api/characters/chats', '/api/groups/all', '/api/backgrounds/all',
-        '/api/avatars/get', '/api/stats/get', '/api/secrets/read', '/api/users/me',
-    ]);
-    await page.setViewportSize({ width: viewport.width, height: viewport.height });
-    await page.route('**/*', async route => {
-        const request = route.request();
-        const url = new URL(request.url());
-        if (url.origin !== origin) return route.abort();
-        if (url.pathname === '/api/extensions/discover') {
-            const extensions = await fetchJsonOrSkip(route);
-            if (!extensions) return;
-            return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
-        }
-        if (readEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.fallback();
-        if (url.pathname.startsWith('/api/backends/')) return route.fulfill({ json: { data: [] } });
-        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) {
-            return route.fulfill({ json: url.pathname === '/api/settings/save' ? { version: ++version } : {} });
-        }
-        return route.fallback();
-    });
-    await bootApp(page, {
-        writes: 'real',
-        settings: (settings, answer) => {
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings.power_user.auto_connect = false;
-            answer.request_compression = { ...answer.request_compression, enabled: false };
-        },
-    });
+    await bootSettingsPage(page, baseURL, { viewport });
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));
 }
 
@@ -264,31 +231,44 @@ for (const viewport of VIEWPORTS) {
         });
 
         test('Customize: a former group name finds its group and hides the others', async ({ page }) => {
-            const input = await openSidebarSearch(page, 'right', 'messages');
+            const input = await openSidebarSearch(page, 'right', 'replies');
             await input.fill('Swipes and Continue');
-            await expect(tabState(page, 'messages')).not.toHaveClass(/sb-settings-tab--filtered/);
+            await expect(tabState(page, 'replies')).not.toHaveClass(/sb-settings-tab--filtered/);
             await expect(async () => {
-                const panel = await readPanel(page, 'messages');
+                const panel = await readPanel(page, 'replies');
                 expect(panel.groups).toEqual(['Swipes', 'Auto-swipe', 'Auto-Continue']);
             }).toPass({ timeout: 15000 });
-            const panel = await readPanel(page, 'messages');
+            const panel = await readPanel(page, 'replies');
             expect(panel.groups).not.toContain('Streaming');
             expect(panel.rows.length).toBeGreaterThan(3);
             await saveEvidence(page, viewport, 'customize-alias-swipes-and-continue');
         });
 
         test('Customize: a word inside a page finds the page, counts the rows and shows only them', async ({ page }) => {
-            const input = await openSidebarSearch(page, 'right', 'messages');
+            const input = await openSidebarSearch(page, 'right', 'replies');
             await input.fill('Streaming');
-            await expect(tabState(page, 'messages')).not.toHaveClass(/sb-settings-tab--filtered/);
+            await expect(tabState(page, 'replies')).not.toHaveClass(/sb-settings-tab--filtered/);
             await expect(async () => {
-                const panel = await readPanel(page, 'messages');
+                const panel = await readPanel(page, 'replies');
                 expect(panel.groups).toEqual(expect.arrayContaining(['Streaming', 'Smooth Streaming']));
                 expect(panel.groups).not.toContain('Swipes');
             }).toPass({ timeout: 15000 });
             await expect.poll(() => page.evaluate(name => CSS.highlights.get(name)?.size ?? 0, HIGHLIGHT_NAME)).toBeGreaterThan(0);
-            await expectCount(page, 'messages', 'Messages');
+            await expectCount(page, 'replies', 'Replies');
         });
+
+        for (const [query, groups] of [
+            ['Visual Toggles', ['Avatars and Characters', 'Message Details', 'Message Controls']],
+            // Avatar Hover Magnification also says both words in its tooltip.
+            ['Chat Display', ['Chat Display', 'Avatars and Characters']],
+        ]) {
+            test(`Customize: ${query} matches only its Chat Style groups`, async ({ page }) => {
+                const input = await openSidebarSearch(page, 'right', 'chat-style');
+                await input.fill(query);
+                await expect.poll(async () => (await readPanel(page, 'chat-style')).groups).toEqual(groups);
+                await expectCount(page, 'chat-style', 'Chat Style');
+            });
+        }
 
         test('Customize: Parser Flags and Import Your SillyTavern Setup find the groups that replaced them', async ({ page }) => {
             const input = await openSidebarSearch(page, 'right', 'interface');
@@ -312,9 +292,9 @@ for (const viewport of VIEWPORTS) {
             // The search field is in the sidebar, which a phone leaves inert while the page shows.
             await showSettingsSidebar(page);
             await input.fill('Server Tools');
-            await selectTab(page, 'data-security');
+            await selectTab(page, 'server');
             await expect(async () => {
-                const panel = await readPanel(page, 'data-security');
+                const panel = await readPanel(page, 'server');
                 expect(panel.rows.some(row => /^Runtime/.test(row))).toBe(true);
                 expect(panel.rows.some(row => /Download Backup/.test(row))).toBe(false);
             }).toPass({ timeout: 15000 });
@@ -329,7 +309,7 @@ for (const viewport of VIEWPORTS) {
             await input.fill('Persona');
             await expect(tabState(page, 'persona')).not.toHaveClass(/sb-settings-tab--filtered/);
             await saveEvidence(page, viewport, 'characters-persona-name');
-            await expectCount(page, 'persona', 'Persona');
+            await expectCount(page, 'persona', 'Personas');
             await expect(tabState(page, 'import')).toHaveClass(/sb-settings-tab--filtered/);
 
             const name = await page.evaluate(() => window.qaApp.characters[0].name);
@@ -363,27 +343,11 @@ for (const viewport of VIEWPORTS) {
         });
 
         if (viewport.name === 'desktop') {
-            test('Characters shell: the Global Settings of Personas hide the rows that miss while they are open', async ({ page }) => {
-                await openPage(page, 'characters:persona');
-                await page.locator('.sb-persona-list-menu').click();
-                await page.getByRole('menuitem', { name: 'Global Settings' }).click();
-                const rows = page.locator('.sb-persona-settings .sb-persona-settings-switch');
-                await expect(rows).toHaveCount(3);
-                await page.locator('#sb-settings-search-toggle').click();
-                const input = page.locator('#sb-settings-search-input');
-                await input.fill('notifications');
-                await expect(page.locator('.sb-persona-settings .sb-persona-settings-switch:not(.sb-settings-row--filtered)')).toHaveCount(1);
-                await expect(page.locator('.sb-persona-settings .sb-settings-row--filtered')).toHaveCount(2);
-                await expect(page.locator('.sb-persona-settings .sb-settings-row--filtered[aria-hidden="true"]')).toHaveCount(2);
-                await expectCount(page, 'persona', 'Persona');
-                await saveEvidence(page, viewport, 'characters-persona-settings-rows');
-                await input.fill('Persona Management');
-                await expect(page.locator('.sb-persona-settings .sb-settings-row--filtered')).toHaveCount(0);
-                await input.fill('zzzqqq');
-                await expect(page.locator('#sb-settings-tab-list .sb-settings-tab-empty')).toBeVisible();
-                await input.fill('');
-                await expect(page.locator('.sb-persona-settings .sb-settings-row--filtered')).toHaveCount(0);
-                await expect(rows).toHaveCount(3);
+            test('Characters shell: a switch of the Persona Settings dialog counts for the Personas tab', async ({ page }) => {
+                const input = await openSidebarSearch(page, 'characters', 'persona');
+                await input.fill('Auto-lock a chosen');
+                expect(await expectCount(page, 'persona', 'Personas')).toBe(1);
+                await expect(tabState(page, 'groups')).toHaveClass(/sb-settings-tab--filtered/);
             });
 
             test('Characters shell: the Global Settings of World Info hide the rows that miss while they are open', async ({ page }) => {

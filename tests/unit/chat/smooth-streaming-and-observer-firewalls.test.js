@@ -2551,6 +2551,10 @@ function createMiniDom() {
             this.targets = [];
             this.queue = [];
         }
+
+        takeRecords() {
+            return this.queue.splice(0);
+        }
     }
 
     const html = new MiniHTMLElement('html');
@@ -2870,6 +2874,28 @@ describe('observer firewalls', () => {
         expect(reasonSpan.querySelectorAllCalls).toBe(0);
     });
 
+    test('i18n.js initLocales() refreshes the secret display once and registers its three debug functions', async () => {
+        const registerDebugFunction = jest.fn();
+        const updateSecretDisplay = jest.fn();
+        await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ registerDebugFunction }));
+        await jest.unstable_mockModule('../../../public/scripts/secrets.js', () => ({ updateSecretDisplay }));
+        await jest.unstable_mockModule('../../../public/scripts/sillybunny-settings-macros.js', () => ({
+            formatSettingsMacroExamples: jest.fn(),
+        }));
+        installDomGlobals(createMiniDom());
+        Object.defineProperty(globalThis, 'navigator', { value: { language: 'en-US' }, configurable: true });
+        globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+        globalThis.$ = () => ({ find: () => ({ filter: () => ({ append: () => {}, each: () => {}, on: () => {}, val: () => {} }) }) });
+        globalThis.fetch = jest.fn(async () => ({ ok: true, json: async () => [{ lang: 'fr-fr', display: 'French' }] }));
+
+        const i18n = await import('../../../public/scripts/i18n.js');
+        await i18n.initLocales();
+
+        expect(updateSecretDisplay).toHaveBeenCalledTimes(1);
+        expect(registerDebugFunction.mock.calls.map(([id]) => id)).toEqual(['getMissingTranslations', 'trackDynamicTranslate', 'applyLocale']);
+        expect(registerDebugFunction.mock.calls[2][3]).toBe(i18n.applyLocale);
+    });
+
     test('RossAscends-mods.js avoids getElementsByTagName(math) for non-math added nodes in .mes_text', async () => {
         const dom = createMiniDom();
         const context = vm.createContext({
@@ -2962,7 +2988,7 @@ describe('observer firewalls', () => {
         }));
         await jest.unstable_mockModule('../../../public/scripts/extensions.js', () => ({
             extensionNames: [],
-            extension_settings: {},
+            extension_settings: { 'guided-generations': { showActionButtonContainer: true } },
             renderExtensionTemplateAsync: jest.fn(async () => ''),
         }));
         await jest.unstable_mockModule('../../../public/scripts/extensions/guided-generations/scripts/shared.js', () => ({

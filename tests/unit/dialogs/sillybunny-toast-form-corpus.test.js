@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 /* eslint-disable jest/no-standalone-expect -- The `check` of a row is an assertion that runs inside the shared test body. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -10,10 +11,7 @@ import path from 'node:path';
 // One row for each way a caller reaches toastr: core, bundled code, the third-party extensions that a survey read
 // and the options that toastr documents. Each row runs through the real jQuery and the real
 // toastr, and the form that `classifyToast` gives the element toastr returned must be the expected one.
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-    translate: value => value,
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({ fixToastrForDialogs: jest.fn() }));
 await jest.unstable_mockModule('../../../public/script.js', () => ({ cancelStatusCheck: jest.fn(), resultCheckStatus: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/secrets.js', () => ({ SECRET_KEYS: {}, resolveSecretKey: jest.fn(), secret_state: {} }));

@@ -23,7 +23,7 @@ export const defaultBaselinePath = path.join(scriptDirectory, 'design-rule-basel
  * as well as it (`radius-over-20`, `breakpoint-1000`). The `-fallback` rules count literals inside the
  * fallback of a `var()` and are not part of the rule they are named after.
  */
-export const RULES = Object.freeze([
+const RULES = Object.freeze([
     { id: 'color-literal', description: 'Hex, rgb(), hsl() and named colours used as a value, outside custom-property definitions and var() fallbacks; white and black as an operand of color-mix() do not count' },
     { id: 'color-literal-fallback', description: 'Colour literals inside the fallback of a var()' },
     { id: 'radius-literal', description: 'border-radius (and longhands) with a non-zero length or percentage literal instead of a token' },
@@ -651,7 +651,7 @@ function formatIncreases(rises) {
     ].join('\n');
 }
 
-export function formatMarkdownSummary(report) {
+function formatMarkdownSummary(report) {
     const rows = RULES.map(rule => `| \`${rule.id}\` | ${report.sillybunny.totals[rule.id]} | ${report.upstreamOrigin.totals[rule.id]} | ${rule.description}${rule.parent ? ` (subset of \`${rule.parent}\`)` : ''} |`);
     return [
         '| Rule | SillyBunny-authored | Upstream-origin | Meaning |',
@@ -662,7 +662,7 @@ export function formatMarkdownSummary(report) {
     ].join('\n');
 }
 
-export function formatReport(report) {
+function formatReport(report) {
     const width = Math.max(...RULE_IDS.map(id => id.length));
     const lines = [`${'rule'.padEnd(width)}  sillybunny  upstream`];
     for (const id of RULE_IDS) lines.push(`${id.padEnd(width)}  ${String(report.sillybunny.totals[id]).padStart(10)}  ${String(report.upstreamOrigin.totals[id]).padStart(8)}`);

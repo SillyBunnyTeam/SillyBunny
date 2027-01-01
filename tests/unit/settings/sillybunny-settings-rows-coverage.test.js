@@ -1,42 +1,20 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom tests use synchronous DOM assertions. */
+import { mockSettingsRowPeers } from '../../support/util/settings-row-peers.js';
 import { jest, describe, test, expect, beforeAll, afterAll, beforeEach, afterEach } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((out, string, index) => out + string + (index < values.length ? values[index] : ''), ''),
-    translate: value => value,
-}));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-motion.js', () => ({
-    animateHeightFrom: jest.fn(),
-    animateIn: jest.fn(),
-    animateOut: jest.fn((_element, _frames, hide) => hide()),
-    play: jest.fn(),
-    stopMotion: jest.fn(),
-    MOTION_FAST: 200,
-    MOTION_SLOW: 250,
-    MOTION_POPOVER_CLOSE: 150,
-    MOTION_EASE_OUT_CUBIC: 'cubic-bezier(0.33, 1, 0.68, 1)',
-    SPRING_SHEET: {},
-}));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({
-    MOBILE_QUERY: '(max-width: 768px)',
-    positionPopover: jest.fn(() => '0px 0'),
-}));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-sheet.js', () => ({
-    blockUpstreamDrawerClose: jest.fn(),
-    createSheetController: jest.fn(),
-}));
+await mockSettingsRowPeers('(max-width: 768px)');
 
-const { splitUserSettingsContent } = await import('../../../public/scripts/sillybunny-settings-content.js');
+const { splitUserSettingsContent, SB_USER_SETTINGS_CONTAINER_IDS } = await import('../../../public/scripts/sillybunny-settings-content.js');
 const { normalizeSettingsPresentation } = await import('../../../public/scripts/sillybunny-settings-presentation.js');
 const { closePicker } = await import('../../../public/scripts/sillybunny-editor/picker.js');
 
 const jquerySource = readFileSync(new URL('../../../public/lib/jquery-3.5.1.min.js', import.meta.url), 'utf8');
 const indexHtml = readFileSync(new URL('../../../public/index.html', import.meta.url), 'utf8');
 
-/** The three Customize pages as the markup writes them, after the section order and the presentation pass. */
+/** The Customize pages as the markup writes them, after the section order and the presentation pass. */
 function presentCustomizePages() {
     const page = new DOMParser().parseFromString(indexHtml, 'text/html');
     const block = document.adoptNode(page.getElementById('user-settings-block'));
@@ -44,7 +22,7 @@ function presentCustomizePages() {
     content.append(...block.childNodes);
     const split = splitUserSettingsContent(content);
     const pages = {};
-    for (const tab of ['appearance', 'interface', 'messages']) {
+    for (const tab of Object.keys(SB_USER_SETTINGS_CONTAINER_IDS)) {
         document.body.append(split[tab]);
         normalizeSettingsPresentation(split[tab], { name: tab });
         pages[tab] = split[tab];
@@ -65,6 +43,11 @@ const OWNED_BY_ANOTHER_PRESENTER = {
     ],
     interface: [],
     messages: [],
+    backgrounds: [],
+    bars: [],
+    replies: [],
+    'chat-style': [],
+    'characters-prompts': [],
 };
 
 /** Rows of a group that have a title and no subtitle on purpose. */
@@ -93,7 +76,7 @@ describe('every control of a Customize page is in a group that the page lists', 
 
     const controlsOf = container => [...container.querySelectorAll('input, select, textarea')].filter(control => control.id && control.type !== 'hidden');
 
-    test.each(['appearance', 'interface', 'messages'])('%s: a control outside a group is named in the list of controls that another presenter owns', tab => {
+    test.each(Object.keys(SB_USER_SETTINGS_CONTAINER_IDS))('%s: a control outside a group is named in the list of controls that another presenter owns', tab => {
         const container = presentCustomizePages()[tab];
         const outside = controlsOf(container).filter(control => !control.closest('.sb-settings-category-body')).map(control => `#${control.id}`);
         const unlisted = outside.filter(selector => !OWNED_BY_ANOTHER_PRESENTER[tab].includes(selector));

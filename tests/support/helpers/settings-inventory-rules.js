@@ -14,7 +14,7 @@ const SKIP_SELECTORS = Object.freeze({
     'settings.backend.sampling': ['.openai_logit_bias_list', '.logit_bias_list'],
     'settings.backend.editor': ['#completion_prompt_manager_list', '.sb-prompt-box'],
     'settings.backend.agents': ['.ica-agents-group'],
-    'settings.customize.appearance': ['.bg_list'],
+    'settings.customize.backgrounds': ['.bg_list'],
     'settings.customize.extensions': ['.sb-subpage-store'],
     'extension:extension_settings_in_chat_agents_pathfinder': ['#pf--lorebook-list'],
     'extension:qr_container': ['.qr--setList', '.qr--set-qrListContents'],
@@ -22,14 +22,14 @@ const SKIP_SELECTORS = Object.freeze({
 
 /**
  * What a page has when it has finished loading, for the pages that fill themselves from the server after the page's own
- * ready selector is there. Until then every control of Data & Security is disabled and its branch select does not exist.
+ * ready selector is there. Until then Thumbnails and Server controls are disabled and the branch select does not exist.
  */
 const READY_EXTRAS = Object.freeze({
-    'settings.customize.data-security': [
+    'settings.customize.thumbnails': ['[data-sb-panel="thumbnails"] button:has-text("Save Thumbnails"):enabled'],
+    'settings.customize.server': [
         '#sb-branch-select',
-        '[data-sb-panel="data-security"] button:has-text("Restart Server"):enabled',
-        '[data-sb-panel="data-security"] button:has-text("Save Thumbnails"):enabled',
-        '[data-sb-panel="data-security"] button:has-text("Save Config"):enabled',
+        '[data-sb-panel="server"] button:has-text("Restart Server"):enabled',
+        '[data-sb-panel="server"] button:has-text("Save Config"):enabled',
     ],
 });
 

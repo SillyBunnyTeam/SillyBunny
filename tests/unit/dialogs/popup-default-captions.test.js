@@ -4,6 +4,7 @@
 // A Popup that is given no captions shows the default of its type (Yes, Save, Crop, Cancel), read from the data holder
 // in `#popup_template`. A locale pass that runs later translates each button by its data-i18n key, so that key must be
 // the template key the caption came from, not the key of the generic "OK" the constructor starts with.
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { jest, describe, test, expect, beforeAll, beforeEach, afterEach } from '@jest/globals';
 import fs from 'node:fs';
 
@@ -13,10 +14,7 @@ await jest.unstable_mockModule('../../../public/lib/dialog-polyfill.esm.js', () 
 await jest.unstable_mockModule('../../../public/scripts/RossAscends-mods.js', () => ({
     shouldSendOnEnter: () => true,
 }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((result, part, index) => result + part + (values[index] ?? ''), ''),
-    translate: text => text,
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({
     power_user: { never_resize_avatars: false },
     toastPositionClasses: ['toast-top-center'],

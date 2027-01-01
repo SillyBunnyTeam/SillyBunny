@@ -5,7 +5,8 @@ import readline from 'node:readline';
 import express from 'express';
 import mime from 'mime-types';
 import { getSettingsBackupFilePrefix } from './settings.js';
-import { CHAT_BACKUPS_PREFIX } from './chats.js';
+// SillyBunny: import the shared prefix from the backup store instead of loading the chats endpoint module.
+import { CHAT_BACKUPS_PREFIX } from '../chat-backup-store.js';
 import { isPathUnderParent, recoverFileWriteSync, tryParse } from '../util.js';
 import { SETTINGS_FILE } from '../constants.js';
 import { getKeptExternalMediaPaths, noteNamedExternalMedia } from '../external-media-manifest.js';

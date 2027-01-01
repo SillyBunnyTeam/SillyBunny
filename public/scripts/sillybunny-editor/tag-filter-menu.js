@@ -4,7 +4,7 @@ import { createSelectRow } from './select-row.js';
 
 const attachments = new WeakMap();
 const TAG_SELECTOR = '.rm_tag_filter .tag:not(.actionable):not(.placeholder-expander)';
-const STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=0ba5aa15f0', id: 'deferred-editor-shell-css' };
+const STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=300551699b', id: 'deferred-editor-shell-css' };
 
 async function loadPickerStyles() {
     const loader = globalThis.SillyBunnyAssets?.loadStylesheetAsync;
@@ -141,24 +141,20 @@ export function attachTagFilterMenu(controls, { title = t`Show Tag List` } = {})
 }
 
 /**
- * Draws an editor's tags as one row that opens the shared picker, as its Folder row does: `createSelectRow` over a select of every
- * tag. The row names the applied tags, the picker ticks them and lists them first, and a search that names no tag offers to
- * create it. Upstream stays in charge of the tags: they are added through the add field's own autocomplete handler and removed
- * through the chips' Remove buttons, and upstream keeps printing the chips into `list`, which is the source of truth (a character
- * that is still being created has no tag map entry). The add field's row and the chips stay in the page, hidden.
+ * Draws the tags of an editor's subject as one row that opens the shared picker, as its Folder row does: `createSelectRow` over a
+ * select of every tag. The row names the applied tags, the picker ticks them and lists them first, and a search that names no tag
+ * offers to create it. The caller stores the tags.
  * @param {object} options
- * @param {HTMLInputElement|null} options.input  Upstream's add field, with its jQuery UI autocomplete.
- * @param {HTMLElement|null} options.list  The chips upstream prints for the entity.
- * @param {HTMLElement|null} [options.manage]  Upstream's button that opens the Tag Manager.
  * @param {string} options.field
- * @param {Function} options.jquery  jQuery, to reach the add field's autocomplete.
- * @returns {{ row: HTMLElement, destroy: () => void }|null}
+ * @param {string} [options.id]  The id of the row's select.
+ * @param {() => string[]} options.applied  The ids of the applied tags, in the order to show them.
+ * @param {(name: string) => void} options.add  Applies the tag of that name, which may be new.
+ * @param {(id: string) => void} options.remove
+ * @param {(() => void)|null} [options.manage]  Opens the Tag Manager.
+ * @param {Element|null} [options.bounds]
+ * @returns {ReturnType<typeof createSelectRow> & { refresh: () => void }}  `refresh` reads the tags again.
  */
-export function adoptTagField({ input, list, manage = null, field, jquery }) {
-    if (!(input instanceof HTMLInputElement) || !(list instanceof HTMLElement) || list.dataset.sbTagField) return null;
-    list.dataset.sbTagField = 'true';
-    // Upstream prints 50 chips and an expander chip unless the list has this class; the row reads every chip.
-    list.classList.add('tags-expanded');
+export function createTagRow({ field, id = '', applied, add, remove, manage = null, bounds = null }) {
     // The context getter reads bindings that the app initialises late, so it throws while the editors mount at start-up.
     const allTags = () => {
         try {
@@ -168,10 +164,9 @@ export function adoptTagField({ input, list, manage = null, field, jquery }) {
         }
     };
     let byId = new Map();
-    const applied = () => [...list.querySelectorAll(':scope > .tag:not(.placeholder-expander, [data-sb-removing="true"])')].map(chip => chip.id);
     const select = document.createElement('select');
     select.multiple = true;
-    select.id = `${input.id}_choices`;
+    if (id) select.id = id;
     select.setAttribute('aria-label', t`Tags`);
 
     // The applied tags lead, in the chips' order; the order is kept while the picker is open, so a ticked tag does not jump.
@@ -179,21 +174,14 @@ export function adoptTagField({ input, list, manage = null, field, jquery }) {
         const ids = applied();
         const tags = allTags();
         byId = new Map(tags.map(tag => [tag.id, tag]));
-        if (reorder || select.options.length !== tags.length) {
+        const staleNames = [...select.options].some(option => byId.get(option.value)?.name !== option.textContent);
+        if (reorder || select.options.length !== tags.length || staleNames) {
             const rest = tags.filter(tag => !ids.includes(tag.id)).sort((a, b) => a.name.localeCompare(b.name));
             select.replaceChildren(...[...ids.map(id => byId.get(id)).filter(Boolean), ...rest].map(tag => new Option(tag.name, tag.id)));
         }
         for (const option of select.options) option.selected = ids.includes(option.value);
     };
 
-    const add = name => {
-        const handler = jquery(input).autocomplete('option', 'select');
-        if (typeof handler !== 'function') return;
-        handler({ target: input }, { item: { value: name } });
-        // Upstream clears the field and searches again, which would open its own menu at the hidden field.
-        jquery(input).autocomplete('close');
-    };
-    const remove = id => [...list.children].find(chip => chip.id === id)?.querySelector('.tag_remove')?.click();
     const colorOf = id => byId.get(id)?.color || '';
 
     const row = createSelectRow({
@@ -206,6 +194,7 @@ export function adoptTagField({ input, list, manage = null, field, jquery }) {
         searchLabel: t`Search`,
         emptyText: t`No Results`,
         noneLabel: t`None`,
+        bounds,
         mapItem: item => {
             const dot = document.createElement('span');
             dot.className = 'sb-tag-dot';
@@ -222,7 +211,7 @@ export function adoptTagField({ input, list, manage = null, field, jquery }) {
             for (const id of ids.filter(id => !next.includes(id))) remove(id);
         },
         create: { onCreate: add, label: text => t`Create Tag ${text}` },
-        footer: manage ? [{ label: t`Manage Tags`, icon: 'fa-solid fa-tags', onSelect: () => manage.click() }] : [],
+        footer: manage ? [{ label: t`Manage Tags`, icon: 'fa-solid fa-tags', onSelect: manage }] : [],
     });
     row.row.classList.add('sb-tag-field');
     const names = row.row.querySelector('.ds-row-subtitle');
@@ -233,12 +222,61 @@ export function adoptTagField({ input, list, manage = null, field, jquery }) {
     };
     fill({ reorder: true });
     showNames();
-    // Reorder before the row's own handlers open the picker.
+    // Reorder before the row's own pointer or keyboard handlers open the picker.
     row.row.addEventListener('click', () => fill({ reorder: true }), true);
-    const observer = new MutationObserver(() => {
-        fill();
-        showNames();
+    row.row.addEventListener('keydown', event => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
+            fill({ reorder: true });
+        }
+    }, true);
+    return {
+        ...row,
+        setDisabled(disabled) {
+            // The row reads the state of its select on every sync.
+            select.disabled = disabled;
+            row.setDisabled(disabled);
+        },
+        refresh() {
+            fill();
+            showNames();
+            row.sync();
+        },
+    };
+}
+
+/**
+ * Draws the tags of a character or a group as a tag row. Upstream stays in charge of the tags: they are added through the add
+ * field's own autocomplete handler and removed through the chips' Remove buttons, and upstream keeps printing the chips into
+ * `list`, which is the source of truth (a character that is still being created has no tag map entry). The add field's row and the
+ * chips stay in the page, hidden.
+ * @param {object} options
+ * @param {HTMLInputElement|null} options.input  Upstream's add field, with its jQuery UI autocomplete.
+ * @param {HTMLElement|null} options.list  The chips upstream prints for the entity.
+ * @param {HTMLElement|null} [options.manage]  Upstream's button that opens the Tag Manager.
+ * @param {string} options.field
+ * @param {Function} options.jquery  jQuery, to reach the add field's autocomplete.
+ * @returns {{ row: HTMLElement, destroy: () => void }|null}
+ */
+export function adoptTagField({ input, list, manage = null, field, jquery }) {
+    if (!(input instanceof HTMLInputElement) || !(list instanceof HTMLElement) || list.dataset.sbTagField) return null;
+    list.dataset.sbTagField = 'true';
+    // Upstream prints 50 chips and an expander chip unless the list has this class; the row reads every chip.
+    list.classList.add('tags-expanded');
+    const row = createTagRow({
+        field,
+        id: `${input.id}_choices`,
+        applied: () => [...list.querySelectorAll(':scope > .tag:not(.placeholder-expander, [data-sb-removing="true"])')].map(chip => chip.id),
+        add: name => {
+            const handler = jquery(input).autocomplete('option', 'select');
+            if (typeof handler !== 'function') return;
+            handler({ target: input }, { item: { value: name } });
+            // Upstream clears the field and searches again, which would open its own menu at the hidden field.
+            jquery(input).autocomplete('close');
+        },
+        remove: id => [...list.children].find(chip => chip.id === id)?.querySelector('.tag_remove')?.click(),
+        manage: manage && (() => manage.click()),
     });
+    const observer = new MutationObserver(row.refresh);
     observer.observe(list, { childList: true, attributes: true, attributeFilter: ['data-sb-removing'], subtree: true });
 
     const entry = input.closest('.ds-row') ?? input.parentElement;

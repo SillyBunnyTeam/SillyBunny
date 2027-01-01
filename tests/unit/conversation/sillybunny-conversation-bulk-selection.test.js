@@ -1,8 +1,9 @@
 /** @jest-environment jsdom */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 // The translation function reads the page's locale data, which a unit test has no use for; it keeps the text as written.
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: (strings, ...values) => strings.reduce((text, string, index) => text + string + (values[index] ?? ''), '') }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 const { createBatchedList, createBulkSelection } = await import('../../../public/scripts/sillybunny-conversation/details/bulk-selection.js');
 

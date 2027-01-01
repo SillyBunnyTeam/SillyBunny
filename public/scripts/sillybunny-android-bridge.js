@@ -15,6 +15,7 @@
 
 import { setHostKeyboardInset } from './viewport-coordinator.js';
 import { isCoarseTouchDevice, isTextEntryElement } from './sillybunny-editor/touch-focus.js';
+import { TOAST_LEAVING_CLASS } from './sillybunny-toast-motion.js';
 
 export const ANDROID_HOST_SYMBOL = Symbol.for('sillybunny.androidHost');
 export const BACK_STATE_DIRTY_EVENT = 'sb-host-back-state-dirty';
@@ -27,12 +28,15 @@ const POPUP_LAYER_SELECTOR = [
     '.sb-action-sheet:not([hidden])',
     '.sb-picker:not([hidden])',
     '.sb-action-popover:not([hidden])',
-    '#sb-persona-picker',
     '#sb-mode-menu.is-open',
     '[data-sb-menu-sheet]:not([hidden])',
 ].join(', ');
 
 const FLOATING_DRAWER_SELECTOR = '#top-settings-holder .drawer-content.openDrawer:not(.fillLeft):not(.fillRight)';
+
+/** The Back buttons of phone pages that the device's Back and the swipe back both press. */
+export const CHARACTER_EDITOR_BACK_SELECTOR = '#sb_character_editor_back, #sb_group_editor_back';
+export const CONVERSATION_CHAT_BACK_SELECTOR = '#sheld[data-sb-conversation-mode="on"][data-sb-conversation-layout="pages"][data-sb-conversation-page="chat"] .sb-conversation-header-back';
 
 // A `.draggable` is a window that the user opened on top of the page (zoomed avatar, gallery, image, summary and
 // group member popouts). Pinned panels (Author's Note, CFG, World Info) never carry the class. The Quick Reply
@@ -177,7 +181,7 @@ export function resolveTopmostBackTarget(doc = document, visibilityOptions = { r
                     const closeBtn = popupLayer.querySelector('.sb-action-sheet-close, .sb-picker-close');
                     if (closeBtn && typeof closeBtn.click === 'function') {
                         closeBtn.click();
-                    } else if (popupLayer.id === 'sb-mode-menu' || popupLayer.id === 'sb-persona-picker') {
+                    } else if (popupLayer.id === 'sb-mode-menu') {
                         dispatchEscape(doc, doc);
                     }
                 }
@@ -306,7 +310,7 @@ export function resolveTopmostBackTarget(doc = document, visibilityOptions = { r
         }
 
         // 6c. Expanded Settings sidebar search bar.
-        const sidebarSearchRow = doc.getElementById('sb-settings-sidebar-search-row');
+        const sidebarSearchRow = doc.getElementById('sb-settings-search-row');
         if (sidebarSearchRow?.classList.contains('is-expanded') && isVisibleSurface(sidebarSearchRow, visibilityOptions)) {
             return {
                 kind: 'settings-search',
@@ -322,9 +326,26 @@ export function resolveTopmostBackTarget(doc = document, visibilityOptions = { r
             };
         }
 
-        // 6d. Phone split-view Settings content pane -> navigate back to Settings sidebar.
+        const onPhoneContentPane = settingsPage.classList.contains('sb-settings-page--content');
+
+        // 6d. Phone character or group editor -> back to the list it was opened from.
+        const editorBackBtn = onPhoneContentPane
+            ? [...settingsPage.querySelectorAll(CHARACTER_EDITOR_BACK_SELECTOR)].find(button => isVisibleSurface(button, visibilityOptions))
+            : null;
+        if (editorBackBtn) {
+            return {
+                kind: 'settings-character-editor',
+                element: editorBackBtn,
+                dismiss() {
+                    editorBackBtn.click();
+                    return true;
+                },
+            };
+        }
+
+        // 6e. Phone split-view Settings content pane -> navigate back to Settings sidebar.
         const settingsBackBtn = doc.getElementById('sb-settings-back');
-        if (settingsPage.classList.contains('sb-settings-page--content')
+        if (onPhoneContentPane
             && settingsBackBtn
             && isVisibleSurface(settingsBackBtn, visibilityOptions)) {
             return {
@@ -337,7 +358,7 @@ export function resolveTopmostBackTarget(doc = document, visibilityOptions = { r
             };
         }
 
-        // 6e. Close Settings page itself.
+        // 6f. Close Settings page itself.
         return {
             kind: 'settings-page',
             element: settingsPage,
@@ -406,6 +427,19 @@ export function resolveTopmostBackTarget(doc = document, visibilityOptions = { r
                     return true;
                 }
                 return dispatchEscape(activeInlineEditor, doc);
+            },
+        };
+    }
+
+    // 10. Phone Conversation chat -> back to the conversation list.
+    const chatBackBtn = doc.querySelector(CONVERSATION_CHAT_BACK_SELECTOR);
+    if (chatBackBtn && isVisibleSurface(chatBackBtn, visibilityOptions)) {
+        return {
+            kind: 'conversation-chat',
+            element: chatBackBtn,
+            dismiss() {
+                chatBackBtn.click();
+                return true;
             },
         };
     }
@@ -708,6 +742,58 @@ export async function handleIncomingAndroidShare(payload, {
     return false;
 }
 
+/**
+ * The notice that the next Back minimises the Android app. Back at the top level belongs to Android and gives no feedback,
+ * so the page takes the first one and shows this. While the notice is on screen the page reports nothing to close, and the
+ * next Back is Android's again, with its own preview.
+ * @param {object} options
+ * @param {Window|typeof globalThis} options.win
+ * @param {() => string} options.getText
+ * @param {() => void} options.onChange Runs when the notice may have left the screen or come back to it.
+ */
+function createMinimiseNotice({ win, getText, onChange }) {
+    let toast = null;
+    let observer = null;
+
+    // A toast can time out, be cleared by other code, or make room for a newer one and come back later, and toastr reports
+    // only the first. The element says which it is.
+    const isShown = () => {
+        const element = toast?.[0];
+        return Boolean(element?.isConnected) && !element.classList.contains(TOAST_LEAVING_CLASS) && element.style.display !== 'none';
+    };
+    const forget = () => {
+        observer?.disconnect();
+        observer = null;
+        toast = null;
+    };
+    const clear = () => {
+        const leaving = toast;
+        forget();
+        if (leaving) win.toastr.clear(leaving, { force: true });
+    };
+
+    return {
+        isShown,
+        clear,
+        /** @returns {boolean} False when there is nothing to show it with; Back then stays Android's. */
+        show() {
+            clear();
+            // High priority: a toast that waited behind another one would not be read before the next Back.
+            toast = win?.toastr?.info?.(getText(), '', { priority: 'high' }) ?? null;
+            const element = toast?.[0];
+            if (!element) return false;
+            observer = new win.MutationObserver(() => {
+                // A toast that made room for another one stays in the document, so this one does not come back.
+                if (!element.isConnected) forget();
+                onChange();
+            });
+            observer.observe(element, { attributes: true, attributeFilter: ['class', 'style'] });
+            if (element.parentElement) observer.observe(element.parentElement, { childList: true });
+            return true;
+        },
+    };
+}
+
 let bridgeController = null;
 
 function keydownCanChangeBackState(event) {
@@ -744,6 +830,8 @@ function drawerBackClassesChanged(record) {
  * @param {(payload: object) => Promise<boolean>|boolean|void} [options.onShare]
  * @param {(request: { title: string, message: string, okLabel: string }, env: { doc: Document|null, win: Window|typeof globalThis }) => Promise<boolean>|boolean} [options.confirmShare]
  * @param {(file: File) => Promise<void>|void} [options.importSharedFile]
+ * @param {() => string} [options.getMinimiseNotice] The text of the notice before Back minimises the app. Without it Back
+ *     at the top level stays Android's.
  * @param {{ requireRects?: boolean }} [options.visibilityOptions]
  * @returns {{ syncBackState: () => boolean, dispose: () => void }}
  */
@@ -755,6 +843,7 @@ export function initAndroidHostBridge({
     onShare = undefined,
     confirmShare = defaultConfirmShare,
     importSharedFile = defaultImportSharedFile,
+    getMinimiseNotice = undefined,
     visibilityOptions = { requireRects: true },
 } = {}) {
     const isDefaultGlobal = win === (globalThis.window ?? globalThis) && doc === (globalThis.document ?? null) && host === undefined;
@@ -800,7 +889,7 @@ export function initAndroidHostBridge({
         }
         const canDismiss = hasBackTarget(doc, visibilityOptions);
         if (backHost && typeof backHost.reportBackState === 'function') {
-            backHost.reportBackState(canDismiss);
+            backHost.reportBackState(canDismiss || Boolean(minimiseNotice && !minimiseNotice.isShown()));
         }
         return canDismiss;
     };
@@ -830,6 +919,11 @@ export function initAndroidHostBridge({
         scheduleSync();
     };
 
+    // Only the native host minimises. In a browser, Back at the top level leaves the page.
+    const minimiseNotice = activeHost && getMinimiseNotice
+        ? createMinimiseNotice({ win, getText: getMinimiseNotice, onChange: scheduleSync })
+        : null;
+
     const shellApi = {
         hasBackTarget: () => hasBackTarget(doc, visibilityOptions),
         handleBackGesture: () => {
@@ -858,7 +952,9 @@ export function initAndroidHostBridge({
             return;
         }
         cleanups.push(host.onBack(() => {
-            const handled = handleBackGesture(doc, visibilityOptions);
+            // A Back that Android sent before it knew of the notice is answered as not handled, which makes the next one its own.
+            const handled = handleBackGesture(doc, visibilityOptions)
+                || Boolean(minimiseNotice && !minimiseNotice.isShown() && minimiseNotice.show());
             // Re-sync both immediately (for synchronous closers) and on next frame (for animated closers).
             syncBackState();
             scheduleSync();
@@ -886,8 +982,8 @@ export function initAndroidHostBridge({
             observe(doc.getElementById('sb-settings-page'), { attributes: true, attributeFilter: ['hidden', 'class'] });
             observe(doc.getElementById('sb-universal-search'), { attributes: true, attributeFilter: ['hidden', 'class'] });
             observe(doc.getElementById('sb-mode-menu'), { attributes: true, attributeFilter: ['hidden', 'class'] });
-            observe(doc.getElementById('sb-settings-sidebar-search-row'), { attributes: true, attributeFilter: ['class', 'aria-hidden'] });
-            observe(doc.getElementById('sheld'), { attributes: true, attributeFilter: ['data-sb-message-editing', 'data-sb-conversation-editing'] });
+            observe(doc.getElementById('sb-settings-search-row'), { attributes: true, attributeFilter: ['class', 'aria-hidden'] });
+            observe(doc.getElementById('sheld'), { attributes: true, attributeFilter: ['data-sb-message-editing', 'data-sb-conversation-editing', 'data-sb-conversation-mode', 'data-sb-conversation-layout', 'data-sb-conversation-page'] });
 
             // Every class change inside a drawer reaches this observer, so its callback keeps out the ones that
             // leave the drawer's open state alone before they cost a scan.
@@ -923,6 +1019,12 @@ export function initAndroidHostBridge({
                 ['cancel', scheduleSync, capturePassive],
                 ['sb-menu-layer-closed', scheduleSync, passive],
                 [BACK_STATE_DIRTY_EVENT, syncNowAndNextFrame, passive],
+                // A notice that is still up when the user returns would let the first Back minimise again.
+                ['visibilitychange', () => {
+                    if (doc.visibilityState !== 'hidden') return;
+                    minimiseNotice?.clear();
+                    syncBackState();
+                }, passive],
             ];
             for (const [type, handler, opts] of listeners) {
                 doc.addEventListener(type, handler, opts);
@@ -1006,6 +1108,7 @@ export function initAndroidHostBridge({
         dispose() {
             if (disposed) return;
             disposed = true;
+            minimiseNotice?.clear();
             if (syncFrame && typeof win?.cancelAnimationFrame === 'function') {
                 win.cancelAnimationFrame(syncFrame);
                 syncFrame = 0;

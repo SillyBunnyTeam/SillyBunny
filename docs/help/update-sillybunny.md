@@ -10,7 +10,7 @@ We suggest backing up your data first, just to be safe. Please note that only an
 
 ## Steps
 
-1. Open **Customize ▸ Data & Security**.
+1. Open **Customize ▸ Server**.
 2. Under **Updates & Restart**, select **Check for Updates**. **App Status** tells you whether an update is available.
 3. Select **Update & Restart**.
 4. Please wait for the server to start again, then reload the page.

@@ -1,50 +1,18 @@
 import { expect, test } from '@playwright/test';
-import { fetchJsonOrSkip } from '../../support/helpers/route-fetch.js';
-import { applyWelcomeSettings } from '../../support/helpers/welcome-dialog.js';
-import { bootApp } from '../../support/app/boot.js';
+import { bootSettingsPage } from '../../support/helpers/settings-test-boot.js';
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
-async function openSearch(page, baseURL, query = 'button size') {
-    const origin = new URL(baseURL).origin;
+async function openSearch(page, baseURL, query = 'button size', groupName = 'Customize · Interface') {
     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(new URL(baseURL).hostname);
-    let version = Date.now();
-    const readEndpoints = new Set([
-        '/api/characters/all', '/api/characters/chats', '/api/groups/all', '/api/backgrounds/all',
-        '/api/avatars/get', '/api/stats/get', '/api/secrets/read', '/api/users/me',
-    ]);
-    await page.route('**/*', async route => {
-        const request = route.request();
-        const url = new URL(request.url());
-        if (url.origin !== origin) return route.abort();
-        if (url.pathname === '/api/extensions/discover') {
-            const extensions = await fetchJsonOrSkip(route);
-            if (!extensions) return;
-            return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
-        }
-        if (readEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.fallback();
-        if (url.pathname.startsWith('/api/backends/')) return route.fulfill({ json: { data: [] } });
-        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) {
-            return route.fulfill({ json: url.pathname === '/api/settings/save' ? { version: ++version } : {} });
-        }
-        return route.fallback();
-    });
-    await bootApp(page, {
-        writes: 'real',
-        settings: (settings, answer) => {
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings.power_user.auto_connect = false;
-            answer.request_compression = { ...answer.request_compression, enabled: false };
-        },
-    });
+    await bootSettingsPage(page, baseURL);
     // The context option keeps the mobile settings slide transitions off, so captures stay settled.
     expect(await page.evaluate(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));
     await expect(page.locator('#sb-settings-page')).toBeHidden();
     await page.locator('#sb-topbar-search-toggle').click();
     await page.locator('#sb-universal-search input').fill(query);
-    return page.locator('#sb-universal-search-results').getByRole('group', { name: 'Customize · Interface', exact: true });
+    return page.locator('#sb-universal-search-results').getByRole('group', { name: groupName, exact: true });
 }
 
 // The Desktop and Mobile groups each hold a button size, so the search offers only the one for the layout in use.
@@ -75,12 +43,12 @@ for (const [device, width] of [['Desktop', 1440], ['Mobile', 390]]) {
     test(`cold global search offers the one Bottom Bar switch at ${device} width`, async ({ page, baseURL }) => {
         test.setTimeout(60000);
         await page.setViewportSize({ width, height: 1000 });
-        const group = await openSearch(page, baseURL, 'Show Bottom Chat Bar');
+        const group = await openSearch(page, baseURL, 'Show Bottom Chat Bar', 'Customize · Bars & Panels');
         await expect(group.getByRole('option', { name: /Show Bottom Chat Bar/ })).toHaveCount(1);
         await group.getByRole('option', { name: 'Bottom Bar Show Bottom Chat Bar Jump to setting', exact: true }).click();
         await expect(page.locator('#sb-desktop-bottom-bar-visible-input')).toBeVisible();
         await expect(page.locator('#sb-desktop-bottom-bar-visible-input')).toBeInViewport();
-        await expect(page.locator('button[data-sb-settings-tab="interface"]')).toHaveAttribute('aria-selected', 'true');
+        await expect(page.locator('button[data-sb-settings-tab="bars"]')).toHaveAttribute('aria-selected', 'true');
     });
 }
 

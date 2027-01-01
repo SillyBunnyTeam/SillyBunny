@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 
@@ -52,10 +53,7 @@ await jest.unstable_mockModule(pub('scripts/sillybunny-editor/session.js'), () =
 await jest.unstable_mockModule(pub('scripts/sillybunny-editor/drafts.js'), () => ({
     createEditorDraftStore: jest.fn(),
 }));
-await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
-    translate: text => text,
-}));
+await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
 const { prepareGroupEditorReveal: realPrepareGroupEditorReveal } = await import('../../../public/scripts/sillybunny-group-editor.js');
 
 function mountFullGroupEditorDom() {

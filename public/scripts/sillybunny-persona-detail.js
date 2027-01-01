@@ -2,7 +2,6 @@ import { characters, default_avatar, default_user_avatar, getMobileThumbnailUrl,
 import { createLazyImage } from './sillybunny-editor/lazy-image.js';
 import { groups, getGroupAvatar } from './group-chats.js';
 import { t, translate } from './i18n.js';
-import { getCurrentUserHandle } from './user.js';
 import { getTokenCountAsync } from './tokenizers.js';
 import { world_names } from './world-info.js';
 import {
@@ -13,9 +12,12 @@ import {
     changePersonaImage, convertPersonaToCharacter,
 } from './personas.js';
 import * as model from './sillybunny-persona-model.js';
+import { personaDraftKey } from './sillybunny-persona-views.js';
 import { createSelectRow } from './sillybunny-editor/select-row.js';
+import { createTagRow } from './sillybunny-editor/tag-filter-menu.js';
 import { createRow, createSwitchRow, createEntryRow, createTextAreaField, createPropertyRow, createExpanderRow, createButtonRow, createPrefGroup, releaseRowIds } from './sillybunny-editor/rows.js';
 import { getFolderId, getFolders, setFolder } from './sillybunny-folders.js';
+import { addPersonasTagByName, getPersonaTags, setPersonasTag } from './sillybunny-persona-labels.js';
 import { openPicker } from './sillybunny-editor/picker.js';
 import { mountEditorChrome, createDirtyMark, createTokenReadout, createSummaryRow, setSummaryText, nameByValue, attachToLabelRow, showDraftRecoveryToast, dismissDraftRecoveryToast } from './sillybunny-editor/chrome.js';
 import { createEditorSession } from './sillybunny-editor/session.js';
@@ -27,10 +29,9 @@ import { bindListKeyboard, reconcileRows, rowEntry } from './sillybunny-editor/l
 import { createEditorDraftStore } from './sillybunny-editor/drafts.js';
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 import { openDialog } from './sillybunny-editor/dialog.js';
-import { hostOverlayLayer } from './sillybunny-editor/overlay-host.js';
+import { attachPropertyDropdown } from './sillybunny-editor/property-dropdown.js';
 import { createSegmentedControl, setSegmentedControlValue } from './sillybunny-segmented-control.js';
 import { animateIn, stopMotion, MOTION_FAST } from './sillybunny-motion.js';
-import { blockUpstreamDrawerClose } from './sillybunny-sheet.js';
 
 let nextDetailId = 0;
 
@@ -89,10 +90,6 @@ function isStoredDraft(value) {
     });
 }
 
-export function personaDraftKey(avatarId) {
-    return `sb-persona-editor-draft-${getCurrentUserHandle() || 'default'}-${encodeURIComponent(avatarId || 'new-persona')}`;
-}
-
 /** Detached content drafts; state actions use the targetable persona API immediately. */
 export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose, onSaved = () => {}, onStateChange = () => {} }) {
     if (!(host instanceof HTMLElement)) throw new TypeError('Persona detail requires a host element');
@@ -115,7 +112,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
     let showingPreview = false;
     let tokenTimer = null;
     let tokenRequest = 0;
-    let dropdown = null;
+    const dropdowns = [];
     let propertyDialog = null;
     let propertyContent = null;
     let picker = null;
@@ -229,11 +226,17 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
             }
         },
     });
+    // Tags apply at once too, as the tags of a character do.
+    const tagRow = createTagRow({
+        field: 'tags', bounds: root,
+        applied: () => (currentId ? getPersonaTags(currentId).map(tag => tag.id) : []),
+        add: name => { void addPersonasTagByName([currentId], name); },
+        remove: id => { void setPersonasTag([currentId], id, false); },
+        manage: () => document.querySelector('#rm_characters_block .manageTags')?.click(),
+    });
     const inUse = createPropertyRow({ label: t`Current Persona`, field: 'inUse', value: draft.name });
-    const useLabel = t`Use This Persona`;
-    const use = createButtonRow({ label: useLabel, field: 'use', icon: 'circle-check', onActivate: () => { void runImmediate(() => usePersona(currentId)); } });
     const defaultPersona = createSwitchRow({ label: t`Default Persona`, field: 'default', onChange: enabled => { void runImmediate(() => setPersonaDefault(currentId, enabled)); } });
-    const identitySection = createPrefGroup({ title: t`Identity`, field: 'section-identity', rows: [identityAvatar, title, folder, inUse, use, defaultPersona] });
+    const identitySection = createPrefGroup({ title: t`Identity`, field: 'section-identity', rows: [identityAvatar, title, folder, tagRow, inUse, defaultPersona] });
     identitySection.section.dataset.sbSection = 'identity';
     body.append(identitySection.section);
 
@@ -556,6 +559,8 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         folderSelect.disabled = !record;
         folder.setDisabled(!record);
         folder.sync();
+        tagRow.setDisabled(!record);
+        tagRow.refresh();
     }
 
     function refreshStates() {
@@ -572,8 +577,6 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         changeImage.disabled = disabled;
         inUse.setVisible(states.inUse);
         inUse.setValue(record?.name ?? '');
-        use.setVisible(!states.inUse);
-        use.setDisabled(disabled);
         defaultPersona.setValue(states.default);
         defaultPersona.setDisabled(disabled);
         refreshFolderRow(record);
@@ -644,7 +647,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
     function actionSections() {
         const states = getPersonaEditorStates(currentId);
         return [{ items: [
-            { label: useLabel, icon: 'fa-solid fa-circle-check', disabled: states.inUse, onSelect: () => { void runImmediate(() => usePersona(currentId)); } },
+            { label: t`Use This Persona`, icon: 'fa-solid fa-circle-check', disabled: states.inUse, onSelect: () => { void runImmediate(() => usePersona(currentId)); } },
             { label: t`Change Persona Image`, icon: 'fa-solid fa-image', onSelect: () => changePersonaImage(currentId) },
             { label: t`Create Character Card From Persona`, icon: 'fa-solid fa-address-card', onSelect: () => { void runImmediate(() => convertPersonaToCharacter(currentId)); } },
             ...(states.inUse ? [{ label: t`Click to Set User Name for All Messages`, icon: 'fa-solid fa-sync', onSelect: () => document.getElementById('sync_name_button')?.click() }] : []),
@@ -661,13 +664,7 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
     }
 
     function closeDropdown(restoreFocus = false) {
-        if (!dropdown) return;
-        const { trigger, node } = dropdown;
-        dropdown = null;
-        trigger.setAttribute('aria-expanded', 'false');
-        trigger.removeAttribute('aria-controls');
-        node.remove();
-        if (restoreFocus && trigger.isConnected) trigger.focus({ preventScroll: true });
+        for (const dropdown of dropdowns) dropdown.close(restoreFocus);
     }
 
     function comboControl(field) {
@@ -676,77 +673,23 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
         trigger.append(caption, icon('chevron-down'));
         trigger.setAttribute('aria-haspopup', 'listbox');
         trigger.setAttribute('aria-expanded', 'false');
-        trigger.addEventListener('click', () => {
-            if (dropdown?.trigger === trigger) return closeDropdown(true);
-            closeDropdown();
-            const node = element('div', 'sb-persona-property-popover');
-            node.id = `${instanceId}-${field.id}-options`;
-            node.setAttribute('role', 'listbox');
-            node.setAttribute('aria-label', field.label);
-            node.tabIndex = 0;
-            let active = Math.max(0, field.options.findIndex(option => Number(option.value) === draft[field.id]));
-            const choose = index => {
-                writeField(field.id, field.options[index].value);
-                closeDropdown(true);
-            };
-            const options = field.options.map((option, index) => {
-                const item = element('div', 'sb-persona-property-option');
-                item.id = `${node.id}-${index}`;
-                item.setAttribute('role', 'option');
-                item.setAttribute('aria-selected', String(index === active));
-                item.append(icon('check'), element('span', '', translate(option.label, option.i18n)));
-                item.addEventListener('pointermove', () => { active = index; update(); });
-                item.addEventListener('click', () => choose(index));
-                return item;
-            });
-            const update = () => {
-                options.forEach((option, index) => option.classList.toggle('is-active', index === active));
-                node.setAttribute('aria-activedescendant', options[active].id);
-                options[active].scrollIntoView?.({ block: 'nearest' });
-            };
-            node.append(...options);
-            node.addEventListener('keydown', event => {
-                if (event.key === 'Escape') {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    closeDropdown(true);
-                    return;
-                }
-                if (event.key === 'Tab') return closeDropdown(true);
-                if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter', ' '].includes(event.key)) return;
-                event.preventDefault();
-                event.stopPropagation();
-                if (event.key === 'ArrowDown') active = (active + 1) % options.length;
-                if (event.key === 'ArrowUp') active = (active + options.length - 1) % options.length;
-                if (event.key === 'Home') active = 0;
-                if (event.key === 'End') active = options.length - 1;
-                if (event.key === 'Enter' || event.key === ' ') return choose(active);
-                update();
-            });
-            dropdown = { trigger, node };
-            trigger.setAttribute('aria-expanded', 'true');
-            trigger.setAttribute('aria-controls', node.id);
-            hostOverlayLayer(node);
-            blockUpstreamDrawerClose(node);
-            const rect = trigger.getBoundingClientRect();
-            const width = Math.min(Math.max(208, rect.width), innerWidth - 16);
-            node.style.width = `${width}px`;
-            node.style.left = `${Math.max(8, Math.min(rect.left, innerWidth - width - 8))}px`;
-            node.style.top = `${innerHeight - rect.bottom > node.offsetHeight + 14 ? rect.bottom + 6 : Math.max(8, rect.top - node.offsetHeight - 6)}px`;
-            update();
-            animateIn(node, [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: MOTION_FAST });
-            node.focus({ preventScroll: true });
+        const dropdown = attachPropertyDropdown({
+            trigger,
+            id: `${instanceId}-${field.id}-options`,
+            label: field.label,
+            editor: 'persona',
+            options: field.options,
+            labelOf: option => translate(option.label, option.i18n),
+            getValue: () => draft[field.id],
+            matches: (optionValue, value) => Number(optionValue) === value,
+            onSelect: value => writeField(field.id, value),
+            renderValue: (value, option) => {
+                caption.textContent = option ? translate(option.label, option.i18n) : value;
+                nameByValue(trigger, field.label, caption.textContent);
+            },
         });
-        trigger.addEventListener('keydown', event => {
-            if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
-            event.preventDefault();
-            trigger.click();
-        });
-        return { control: trigger, setValue(value) {
-            const option = field.options.find(option => Number(option.value) === value);
-            caption.textContent = option ? translate(option.label, option.i18n) : value;
-            nameByValue(trigger, field.label, caption.textContent);
-        } };
+        dropdowns.push(dropdown);
+        return { control: trigger, setValue: dropdown.setValue };
     }
 
     function createProperties() {
@@ -1024,13 +967,9 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
     }
 
     const flushDraft = () => session.flushDraft();
-    const onPointerdown = event => {
-        if (dropdown && !dropdown.node.contains(event.target) && !dropdown.trigger.contains(event.target)) closeDropdown();
-    };
     root.addEventListener('keydown', onKeydown, true);
     name.addEventListener('input', () => writeField('name', name.value));
     window.addEventListener('pagehide', flushDraft);
-    document.addEventListener('pointerdown', onPointerdown);
     chrome = mountEditorChrome({
         root, header, content: body,
         controls: { back, title: name, dirty: dirtyDot, more, modes: [modes, modeToggle], cancel, save: saveButton },
@@ -1077,8 +1016,10 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
             chrome.dispose();
             unbindConnections();
             folder.destroy();
+            tagRow.destroy();
             picker?.close();
             closeDropdown();
+            for (const dropdown of dropdowns) dropdown.destroy();
             propertyDialog?.forceClose();
             propertyDialog = null;
             $(description).off('.sbPersonaDetail');
@@ -1087,7 +1028,6 @@ export function mountPersonaDetail({ host, avatarId, mode = 'edit', requestClose
             stopMotion(preview);
             dismissDraftRecoveryToast();
             window.removeEventListener('pagehide', flushDraft);
-            document.removeEventListener('pointerdown', onPointerdown);
             root.removeEventListener('keydown', onKeydown, true);
             releaseRowIds(root);
             root.remove();

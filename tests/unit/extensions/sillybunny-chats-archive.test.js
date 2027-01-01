@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { EventEmitter } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -44,7 +45,7 @@ import {
     shapeChatRecords,
     sortRows,
 } from '../../../public/scripts/extensions/sillybunny-chats-archive/src/core.js';
-jest.unstable_mockModule('../../../src/endpoints/chats.js', () => ({ CHAT_BACKUPS_PREFIX: 'chat_' }));
+jest.unstable_mockModule('../../../src/chat-backup-store.js', () => ({ CHAT_BACKUPS_PREFIX: 'chat_' }));
 jest.unstable_mockModule('../../../src/endpoints/settings.js', () => ({ getSettingsBackupFilePrefix: () => 'settings_' }));
 jest.unstable_mockModule('../../../src/util.js', () => ({
     // Data Maid reads conversation chats through `src/conversation-paths.js`, which loads `src/chat-recovery.js`, and that
@@ -59,10 +60,7 @@ jest.unstable_mockModule('../../../src/util.js', () => ({
     tryParse: value => JSON.parse(value),
     tryWriteFileSync: () => {},
 }));
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
-    translate: text => text,
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({
     Popup: class {},
     POPUP_TYPE: {},

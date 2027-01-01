@@ -1,13 +1,12 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom unit tests. */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const loadStylesheetAsyncMock = jest.fn(() => Promise.resolve());
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 jest.unstable_mockModule('../../../public/scripts/dynamic-styles.js', () => ({
     loadStylesheetAsync: loadStylesheetAsyncMock,

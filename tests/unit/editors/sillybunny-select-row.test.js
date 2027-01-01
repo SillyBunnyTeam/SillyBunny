@@ -1,37 +1,16 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom uses synchronous DOM assertions. */
+import { mockSettingsRowPeers } from '../../support/util/settings-row-peers.js';
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((out, string, index) => out + string + (index < values.length ? values[index] : ''), ''),
-    translate: value => value,
-}));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-motion.js', () => ({
-    animateHeightFrom: jest.fn(),
-    animateIn: jest.fn(),
-    animateOut: jest.fn((_element, _frames, hide) => hide()),
-    play: jest.fn(),
-    stopMotion: jest.fn(),
-    MOTION_FAST: 200,
-    MOTION_SLOW: 250,
-    MOTION_POPOVER_CLOSE: 150,
-    MOTION_EASE_OUT_CUBIC: 'cubic-bezier(0.33, 1, 0.68, 1)',
-    SPRING_SHEET: {},
-}));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({
-    positionPopover: jest.fn(() => '0px 0'),
-}));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-sheet.js', () => ({
-    blockUpstreamDrawerClose: jest.fn(),
-    createSheetController: jest.fn(),
-}));
+await mockSettingsRowPeers();
 
 const openManageWindow = jest.fn(async () => {});
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-manage/manage-window.js', () => ({ openManageWindow }));
 
-const { createSelectRow, createProfileRow } = await import('../../../public/scripts/sillybunny-editor/select-row.js');
+const { createSelectRow, createProfileRow, replaceSelectOptions } = await import('../../../public/scripts/sillybunny-editor/select-row.js');
 const { closePicker } = await import('../../../public/scripts/sillybunny-editor/picker.js');
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -83,6 +62,19 @@ function mount(options) {
 }
 
 const pickerOptions = () => [...document.querySelectorAll('.sb-picker__list [role="option"]')];
+
+describe('replaceSelectOptions', () => {
+    test('replaces options in order and writes values and labels as text', () => {
+        const select = document.createElement('select');
+        select.innerHTML = '<option value="old">Old</option>';
+
+        replaceSelectOptions(select, [{ value: '', label: 'All' }, { value: 'a&b', label: '<A>' }]);
+
+        expect([...select.options].map(option => [option.value, option.textContent])).toEqual([['', 'All'], ['a&b', '<A>']]);
+        expect(select.options[0].selected).toBe(true);
+        expect(select.options).toHaveLength(2);
+    });
+});
 
 describe('createSelectRow', () => {
     describe('the manage footer item', () => {

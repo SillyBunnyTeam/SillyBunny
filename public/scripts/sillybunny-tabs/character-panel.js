@@ -6,11 +6,13 @@ export function createCharacterPanelController({
     getCharacterPanel,
     getSillyTavernContext,
     getPanelStylesheets,
+    loadPanelStylesheets,
     getCloseGen,
     isMobileViewport,
     setLastTab,
     setCharacterPanelMenuType,
     ensureCharacterPersonaPanel,
+    ensureCharacterPersonaEditorPanel,
     ensureCharacterWorldInfoPanel,
     preloadPanelStylesheets,
     startCharacterListStyles,
@@ -23,6 +25,7 @@ export function createCharacterPanelController({
     onListViewPromise,
 }) {
     let characterListViewRevision = 0;
+    let personaListMountPromise = null;
     let personaEditorMountPromise = null;
     let characterListMountPromise = null;
     let characterImportMountPromise = null;
@@ -133,6 +136,7 @@ export function createCharacterPanelController({
         const titles = {
             'world-info': t`Loading World Info`,
             persona: t`Loading Personas`,
+            'persona-editor': t`Loading Persona`,
         };
         return titles[panelId] ?? t`Loading Page`;
     }
@@ -183,17 +187,32 @@ export function createCharacterPanelController({
         const content = document.getElementById('PersonaManagement');
         if (!visible) return hideDeferredCharacterPanel(host, content);
         const revealPromise = revealDeferredCharacterPanel(host, content, () => {
-            personaEditorMountPromise ??= import('../sillybunny-persona-editor.js').then(async module => {
-                await module.loadPersonaEditorStyles(getPanelStylesheets('characters:persona'));
-                const controller = module.mountPersonaEditor(content);
+            personaListMountPromise ??= Promise.all([import('../sillybunny-persona-list.js'), loadPanelStylesheets('characters:persona')]).then(async ([module]) => {
+                const controller = module.mountPersonaList(content);
                 await controller.ready;
                 return controller;
             }).catch(error => {
-                personaEditorMountPromise = null;
+                personaListMountPromise = null;
                 throw error;
             });
-            return personaEditorMountPromise;
+            return personaListMountPromise;
         }, 'persona');
+        onRevealPromise(revealPromise);
+        return revealPromise;
+    }
+
+    function setCharacterPersonaEditorPanelVisible(visible) {
+        const host = visible ? ensureCharacterPersonaEditorPanel() : document.getElementById('sb_character_persona_editor_panel');
+        if (!visible) return hideDeferredCharacterPanel(host);
+        const revealPromise = revealDeferredCharacterPanel(host, host, () => {
+            personaEditorMountPromise ??= Promise.all([import('../sillybunny-persona-editor.js'), loadPanelStylesheets('characters:persona-editor')])
+                .then(([module]) => module.mountPersonaEditor(host))
+                .catch(error => {
+                    personaEditorMountPromise = null;
+                    throw error;
+                });
+            return personaEditorMountPromise;
+        }, 'persona-editor');
         onRevealPromise(revealPromise);
         return revealPromise;
     }
@@ -236,6 +255,20 @@ export function createCharacterPanelController({
         }, 'world-info');
         onRevealPromise(revealPromise);
         return revealPromise;
+    }
+
+    /** The pages that load on first use, by the menu type of the panel that shows them. */
+    const deferredPanels = {
+        persona: setCharacterPersonaPanelVisible,
+        persona_edit: setCharacterPersonaEditorPanelVisible,
+        import: setCharacterImportPanelVisible,
+        'world-info': setCharacterWorldInfoPanelVisible,
+    };
+
+    function hideDeferredPanels({ except = null } = {}) {
+        for (const [menuType, setVisible] of Object.entries(deferredPanels)) {
+            if (menuType !== except) setVisible(false);
+        }
     }
 
     function setCharacterEditorEmptyState(visible) {
@@ -300,9 +333,7 @@ export function createCharacterPanelController({
 
     async function revealCharacterListView(view, revision) {
         setCharacterEditorEmptyState(false);
-        setCharacterPersonaPanelVisible(false);
-        setCharacterImportPanelVisible(false);
-        setCharacterWorldInfoPanelVisible(false);
+        hideDeferredPanels();
         const panel = getCharacterPanel();
         const normalizedView = view === 'groups' ? 'groups' : 'characters';
         setLastTab(normalizedView);
@@ -355,9 +386,7 @@ export function createCharacterPanelController({
         const characterList = document.getElementById('rm_characters_block');
 
         setCharacterPanelMenuType(panel, 'editor_empty');
-        setCharacterPersonaPanelVisible(false);
-        setCharacterImportPanelVisible(false);
-        setCharacterWorldInfoPanelVisible(false);
+        hideDeferredPanels();
         syncCharacterListControls('characters');
         setCharacterEditorEmptyState(true);
 
@@ -409,8 +438,7 @@ export function createCharacterPanelController({
         setCharacterPanelMenuType(panel, 'world-info');
         preloadPanelStylesheets('characters', 'world-info');
         setCharacterEditorEmptyState(false);
-        setCharacterPersonaPanelVisible(false);
-        setCharacterImportPanelVisible(false);
+        hideDeferredPanels({ except: 'world-info' });
         syncCharacterListControls('characters');
         const revealPromise = setCharacterWorldInfoPanelVisible(true);
         hideCharacterMainPanels();
@@ -429,13 +457,26 @@ export function createCharacterPanelController({
         preloadPanelStylesheets('characters', 'persona');
         setCharacterPanelMenuType(panel, 'persona');
         setCharacterEditorEmptyState(false);
-        setCharacterImportPanelVisible(false);
-        setCharacterWorldInfoPanelVisible(false);
+        hideDeferredPanels({ except: 'persona' });
         syncCharacterListControls('characters');
         const revealPromise = setCharacterPersonaPanelVisible(true);
         hideCharacterMainPanels();
 
         syncCharacterShellTabs('persona');
+        syncCharacterTitlebarVisibility();
+        return revealPromise;
+    }
+
+    function openCharacterPersonaEditorTab() {
+        setLastTab('editor');
+        setCharacterPanelMenuType(getCharacterPanel(), 'persona_edit');
+        setCharacterEditorEmptyState(false);
+        hideDeferredPanels({ except: 'persona_edit' });
+        syncCharacterListControls('characters');
+        const revealPromise = setCharacterPersonaEditorPanelVisible(true);
+        hideCharacterMainPanels();
+
+        syncCharacterShellTabs('editor');
         syncCharacterTitlebarVisibility();
         return revealPromise;
     }
@@ -446,8 +487,7 @@ export function createCharacterPanelController({
 
         setCharacterPanelMenuType(panel, 'import');
         setCharacterEditorEmptyState(false);
-        setCharacterPersonaPanelVisible(false);
-        setCharacterWorldInfoPanelVisible(false);
+        hideDeferredPanels({ except: 'import' });
         syncCharacterListControls('characters');
         const revealPromise = setCharacterImportPanelVisible(true);
         hideCharacterMainPanels();
@@ -465,8 +505,7 @@ export function createCharacterPanelController({
         }
 
         setCharacterEditorEmptyState(false);
-        setCharacterPersonaPanelVisible(false);
-        setCharacterWorldInfoPanelVisible(false);
+        hideDeferredPanels({ except: 'import' });
         syncCharacterListControls('characters');
         setCharacterImportPanelVisible(true);
         hideCharacterMainPanels();
@@ -507,9 +546,7 @@ export function createCharacterPanelController({
         await refreshActiveCharacterBeforeEditorOpen();
         selectedCharacterButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         setCharacterEditorEmptyState(false);
-        setCharacterPersonaPanelVisible(false);
-        setCharacterImportPanelVisible(false);
-        setCharacterWorldInfoPanelVisible(false);
+        hideDeferredPanels();
         syncCharacterShellTabs('editor');
         return true;
     }
@@ -517,9 +554,7 @@ export function createCharacterPanelController({
     async function openCharacterEditorTab() {
         setLastTab('editor');
         setCharacterEditorEmptyState(false);
-        setCharacterPersonaPanelVisible(false);
-        setCharacterImportPanelVisible(false);
-        setCharacterWorldInfoPanelVisible(false);
+        hideDeferredPanels();
 
         if (await showActiveCharacterEditor()) {
             return true;
@@ -563,14 +598,12 @@ export function createCharacterPanelController({
 
     function syncForMenuType(menuType) {
         setCharacterEditorEmptyState(menuType === 'editor_empty');
-        setCharacterPersonaPanelVisible(menuType === 'persona');
-        setCharacterImportPanelVisible(menuType === 'import');
-        setCharacterWorldInfoPanelVisible(menuType === 'world-info');
+        hideDeferredPanels({ except: menuType });
+        deferredPanels[menuType]?.(true);
     }
 
     function hidePanelsOnClose() {
-        setCharacterPersonaPanelVisible(false);
-        setCharacterImportPanelVisible(false);
+        hideDeferredPanels({ except: 'world-info' });
         setCharacterWorldInfoPanelVisible(false, { preserveLayout: true });
     }
 
@@ -580,6 +613,7 @@ export function createCharacterPanelController({
         showCharacterListView,
         openCharacterWorldInfoTab,
         openCharacterPersonaTab,
+        openCharacterPersonaEditorTab,
         openCharacterImportTab,
         preserveCharacterImportTab,
         openCharacterEditorTab,

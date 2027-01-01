@@ -126,7 +126,6 @@ export const CONVERSATION_UNREAD_CHANGED_EVENT = 'sb:conversation-unread-changed
 export const WEEKDAY_LABELS = Object.freeze(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
 export const USER_STATUS_OPTIONS = Object.freeze(['online', 'idle', 'dnd', 'offline']);
 export const USER_STATUS_STORAGE_KEY = 'sb_conv_user_status';
-export const PERSONA_APPENDICES_SELECTIONS_KEY = 'activeAppendices';
 export const PERSONA_APPENDICES_DEFAULT_SCOPE_KEY = '__default__';
 
 export const SETTINGS_KEY_PREFIX = 'sb_conv_settings_';
@@ -205,7 +204,6 @@ export const CHROME_IDS = Object.freeze({
     replyPreview: 'sb_conversation_reply_preview',
     send: 'sb_conversation_send',
     railFooter: 'sb_conversation_rail_footer',
-    personaPicker: 'sb_conversation_persona_picker',
     userStatusPicker: 'sb_conversation_user_status_picker',
     pickerBackdrop: 'sb_conversation_picker_backdrop',
 });

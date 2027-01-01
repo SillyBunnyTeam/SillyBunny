@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 const mockExtensionSettings = {};
@@ -21,9 +22,7 @@ await jest.unstable_mockModule('../../../public/scripts/util/AccountStorage.js',
         setItem: (key, value) => mockAccountStorage.set(key, String(value)),
     },
 }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((acc, part, idx) => acc + part + (values[idx] ?? ''), ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-splash-setting.js', () => ({
     createSplashCharacterRow: jest.fn(() => {
         const row = document.createElement('div');
@@ -164,6 +163,7 @@ function createHarness() {
             <label class="checkbox_label"><input id="enableLabMode" type="checkbox"></label>
         </div>
         <div id="${SB_USER_SETTINGS_CONTAINER_IDS.interface}"></div>
+        <div id="${SB_USER_SETTINGS_CONTAINER_IDS.bars}"></div>
         <input id="rm_button_panel_pin" type="checkbox">
         <button data-sb-message-style="default"></button>
         <button data-sb-message-style="bubbles"></button>
@@ -209,7 +209,7 @@ describe('sillybunny-tabs/interface-settings-ui', () => {
         expect(document.getElementById('sb-compact-mode-input').checked).toBe(true);
         expect(document.getElementById('sb-pull-to-reload-input').checked).toBe(false);
         expect(document.getElementById('sb-desktop-bottom-bar-visible-input').checked).toBe(true);
-        expect(document.getElementById('sb-desktop-gg-bar-visible-input').checked).toBe(true);
+        expect(document.getElementById('sb-desktop-gg-bar-visible-input').checked).toBe(false);
         expect(document.getElementById('sb-topbar-custom-text-input').value).toBe('Hello');
         expect(callbacks.syncContentClampInput).toHaveBeenCalled();
 
@@ -254,9 +254,9 @@ describe('sillybunny-tabs/interface-settings-ui', () => {
             expect(callbacks.updateShortcutButton).toHaveBeenCalledWith('left');
 
             const ggSwitch = document.getElementById('sb-desktop-gg-bar-visible-input');
-            ggSwitch.checked = false;
+            ggSwitch.checked = true;
             ggSwitch.dispatchEvent(new Event('change'));
-            expect(mockExtensionSettings['guided-generations'].showActionButtonContainer).toBe(false);
+            expect(mockExtensionSettings['guided-generations'].showActionButtonContainer).toBe(true);
             expect(mockSaveSettingsDebounced).toHaveBeenCalledTimes(1);
             expect(ggEvents).toHaveLength(1);
 

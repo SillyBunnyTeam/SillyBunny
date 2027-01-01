@@ -2,19 +2,17 @@
  * @jest-environment jsdom
  */
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for the app wiring of the assistant cards. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { HOME_COPY } from '../../support/helpers/copy-home.js';
+import { conversationState } from '../../../public/scripts/sillybunny-conversation/state.js';
 
 const characters = [{ avatar: 'first.png' }, { avatar: 'second.png' }];
 const doNewChat = jest.fn(async () => {});
 const selectCharacterById = jest.fn();
 const getPastCharacterChats = jest.fn(async () => [{ file_name: 'earlier' }]);
 jest.unstable_mockModule('../../../public/script.js', () => ({ characters, doNewChat, getPastCharacterChats, selectCharacterById }));
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
-const conversationState = { conversationWorkspaceOpen: false };
-jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/state.js', () => ({ conversationState }));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const startTemporaryChat = jest.fn(async () => true);
 jest.unstable_mockModule('../../../public/scripts/sillybunny-temporary-chat.js', () => ({ startTemporaryChat }));
 jest.unstable_mockModule('../../../public/scripts/sillybunny-chat-mode-memory.js', () => ({ getLastChatMode: () => 'roleplay' }));

@@ -14,7 +14,7 @@ for (const [name, viewport] of Object.entries({ desktop: { width: 1280, height: 
         await page.setViewportSize(viewport);
         await bootApp(page, { writes: 'stubbed' });
         await showToasts(page);
-        await openPage(page, 'right:appearance');
+        await openPage(page, 'right:backgrounds');
         const input = page.locator('#add_bg_button');
 
         await input.setInputFiles({ name: 'clip.mov', mimeType: 'video/quicktime', buffer: Buffer.from('video') });

@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom DOM assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 import { stylesheetHref } from '../../support/util/stylesheet-keys.js';
 
@@ -8,9 +9,7 @@ let options;
 const picker = { close: jest.fn(), refresh: jest.fn() };
 const openPicker = jest.fn(config => { options = config; return picker; });
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/picker.js', () => ({ openPicker, closePicker: jest.fn(), isPickerOpen: () => false }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (index < values.length ? values[index] : ''), ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const { adoptTagField, attachTagFilterMenu } = await import('../../../public/scripts/sillybunny-editor/tag-filter-menu.js');
 let controls;
 let menu;

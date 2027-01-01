@@ -25,11 +25,11 @@ import { agentDestructiveActionCopy } from './agent-labels.js';
 
 const ONLY_ON_KEY = 'ica--agent-list-only-on';
 // SillyBunny: the rows are shared entity rows. Their sheet is a panel sheet, which the idle activation skips and which only a panel that needs it loads.
-const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=fe55225fef', id: 'deferred-entity-list-css' };
+const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' };
 
 const AGENT_EDITOR_STYLESHEETS = [
-    'css/sillybunny-persona-detail.css?v=b098693f06',
-    'css/sillybunny-prompt-editor.css?v=066992967b',
+    'css/sillybunny-persona-detail.css?v=0e8f153a15',
+    'css/sillybunny-prompt-editor.css?v=3eefefab7a',
     'scripts/extensions/in-chat-agents/ui/agent-editor.css',
 ];
 

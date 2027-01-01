@@ -19,9 +19,9 @@ To write your own card:
 2. Write a name, a description and a first message of your choice. You can fill in as many other fields as you'd like, but these are good to get you started.
 3. Select **Save**.
 
-> **Note:** SillyBunny supports importing PNG, JSON, YAML, CHARX and BYAF files. If you'd like to bring over every card from SillyTavern at once, use **Import From Folder Path** in **Customize ▸ Data & Security** instead.
+> **Note:** SillyBunny supports importing PNG, JSON, YAML, CHARX and BYAF files. If you'd like to bring over every card from SillyTavern at once, use **Import From Folder Path** in **Customize ▸ Data** instead.
 
 ## Troubleshooting
 
-- If a Character Card's images do not show properly, turn on **Save External Media on Import**. You can find it in **Customize ▸ Messages ▸ Character Handling**.
+- If a Character Card's images do not show properly, turn on **Save External Media on Import**. You can find it in **Customize ▸ Characters & Prompts ▸ Character Handling**.
 - Longer, more detailed cards leave less room for the chat history - remember that models are limited by *Context Size*. SillyBunny will send the character card fields with every new request.

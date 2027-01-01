@@ -4,6 +4,7 @@ import { dialog as archiveDialog, isCollapsed, rows, waitForDetail } from '../..
 import { a11yShot, expectSingleFocusRing, labelInNameProblems, settleTransitions, tabUntil, walkTabOrder } from '../../support/helpers/dialog-accessibility.js';
 import { MIN_RING_WIDTH } from '../../support/helpers/focus-ring-carriers.js';
 import { openPage } from '../../support/app/open.js';
+import { waitForFocusInside } from '../../support/helpers/overlay-focus.js';
 import { DESKTOP, PHONE, SURFACES, TEXT_SCALE, bootHomeWithDeletedReisen, bootMisc, bootMiscWithChat, openArchiveList, pressKey } from '../../support/helpers/dialog-accessibility-surfaces.js';
 import { inEngines } from '../../support/engines.js';
 
@@ -420,7 +421,7 @@ inEngines(() => {
         // forced-colours palette, so its emulation leaves the outline transparent.
         // eslint-disable-next-line playwright/no-skipped-test -- an engine gap, not a pending test
             test.skip(browserName === 'webkit', 'WebKit does not repaint a transparent outline in forced colours');
-            await bootMiscWithChat(page, baseURL, DESKTOP, { motion: false });
+            await bootMiscWithChat(page, baseURL, DESKTOP, { motion: false, guidedBar: true });
             await page.emulateMedia({ forcedColors: 'active' });
             const indicatorOf = control => control.evaluate(element => {
                 const style = getComputedStyle(element);
@@ -549,9 +550,11 @@ inEngines(() => {
                 const menuButton = page.locator('.sbca-dialog .sb-dialog__header:visible .sb-dialog__menu').last();
                 await menuButton.focus();
                 await page.keyboard.press('Space');
+                await waitForFocusInside(page, '.sb-action-popover, .sb-action-sheet');
                 const select = page.getByRole('menuitem', { name: 'Select Chats' });
                 await expect(select).toBeVisible();
                 await select.focus();
+                await expect(select).toBeFocused();
                 await pressKey(page, 'Enter');
                 await expect(page.locator('.sbca-dialog .sb-dialog__header.is-selection-mode')).toBeVisible();
                 await settleTransitions(page);

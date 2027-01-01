@@ -105,6 +105,10 @@ body.no-blur #send_form {
     opacity: 1;
 }
 
+#send_form > #qr--bar:not(:has(.qr--button)) {
+    display: none;
+}
+
 @media (pointer: coarse) {
     #send_form #qr--bar > .qr--buttons {
         flex-wrap: nowrap;

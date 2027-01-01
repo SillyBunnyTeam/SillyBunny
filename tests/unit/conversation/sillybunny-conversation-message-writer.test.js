@@ -47,14 +47,15 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/typing.js', () => ({ stripPreviewText: value => String(value || '') }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/tts.js', () => ({ narrateConversationMessage: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/reply-finalizer-browser.js', () => ({ finalizePendingReplies }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/prompt.js', () => ({ scheduleConversationMemorySummary }));
-
-const { afterIncomingMessage, appendConversationMessage } = await import('../../../public/scripts/sillybunny-conversation/message-writer.js');
+const { afterIncomingMessage, appendConversationMessage, onIncomingMessage } = await import('../../../public/scripts/sillybunny-conversation/message-writer.js');
 const { addConversationReminder, ensureConversationChatLoaded, parseReminderDelayToMs, reloadConversationChat } = await import('../../../public/scripts/sillybunny-conversation/conversation-store.js');
 
 let server;
+let unsubscribeSummaryListener;
 
 beforeEach(async () => {
+    unsubscribeSummaryListener?.();
+    unsubscribeSummaryListener = onIncomingMessage(scheduleConversationMemorySummary);
     server = await startConversationServer();
     charactersByAvatar.set('Nova.png', { avatar: 'Nova.png', name: 'Nova' });
     for (const mock of [notifyNewConversationMessage, markConversationRead, scheduleInterfaceRefresh, scheduleConversationMemorySummary]) {
@@ -65,6 +66,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+    unsubscribeSummaryListener?.();
+    unsubscribeSummaryListener = null;
     data?.destroy();
     data = undefined;
     charactersByAvatar.clear();
@@ -165,6 +168,17 @@ describe('the effects of an incoming message', () => {
 
         expect(notifyNewConversationMessage).toHaveBeenCalledWith('Nova.png', incoming, false, expect.anything());
         expect(scheduleConversationMemorySummary).not.toHaveBeenCalled();
+    });
+
+    test('throws when a requested memory summary has no installed listener', () => {
+        unsubscribeSummaryListener();
+        unsubscribeSummaryListener = null;
+
+        expect(() => afterIncomingMessage('Nova.png', incoming, context)).toThrow(/installMemorySummary\(\)/);
+    });
+
+    test('rejects non-function incoming-message listeners', () => {
+        expect(() => onIncomingMessage(null)).toThrow(TypeError);
     });
 });
 

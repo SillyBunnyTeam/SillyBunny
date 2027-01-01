@@ -1,13 +1,11 @@
 /** @jest-environment jsdom */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
-import { importTabsModule, DEFAULT_TABS_DOM } from '../../support/util/tabs-harness.js';
+import { importTabsModule } from '../../support/util/tabs-harness.js';
 
-const PERSONA_STYLESHEET_IDS = [
-    'deferred-editor-shell-css',
-    'deferred-editor-chrome-css',
-    'deferred-entity-list-css',
-    'deferred-persona-editor-css',
-    'deferred-persona-detail-css',
+const AVATAR_ID = 'avatar-0.png';
+const LIST_SHEETS = ['deferred-entity-list-css', 'deferred-editor-shell-css', 'deferred-editor-chrome-css', 'deferred-character-list-css'];
+const EDITOR_SHEETS = [
+    'deferred-editor-shell-css', 'deferred-editor-chrome-css', 'deferred-entity-list-css', 'deferred-persona-editor-css', 'deferred-persona-detail-css',
 ];
 
 let loaded = null;
@@ -15,213 +13,116 @@ let loaded = null;
 afterEach(() => {
     loaded?.cleanup();
     loaded = null;
-    for (const id of PERSONA_STYLESHEET_IDS) {
-        document.getElementById(id)?.remove();
-    }
+    for (const id of [...LIST_SHEETS, ...EDITOR_SHEETS]) document.getElementById(id)?.remove();
     jest.restoreAllMocks();
 });
 
-async function bootPersonaTabShell({ useRealDynamicStyles = false, listAvatarsImpl = null } = {}) {
-    const avatarIds = ['avatar-0.png', 'avatar-1.png'];
-    const records = Object.fromEntries(avatarIds.map((id, i) => [id, {
-        avatarId: id,
-        name: `Persona 0${i}`,
-        descriptor: { title: '', description: '' },
-    }]));
-    let adapter = null;
-    const setAdapter = jest.fn(next => { adapter = next; });
-    const listAvatars = jest.fn(listAvatarsImpl ?? (async () => [...avatarIds]));
+async function boot({ useRealDynamicStyles = false } = {}) {
+    const list = { ready: Promise.resolve(), prepareReveal: jest.fn(), onReveal: jest.fn(), reveal: jest.fn() };
+    const mountPersonaList = jest.fn(() => list);
     const mountDetail = jest.fn(({ host }) => {
         const input = document.createElement('input');
         host.append(input);
         return {
-            isDirty: () => false,
-            save: jest.fn(async () => true),
-            discard: jest.fn(),
-            destroy: jest.fn(),
-            refresh: jest.fn(),
-            focusTarget: () => input,
-            scrollToSection: jest.fn(),
+            isDirty: () => false, save: jest.fn(async () => true), discard: jest.fn(), destroy: jest.fn(() => input.remove()),
+            refresh: jest.fn(), focusTarget: () => input, scrollToSection: jest.fn(),
         };
     });
-
-    const domWithPersonaLegacy = DEFAULT_TABS_DOM.replace(
-        '<div id="PersonaManagement" class="drawer-content closedDrawer"></div>',
-        `<div id="PersonaManagement" class="drawer-content closedDrawer">
-            <div id="legacy">
-                <button id="personas_backup"></button>
-                <button id="personas_restore"></button>
-                <button class="user_stats_button"></button>
-                <label><input id="persona_show_notifications" type="checkbox"><span>Notifications</span></label>
-                <label><input id="persona_allow_multi_connections" type="checkbox"></label>
-                <label><input id="persona_auto_lock" type="checkbox"></label>
-            </div>
-        </div>`,
-    );
-
-    const keepReal = [
-        'scripts/sillybunny-editor/list-shell.js',
-        'scripts/dynamic-styles.js',
-    ];
-
+    const editorRegistrations = [];
     loaded = await importTabsModule({
-        dom: domWithPersonaLegacy,
-        keepReal,
-        power_user: { persona_sort_order: 'asc' },
+        keepReal: ['scripts/sillybunny-persona-editor.js', 'scripts/sillybunny-editor/list-shell.js', 'scripts/dynamic-styles.js'],
         mocks: {
-            'script.js': base => ({
-                ...base,
-                getThumbnailUrlForViewport: jest.fn((_type, id) => `/thumbnail?file=${encodeURIComponent(id)}`),
-            }),
-            'scripts/browser-fixes.js': { isFirefox: () => false },
-            'scripts/personas.js': {
-                deletePersonaRecord: jest.fn(),
-                duplicatePersonaRecord: jest.fn(),
-                getPersonaDisplayAvatars: jest.fn(ids => ids),
-                getPersonaEditorStates: () => ({ inUse: false, default: false, locked: { chat: false, character: false } }),
-                getPersonaRecord: id => records[id] ?? null,
-                listPersonaAvatars: listAvatars,
-                setPersonaEditorAdapter: setAdapter,
-                usePersona: jest.fn(async () => {}),
-            },
-            'scripts/sillybunny-delete-confirm.js': { confirmDestructiveAction: jest.fn(async () => false) },
-            'scripts/popup.js': {
-                Popup: jest.fn(),
-                POPUP_TYPE: { CONFIRM: 1 },
-                POPUP_RESULT: { AFFIRMATIVE: 1, NEGATIVE: 0 },
-            },
-            'scripts/sillybunny-editor/picker.js': {
-                isPickerOpen: jest.fn(() => false),
-                openPicker: jest.fn(),
-                closePicker: jest.fn(),
-            },
+            'scripts/personas.js': { getPersonaRecord: id => (id === AVATAR_ID ? { avatarId: id, name: 'Persona', descriptor: {} } : null) },
+            'scripts/sillybunny-persona-views.js': { registerPersonaView: jest.fn(() => jest.fn()) },
+            'scripts/sillybunny-folders.js': { subscribe: jest.fn(() => jest.fn()) },
             'scripts/sillybunny-editor/object-navigation.js': { objectNavigation: { back: jest.fn(({ fallback }) => fallback()) } },
             'scripts/sillybunny-editor/navigation.js': {
-                registerEditorNavigation: jest.fn(() => jest.fn()),
+                confirmActiveEditorLeave: jest.fn(async () => true),
+                confirmEditorLeave: jest.fn(async () => true),
+                registerEditorNavigation: jest.fn(registration => { editorRegistrations.push(registration); return jest.fn(); }),
                 characterTabGuardSelector: tab => `guard-${tab}`,
             },
-            'scripts/sillybunny-persona-detail.js': {
-                mountPersonaDetail: mountDetail,
-                personaDraftKey: id => `sb-persona-editor-draft-${id}`,
-            },
+            'scripts/sillybunny-persona-list.js': { mountPersonaList },
+            'scripts/sillybunny-persona-detail.js': { mountPersonaDetail: mountDetail },
         },
     });
-
     if (useRealDynamicStyles) {
         const { loadStylesheetAsync } = await import('../../../public/scripts/dynamic-styles.js');
         loaded.assets.loadStylesheetAsync = loadStylesheetAsync;
     } else {
         loaded.assets.loadStylesheetAsync = jest.fn(async () => {});
     }
-
-    const personaEditor = await import('../../../public/scripts/sillybunny-persona-editor.js');
-    return {
-        loaded,
-        personaEditor,
-        avatarIds,
-        listAvatars,
-        mountDetail,
-        getAdapter: () => adapter,
-    };
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const { openPersonaEditor } = await import('../../../public/scripts/sillybunny-persona-editor.js');
+    return { env: loaded, list, mountPersonaList, mountDetail, openPersonaEditor };
 }
 
 /**
  * In a browser every sheet that started loading ends with a load or an error event, and `loadStylesheetAsync()` waits for
- * all of them. The tab also starts a sheet of its own that the Persona test never answers, so the test ends them all.
+ * all of them. The tab also starts a sheet of its own that these tests never answer, so they end them all.
  */
 function finishLoadingSheets() {
     document.querySelectorAll('link[data-sb-style-state="loading"]').forEach(link => link.dispatchEvent(new Event('load')));
 }
 
-describe('Persona tab lazy mount and stylesheet retry in sillybunny-tabs.js', () => {
-    test('rejects readiness failures, warns, clears its cached promise, and mounts cleanly on retry', async () => {
-        const failure = new Error('Persona readiness failed');
-        const { loaded: env, listAvatars, getAdapter } = await bootPersonaTabShell();
-        listAvatars.mockRejectedValueOnce(failure);
-        const warning = jest.spyOn(console, 'warn').mockImplementation(() => {});
+const panel = id => document.getElementById(`sb_character_${id}_panel`);
+const pages = {
+    'the Personas tab': { sheets: LIST_SHEETS, open: ({ env }) => env.shell.openTab('characters', 'persona'), host: () => panel('persona') },
+    'a persona in the Editor tab': { sheets: EDITOR_SHEETS, open: ({ openPersonaEditor }) => openPersonaEditor({ avatarId: AVATAR_ID }), host: () => panel('persona_editor') },
+};
 
-        const failedReveal = env.shell.openTab('characters', 'persona');
-        await expect(failedReveal).rejects.toBe(failure);
-        expect(warning).toHaveBeenCalledWith('[SillyBunny] Could not reveal the character panel.', failure);
-        expect(getAdapter()).toBeNull();
+describe('persona pages of the Characters window', () => {
+    test.each(Object.entries(pages).flatMap(([name, page]) => page.sheets.map(id => [name, id, page])))('%s replaces %s when it failed to load, and opens on the next try', async (_name, failedId, page) => {
+        const app = await boot({ useRealDynamicStyles: true });
+        const firstAttempt = page.open(app);
+        await app.env.flush();
 
-        env.shell.openTab('characters', 'characters');
-        const controller = await env.shell.openTab('characters', 'persona');
-        expect(controller).toBeTruthy();
-        const container = document.getElementById('PersonaManagement');
-        expect(container.querySelectorAll('.sb-persona-editor')).toHaveLength(1);
-        expect(container.querySelector('.sb-persona-editor').hidden).toBe(false);
-    });
-
-    test.each(PERSONA_STYLESHEET_IDS)('a failed stylesheet load of %s is replaced before the tab retries', async failedId => {
-        const { loaded: env } = await bootPersonaTabShell({ useRealDynamicStyles: true });
-        jest.spyOn(console, 'warn').mockImplementation(() => {});
-
-        const firstAttempt = env.shell.openTab('characters', 'persona');
-        await env.flush();
-
-        const originalLinks = new Map(PERSONA_STYLESHEET_IDS.map(id => [id, document.getElementById(id)]));
-        for (const id of PERSONA_STYLESHEET_IDS) {
-            expect(originalLinks.get(id)).not.toBeNull();
-        }
+        const links = new Map(page.sheets.map(id => [id, document.getElementById(id)]));
+        expect([...links.values()]).not.toContain(null);
         const failure = new Event('error');
-        for (const [id, link] of originalLinks) {
-            link.dispatchEvent(id === failedId ? failure : new Event('load'));
-        }
+        for (const [id, link] of links) link.dispatchEvent(id === failedId ? failure : new Event('load'));
         await expect(firstAttempt).rejects.toBe(failure);
-        expect(originalLinks.get(failedId).isConnected).toBe(false);
+        expect(links.get(failedId).isConnected).toBe(false);
 
-        env.shell.openTab('characters', 'characters');
-        const retryAttempt = env.shell.openTab('characters', 'persona');
-        await env.flush();
-
-        const retryLink = document.getElementById(failedId);
-        expect(retryLink).not.toBeNull();
-        expect(retryLink).not.toBe(originalLinks.get(failedId));
-        for (const [id, link] of [...originalLinks].filter(([id]) => id !== failedId)) {
-            expect(document.getElementById(id)).toBe(link);
-        }
+        app.env.shell.openTab('characters', 'characters');
+        const retry = page.open(app);
+        await app.env.flush();
+        // Only the sheet that failed has a new link.
+        expect(page.sheets.filter(id => document.getElementById(id) !== links.get(id))).toEqual([failedId]);
         finishLoadingSheets();
-        await retryAttempt;
-        expect(document.querySelector('#PersonaManagement .sb-persona-editor').hidden).toBe(false);
+        await expect(retry).resolves.toBeTruthy();
+        expect(page.host().hidden).toBe(false);
     });
 
-    test('openPersonaEditor rejects a tab stylesheet failure and opens detail on retry with a fresh request', async () => {
-        const { loaded: env, personaEditor, avatarIds, mountDetail } = await bootPersonaTabShell({ useRealDynamicStyles: true });
-        jest.spyOn(console, 'warn').mockImplementation(() => {});
-
-        const opening = personaEditor.openPersonaEditor({ avatarId: avatarIds[0] });
-        await env.flush();
-
-        const failedId = 'deferred-persona-detail-css';
-        const failedLink = document.getElementById(failedId);
-        const failure = new Event('error');
-        for (const id of PERSONA_STYLESHEET_IDS) {
-            document.getElementById(id).dispatchEvent(id === failedId ? failure : new Event('load'));
-        }
-        await expect(opening).rejects.toBe(failure);
-        expect(document.querySelector('#PersonaManagement .sb-persona-editor')).toBeNull();
-
-        env.shell.openTab('characters', 'characters');
-        const retrying = personaEditor.openPersonaEditor({ avatarId: avatarIds[0] });
-        await env.flush();
-
-        const retryLink = document.getElementById(failedId);
-        expect(retryLink).not.toBeNull();
-        expect(retryLink).not.toBe(failedLink);
-        finishLoadingSheets();
-        await expect(retrying).resolves.toBe(true);
-        expect(mountDetail).toHaveBeenCalledTimes(1);
-    });
-
-    test('openPersonaEditor rejects a failed tab readiness mount rather than returning a hidden controller', async () => {
+    test('a list that could not be read is mounted anew on the next open', async () => {
         const failure = new Error('Persona readiness failed');
-        const { personaEditor, avatarIds, listAvatars, mountDetail } = await bootPersonaTabShell();
-        listAvatars.mockRejectedValueOnce(failure);
-        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const { env, list, mountPersonaList } = await boot();
+        mountPersonaList.mockReturnValueOnce({ ready: Promise.reject(failure) });
 
-        await expect(personaEditor.openPersonaEditor({ avatarId: avatarIds[0] })).rejects.toBe(failure);
-        expect(mountDetail).not.toHaveBeenCalled();
-        expect(document.querySelector('#PersonaManagement .sb-persona-editor')).toBeNull();
+        await expect(env.shell.openTab('characters', 'persona')).rejects.toBe(failure);
+        expect(console.warn).toHaveBeenCalledWith('[SillyBunny] Could not reveal the character panel.', failure);
+
+        env.shell.openTab('characters', 'characters');
+        await expect(env.shell.openTab('characters', 'persona')).resolves.toBe(list);
+        expect(mountPersonaList).toHaveBeenCalledTimes(2);
+    });
+
+    test('the Editor tab keeps the persona until it is closed', async () => {
+        const { env, mountDetail, openPersonaEditor } = await boot();
+        await expect(openPersonaEditor({ avatarId: AVATAR_ID })).resolves.toBe(true);
+        expect(panel('persona_editor').hidden).toBe(false);
+        expect(document.getElementById('right-nav-panel').dataset.menuType).toBe('persona_edit');
+
+        await env.shell.openTab('characters', 'persona');
+        expect([panel('persona').hidden, panel('persona_editor').hidden]).toEqual([false, true]);
+        env.shell.openTab('characters', 'editor');
+        await env.flush();
+        expect([panel('persona').hidden, panel('persona_editor').hidden]).toEqual([true, false]);
+        expect(mountDetail).toHaveBeenCalledTimes(1);
+
+        env.shell.releasePersonaEditor();
+        env.shell.openTab('characters', 'editor');
+        await env.flush();
+        expect(panel('persona_editor').hidden).toBe(true);
     });
 });

@@ -41,8 +41,8 @@
 ## A document listener behind a control that stops its click
 
 - **Rule:** A listener on `document` that must see every click (an outside-click close, a history clear) takes it in the capture phase: `addEventListener('click', handler, true)`. Settings tabs, select rows, dialog buttons, sheets and the chat chip call `stopPropagation()`, so a bubble-phase listener never gets their clicks.
-- **Why:** The open search, the persona menu and the navigation history stayed after a click on such a control.
-- **Guard:** partial: `tests/e2e/settings/topbar-layout.e2e.js` (the search), `tests/e2e/dialogs/persona-picker-dismiss.e2e.js`, `tests/unit/editors/sillybunny-object-navigation.test.js`. No test covers the menus in `openai.js`, `script.js` and the extensions.
+- **Why:** The open search, the quick switcher and the navigation history stayed after a click on such a control.
+- **Guard:** partial: `tests/e2e/settings/topbar-layout.e2e.js` (the search), `tests/e2e/dialogs/quick-switcher.e2e.js`, `tests/unit/editors/sillybunny-object-navigation.test.js`. No test covers the menus in `openai.js`, `script.js` and the extensions.
 
 ## A press on the trigger of an open popover
 
@@ -58,9 +58,9 @@
 
 ## A first focus that a frame delays
 
-- **Rule:** A surface that takes the focus in an animation frame after it opens does nothing when the focus is already inside it (`moveFocusIn()` in `sheet-gestures.js`, `openPopover()` in `sillybunny-action-menu.js`, `sillybunny-sheet.js`).
+- **Rule:** A surface that takes the focus in an animation frame after it opens does nothing when the focus is already inside it (`moveFocusIn()` in `sheet-gestures.js`, `openActionMenu()` and `openPopover()` in `sillybunny-action-menu.js`, `sillybunny-sheet.js`).
 - **Why:** WebKit can run that frame after the first arrow keys, or after the opener focused a field. A late move then takes the focus away from where the user or the opener put it.
-- **Guard:** partial: `tests/unit/dialogs/sillybunny-menu-sheet.test.js` (the presented menus), `tests/unit/dialogs/sillybunny-sheet.test.js` (the sheet); no test covers `openPopover()`.
+- **Guard:** `tests/unit/dialogs/sillybunny-menu-sheet.test.js` (the presented menus), `tests/unit/dialogs/sillybunny-sheet.test.js` (the sheet), `tests/unit/dialogs/sillybunny-action-menu.test.js` (`openActionMenu()` and `openPopover()`).
 
 ## A field for a stored ID
 

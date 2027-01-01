@@ -16,11 +16,13 @@ import {
     foldSearchText,
     getRowSearchText,
     hasWord,
+    isHiddenWithin,
     isRowMatch,
     normalizeSearchText,
     parseAliases,
     restoreFilteredRows,
     revealClosedMatches,
+    splitRowSettings,
     textMatchesAll,
     tokenizeQuery,
 } from '../../../public/scripts/sillybunny-settings-search.js';
@@ -592,5 +594,157 @@ describe('sidebar search', () => {
         await first;
         expect(list.getAttribute('aria-busy')).toBeNull();
         jest.useRealTimers();
+    });
+
+    test('isHiddenWithin rejects detached nodes and treats inline display:none as hidden even with ROW_FILTERED_CLASS', () => {
+        const root = html(`
+            <div id="root">
+                <div id="backend-hidden" style="display: none;">
+                    <div id="child-row" class="ds-row"><span class="ds-row-title">Context</span></div>
+                </div>
+                <div id="visible-row" class="ds-row"><span class="ds-row-title">Streaming</span></div>
+            </div>
+        `);
+        const hiddenParent = root.querySelector('#backend-hidden');
+        const childRow = root.querySelector('#child-row');
+        const visibleRow = root.querySelector('#visible-row');
+        const detached = document.createElement('div');
+
+        expect(isHiddenWithin(detached, root)).toBe(true);
+        expect(isHiddenWithin(childRow, root)).toBe(true);
+        hiddenParent.classList.add(ROW_FILTERED_CLASS);
+        expect(isHiddenWithin(childRow, root)).toBe(true);
+
+        visibleRow.classList.add(ROW_FILTERED_CLASS);
+        expect(isHiddenWithin(visibleRow, root)).toBe(false);
+    });
+
+    test('applyRowFilter does not add ROW_FILTERED_CLASS to elements already hidden by display:none', () => {
+        const root = html(`
+            <div class="sb-settings-category" id="cat-hidden" style="display: none;">
+                <div class="sb-settings-category-header"><h3 class="sb-settings-category-title">Other Backend</h3></div>
+                <div class="sb-settings-category-body">
+                    <div class="ds-row" id="row-hidden"><span class="ds-row-title">Context</span></div>
+                </div>
+            </div>
+            <div class="sb-settings-category" id="cat-shown">
+                <div class="sb-settings-category-header"><h3 class="sb-settings-category-title">Current Backend</h3></div>
+                <div class="sb-settings-category-body">
+                    <div class="ds-row" id="row-match"><span class="ds-row-title">Streaming</span></div>
+                    <div class="ds-row" id="row-inline-hidden" style="display: none;"><span class="ds-row-title">Provider Only</span></div>
+                    <div class="ds-row" id="row-miss"><span class="ds-row-title">Unrelated</span></div>
+                </div>
+            </div>
+        `);
+        const { groups } = analyzeSearchRoots([root], tokenizeQuery('streaming'));
+        applyRowFilter(groups);
+
+        expect(root.querySelector('#cat-hidden').classList.contains(ROW_FILTERED_CLASS)).toBe(false);
+        expect(root.querySelector('#row-inline-hidden').classList.contains(ROW_FILTERED_CLASS)).toBe(false);
+        expect(root.querySelector('#row-miss').classList.contains(ROW_FILTERED_CLASS)).toBe(true);
+    });
+
+    test('splitRowSettings splits multi-label wrappers and applies row aliases onto matching sub-elements', () => {
+        const root = html(`
+            <div class="ds-row" id="multi">
+                <div class="part-a"><label class="ds-row-label" for="themes">UI Theme</label><select id="themes"></select></div>
+                <div class="part-b"><label class="ds-row-label" for="font_scale">Font Scale</label><input id="font_scale"></div>
+            </div>
+        `);
+        const parts = splitRowSettings(root.querySelector('#multi'));
+        expect(parts).toHaveLength(2);
+        expect(parts[0].element.getAttribute('data-sb-search-aliases')).toContain('dark mode');
+        expect(parts[1].element.getAttribute('data-sb-search-aliases')).toContain('bigger text');
+    });
+
+    test('companion-section search cancels stale timers on clear, catches ensureReady rejections, and keeps onBackendChange bound on 0-match active tabs', async () => {
+        jest.useFakeTimers();
+        const originalRaf = window.requestAnimationFrame;
+        const originalCancelRaf = window.cancelAnimationFrame;
+        window.requestAnimationFrame = cb => setTimeout(cb, 0);
+        window.cancelAnimationFrame = id => clearTimeout(id);
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+        try {
+            const page = html(`
+                <select id="main_api"><option value="openai">OpenAI</option><option value="kobold">Kobold</option></select>
+                <div id="tabs">
+                    <button class="sb-settings-tab" data-sb-settings-tab="connections">Connections</button>
+                    <button class="sb-settings-tab" data-sb-settings-tab="messages">Messages</button>
+                </div>
+                <div id="conn-root"><div class="ds-pref-group"><div class="ds-row" id="conn-row"><span class="ds-row-title">Profile</span></div></div></div>
+                <div id="msg-root"><div class="ds-pref-group"><div class="ds-row" id="msg-row"><span class="ds-row-title">Streaming</span></div></div></div>
+                <div id="other-root"><div class="ds-pref-group"><div class="ds-row" id="other-row"><span class="ds-row-title">Dark Theme</span></div></div></div>
+            `);
+            let rejectOther = true;
+            let otherCalls = 0;
+            const shownOther = [];
+            const adapter = {
+                getShellKey: () => 'left',
+                getTabList: () => page.querySelector('#tabs'),
+                getTabs: shellKey => shellKey === 'left'
+                    ? [{ id: 'connections', label: 'Connections', aliases: [] }, { id: 'messages', label: 'Messages', aliases: [] }]
+                    : [{ id: 'appearance', label: 'Appearance', aliases: [] }],
+                getOtherShell: key => key === 'left' ? 'right' : null,
+                showOtherResults: (shellKey, tabId, count) => shownOther.push({ shellKey, tabId, count }),
+                clearOtherResults: jest.fn(),
+                getActiveTabId: () => 'connections',
+                getRoots: (id, shellKey) => shellKey === 'right'
+                    ? [page.querySelector('#other-root')]
+                    : [page.querySelector(id === 'connections' ? '#conn-root' : '#msg-root')],
+                canHideRows: () => true,
+                getContentMatches: () => [],
+                ensureReady: shellKey => {
+                    if (shellKey === 'right') {
+                        otherCalls += 1;
+                        if (rejectOther) return Promise.reject(new Error('load failed'));
+                    }
+                    return Promise.resolve();
+                },
+                whenTabReady: () => Promise.resolve(),
+                changeSelector: '#main_api',
+                pulse: jest.fn(),
+                scroll: jest.fn(),
+                expand: jest.fn(),
+                countDescription: count => `${count} matching`,
+                emptyLabel: 'No matching pages',
+            };
+            const search = createSidebarSearch(adapter);
+
+            await search.update('dark');
+            search.clear();
+            await jest.advanceTimersByTimeAsync(600);
+            expect(otherCalls).toBe(0);
+
+            await search.update('dark');
+            await jest.advanceTimersByTimeAsync(600);
+            expect(otherCalls).toBe(1);
+            expect(shownOther).toEqual([]);
+            expect(errorSpy).toHaveBeenCalled();
+
+            rejectOther = false;
+            await search.update('streaming');
+            expect(tab(page, 'connections').classList.contains('sb-settings-tab--filtered')).toBe(true);
+            page.querySelector('#conn-row .ds-row-title').textContent = 'Streaming Connection';
+            page.querySelector('#main_api').dispatchEvent(new Event('change', { bubbles: true }));
+            await jest.advanceTimersByTimeAsync(600);
+            expect(tab(page, 'connections').classList.contains('sb-settings-tab--filtered')).toBe(false);
+
+            await search.update('dark');
+            await jest.advanceTimersByTimeAsync(600);
+            expect(otherCalls).toBe(2);
+            expect(shownOther).toEqual([{ shellKey: 'right', tabId: 'appearance', count: 1 }]);
+
+            search.clear();
+            const callsBeforeClearedChange = otherCalls;
+            page.querySelector('#main_api').dispatchEvent(new Event('change', { bubbles: true }));
+            await jest.advanceTimersByTimeAsync(600);
+            expect(otherCalls).toBe(callsBeforeClearedChange);
+        } finally {
+            errorSpy.mockRestore();
+            window.requestAnimationFrame = originalRaf;
+            window.cancelAnimationFrame = originalCancelRaf;
+            jest.useRealTimers();
+        }
     });
 });

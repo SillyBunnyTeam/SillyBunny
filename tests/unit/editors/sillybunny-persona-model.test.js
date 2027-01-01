@@ -881,7 +881,7 @@ describe('targetable persona API', () => {
 
     test('activation, duplication, deletion and image change delegate to legacy data paths', async () => {
         const avatars = ['ari.png'];
-        const { personas, state, mocks } = await setupPersonas({
+        const { personas, state, mocks, eventSource } = await setupPersonas({
             fetch: jest.fn(async (url, init) => {
                 if (url === '/api/avatars/upload') {
                     avatars.push('copy.png');
@@ -901,8 +901,16 @@ describe('targetable persona API', () => {
         await personas.setPersonaAppendicesActive('ari.png', ['first']);
         expect(state.power_user.persona_descriptions['ari.png'].activeAppendices['friend.png']).toEqual(['first']);
 
+        const updated = [];
+        eventSource.on('persona_updated', avatarId => updated.push(avatarId));
+        await personas.updatePersonaDescriptors(['ari.png', 'gone.png'], descriptor => Object.assign(descriptor, { fav: true, tags: ['hero'] }));
+        expect(updated).toEqual(['ari.png']);
+
         const duplicatedId = await personas.duplicatePersonaRecord('ari.png');
         expect(duplicatedId).toBeTruthy();
+        const copy = state.power_user.persona_descriptions[duplicatedId];
+        expect(copy).toMatchObject({ fav: true, tags: ['hero'] });
+        expect(copy.tags).not.toBe(state.power_user.persona_descriptions['ari.png'].tags);
         expect(mocks.toastr.success).not.toHaveBeenCalled();
 
         const fileClicks = jest.fn();

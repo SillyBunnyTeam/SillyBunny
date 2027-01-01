@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const DEFAULT_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
-export const USAGE = `Usage: node scripts/art/cli.js <command> [options]
+const USAGE = `Usage: node scripts/art/cli.js <command> [options]
 
 Commands:
   list      List the assets of the art manifest with their masters and outputs.

@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from './i18n-mock.js';
 import { jest } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -130,6 +131,7 @@ export async function importTagsModule(options = {}) {
             bogus_folders: false,
             main_text_color: 'white',
             tag_filter_mode: 0,
+            persona_descriptions: {},
         },
         storage: new Map(Object.entries(options.accountStorage ?? {})),
     };
@@ -270,10 +272,7 @@ export async function importTagsModule(options = {}) {
         renderTemplateAsync,
         ...(options.templates ?? {}),
     }));
-    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-        t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (values[index] ?? ''), ''),
-        translate: text => text,
-    }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
     await jest.unstable_mockModule(pub('scripts/util/AccountStorage.js'), () => ({ accountStorage }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-motion.js'), () => ({
         animateHeightFrom: jest.fn(),

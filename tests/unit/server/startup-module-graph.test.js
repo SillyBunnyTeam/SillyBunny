@@ -119,7 +119,7 @@ describe('startup module graph', () => {
             'scripts/sillybunny-tabs/character-panel.js',
             'scripts/sillybunny-tabs/importer-ui.js',
             'scripts/sillybunny-tabs/interface-settings-ui.js',
-            'scripts/sillybunny-tabs/persona-picker.js',
+            'scripts/sillybunny-switcher/index.js',
             'scripts/sillybunny-conversation/legacy-import.js',
             'scripts/sillybunny-conversation/conversation-store-utils.js',
             'scripts/sillybunny-conversation/schedule-utils.js',

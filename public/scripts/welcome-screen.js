@@ -35,6 +35,8 @@ import { utilityFormOptions } from './sillybunny-editor/adapters/utility-dialogs
 // SillyBunny: Home sections live in their own modules and mount into the rendered template.
 import { applyDisplayMode, mountHome } from './sillybunny-home/mount.js';
 import { captureHomeFocus, parseDisplayMode, resolveRecentChatTarget, restoreHomeFocus } from './sillybunny-home/focus.js';
+// SillyBunny: load the Home menu module on click so startup skips menu-only code.
+import { loadHomeMenuFor } from './sillybunny-home/windows.js';
 // SillyBunny: declining to leave a temporary chat is not a failure to open a recent chat.
 import { leaveTemporaryChat } from './sillybunny-temporary-chat.js';
 // SillyBunny: the bundled assistants are one registry that Home, Getting Started and Bundled Extras read as well.
@@ -630,9 +632,6 @@ function setWelcomePanelMode(root, mode, { persist = true } = {}) {
     }
 }
 
-// SillyBunny: deduplicate clicks while menu.js loads so rapid clicks do not toggle the menu closed on arrival.
-const pendingChatMenuTriggers = new WeakSet();
-
 /** @type {import('./sillybunny-home/focus.js').HomeFocusTarget|null} */
 let rememberedHomeFocus = null;
 
@@ -863,31 +862,26 @@ async function sendWelcomePanel(chats, expand = false, { failed = false } = {}) 
             menuButton.addEventListener('click', (event) => {
                 event.stopPropagation();
                 const chatItem = menuButton.closest('.recentChat');
-                if (!(menuButton instanceof HTMLElement) || !chatItem || pendingChatMenuTriggers.has(menuButton)) {
+                if (!(menuButton instanceof HTMLElement) || !chatItem) {
                     return;
                 }
-                const target = resolveRecentChatTarget(chatItem, chats);
-                const startAction = action => () => {
-                    rememberHomeFocus(menuButton);
-                    action(target);
-                };
-                const keyboard = event.detail === 0;
-                const bounds = menuButton.closest('.welcomePanel');
-                pendingChatMenuTriggers.add(menuButton);
-                // SillyBunny: load the Home menu module on click so startup skips menu-only code.
-                import('./sillybunny-home/menu.js')
-                    .then(({ openChatMenu }) => {
-                        if (!menuButton.isConnected || (bounds && !bounds.isConnected)) {
-                            return;
-                        }
-                        openChatMenu(
+                loadHomeMenuFor(menuButton, 'Could not open the chat menu.', () => {
+                    const target = resolveRecentChatTarget(chatItem, chats);
+                    const startAction = action => () => {
+                        rememberHomeFocus(menuButton);
+                        action(target);
+                    };
+                    const keyboard = event.detail === 0;
+                    const bounds = menuButton.closest('.welcomePanel');
+                    return {
+                        bounds,
+                        open: ({ openChatMenu }) => openChatMenu(
                             menuButton,
                             { rename: startAction(renameRecentChat), remove: startAction(deleteRecentChat) },
                             { keyboard, bounds },
-                        );
-                    })
-                    .catch(error => console.error('Could not open the chat menu.', error))
-                    .finally(() => pendingChatMenuTriggers.delete(menuButton));
+                        ),
+                    };
+                });
             });
         });
         fragment.querySelectorAll('.recentChat .pinChat').forEach((pinButton) => {
@@ -1028,7 +1022,9 @@ async function openRecentConversationChat(avatarId, groupId = '', chatId = '', {
     try {
         setConversationWelcomeOpeningSuppressed(true);
         const conversationModule = await import('./sillybunny-conversation.js');
-        const opened = await conversationModule.openConversationWorkspaceForAvatar?.(avatarId, {
+        // SillyBunny: open Home Conversation chats under Conversation mode's own persona rather than Roleplay's.
+        const openConversation = conversationModule.openWelcomeConversation ?? conversationModule.openConversationWorkspaceForAvatar;
+        const opened = await openConversation?.(avatarId, {
             chatId,
             groupId: groupId || null,
             showToast: false,

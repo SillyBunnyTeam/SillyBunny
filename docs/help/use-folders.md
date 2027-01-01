@@ -18,8 +18,8 @@ Keep in mind that each list has its own folders. To explain: a character folder 
 | List | Where to find Manage Folders |
 |---|---|
 | Characters and groups | **Characters ▸ More… ▸ Manage Folders** |
-| Personas | **Characters ▸ Persona ▸ Persona Management ▸ Manage Folders** |
-| Backgrounds | **Customize ▸ Appearance ▸ Background**, then the gallery's menu |
+| Personas | **Characters ▸ Personas ▸ More… ▸ Manage Folders** |
+| Backgrounds | **Customize ▸ Backgrounds & Effects ▸ Background**, then the gallery's menu |
 | Conversations | The conversation list's **Main Menu ▸ Manage Folders** |
 | Connection profiles | **Backend ▸ Connections ▸ Profile Menu ▸ Manage Folders…** |
 

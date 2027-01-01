@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from './i18n-mock.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import Handlebars from 'handlebars';
@@ -302,10 +303,7 @@ export async function loadSdModule(options = {}) {
         MacroCategory: { PROMPTS: 'prompts' },
     }));
 
-    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-        t: (strings, ...values) => strings.reduce((acc, part, idx) => acc + part + (values[idx] ?? ''), ''),
-        translate: (value) => value,
-    }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
 
     await jest.unstable_mockModule(pub('scripts/openai.js'), () => ({
         oai_settings: { vertexai_auth_mode: 'api_key' },

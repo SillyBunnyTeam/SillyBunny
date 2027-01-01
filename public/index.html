@@ -88,21 +88,21 @@
     <!-- SillyBunny: this cache key tracks fork edits to the mobile stylesheet. -->
     <link rel="stylesheet" type="text/css" href="css/mobile-styles.css?v=aee71aeac8" media="(max-width: 768px)">
     <!-- SillyBunny: shell stylesheet cache keys track fork CSS changes without changing upstream asset URLs. -->
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-theme.css?v=e10e4edc82">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-theme.css?v=fbb3c66158">
     <!-- SillyBunny: the mobile surface stylesheet cache key tracks its fork-owned responsive rules. -->
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-paper-theme.css?v=08aa75d4d8" media="(max-width: 768px)">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-paper-theme.css?v=ee5aa55c02" media="(max-width: 768px)">
     <!-- SillyBunny: keep the Characters shell cache key aligned with its fork-owned stylesheet edits. -->
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-tabs.css?v=126a89e859">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-tabs.css?v=37ee18258d">
     <!-- SillyBunny: the rules that only the settings page needs. The link holds their place in the cascade, after the sheets above, and the settings page loads it when it first opens. -->
     <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-settings.css?v=83e3144fe7" data-sb-media="all">
     <!-- SillyBunny: entity lists and tag filters load after startup; the group editor activates them on open. -->
-    <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-entity-list.css?v=fe55225fef" data-sb-media="all">
+    <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-entity-list.css?v=761857ee46" data-sb-media="all">
     <!-- SillyBunny: the Characters/Groups list activates this deferred stylesheet on first mount. -->
-    <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-character-list.css?v=a6ef0c3b77" data-sb-media="all">
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-mobile-shell.css?v=04ef0a6ef2" media="(max-width: 768px)">
+    <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-character-list.css?v=4c76e529d9" data-sb-media="all">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-mobile-shell.css?v=79ad477368" media="(max-width: 768px)">
     <!-- SillyBunny: gate mobile bottom-bar navigation styles to BOTTOM_BAR_COMPACT_QUERY so desktop skips blocking download while landscape phones stay styled. -->
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-mobile-navigation.css?v=4411fff3e1" media="(max-width: 768px), (pointer: coarse) and (max-height: 450px)">
-    <link rel="stylesheet" type="text/css" href="css/sillybunny-message-actions.css?v=a2dc2a8a7d">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-mobile-navigation.css?v=922dfe4eac" media="(max-width: 768px), (pointer: coarse) and (max-height: 450px)">
+    <link rel="stylesheet" type="text/css" href="css/sillybunny-message-actions.css?v=f0b17feb56">
     <!-- SillyBunny: the editor chrome sheet is deferred, so it stays out of the blocking-CSS budget. The editors, the lists and the windows that use it load it through loadListEditorStyles() and wait for it before they show; the character and group editors are held hidden until it applies (holdEditorsUntilStyled() in sillybunny-editor/list-shell.js). Keep this version aligned with the runtime loader URLs. -->
     <link data-sb-deferred-style data-sb-panel-style data-sb-href="css/sillybunny-character-editor.css?v=af11d207f5" data-sb-media="all">
     <!-- SillyBunny: colour menus render outside clipped preference groups. -->
@@ -179,7 +179,8 @@
             </aside>
             <div id="sb-settings-content">
                 <header id="sb-settings-content-header">
-                    <button id="sb-settings-back" type="button" class="sb-settings-back-button" aria-label="Back to Settings Navigation">
+                    <!-- SillyBunny: the section name is supplied when the Settings page opens. -->
+                    <button id="sb-settings-back" type="button" class="sb-settings-back-button" aria-label="Back to Backend">
                         <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
                     </button>
                     <div class="sb-settings-header-spacer" aria-hidden="true"></div>
@@ -5487,14 +5488,14 @@
                             </div>
                             </div>
                         </div>
-                        <!-- SillyBunny: the persona editor hides the persona header that holds the upstream Usage Stats button, so Data & Security shows Usage Stats as a row. -->
+                        <!-- SillyBunny: the persona editor hides the persona header that holds the upstream Usage Stats button, so Data shows Usage Stats as a row. -->
                         <div id="user_stats_controls" class="ds-row ds-row-actions">
                             <div class="ds-row-text"><span class="ds-row-label" data-i18n="Usage Stats">Usage Stats</span><small class="ds-row-subtitle" data-i18n="See how much you've chatted across all your characters">See how much you've chatted across all your characters</small></div>
                             <div class="ds-row-suffix">
                             <button type="button" class="margin0 menu_button menu_button_icon user_stats_button" data-i18n="Usage Stats">Usage Stats</button>
                             </div>
                         </div>
-                        <!-- SillyBunny: the Account popup does not show Download Backup and Settings Snapshots, so Data & Security shows them as rows in its Export category. -->
+                        <!-- SillyBunny: the Account popup does not show Download Backup and Settings Snapshots, so Data shows them as rows in its Export category. -->
                         <div id="user_backup_controls" class="ds-row ds-row-actions">
                             <div class="ds-row-text"><span class="ds-row-label" data-i18n="Download Backup">Download Backup</span><small class="ds-row-subtitle" data-i18n="Download a complete backup of your user data.">Download a complete backup of your user data.</small></div>
                             <div class="ds-row-suffix">
@@ -5997,7 +5998,8 @@
 
                         <div name="MiscellaneousToggles" class="ds-pref-group">
                             <h4><span data-i18n="Miscellaneous">Miscellaneous</span></h4>
-                            <small class="ds-row-subtitle" data-i18n="Adjust chat reloading, debugging, cleanup, API URL formatting, and lorebook import prompts">Adjust chat reloading, debugging, cleanup, API URL formatting, and lorebook import prompts</small>
+                            <!-- SillyBunny: Reload Chat belongs to Chat History. -->
+                            <small class="ds-row-subtitle" data-i18n="Adjust debugging, cleanup, API URL formatting, and lorebook import prompts">Adjust debugging, cleanup, API URL formatting, and lorebook import prompts</small>
                             <div class="flex-container flexGap2">
                                 <div id="reload_chat" class="menu_button whitespacenowrap" data-i18n="[title]Reload and redraw the currently open chat" title="Reload and redraw the currently open chat.">
                                     <small data-i18n="Reload Chat">Reload Chat</small>
@@ -6977,6 +6979,10 @@
                             <i class="fa-solid fa-users" aria-hidden="true"></i>
                             <span class="sb-shell-tab-copy"><strong data-i18n="Groups">Groups</strong></span>
                         </button>
+                        <button id="sb_character_tab_persona" class="sb-shell-tab" type="button" role="tab" aria-selected="false" data-sb-character-tab="persona">
+                            <i class="fa-solid fa-face-smile" aria-hidden="true"></i>
+                            <span class="sb-shell-tab-copy"><strong data-i18n="Personas">Personas</strong></span>
+                        </button>
                         <button id="sb_character_tab_editor" class="sb-shell-tab" type="button" role="tab" aria-selected="false" data-sb-character-tab="editor">
                             <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
                             <span class="sb-shell-tab-copy"><strong data-i18n="Editor">Editor</strong></span>
@@ -6984,10 +6990,6 @@
                         <button id="sb_character_tab_world_info" class="sb-shell-tab" type="button" role="tab" aria-selected="false" aria-controls="sb_character_world_info_panel" data-sb-character-tab="world-info">
                             <i class="fa-solid fa-book-atlas" aria-hidden="true"></i>
                             <span class="sb-shell-tab-copy"><strong data-i18n="World Info">World Info</strong></span>
-                        </button>
-                        <button id="sb_character_tab_persona" class="sb-shell-tab" type="button" role="tab" aria-selected="false" data-sb-character-tab="persona">
-                            <i class="fa-solid fa-face-smile" aria-hidden="true"></i>
-                            <span class="sb-shell-tab-copy"><strong data-i18n="Persona">Persona</strong></span>
                         </button>
                         <button id="sb_character_tab_import" class="sb-shell-tab" type="button" role="tab" aria-selected="false" data-sb-character-tab="import">
                             <i class="fa-solid fa-file-import" aria-hidden="true"></i>
@@ -9505,9 +9507,15 @@
                 <i class="fa-lg fa-solid fa-pie-chart"></i>
                 <span data-i18n="Token Probabilities">Token Probabilities</span>
             </a>
+            <!-- SillyBunny: toggles the bottom chat bar from Chat Actions. -->
             <a id="option_toggle_bottom_bar">
                 <i class="fa-lg fa-solid fa-eye-slash"></i>
                 <span data-i18n="Hide Bottom Bar">Hide Bottom Bar</span>
+            </a>
+            <!-- SillyBunny: only the active extension can show its bar. -->
+            <a id="option_toggle_guided_generations" class="displayNone">
+                <i class="fa-lg fa-solid fa-eye"></i>
+                <span data-i18n="Show Guided Generations">Show Guided Generations</span>
             </a>
             <a id="option_back_to_main">
                 <i class="fa-lg fa-solid fa-left-long"></i>
@@ -9579,6 +9587,8 @@
     <script type="module" src="lib/swiped-events.js"></script>
     <script type="module" src="lib/eventemitter.js"></script>
     <script type="module" src="scripts/i18n.js"></script>
+    <!-- SillyBunny: power-user.js reads constants of script.js while it loads, so it must be the first module of their import cycle to start: script.js then finishes loading first. In SillyTavern the first import of i18n.js gives this order; here i18n.js loads power-user.js dynamically in initLocales(). -->
+    <script type="module" src="scripts/power-user.js"></script>
     <script type="module" src="scripts/performance-loader.js"></script>
     <script type="module" src="script.js"></script>
     <script type="module" src="scripts/sillybunny-tabs.js"></script>

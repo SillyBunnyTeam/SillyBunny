@@ -57,7 +57,7 @@ const serverFolders = page => page.evaluate(async () => {
 });
 
 async function openGallery(page) {
-    await openPage(page, 'right:appearance');
+    await openPage(page, 'right:backgrounds');
     await expect(page.locator('#bg_tabs')).toBeVisible();
     await expect(page.locator('#Backgrounds .sb-bg-search-entry #bg-filter')).toBeVisible();
     await page.locator('#bg_tabs').scrollIntoViewIfNeeded();

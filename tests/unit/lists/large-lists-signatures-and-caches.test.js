@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions are synchronous. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
 const countTokens = jest.fn(async text => String(text ?? '').length);
@@ -14,10 +15,7 @@ const activateLazyLoader = jest.fn();
 const refreshHighlights = jest.fn();
 let galleryHost = null;
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((acc, s, i) => acc + s + (values[i] ?? ''), ''),
-    translate: text => text,
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/script.js', () => ({
     characters: [],
     eventSource: { on: jest.fn(), off: jest.fn(), emit: jest.fn() },

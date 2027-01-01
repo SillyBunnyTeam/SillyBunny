@@ -143,6 +143,7 @@ const GENERAL_KEYS = {
     'Mod+P': 'Control+p',
     'Mod+F': 'Control+f',
     'Mod+M': 'Control+m',
+    'Mod+J': 'Control+j',
 };
 
 /** The Markdown hotkeys of the registry, with what each makes of the selected word. */
@@ -430,6 +431,13 @@ for (const { name, options } of VIEWPORTS) {
                     await expect(page.locator('.sb-action-popover, .sb-action-sheet')).toBeVisible();
                     await page.keyboard.press('Escape');
                     await expect(page.locator('.sb-action-popover, .sb-action-sheet')).toHaveCount(0);
+                });
+
+                await test.step('Ctrl+J opens the quick switcher, and closes it', async () => {
+                    await page.keyboard.press(GENERAL_KEYS['Mod+J']);
+                    await expect(page.locator('.sb-switcher')).toBeVisible();
+                    await page.keyboard.press(GENERAL_KEYS['Mod+J']);
+                    await expect(page.locator('.sb-switcher')).toHaveCount(0);
                 });
 
                 await test.step('Ctrl+F opens search', async () => {

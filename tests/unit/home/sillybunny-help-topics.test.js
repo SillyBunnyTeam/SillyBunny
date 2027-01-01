@@ -1,9 +1,8 @@
 /* eslint-disable playwright/no-standalone-expect -- Jest contracts for pure functions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { describe, expect, jest, test } from '@jest/globals';
 
-jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => String.raw({ raw: strings }, ...values),
-}));
+jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 const { filterHelpSections, findHelpTopic, getFeaturedTopics, getHelpSections, validateHelpSections } = await import('../../../public/scripts/sillybunny-help/topics.js');
 const { HELP_MAX_UNGROUPED_TOPICS, HELP_MIN_GROUP_TOPICS, findGroupingProblems } = await import('../../../public/scripts/sillybunny-help/help-model.js');
 const copy = await import('../../../public/scripts/sillybunny-help/help-copy.generated.js');
@@ -79,10 +78,10 @@ const TOPICS_BY_SECTION = [
     ]],
     ['appearance', 'Appearance', [
         ['change-the-theme', 'Change the Theme', 'task', 'ui-theme'],
-        ['change-the-chat-style', 'Change the Chat Style', 'task', 'appearance'],
+        ['change-the-chat-style', 'Change the Chat Style', 'task', 'chat-style'],
         ['use-custom-fonts', 'Use Custom Fonts', 'task', 'appearance'],
         ['add-custom-css', 'Add Custom CSS', 'task', 'appearance'],
-        ['change-the-background', 'Change the Background', 'task', 'appearance'],
+        ['change-the-background', 'Change the Background', 'task', 'backgrounds'],
         ['arrange-the-interface', 'Change the Layout', 'task', 'interface'],
     ]],
     ['extensions', 'Extensions', [
@@ -95,9 +94,9 @@ const TOPICS_BY_SECTION = [
     ['data-and-updates', 'Data and Updates', [
         ['import-from-sillytavern', 'Import From SillyTavern', 'task', 'data-security'],
         ['back-up-and-restore-your-data', 'Back Up and Restore Your Data', 'task', 'data-security'],
-        ['update-sillybunny', 'Update SillyBunny', 'task', 'data-security'],
+        ['update-sillybunny', 'Update SillyBunny', 'task', 'server'],
         ['where-your-data-is-kept', 'Where Your Data Is Kept', 'concept', null],
-        ['use-accounts', 'Turn On User Accounts', 'task', 'data-security'],
+        ['use-accounts', 'Turn On User Accounts', 'task', 'server'],
         ['use-the-android-app', 'Use the Android App', 'task', null],
     ]],
     ['troubleshooting', 'Troubleshooting', [

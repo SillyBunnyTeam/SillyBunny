@@ -297,8 +297,8 @@ export async function showConversationPage(page, wanted) {
 /** Opens the list of the Characters shell and waits until it is mounted. */
 export async function openCharacterList(page) {
     await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'characters'));
-    await page.locator('.sb-character-list[data-mounted="true"]').waitFor({ state: 'visible' });
-    await page.locator('.sb-character-list .character_select').first().waitFor({ state: 'visible' });
+    await page.locator('#rm_characters_block .sb-character-list[data-mounted="true"]').waitFor({ state: 'visible' });
+    await page.locator('#rm_characters_block .sb-character-list .character_select').first().waitFor({ state: 'visible' });
     await settle(page);
 }
 
@@ -317,7 +317,7 @@ export async function openManagerFromList(page, item, dialogRoot) {
         return;
     }
     await openCharacterList(page);
-    await openFrom(page, '.sb-character-list [data-action-id="more"]');
+    await openFrom(page, '#rm_characters_block .sb-character-list [data-action-id="more"]');
     await pickItem(page, item);
     await page.locator(dialogRoot).first().waitFor({ state: 'visible' });
     await settleOverlay(page, dialogRoot);
@@ -363,12 +363,11 @@ export async function openAuditLorebook(page) {
 }
 
 /**
- * Opens the detail of the audit persona in the Persona tab. The editor finds the persona's page of the list itself, so the
- * step does not depend on how many personas the list holds.
+ * Opens the audit persona in the Editor tab, which does not depend on how many personas the list holds.
  */
 export async function openAuditPersona(page) {
     await openPersonaEditorEntry(page);
-    await page.locator('#PersonaManagement .sb-persona-lorebook-picker').first().waitFor({ state: 'visible' });
+    await page.locator('.sb-persona-editor .sb-persona-lorebook-picker').first().waitFor({ state: 'visible' });
     await settle(page);
 }
 
@@ -384,7 +383,7 @@ export async function openAuditGroupEditor(page) {
     });
     await page.waitForFunction(() => window.sbMenuGroupChats.groups.length > 0);
     await page.evaluate(() => window.SillyBunnyShell.openTab('characters', 'groups'));
-    await page.locator('.sb-character-list[data-mounted="true"]').waitFor({ state: 'visible' });
+    await page.locator('#rm_characters_block .sb-character-list[data-mounted="true"]').waitFor({ state: 'visible' });
     await page.evaluate(async ({ name }) => {
         const groupChats = await import('/scripts/group-chats.js');
         const group = groupChats.groups.find(candidate => candidate.name === name);

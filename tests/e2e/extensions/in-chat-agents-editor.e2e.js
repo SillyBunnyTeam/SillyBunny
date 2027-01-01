@@ -606,6 +606,8 @@ test('390px phone property sheet matches Prompt pills, controls, title and summa
                 title: read(sheet.querySelector('h2'), [
                     'color', 'font-family', 'font-size', 'font-weight', 'margin', 'padding',
                 ]),
+                list: read(sheet.querySelector('.sb-prompt-properties'), ['background-color', 'border-radius', 'padding']),
+                row: read(sheet.querySelector('.sb-prompt-property ~ .sb-prompt-property'), ['border-top-width', 'min-height', 'padding', 'font-size']),
                 select: read(sheet.querySelector('.sb-prompt-dropdown'), [
                     'color', 'background-color', 'height', 'width', 'min-height', 'padding',
                     'font-size', 'font-weight', 'line-height', 'border-radius', 'border-color',
@@ -673,6 +675,8 @@ test('390px phone property sheet matches Prompt pills, controls, title and summa
     expect(execution.selected).toEqual(promptStyles.selected);
     expect(execution.unselected).toEqual(promptStyles.unselected);
     expect(agent.title).toEqual(promptStyles.title);
+    expect(agent.list).toEqual(promptStyles.list);
+    expect(agent.row).toEqual(promptStyles.row);
     expect(agent.select).toEqual(promptStyles.select);
     expect(agent.switch).toEqual(promptStyles.switch);
     expect(agent.thumb).toEqual(promptStyles.thumb);
@@ -1586,12 +1590,11 @@ for (const width of [1440, 390]) {
             await expect.poll(async () => (await sample(editor.detail)).back['background-color']).toBe('rgba(0, 0, 0, 0)');
             const agent = await sample(editor.detail);
             await editor.back();
-            await openPage(page, 'characters:persona');
             await page.evaluate(async () => {
                 const { user_avatar } = await import('/scripts/personas.js');
                 await (await import('/scripts/sillybunny-persona-editor.js')).openPersonaEditor({ avatarId: user_avatar });
             });
-            const persona = page.locator('#PersonaManagement .sb-persona-entry');
+            const persona = page.locator('.sb-persona-editor .sb-persona-entry');
             await expect(persona).toBeVisible();
             await expect(persona.getByRole('textbox', { name: 'Name', exact: true })).toBeFocused();
             expect(await headerLayout(persona)).toEqual(agentLayout);

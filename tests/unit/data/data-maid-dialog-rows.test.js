@@ -1,4 +1,5 @@
 /** @jest-environment jsdom */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -21,9 +22,7 @@ beforeEach(async () => {
     });
     await jest.unstable_mockModule(pub('script.js'), () => ({ getRequestHeaders: () => ({}) }));
     await jest.unstable_mockModule(pub('scripts/constants.js'), () => ({ VIDEO_EXTENSIONS: [] }));
-    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-        t: (s, ...v) => s.reduce((out, p, i) => out + p + (v[i] ?? ''), ''),
-    }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
     await jest.unstable_mockModule(pub('scripts/popup.js'), () => ({
         POPUP_RESULT: { AFFIRMATIVE: 1, NEGATIVE: 0, CANCELLED: null },
         POPUP_TYPE: { TEXT: 1, DISPLAY: 4 },

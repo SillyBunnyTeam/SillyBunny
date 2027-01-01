@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { describe, test, expect, jest, beforeEach } from '@jest/globals';
 
 describe('companion tracker panel', () => {
@@ -70,7 +71,7 @@ describe('companion tracker panel', () => {
             },
         }));
 
-        await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({ t: (parts, ...values) => parts.reduce((text, part, index) => text + part + (values[index] ?? ''), '') }));
+        await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
         await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({
             escapeHtml: jest.fn(value => String(value ?? '')

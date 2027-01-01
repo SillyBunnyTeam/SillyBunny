@@ -1255,7 +1255,8 @@ describe('stat-tuple caches never serve content that an external write changed w
         }
         expect(staleLoads).toBe(0);
         expect(staleSaves).toBe(0);
-    });
+        // Every trial syncs its saves to the disk, so the time of the test follows the disk of the machine.
+    }, 60_000);
 
     test('getChatInfo reports an external same-size edit that follows a scan within one timestamp tick, and still reuses a settled scan', async () => {
         let staleInfos = 0;

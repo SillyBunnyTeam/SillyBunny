@@ -38,7 +38,7 @@ export const DEFAULT_TABS_DOM = `
             </aside>
             <div id="sb-settings-content">
                 <header id="sb-settings-content-header">
-                    <button id="sb-settings-back" type="button" class="sb-settings-back-button" aria-label="Back to Settings Navigation">
+                    <button id="sb-settings-back" type="button" class="sb-settings-back-button" aria-label="Back to Backend">
                         <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
                     </button>
                     <div class="sb-settings-header-spacer" aria-hidden="true"></div>
@@ -788,7 +788,13 @@ export async function importTabsModule(options = {}) {
         'scripts/sillybunny-background-gallery.js': { initBackgroundGallery: jest.fn(async () => {}) },
         'scripts/sillybunny-server-tools.js': {
             createServerTools: jest.fn(() => ({
-                buildServerAdminPanel: jest.fn(async () => true),
+                buildServerAdminPanel: jest.fn(async (tabId = 'server') => ({
+                    id: tabId,
+                    panel: document.createElement('div'),
+                    button: null,
+                    searchRoot: document.createElement('div'),
+                    onActivate: jest.fn(),
+                })),
                 buildConsoleLogsPanel: jest.fn(() => ({
                     id: 'console-logs',
                     panel: document.createElement('div'),

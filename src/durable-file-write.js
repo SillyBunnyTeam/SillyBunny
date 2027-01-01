@@ -40,7 +40,7 @@ export function fsyncDirectorySync(directory) {
     }
 }
 
-function writeAllSync(fileDescriptor, data, position = 0) {
+export function writeAllSync(fileDescriptor, data, position = 0) {
     let offset = 0;
     while (offset < data.byteLength) {
         const bytesWritten = fs.writeSync(fileDescriptor, data, offset, data.byteLength - offset, position + offset);
@@ -51,7 +51,7 @@ function writeAllSync(fileDescriptor, data, position = 0) {
     }
 }
 
-function resizeFileSync(fileDescriptor, size) {
+export function resizeFileSync(fileDescriptor, size) {
     // Windows can reject SetEndOfFile on a mapped file even when its size already matches.
     if (fs.fstatSync(fileDescriptor, { bigint: true }).size !== BigInt(size)) {
         fs.ftruncateSync(fileDescriptor, size);

@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
@@ -627,9 +628,7 @@ describe('client XSS and selector hardening', () => {
         await jest.unstable_mockModule(pub('scripts/sillybunny-delete-confirm.js'), () => ({
             confirmVerb: jest.fn(() => ({ okButton: 'Delete' })),
         }));
-        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-            t: (strings, ...values) => strings.reduce((acc, part, idx) => acc + part + (values[idx] ?? ''), ''),
-        }));
+        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
         await jest.unstable_mockModule(pub('scripts/utils.js'), () => ({
             escapeHtml: str => String(str ?? '')
                 .replace(/&/g, '&amp;')

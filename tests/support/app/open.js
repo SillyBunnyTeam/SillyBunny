@@ -7,12 +7,11 @@ import { pageLabel, settle } from '../helpers/surfaces/settle.js';
  */
 
 /**
- * The pages that `SillyBunnyShell.openTab(shell, tab)` opens, by shell. A name that `openTab` does not know (`api`,
- * `settings`) opens the page that was last shown instead, so it is not listed.
+ * The pages that `SillyBunnyShell.openTab(shell, tab)` opens, by shell. Only canonical page ids belong here.
  */
 const PAGES = Object.freeze({
     left: ['connections', 'sampling', 'prompting', 'editor', 'context', 'agents'],
-    right: ['appearance', 'extensions', 'interface', 'messages', 'data-security', 'logs'],
+    right: ['appearance', 'backgrounds', 'interface', 'bars', 'chat-style', 'messages', 'replies', 'characters-prompts', 'extensions', 'data-security', 'thumbnails', 'server', 'logs'],
     characters: ['characters', 'groups', 'editor', 'world-info', 'persona', 'import'],
 });
 
@@ -58,9 +57,12 @@ export async function openPage(page, id) {
         await waitForPageOpened(page, id);
         return;
     }
-    // A phone shows the sidebar first, and the click is what shows the page. It is a DOM click, because the sidebar can be
-    // inert or covered while the page opens.
-    await page.locator(`button[data-sb-settings-tab="${tab}"]`).evaluate(button => button.click());
+    // A phone can show the sidebar first; when the content pane is not showing, a DOM click on the tab shows the page. It is a
+    // DOM click, because the sidebar can be inert or covered while the page opens.
+    const settingsPage = page.locator('#sb-settings-page');
+    if (!await settingsPage.evaluate(element => element.classList.contains('sb-settings-page--content'))) {
+        await page.locator(`button[data-sb-settings-tab="${tab}"]`).evaluate(button => button.click());
+    }
     await page.waitForFunction(panel => document.querySelector(`[data-sb-panel="${panel}"]`)?.getAttribute('aria-hidden') === 'false', tab);
     await waitForPageBuilt(page, tab);
     await waitForPageOpened(page, id);
@@ -92,7 +94,7 @@ async function waitForPageBuilt(page, tab) {
  * @param {import('@playwright/test').Page} page
  * @param {string} id
  */
-async function waitForPageOpened(page, id) {
+export async function waitForPageOpened(page, id) {
     try {
         await page.waitForFunction(() => {
             const host = document.getElementById('sb-settings-page');

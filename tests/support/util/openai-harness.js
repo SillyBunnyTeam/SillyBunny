@@ -1,4 +1,5 @@
 /* global globalThis */
+import { createI18nMock } from './i18n-mock.js';
 import { jest } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 import v8 from 'node:v8';
@@ -466,11 +467,7 @@ export async function importOpenAiModule({
     await jest.unstable_mockModule(pub('scripts/sillybunny-delete-confirm.js'), () => ({
         confirmVerb: jest.fn(() => ({})),
     }));
-    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-        getCurrentLocale: () => 'en',
-        t: (strings, ...values) => strings.reduce((out, part, idx) => out + part + (values[idx] ?? ''), ''),
-        translate: value => value,
-    }));
+    await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({ ...createI18nMock(), getCurrentLocale: () => 'en' }));
     if (mockToolCalling) {
         await jest.unstable_mockModule(pub('scripts/tool-calling.js'), () => ({
             ToolManager: toolManagerMock,

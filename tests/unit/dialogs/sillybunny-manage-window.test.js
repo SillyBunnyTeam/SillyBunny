@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom assertions. */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 import { createFakeAdapter } from '../../support/helpers/fake-manage-adapter.js';
 
@@ -19,9 +20,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-sheet.js', ()
         close: () => { sheet.hidden = true; backdrop.hidden = true; onClose(); return true; },
     }),
 }));
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
-    t: (strings, ...values) => strings.reduce((text, part, index) => text + part + (values[index] ?? ''), ''),
-}));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 
 let adapters;
 const loadManageAdapter = jest.fn(async id => adapters[id]);

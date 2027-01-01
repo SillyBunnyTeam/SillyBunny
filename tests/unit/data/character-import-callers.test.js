@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 /* global globalThis */
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -76,10 +77,7 @@ describe('upstream character import callers (utils.js and extensions/assets)', (
         await jest.unstable_mockModule(pub('scripts/slash-commands/SlashCommandClosure.js'), () => ({ SlashCommandClosure: class {} }));
         await jest.unstable_mockModule(pub('scripts/tags.js'), () => ({ getTagsList: () => [] }));
         await jest.unstable_mockModule(pub('scripts/group-chats.js'), () => ({ groups: [], selected_group: null }));
-        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-            getCurrentLocale: () => 'en',
-            t: (s, ...v) => s.reduce((o, p, i) => o + p + (v[i] ?? ''), ''),
-        }));
+        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({ ...createI18nMock(), getCurrentLocale: () => 'en' }));
         await jest.unstable_mockModule(pub('scripts/world-info.js'), () => ({ importWorldInfo: jest.fn() }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-version-map.js'), () => ({ mapSillyBunnyVersionToStEquivalent: v => v }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/adapters/utility-dialogs.js'), () => ({ iconPickerOptions: () => ({}) }));
@@ -155,10 +153,7 @@ describe('upstream character import callers (utils.js and extensions/assets)', (
             getStringHash: v => String(v ?? ''),
             isValidUrl: value => String(value).startsWith('https://'),
         }));
-        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({
-            t: (s, ...v) => s.reduce((o, p, i) => o + p + (v[i] ?? ''), ''),
-            translate: v => v,
-        }));
+        await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/status-page.js'), () => ({ setIconBusy: jest.fn() }));
         await jest.unstable_mockModule(pub('scripts/slash-commands/SlashCommandParser.js'), () => ({
             SlashCommandParser: { commands: { go: { callback: jest.fn() } } },
