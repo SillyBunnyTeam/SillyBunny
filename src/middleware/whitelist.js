@@ -4,7 +4,9 @@ import process from 'node:process';
 import dns from 'node:dns';
 import isDocker from 'is-docker';
 
-import { compileIpPatterns, filterValidIpPatterns, getClaimedForwardedIp, getIpFromRequest, ipMatchesAny } from '../express-common.js';
+import { filterValidIpPatterns, getClaimedForwardedIp, getIpFromRequest, ipMatchesAny } from '../express-common.js';
+// SillyBunny: compile the whitelist once so requests reuse its matchers.
+import { compileIpPatterns } from '../ip-patterns.js';
 import { color, getConfigValue, safeReadFileSync } from '../util.js';
 import { DOCKER_HOSTNAMES } from '../docker-networks.js';
 

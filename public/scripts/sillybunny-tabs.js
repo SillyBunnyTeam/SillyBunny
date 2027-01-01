@@ -2469,9 +2469,10 @@ function syncKeyboardViewport(viewportSize) {
 
     if (heightChanged) {
         // Once, after the last change: a keyboard animation changes the height on every frame, and a docked panel follows the
-        // shell a frame later.
+        // shell a frame later. On a slow device that frame can come after the timer, so the field waits for a frame of its own,
+        // which runs after the panel's.
         window.clearTimeout(sbKeyboardRevealTimer);
-        sbKeyboardRevealTimer = viewportSize ? window.setTimeout(revealFieldInShrunkShell, KEYBOARD_REVEAL_SETTLE_MS) : 0;
+        sbKeyboardRevealTimer = viewportSize ? window.setTimeout(() => requestAnimationFrame(revealFieldInShrunkShell), KEYBOARD_REVEAL_SETTLE_MS) : 0;
     }
 }
 
