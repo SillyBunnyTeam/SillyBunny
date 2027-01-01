@@ -4429,6 +4429,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2027-01-01, extension data faults |
 | Owner | Extensions integrator. |
 
+### `public/scripts/extensions/stable-diffusion/index.js` - a picture after Stop, and Cancel in the prompt review
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/stable-diffusion/index.js` [`refinePrompt()`: the error of Cancel; `catch` of `generatePicture()` and `generateMediaSwipe()`; controller of `sdMessageButton()`] |
+| Area | Image Generation: the paintbrush of a message and the prompt review. |
+| Divergence reason | Upstream keeps the aborted controller of a message button, so after Stop every later picture of that button ends at once. Cancel in the prompt review shows an error of the prompt generation, or an unhandled rejection for the paintbrush. |
+| Target seam | `none: permanent hook` (the controller and the error belong to the functions that use them). |
+| Adapter shape | `sdMessageButton()` takes a new controller when the last one is aborted. `refinePrompt()` throws an `AbortError` on Cancel. Both `catch` blocks show upstream's "Image generation stopped." for it. Every other error takes upstream's path. |
+| Protecting tests | `tests/e2e/extensions/image-generation-stop.e2e.js`. |
+| Validation | 2027-01-01: the spec, which fails on the code before the change; lint; `upstream-markers`. |
+| Rollback path | Restore upstream's condition in `sdMessageButton()`, the plain `Error` in `refinePrompt()` and the two `catch` blocks, and remove the spec and this entry. No saved data changes. |
+| Last reviewed | 2027-01-01, extension data faults |
+| Owner | Extensions integrator. |
+
 ### `public/scripts/extensions/tts/index.js` - dialogue inside tags when only quotes are narrated
 
 | Field | Value |
