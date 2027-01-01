@@ -4894,19 +4894,19 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-14, `fix/browser-reliability-security-and-races`. |
 | Owner | UI shell and prompt-manager integrator. |
 
-### `public/scripts/extensions/connection-manager/index.js` - profile switch, reload, delete, and genstream race hardening
+### `public/scripts/extensions/connection-manager/index.js` and `public/scripts/streaming-display.js` - profile switch, reload, delete, and genstream race hardening
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/connection-manager/index.js` [`deleteConnectionProfile()`; `deleteButton`; `generateStreamCallback()`; `profiles` `change`; `reloadButton`; `/profile` `<None>`] |
+| File | `public/scripts/extensions/connection-manager/index.js` [`deleteConnectionProfile()`; `deleteButton`; `generateStreamCallback()`; `profiles` `change`; `reloadButton`; `/profile` `<None>`]; `public/scripts/streaming-display.js` [the `delay` of `markStopped()`] |
 | Area | Connection Manager profile switching, Reload cancellation, delete events, and `/profile-genstream` fallback. |
-| Divergence reason | Async scripted keep-reads made `/profile <None>` resolve before `CONNECTION_PROFILE_LOADED`, Reload lacked sequence cancellation checks, the delete handler emitted `CONNECTION_PROFILE_LOADED(NONE)` on cancel or unrelated deletes, and `/profile-genstream` fallback dropped `signal` and `onStop`. |
+| Divergence reason | Async scripted keep-reads made `/profile <None>` resolve before `CONNECTION_PROFILE_LOADED`, Reload lacked sequence cancellation checks, the delete handler emitted `CONNECTION_PROFILE_LOADED(NONE)` on cancel or unrelated deletes, `/profile-genstream` fallback dropped `signal` and `onStop`, and its stopped display never left. |
 | Target seam | `public/scripts/extensions/connection-manager/profile-dirty-state.js`; `public/scripts/extensions/connection-manager/sillybunny-dialogs.js`; `public/scripts/utils.js`. |
-| Adapter shape | Inline `// SillyBunny:` guards await `CONNECTION_PROFILE_LOADED` in `/profile <None>`, check `applySequence !== profileApplySequence` in `reloadButton` and `<None>` change handling, return `{ deleted, clearedSelected }` from the delete helper so events emit only when the active profile was removed, forward `signal` to the `/profile-genstream` fallback request and `onStop` to the display of its result. Inside upstream's apply queue (#6101), `selectProfile()` reads the selection before it queues, Reload reads its Undo values before it is queued, and `untilProfileAbort()` ends a superseded apply's wait on its command. |
-| Protecting tests | `tests/unit/connections/connection-manager-dialog-cleanup.test.js`; `tests/unit/connections/connection-manager-profile-races.test.js`; `tests/unit/connections/connection-profile-kept-values-apply.test.js`; `tests/unit/connections/connection-profile-dirty-state-reads.test.js`; `tests/unit/connections/connection-profile-change-notice-reporting.test.js`; `tests/unit/connections/connection-manager-dialogs.test.js`; `tests/unit/connections/connection-manager-profile-save.test.js`; `tests/unit/server/startup-module-graph.test.js`. |
-| Validation | 2026-12-22: root and tests lint; `unit/connections/`; `tests/e2e/connections/` in parts. |
+| Adapter shape | Inline `// SillyBunny:` guards await `CONNECTION_PROFILE_LOADED` in `/profile <None>`, check `applySequence !== profileApplySequence` in `reloadButton` and `<None>` change handling, return `{ deleted, clearedSelected }` from the delete helper so events emit only when the active profile was removed, forward `signal` to the `/profile-genstream` fallback request, whose display has its Stop from the start. A stopped display leaves after `delay`, as a finished one. Inside upstream's apply queue (#6101), `selectProfile()` reads the selection before it queues, Reload reads its Undo values before it is queued, and `untilProfileAbort()` ends a superseded apply's wait on its command. |
+| Protecting tests | `tests/unit/connections/connection-manager-dialog-cleanup.test.js`; `tests/unit/connections/connection-manager-profile-races.test.js`; `tests/unit/connections/connection-profile-kept-values-apply.test.js`; `tests/unit/connections/connection-profile-dirty-state-reads.test.js`; `tests/unit/connections/connection-profile-change-notice-reporting.test.js`; `tests/unit/connections/connection-manager-dialogs.test.js`; `tests/unit/connections/connection-manager-profile-save.test.js`; `tests/unit/server/startup-module-graph.test.js`; `tests/e2e/extensions/extension-work.e2e.js` (the genstream panel). |
+| Validation | 2027-01-01: root and tests lint; `unit/connections/`; `tests/e2e/extensions/extension-work.e2e.js`. |
 | Rollback path | Revert the marked `// SillyBunny:` blocks in `public/scripts/extensions/connection-manager/index.js`. No saved profile format changes. |
-| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
+| Last reviewed | 2027-01-01, notification centre, phase 10 |
 | Owner | Built-in extensions and UI overhaul integrator. |
 
 ### `public/scripts/extensions/connection-manager/index.js` and `public/scripts/openai.js` - active key and endpoint profile in a profile rollback

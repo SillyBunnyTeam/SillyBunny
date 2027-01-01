@@ -1315,7 +1315,6 @@
             "7f4ed1d4fa81": "this.#pendingReasoning = text;",
             "521bcb29d293": "this.#pendingContent = text;",
             "f6d06a7e6639": "this.#cancelScheduledFlush();",
-            "f6d06a7e6639~2": "this.#cancelScheduledFlush();",
             "f1f4e6942be6": "this.#cancelScheduledFlush();",
             "bed0eca8472c": "this.#pendingReasoning = null;"
         },

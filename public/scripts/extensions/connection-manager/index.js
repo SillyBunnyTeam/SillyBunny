@@ -1527,11 +1527,13 @@ async function generateStreamCallback(args, value) {
 
         // Create streaming display
         const display = new StreamingDisplay();
-        display.show({
+        // SillyBunny: a failed stream shows it a second time, for the retry.
+        const showDisplay = () => display.show({
             label: generatingLabel,
             icon: ConnectionManagerRequestService.getProfileIcon(effectiveProfileId),
             onStop: onStopHandler,
         });
+        showDisplay();
 
         const messages = [
             ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
@@ -1582,12 +1584,12 @@ async function generateStreamCallback(args, value) {
         } catch (error) {
             // If the user clicked stop, don't retry — show stopped state and return empty
             if (abortController?.signal?.aborted) {
-                display.markStopped({ label: `${generatingLabel} [Stopped]` });
+                display.markStopped({ label: `${generatingLabel} [Stopped]`, delay: completeDelay }); // SillyBunny: it leaves as it does after success.
                 return buildResultText();
             }
 
             console.warn('[Slash Commands] Streaming failed, falling back to non-streaming:', error);
-            display.hide({ instant: true });
+            showDisplay(); // SillyBunny: an empty display with its Stop, because the retry can take as long as the first request.
 
             // Retry with non-streaming
             // SillyBunny: forward the abort signal to the non-streaming fallback, so an abort ends it as it ends the streaming request.
@@ -1601,9 +1603,10 @@ async function generateStreamCallback(args, value) {
                 );
             } catch (fallbackError) {
                 if (abortController?.signal?.aborted) {
-                    display.markStopped({ label: `${generatingLabel} [Stopped]` });
+                    display.markStopped({ label: `${generatingLabel} [Stopped]`, delay: completeDelay }); // SillyBunny: it leaves as it does after success.
                     return buildResultText();
                 }
+                display.hide({ instant: true });
                 throw fallbackError;
             }
 
@@ -1611,13 +1614,6 @@ async function generateStreamCallback(args, value) {
             finalText = extracted?.content || '';
             finalReasoning = extracted?.reasoning || '';
 
-            // Show quick non-streaming display
-            // SillyBunny: this display appears only after the fallback request ends, so its stop handler cannot cancel that request, and complete() removes the stop button at once.
-            display.show({
-                label: generatingLabel,
-                icon: ConnectionManagerRequestService.getProfileIcon(effectiveProfileId),
-                onStop: onStopHandler,
-            });
             if (finalReasoning) {
                 display.updateReasoning(finalReasoning);
             }

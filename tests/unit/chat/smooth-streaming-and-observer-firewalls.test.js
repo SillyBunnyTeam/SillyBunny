@@ -2079,6 +2079,14 @@ describe('SmoothEventSourceStream, Incremental Block Streaming, and Closed Reaso
             expect(rafCallbacks).toHaveLength(0);
             expect(timers.filter(t => !t.cleared && t.ms >= 56)).toHaveLength(1);
 
+            // A stopped display leaves after its delay, and without one it stays.
+            const stopped = new StreamingDisplay().show({ label: 'Generating...' }).markStopped();
+            const leaving = new StreamingDisplay().show({ label: 'Generating...' }).markStopped({ delay: 3000 });
+            const leave = timers.filter(({ ms }) => ms === 3000);
+            expect(leave).toHaveLength(1);
+            leave[0].cb();
+            expect([stopped.isStopped, leaving.isStopped]).toEqual([true, false]);
+
             // Calling complete() flushes pending content immediately without waiting for timer
             display.complete({ label: 'Done', delay: null });
             expect(formatSpy).toHaveBeenCalledTimes(3);

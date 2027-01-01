@@ -393,9 +393,11 @@ export class StreamingDisplay {
      *
      * @param {Object} [options={}]
      * @param {string|null} [options.label=null] - Optional label override (e.g. `'Generating... [Stopped]'`).
+     * SillyBunny: the delay after which it hides, as in `complete()`.
+     * @param {number|null} [options.delay=null]
      * @returns {StreamingDisplay} this instance for chaining
      */
-    markStopped({ label = null } = {}) {
+    markStopped({ label = null, delay = null } = {}) {
         if (!this.#element || this.#isStopped || this.#isComplete) return this;
 
         this.#cancelScheduledFlush();
@@ -412,6 +414,11 @@ export class StreamingDisplay {
 
         if (label !== null) {
             this.setLabel(label);
+        }
+
+        // SillyBunny: a stopped display can leave by itself too.
+        if (typeof delay === 'number' && delay >= 0) {
+            this.#hideTimeoutId = setTimeout(() => this.#performHide(), delay);
         }
 
         return this;
