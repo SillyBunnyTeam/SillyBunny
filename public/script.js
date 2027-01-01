@@ -274,6 +274,7 @@ import {
 } from './scripts/tags.js';
 // SillyBunny: migrate the opt-in legacy tag folders after both settings stores load.
 import { convertLegacyTagFolders } from './scripts/sillybunny-folders.js';
+import { fetchWithCsrfRetry, isTokenForThisPage } from './scripts/csrf-token-refresh.js'; // SillyBunny: a page takes no token of another account; a refused save retries once after refreshCsrfToken() adopts a token for this page.
 import { seedQuickImageGenFirstRun, showFirstRunWelcome } from './scripts/sillybunny-first-run-defaults.js'; // SillyBunny: first-run extension defaults and the first-run Welcome dialog.
 import { extractProviderMessage, getThrownResponseFailure, showRequestError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: failed generation requests say what went wrong and what to do.
 import { checkOpenRouterAuth, initSecrets, readSecretState } from './scripts/secrets.js';
@@ -650,7 +651,7 @@ let chatOpenCount = 0;
 export let settingsReady = false;
 let currentVersion = '0.0.0';
 // SillyBunny: version literals here and in CLIENT_VERSION are rewritten by scripts/bump-version.js.
-const SILLYBUNNY_UI_VERSION = 'SillyBunny v2.0.0';
+const SILLYBUNNY_UI_VERSION = 'SillyBunny v2.0.1';
 
 export let displayVersion = SILLYBUNNY_UI_VERSION;
 
@@ -684,7 +685,7 @@ export const default_avatar = 'img/ai4.png';
 export const system_avatar = 'img/sillybunny/logo-64.png';
 export const comment_avatar = 'img/quill.png';
 export const default_user_avatar = 'img/user-default.png';
-export let CLIENT_VERSION = 'SillyBunny:v2.0.0'; // For Horde header
+export let CLIENT_VERSION = 'SillyBunny:v2.0.1'; // For Horde header
 
 let optionsPopper;
 let exportPopper;
@@ -1081,7 +1082,8 @@ export function getRequestHeaders({ omitContentType = false } = {}) {
 
 /**
  * Refreshes the CSRF token used by fetch and jQuery requests.
- * @returns {Promise<string>} The refreshed CSRF token.
+ * @returns {Promise<string>} The refreshed CSRF token, or the token from before while another account is signed in.
+ * SillyBunny: a page takes no token of another account, so its saves are refused until its own account is signed in again.
  */
 export async function refreshCsrfToken() {
     if (!csrfTokenRefreshPromise) {
@@ -1093,7 +1095,7 @@ export async function refreshCsrfToken() {
                 const prefetchedResponse = await prefetched.catch(() => null);
                 if (prefetchedResponse?.ok && !prefetchedResponse.bodyUsed) {
                     const prefetchedData = await prefetchedResponse.json().catch(() => null);
-                    if (prefetchedData?.token) {
+                    if (prefetchedData?.token && isTokenForThisPage(prefetchedData)) {
                         token = prefetchedData.token;
                         return token;
                     }
@@ -1114,7 +1116,10 @@ export async function refreshCsrfToken() {
             }
 
             const tokenData = await tokenResponse.json();
-            token = tokenData.token;
+            // SillyBunny: this page writes only to the account that it was loaded for. Without its token the server refuses the saves.
+            if (isTokenForThisPage(tokenData)) {
+                token = tokenData.token;
+            }
             return token;
         })().finally(() => {
             csrfTokenRefreshPromise = null;
@@ -3841,10 +3846,12 @@ export async function reloadCurrentChatUnsafe() {
     const targetGroup = selected_group;
     // SillyBunny: a group names its target by the group id; this_chid follows the member that speaks, and a stopped group turn clears it.
     const isReloadCharacterChanged = () => !targetGroup && this_chid !== targetChid;
+    // SillyBunny: a run that only waits for a typed command writes no reply, and that command can be what asks for this reload.
+    const hasReplyRun = () => Boolean(activeGenerationRun && !activeGenerationRun.awaitsCommand);
     // SillyBunny: cooperative bounded abort barrier if generation/streaming is active
     const hadActiveGeneration = shouldAbortReloadForActiveGeneration({
         isSendPressed: is_send_press,
-        hasActiveGenerationRun: Boolean(activeGenerationRun),
+        hasActiveGenerationRun: hasReplyRun(),
     });
 
     if (hadActiveGeneration) {
@@ -3855,7 +3862,7 @@ export async function reloadCurrentChatUnsafe() {
             while (
                 shouldAbortReloadForActiveGeneration({
                     isSendPressed: is_send_press,
-                    hasActiveGenerationRun: Boolean(activeGenerationRun),
+                    hasActiveGenerationRun: hasReplyRun(),
                 }) &&
                 Date.now() < abortDeadline
             ) {
@@ -3865,7 +3872,7 @@ export async function reloadCurrentChatUnsafe() {
             if (
                 shouldAbortReloadForActiveGeneration({
                     isSendPressed: is_send_press,
-                    hasActiveGenerationRun: Boolean(activeGenerationRun),
+                    hasActiveGenerationRun: hasReplyRun(),
                 })
             ) {
                 toastr.warning(
@@ -4058,6 +4065,11 @@ export async function reloadCurrentChatUnsafe() {
             t`Reload failed`,
         );
         return;
+    }
+
+    // SillyBunny: the name changes only together with the messages, so a reload that fails keeps the name of the chat on screen. In a group it belongs to the member that speaks.
+    if (!targetGroup) {
+        setCharacterName(characters[targetChid].name);
     }
 
     await clearChat({ clearData: false });
@@ -8129,6 +8141,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         type,
         isGroupDispatch: Boolean(selected_group && !is_group_generating),
         terminal: false,
+        awaitsCommand: false,
     } : null;
     if (run) {
         activeGenerationRun = run;
@@ -8241,7 +8254,14 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         let replacedMessageIdentity = null;
 
         if (!(dryRun || depth || suppressUserMessage || type == 'regenerate' || type == 'swipe' || type == 'quiet')) {
-            const interruptedByCommand = await processCommands(String($('#send_textarea').val()));
+            let interruptedByCommand = false;
+            // SillyBunny: this run waits for the typed command, so a chat reload that the command asks for must not wait for this run.
+            run.awaitsCommand = true;
+            try {
+                interruptedByCommand = await processCommands(String($('#send_textarea').val()));
+            } finally {
+                run.awaitsCommand = false;
+            }
             if (!isCurrent()) return;
 
             if (interruptedByCommand) {
@@ -8341,7 +8361,22 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         if (selected_group && !is_group_generating) {
             if (!dryRun) {
             // Returns the promise that generateGroupWrapper returns; resolves when generation is done
-                return await generateGroupWrapper(false, type, { quiet_prompt, force_chid, signal, quietImage, jsonSchema, cacheScope: resolvedCacheScope, preserveLastMessage, companionHistoryTarget: companionFeedbackTarget, ...requestControls });
+                return await generateGroupWrapper(false, type, {
+                    quiet_prompt,
+                    quietToLoud,
+                    skipWIAN,
+                    force_name2,
+                    force_chid,
+                    signal,
+                    quietImage,
+                    quietName,
+                    jsonSchema,
+                    // SillyBunny: the wrapper passes these on to the Generate() of each member.
+                    cacheScope: resolvedCacheScope,
+                    preserveLastMessage,
+                    companionHistoryTarget: companionFeedbackTarget,
+                    ...requestControls,
+                });
             }
 
             const characterIndexMap = new Map(characters.map((char, index) => [char.avatar, index]));
@@ -8358,8 +8393,16 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 .map((member) => characterIndexMap.get(member))
                 .filter((index) => index !== undefined && index !== null);
 
-            if (memberIds.length > 0) {
-                if (menu_type != 'character_edit') setCharacterId(memberIds[0]);
+            const dryRunChId = (typeof force_chid === 'number' && characters[force_chid])
+                ? force_chid
+                : memberIds[0];
+
+            if (dryRunChId !== undefined) {
+                if (menu_type != 'character_edit') {
+                    await unshallowCharacter(dryRunChId);
+                    if (!isCurrent() || is_group_generating) return; // SillyBunny: while the card loads, the chat can change, or a reply can start and own the speaker.
+                    setCharacterId(dryRunChId);
+                }
                 setCharacterName('');
             } else {
                 console.log('No enabled members found');
@@ -12444,7 +12487,7 @@ async function saveChatImmediately(...args) {
     };
 
     try {
-        const saveChatRequest = await compressRequest({
+        const buildSaveChatRequest = () => compressRequest({
             method: 'POST',
             cache: 'no-cache',
             headers: getRequestHeaders(),
@@ -12461,7 +12504,8 @@ async function saveChatImmediately(...args) {
             }),
             signal,
         });
-        const result = await fetch('/api/chats/save', saveChatRequest);
+        // SillyBunny: a save that another account's sign-in refused tries again with the token of this page, so a tab that is back in its account saves again.
+        const result = await fetchWithCsrfRetry('/api/chats/save', buildSaveChatRequest, { refreshCsrfToken });
         // SillyBunny: once the queue abandons this save, a newer save may already hold a newer integrity slug.
         if (signal?.aborted) throw signal.reason;
 
@@ -13719,13 +13763,14 @@ async function saveSettingsInner(loopCounter = 0) {
             return true;
         }
 
-        const saveSettingsRequest = await compressRequest({
+        const buildSaveSettingsRequest = () => compressRequest({
             method: 'POST',
             headers: getRequestHeaders(),
             body,
             cache: 'no-cache',
         });
-        const result = await fetch('/api/settings/save', saveSettingsRequest);
+        // SillyBunny: a save that another account's sign-in refused tries again with the token of this page, so a tab that is back in its account saves again.
+        const result = await fetchWithCsrfRetry('/api/settings/save', buildSaveSettingsRequest, { refreshCsrfToken });
 
         if (result.status === 409) {
             const conflict = await result.json().catch(() => ({}));

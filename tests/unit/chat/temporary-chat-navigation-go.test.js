@@ -13,7 +13,7 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
-async function loadGoCommand({ flushResult = true } = {}) {
+async function loadGoCommand({ opened = true } = {}) {
     jest.resetModules();
     globalThis.toastr = { options: { timeOut: 5000, extendedTimeOut: 1000 }, info: jest.fn(), warning: jest.fn(), error: jest.fn(), success: jest.fn() };
     globalThis.$ = jest.fn(() => ({
@@ -23,22 +23,15 @@ async function loadGoCommand({ flushResult = true } = {}) {
         data: jest.fn(),
     }));
 
-    const log = [];
     const characters = [
         { name: 'Bunny', avatar: 'bunny.png', chat: 'bunny-chat' },
         { name: 'Seraphina', avatar: 'seraphina.png', chat: 'seraphina-chat' },
     ];
     const registeredCommands = new Map();
 
-    const flushPendingChatSavesForNavigation = jest.fn(async () => {
-        log.push('flush');
-        return flushResult;
-    });
-    const resetSelectedGroup = jest.fn(() => log.push('resetSelectedGroup'));
-    const setCharacterId = jest.fn(id => log.push(`setCharacterId ${id}`));
+    const selectCharacterById = jest.fn(async () => opened);
     const setActiveCharacter = jest.fn();
     const setActiveGroup = jest.fn();
-    const reloadCurrentChat = jest.fn(async () => log.push('reload'));
 
     const emptyFn = () => {};
     const noopProxy = new Proxy({}, { get: () => jest.fn(() => jest.fn(() => [])) });
@@ -87,9 +80,8 @@ async function loadGoCommand({ flushResult = true } = {}) {
         name2: 'Bunny',
         neutralCharacterName: '',
         newAssistantChat: jest.fn(),
-        flushPendingChatSavesForNavigation,
         online_status: 'connected',
-        reloadCurrentChat,
+        reloadCurrentChat: jest.fn(),
         refreshSwipeButtons: jest.fn(),
         removeMacros: v => v,
         renameCharacter: jest.fn(),
@@ -97,13 +89,13 @@ async function loadGoCommand({ flushResult = true } = {}) {
         saveChatConditional: jest.fn(),
         saveSettings: jest.fn(),
         saveSettingsDebounced: jest.fn(),
-        selectCharacterById: jest.fn(),
+        selectCharacterById,
         select_selected_character: jest.fn(),
         sendMessageAsUser: jest.fn(),
         sendSystemMessage: jest.fn(),
         setActiveCharacter,
         setActiveGroup,
-        setCharacterId,
+        setCharacterId: jest.fn(),
         setCharacterName: jest.fn(),
         setExtensionPrompt: jest.fn(),
         showMoreMessages: jest.fn(),
@@ -183,7 +175,6 @@ async function loadGoCommand({ flushResult = true } = {}) {
         is_group_generating: false,
         openGroupById: jest.fn(),
         regenerateGroup: jest.fn(),
-        resetSelectedGroup,
         saveGroupChat: jest.fn(),
         selected_group: null,
         getGroupMembers: jest.fn(() => []),
@@ -274,34 +265,29 @@ async function loadGoCommand({ flushResult = true } = {}) {
 
     return {
         goCallback: goCommand.callback,
-        log,
-        flushPendingChatSavesForNavigation,
-        resetSelectedGroup,
-        setCharacterId,
+        selectCharacterById,
         setActiveCharacter,
         setActiveGroup,
-        reloadCurrentChat,
     };
 }
 
-describe('/go temporary chat navigation seam', () => {
-    test('/go asks the leave seam before it switches character, then switches and reloads, as before', async () => {
-        const harness = await loadGoCommand({ flushResult: true });
+describe('/go navigation seam', () => {
+    test('/go opens the character through the seam of a click, which asks before it leaves a temporary chat', async () => {
+        const harness = await loadGoCommand();
 
         await expect(harness.goCallback(null, 'Seraphina')).resolves.toBe('Seraphina');
 
-        expect(harness.log).toEqual(['flush', 'resetSelectedGroup', 'setCharacterId 1', 'reload']);
+        expect(harness.selectCharacterById.mock.calls).toEqual([[1, { switchMenu: false }]]);
         expect(harness.setActiveCharacter).toHaveBeenCalledWith('seraphina.png');
+        expect(harness.setActiveGroup).toHaveBeenCalledWith(null);
     });
 
-    test('/go stays put and reports no character when the user declines to leave a temporary chat', async () => {
-        const harness = await loadGoCommand({ flushResult: false });
+    test('/go reports no character when the character did not open', async () => {
+        const harness = await loadGoCommand({ opened: false });
 
         await expect(harness.goCallback(null, 'Seraphina')).resolves.toBe('');
 
-        expect(harness.setCharacterId).not.toHaveBeenCalled();
-        expect(harness.resetSelectedGroup).not.toHaveBeenCalled();
-        expect(harness.reloadCurrentChat).not.toHaveBeenCalled();
         expect(harness.setActiveCharacter).not.toHaveBeenCalled();
+        expect(harness.setActiveGroup).not.toHaveBeenCalled();
     });
 });

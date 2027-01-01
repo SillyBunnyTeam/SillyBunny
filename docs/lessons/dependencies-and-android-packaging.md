@@ -79,3 +79,9 @@
 - **Rule:** Place any runtime-switch backup in a subfolder named `node_modules` (such as `.sillybunny-runtime-switch/node_modules`) so `.gitignore` covers it, and keep `NodeFallback.isOffered()` aligned with `errorScreenOffersNode()` in `tests/android-smoke/smoke-config.js`.
 - **Why:** An untracked sibling like `node_modules.previous` fails `scripts/self-update.sh`'s clean-tree check, and drifted fallback conditions break Android smoke tests.
 - **Guard:** partial: `tests/unit/android/android-app-mode-scripts.test.js` and `tests/unit/android/android-smoke-runner.test.js` run in CI; `android/app/src/test/java/io/github/sillybunnyteam/sillybunny/app/NodeFallbackTest.kt` runs in no workflow; no test compares Kotlin and JS.
+
+## A path of the user in the Android app
+
+- **Rule:** The app's server reads only the app's own storage, so a feature that takes a path from the user needs a picker there: `pickImportFolder()` in `public/scripts/sillybunny-android-folders.js`, or a file input. Keep the app's copy until the server has read it, also when the page is gone.
+- **Why:** Android refuses any other path with `EACCES`.
+- **Guard:** partial: `tests/unit/settings/sillybunny-tabs-importer-ui.test.js`, `android/app/src/test/java/io/github/sillybunnyteam/sillybunny/web/files/FolderImportTest.kt` (this import only); no test finds a new path field.

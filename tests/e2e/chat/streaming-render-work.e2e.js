@@ -63,6 +63,7 @@ function collectAutoStubs(realFiles, overrides) {
 const realModules = new Map([
     ['/script.js', scriptSource],
     ['/scripts/util/stream-fadein.js', read('../../../public/scripts/util/stream-fadein.js')],
+    ['/scripts/auto-fix-markdown.js', read('../../../public/scripts/auto-fix-markdown.js')],
     ['/scripts/ooc-blocks.js', read('../../../public/scripts/ooc-blocks.js')],
     ['/scripts/a11y.js', read('../../../public/scripts/a11y.js')],
     ['/morphdom.js', read('../../../node_modules/morphdom/dist/morphdom-esm.js')],

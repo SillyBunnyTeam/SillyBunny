@@ -352,12 +352,16 @@ describe('importing from SillyTavern', () => {
 
     test('a second import while one runs is ignored', async () => {
         let release;
-        const request = jest.fn(() => new Promise((resolve) => { release = () => resolve({ message: 'ok' }); }));
+        let markStarted;
+        const started = new Promise((resolve) => { markStarted = resolve; });
+        const request = jest.fn(() => new Promise((resolve) => {
+            release = () => resolve({ message: 'ok' });
+            markStarted();
+        }));
         const { importer } = setup({ request });
 
         const first = importer.importFolder('/x');
-        await Promise.resolve();
-        await Promise.resolve();
+        await started;
         const second = await importer.importFolder('/y');
         release();
         await first;
@@ -369,18 +373,83 @@ describe('importing from SillyTavern', () => {
     test.each([
         ['a folder import', (importer, hooks) => importer.importFolder('/home/me/SillyTavern', hooks)],
         ['a zip import', (importer, hooks) => importer.importZip(new File(['zip'], 'backup.zip'), hooks)],
-    ])('%s tells its page that it starts once, after the confirmation and the marker, and before the request', async (_label, start) => {
-        const { importer, confirm, request, local } = setup();
-        const markerAtStart = [];
-        const onStart = jest.fn(() => markerAtStart.push(local.getItem(IMPORT_PENDING_KEY)));
+    ])('%s tells its page that it starts once, after the confirmation and before the request', async (_label, start) => {
+        const { importer, confirm, request } = setup();
+        const onStart = jest.fn();
 
         const result = await start(importer, { onStart });
 
         expect(result.status).toBe('imported');
         expect(onStart).toHaveBeenCalledTimes(1);
-        expect(markerAtStart).toEqual(['1']);
         expect(confirm.mock.invocationCallOrder[0]).toBeLessThan(onStart.mock.invocationCallOrder[0]);
         expect(onStart.mock.invocationCallOrder[0]).toBeLessThan(request.mock.invocationCallOrder[0]);
+    });
+
+    describe('from a folder that the Android app picks', () => {
+        const pickedFolder = (open = async () => '/data/copy') => ({ name: 'SillyTavern/data/default-user', open: jest.fn(open), close: jest.fn() });
+
+        test('names the picked folder, copies it only after confirmation, and releases before reload', async () => {
+            const { importer, confirm, request, reload } = setup();
+            const folder = pickedFolder();
+
+            const result = await importer.importPickedFolder(async () => folder);
+
+            expect(confirm).toHaveBeenCalledWith('SillyTavern/data/default-user');
+            expect(confirm.mock.invocationCallOrder[0]).toBeLessThan(folder.open.mock.invocationCallOrder[0]);
+            expect(request).toHaveBeenCalledWith('/api/users/import-sillytavern/folder', { body: { sourcePath: '/data/copy' } });
+            expect(folder.close.mock.invocationCallOrder[0]).toBeLessThan(reload.mock.invocationCallOrder[0]);
+            expect(result.status).toBe('imported');
+        });
+
+        test('rejects a concurrent picked-folder import without calling pick', async () => {
+            let resolvePick;
+            const firstPick = jest.fn(() => new Promise((resolve) => { resolvePick = resolve; }));
+            const secondPick = jest.fn(async () => pickedFolder());
+            const { importer } = setup({ confirmed: false });
+
+            const first = importer.importPickedFolder(firstPick);
+            const second = await importer.importPickedFolder(secondPick);
+            resolvePick(null);
+            await first;
+
+            expect(second).toEqual({ status: 'busy' });
+            expect(secondPick).not.toHaveBeenCalled();
+        });
+
+        test('sets no marker while the copy runs, because a page that ends then has imported nothing', async () => {
+            const { importer, local } = setup();
+            const markerDuringCopy = [];
+
+            await importer.importPickedFolder(async () => pickedFolder(async () => {
+                markerDuringCopy.push(local.getItem(IMPORT_PENDING_KEY));
+                return '/data/copy';
+            }));
+
+            expect(markerDuringCopy).toEqual([null]);
+        });
+
+        test.each([
+            ['the user picks no folder', async () => null, { status: 'cancelled' }],
+            ['the folder holds no account', async () => { throw new Error('No data.'); }, { status: 'failed', message: 'No data.' }],
+            ['the copy fails', async () => pickedFolder(async () => { throw new Error('Not enough free storage.'); }), { status: 'failed', message: 'Not enough free storage.' }],
+        ])('imports nothing when %s', async (_label, pick, expected) => {
+            const { importer, request, local } = setup();
+
+            expect(await importer.importPickedFolder(pick)).toEqual(expected);
+
+            expect(request).not.toHaveBeenCalled();
+            expect(local.getItem(IMPORT_PENDING_KEY)).toBeNull();
+        });
+
+        test('gives the folder back when the user declines', async () => {
+            const { importer } = setup({ confirmed: false });
+            const folder = pickedFolder();
+
+            await importer.importPickedFolder(async () => folder);
+
+            expect(folder.open).not.toHaveBeenCalled();
+            expect(folder.close).toHaveBeenCalledTimes(1);
+        });
     });
 
     test('an import that fails after it started has told its page once, and the failure ends it', async () => {

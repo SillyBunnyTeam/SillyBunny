@@ -104,7 +104,7 @@
         "yauzl": "^3.4.0"
     },
     "engines": {
-        "bun": ">= 1.4.5",
+        "bun": ">= 1.5.0",
         "node": ">= 22.13"
     },
     "overrides": {
@@ -124,7 +124,7 @@
         "type": "git",
         "url": "https://github.com/SillyBunnyTeam/SillyBunny.git"
     },
-    "version": "2.0.0",
+    "version": "2.0.1",
     "scripts": {
         "start": "bun server.js",
         "start:node": "node --no-warnings server.js",
@@ -171,7 +171,7 @@
         "sillybunny": "./src/server-global.js",
         "sillytavern": "./src/server-global.js"
     },
-    "packageManager": "bun@1.4.5",
+    "packageManager": "bun@1.5.0",
     "main": "server.js",
     "devDependencies": {
         "@types/archiver": "^6.0.3",

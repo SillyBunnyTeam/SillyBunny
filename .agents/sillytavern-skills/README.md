@@ -8,7 +8,7 @@ This folder holds five skills of upstream SillyTavern, unchanged:
 - `st-world-info/SKILL.md`
 - `st-writing-extensions/SKILL.md`
 
-Source: SillyTavern 1.20.0, tag commit `474801c4f8bb74425e8f62bbe4c81c52bf0bc5e4`, folder `.agents/skills/`. Tag 1.20.1 (`591f1ebe607ef8939317be695b4c6235b98ae4fc`) does not change these files.
+Source: SillyTavern 1.20.0, tag commit `474801c4f8bb74425e8f62bbe4c81c52bf0bc5e4`, folder `.agents/skills/`. Tags 1.20.1 (`591f1ebe607ef8939317be695b4c6235b98ae4fc`) and 1.20.2 (`ee4bd4fd7bcafc58e35bbad0df2af8b8498859e4`) do not change these files.
 
 ## Why We Keep Them
 

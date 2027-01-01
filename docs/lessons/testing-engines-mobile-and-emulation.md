@@ -58,7 +58,7 @@
 
 ## A simulated visual viewport is not Safari
 
-- **Rule:** A spec that sets `visualViewport` height and offset in Chromium tests the page's code, not the browser. Treat a pass as no evidence for real iOS Safari, an insets-only keyboard or Gecko selection handles. Check keyboard changes on a device.
+- **Rule:** A spec that sets `visualViewport` height and offset in Chromium tests the page's code, not the browser. An iOS pan also shortens `innerHeight`. Treat a pass as no evidence for real iOS Safari, an insets-only keyboard or Gecko selection handles. Check keyboard changes on a device.
 - **Why:** Real `visualViewport` events, keyboard animation and WebKit layout are out of reach, so a green spec can hide a device failure.
 - **Guard:** none: no device run covers the keyboard path, and the `mobile-*` specs run in WebKit and Firefox only with a simulated viewport. `tests/e2e/art/greeting-art.e2e.js` simulates it too.
 

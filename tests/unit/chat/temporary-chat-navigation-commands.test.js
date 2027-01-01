@@ -17,30 +17,17 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
-describe('/random temporary chat navigation seam', () => {
-    async function setupRandom({ flushResult = true } = {}) {
+describe('/random navigation seam', () => {
+    async function setupRandom({ opened = true } = {}) {
         cleanupHarnesses();
         jest.resetModules();
-        const log = [];
         const characters = [
             { name: 'Bunny', avatar: 'bunny.png', chat: 'bunny-chat' },
             { name: 'Seraphina', avatar: 'seraphina.png', chat: 'seraphina-chat' },
         ];
-        const flushPendingChatSavesForNavigation = jest.fn(async () => {
-            log.push('flush');
-            return flushResult;
-        });
-        const setCharacterId = jest.fn(id => log.push(`setCharacterId ${id}`));
-        const reloadCurrentChat = jest.fn(async () => log.push('reload'));
+        const selectCharacterById = jest.fn(async () => opened);
 
-        const loaded = await importPowerUserModule({
-            script: {
-                characters,
-                flushPendingChatSavesForNavigation,
-                setCharacterId,
-                reloadCurrentChat,
-            },
-        });
+        const loaded = await importPowerUserModule({ script: { characters, selectCharacterById } });
         activeCleanups.push(loaded.cleanup);
         await loaded.runReady();
 
@@ -48,34 +35,32 @@ describe('/random temporary chat navigation seam', () => {
 
         const randomCmd = loaded.mocks.registeredCommands.get('random');
         expect(randomCmd).toBeTruthy();
-        return { ...loaded, log, flushPendingChatSavesForNavigation, setCharacterId, reloadCurrentChat, runRandom: randomCmd.callback };
+        return { ...loaded, selectCharacterById, runRandom: randomCmd.callback };
     }
 
-    test('/random asks the leave seam before it switches character, then switches and reloads', async () => {
-        const harness = await setupRandom({ flushResult: true });
+    test('/random opens the character through the seam of a click, which asks before it leaves a temporary chat', async () => {
+        const harness = await setupRandom();
 
         await expect(harness.runRandom(null, '')).resolves.toBe('Seraphina');
 
-        expect(harness.log).toEqual(['flush', 'setCharacterId 1', 'reload']);
+        expect(harness.selectCharacterById.mock.calls).toEqual([[1, { switchMenu: false }]]);
         expect(harness.mocks.script.setActiveCharacter).toHaveBeenCalledWith('seraphina.png');
     });
 
-    test('/random picks the character first and neither asks nor switches when there is none to pick', async () => {
-        const harness = await setupRandom({ flushResult: true });
+    test('/random opens nothing when there is no character to pick', async () => {
+        const harness = await setupRandom();
 
         await expect(harness.runRandom(null, 'nobody')).resolves.toBeUndefined();
 
-        expect(harness.flushPendingChatSavesForNavigation).not.toHaveBeenCalled();
-        expect(harness.setCharacterId).not.toHaveBeenCalled();
+        expect(harness.selectCharacterById).not.toHaveBeenCalled();
         expect(globalThis.toastr.error).toHaveBeenCalled();
     });
 
-    test('/random stays put when the user declines to leave a temporary chat', async () => {
-        const harness = await setupRandom({ flushResult: false });
+    test('/random reports no character when the character did not open', async () => {
+        const harness = await setupRandom({ opened: false });
 
         await expect(harness.runRandom(null, '')).resolves.toBe('');
 
-        expect(harness.setCharacterId).not.toHaveBeenCalled();
-        expect(harness.reloadCurrentChat).not.toHaveBeenCalled();
+        expect(harness.mocks.script.setActiveCharacter).not.toHaveBeenCalled();
     });
 });

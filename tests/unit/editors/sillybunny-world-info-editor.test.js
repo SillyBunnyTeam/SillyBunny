@@ -263,6 +263,7 @@ beforeEach(() => {
         <input id="world_info_search"><select id="world_info_sort_order"><option value="0" data-rule="priority">Priority</option><option value="13" data-rule="custom">Custom</option></select>
         <button class="world_info_view_filter is-active" data-filter="all">All</button><button class="world_info_view_filter" data-filter="active">Active</button>
         <button id="world_popup_new"></button><button id="world_create_button"></button><button id="world_import_button"></button>
+        <button id="world_batch_import_embedded"></button>
         <button id="world_refresh"></button><button id="world_apply_current_sorting"></button>
         </div></div></div></div>`;
     container = document.getElementById('WorldInfo');
@@ -456,15 +457,41 @@ describe('World Info shell', () => {
         expect(mountSettings).toHaveBeenCalled();
     });
 
-    test.each([null, 'Book A'])('primary menu puts settings first and disables book actions without a book (%s)', async name => {
+    test.each([null, 'Book A'])('primary menu puts global actions first and disables book actions without a book (%s)', async name => {
         await mount({ name, data: name ? book() : null });
         container.querySelector('.sb-wi-book-actions').click();
         await settle();
         const { title, sections } = actionMenu;
         expect(title).toBe(name ?? 'World Info');
-        expect(sections[0].items.map(item => item.label)).toEqual(['Global Settings']);
-        expect(sections[0].items[0].disabled).toBe(false);
+        expect(sections[0].items.map(item => item.label)).toEqual(['Global Settings', 'Batch Import Embedded Lorebooks']);
+        expect(sections[0].items.every(item => item.disabled === false)).toBe(true);
         expect(sections.slice(1).flatMap(section => section.items).every(item => item.disabled === !name)).toBe(true);
+    });
+
+    test('Batch Import Embedded Lorebooks is enabled and clicks its transport with no book open', async () => {
+        await mount();
+        const batchImport = jest.fn();
+        document.getElementById('world_batch_import_embedded').addEventListener('click', batchImport);
+        container.querySelector('.sb-wi-book-actions').click();
+        await settle();
+        const item = actionMenu.sections.flatMap(section => section.items).find(entry => entry.label === 'Batch Import Embedded Lorebooks');
+        expect(item?.disabled).toBe(false);
+        closeActionMenu();
+        item.onSelect();
+        await settle();
+        expect(batchImport).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([[0, 0], [1, 1], [2, 1]])('Batch Import Embedded Lorebooks guards unsaved entry edits (choice %i)', async (choice, clicks) => {
+        await mount({ name: 'Book A', data: book() });
+        await open();
+        dirty = true;
+        popupChoice = choice;
+        const batchImport = jest.fn();
+        document.getElementById('world_batch_import_embedded').addEventListener('click', batchImport);
+        await selectMenuAction('Batch Import Embedded Lorebooks');
+        expect(popupShow).toHaveBeenCalledTimes(1);
+        expect(batchImport).toHaveBeenCalledTimes(clicks);
     });
 
     test('an empty book routes to an empty status with New Entry', async () => {

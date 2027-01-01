@@ -57,12 +57,16 @@
     let pendingShare = null;
     /** @type {Set<(px: number) => void>} */
     const insetListeners = new Set();
+    /** @type {{ resolve: (answer: object) => void, onProgress?: (done: number, total: number) => void } | null} */
+    let folderRequest = null;
 
     const post = (payload) => {
         try {
             bridge.postMessage(JSON.stringify({ ...payload, doc }));
+            return true;
         } catch {
             // Native side detached or destroyed.
+            return false;
         }
     };
 
@@ -133,6 +137,32 @@
         pendingShare = payload;
     };
 
+    const answerFolderRequest = (answer) => {
+        const request = folderRequest;
+        folderRequest = null;
+        request?.resolve(Object.freeze(answer));
+    };
+
+    const requestFolder = (message, onProgress) => new Promise((resolve) => {
+        answerFolderRequest({ state: 'cancelled' });
+        folderRequest = { resolve, onProgress };
+        if (!post(message)) {
+            answerFolderRequest({ state: 'cancelled' });
+        }
+    });
+
+    const handleFolderMessage = ({ state, name, path, reason, done, total }) => {
+        if (state === 'copying') {
+            try {
+                folderRequest?.onProgress?.(Number(done), Number(total));
+            } catch {
+                // Keep waiting for copy completion even if a progress callback throws.
+            }
+            return;
+        }
+        answerFolderRequest({ state, name, path, reason });
+    };
+
     const handleNativeMessage = (event) => {
         const raw = typeof event?.data === 'string' ? event.data : null;
         if (!raw || raw.length > MAX_SHARE_MESSAGE_CHARS) {
@@ -166,6 +196,10 @@
             applyKeyboardInset(message.px);
             return;
         }
+        if (message.t === 'folder') {
+            handleFolderMessage(message);
+            return;
+        }
         if (message.t === 'share') {
             const payload = parseShareMessage(message);
             if (payload) {
@@ -181,6 +215,7 @@
     }
 
     window.addEventListener('pagehide', () => {
+        answerFolderRequest({ state: 'cancelled' });
         post({ t: 'bye' });
     });
 
@@ -268,6 +303,17 @@
             }
             post({ t: 'haptic', kind });
         },
+        // Android gives the server no path to a folder of the user, so the app picks and copies one. Every call
+        // settles with `{ state }`: picked (`name`), copied (`path`), cancelled, or failed (`reason`).
+        folders: Object.freeze({
+            pick: () => requestFolder({ t: 'pickFolder' }),
+            /** @param {'account' | 'extensions'} part */
+            copy: (part, onProgress) => requestFolder({ t: 'copyFolder', part }, onProgress),
+            release() {
+                answerFolderRequest({ state: 'cancelled' });
+                post({ t: 'releaseFolder' });
+            },
+        }),
         onShare(handler) {
             if (typeof handler !== 'function') {
                 return () => {};

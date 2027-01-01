@@ -225,11 +225,19 @@ describe('chat export with unexpected input and chat lines', () => {
     });
 
     test('POST /api/chats/export answers 400 when the chat file cannot be read', async () => {
-        fs.mkdirSync(path.join(directories.groupChats, 'folder.jsonl'));
+        write(path.join(directories.groupChats, 'unreadable.jsonl'), CHAT_HEADER);
+        const { createReadStream } = fs;
+        // A folder opens and then fails to read, on every platform.
+        const spy = jest.spyOn(fs, 'createReadStream').mockImplementationOnce(() => createReadStream(directories.groupChats));
 
-        const result = await post('/api/chats/export', { file: 'folder.jsonl', is_group: true, format: 'txt' });
+        try {
+            const result = await post('/api/chats/export', { file: 'unreadable.jsonl', is_group: true, format: 'txt' });
 
-        expect(result.status).toBe(400);
+            expect(result.status).toBe(400);
+            expect(spy).toHaveBeenCalledTimes(1);
+        } finally {
+            spy.mockRestore();
+        }
     });
 
     test.each([

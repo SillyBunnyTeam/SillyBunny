@@ -10,7 +10,7 @@ import {
     normalizeMobileShellText as normalizeText,
 } from './mobile-shell-lifecycle/index.js';
 import { isIOSWebKitPlatform, isLegacyIOSWebKitPlatform } from './mobile-send-button.js';
-import { KEYBOARD_OPEN_MIN_HEIGHT_PX, readViewportSnapshot } from './viewport-coordinator.js';
+import { KEYBOARD_OPEN_MIN_HEIGHT_PX, isTextEntryElement, isTextKeyboardOpen, readViewportSnapshot } from './viewport-coordinator.js';
 import {
     isVisualViewportKeyboardOpen,
     readFiniteViewportNumber,
@@ -2422,6 +2422,85 @@ function getShellTopbarOffset({ reuseCached = false } = {}) {
     return sbShellTopbarOffsetCache;
 }
 
+const KEYBOARD_REVEAL_SETTLE_MS = 150;
+let sbKeyboardRevealTimer = 0;
+
+function findScrollableAncestor(element) {
+    for (let node = element.parentElement; node && node !== document.body; node = node.parentElement) {
+        if (isScrollableContainer(node)) {
+            return node;
+        }
+    }
+
+    return null;
+}
+
+function revealFieldInShrunkShell() {
+    const field = document.activeElement;
+    if (isMobileViewport() || !isTextEntryElement(field)) {
+        return;
+    }
+    // Framed dialogs, composers, and coarse-touch inline message editors manage their own scroll framing.
+    if (field.closest('dialog.sb-dialog, .sb-dialog-host, #form_sheld, .sb-conversation-composer')) {
+        return;
+    }
+    if (isCoarseTouchDevice() && field.matches('.edit_textarea, .reasoning_edit_textarea, .sb-conversation-message-edit-textarea')) {
+        return;
+    }
+
+    const scroller = findScrollableAncestor(field);
+    if (!scroller || scroller.clientHeight <= 0) {
+        return;
+    }
+
+    // Scroll only the nearest scrollable container so outer shell hosts and the layout viewport stay put.
+    const scrollerRect = scroller.getBoundingClientRect();
+    const fieldRect = field.getBoundingClientRect();
+    const topOverflow = fieldRect.top - scrollerRect.top;
+    const bottomOverflow = fieldRect.bottom - scrollerRect.bottom;
+    let delta = 0;
+
+    // A field taller than its scroller aligns its bottom edge, where an edit usually continues, instead of its top edge.
+    if (fieldRect.height > scrollerRect.height || field.offsetHeight > scroller.clientHeight) {
+        delta = bottomOverflow;
+    } else if (topOverflow < 0) {
+        delta = topOverflow;
+    } else if (bottomOverflow > 0) {
+        delta = bottomOverflow;
+    }
+
+    if (Math.abs(delta) > 1) {
+        const maxScrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        scroller.scrollTop = clampNumber(scroller.scrollTop + delta, 0, maxScrollTop);
+    }
+}
+
+/**
+ * SillyBunny: above the phone layout the shell is as tall as the window. While a keyboard is open, these properties give it
+ * the visible part of the window instead. Closing the keyboard removes them, so no other viewport change resizes that layout.
+ */
+function syncKeyboardViewport(viewportSize) {
+    const { style } = document.documentElement;
+    const height = viewportSize ? `${viewportSize.height}px` : '';
+    const top = viewportSize ? `${viewportSize.top}px` : '';
+    const heightChanged = style.getPropertyValue('--sb-keyboard-viewport-height') !== height;
+
+    if (heightChanged) {
+        style.setProperty('--sb-keyboard-viewport-height', height);
+    }
+    if (style.getPropertyValue('--sb-keyboard-viewport-top') !== top) {
+        style.setProperty('--sb-keyboard-viewport-top', top);
+    }
+
+    if (heightChanged) {
+        // Once, after the last change: a keyboard animation changes the height on every frame, and a docked panel follows the
+        // shell a frame later. On a slow device that frame can come after the timer, so the field waits for a frame of its own,
+        // which runs after the panel's.
+        window.clearTimeout(sbKeyboardRevealTimer);
+        sbKeyboardRevealTimer = viewportSize ? window.setTimeout(() => requestAnimationFrame(revealFieldInShrunkShell), KEYBOARD_REVEAL_SETTLE_MS) : 0;
+    }
+}
+
 function syncShellViewportBounds(snapshot = null, { reuseTopbarOffset = false } = {}) {
     const root = document.documentElement;
     const { layoutViewport, visualViewportSize } = resolveViewportBoundsFromSnapshot(snapshot);
@@ -2438,6 +2517,9 @@ function syncShellViewportBounds(snapshot = null, { reuseTopbarOffset = false } 
     setRootViewportProperty('--sb-shell-available-height', `${Math.max(0, viewportSize.height - topOffset)}px`);
     // SillyBunny: Safari can pan the visible viewport without resizing it.
     setRootViewportProperty('--sb-shell-viewport-top', `${viewportSize.top}px`);
+    // An iPad panel keeps the full height here, because Safari moves its fields above the keyboard.
+    const isShellShortened = viewportSize.height < layoutViewport.height;
+    syncKeyboardViewport(isShellShortened && isTextKeyboardOpen(snapshot ?? undefined) ? viewportSize : null);
 
     // SillyBunny: browser-fixes.js may reset document scroll mid-edit once the
     // legacy shell has moved the focused composer above the keyboard.
@@ -2445,20 +2527,35 @@ function syncShellViewportBounds(snapshot = null, { reuseTopbarOffset = false } 
     root.classList.toggle('sb-ios-composer-keyboard-inset-active', composerKeyboardInset > 0);
 }
 
-function getMobileFocusedInputScroller(target) {
-    if (!(target instanceof HTMLElement)) {
-        return null;
+function getMobileFocusedInputScrollers(target) {
+    if (
+        !(target instanceof HTMLElement)
+        || target.closest('dialog, #sheld')
+        || (target.matches('textarea') && target.closest('.ica-agent-detail'))
+    ) {
+        return [];
     }
 
-    // Shell construction retains compatibility wrappers inside the real panel
-    // scroller. Prefer the outer scroll owner, otherwise scroll legacy drawers.
-    const shellScroller = target.closest('.sb-shell-panel-scroller');
-    if (shellScroller instanceof HTMLElement) {
-        return shellScroller;
+    const scrollers = [];
+    for (let node = target.parentElement; node && node !== document.body; node = node.parentElement) {
+        if (isScrollableContainer(node)) {
+            scrollers.push(node);
+        }
     }
 
-    const legacyScroller = target.closest('.scrollableInner, .scrollableInnerFull');
-    return legacyScroller instanceof HTMLElement ? legacyScroller : null;
+    if (scrollers.length === 0) {
+        // Fallback when layout metrics are unmeasured (for example in jsdom), preferring the character editor sheet over its non-scrolling drawer.
+        const fallbackScroller = target.closest('.sb-editor-sheet__content, .sb-shell-panel-scroller')
+            ?? target.closest('.scrollableInner, .scrollableInnerFull');
+        if (fallbackScroller instanceof HTMLElement) {
+            const overflowY = window.getComputedStyle(fallbackScroller).overflowY;
+            if (overflowY !== 'hidden' && overflowY !== 'clip') {
+                scrollers.push(fallbackScroller);
+            }
+        }
+    }
+
+    return scrollers;
 }
 
 function syncMobileFocusedInputScroll(target = document.activeElement) {
@@ -2466,8 +2563,8 @@ function syncMobileFocusedInputScroll(target = document.activeElement) {
         return;
     }
 
-    const scroller = getMobileFocusedInputScroller(target);
-    if (!scroller) {
+    const scrollers = getMobileFocusedInputScrollers(target);
+    if (scrollers.length === 0) {
         return;
     }
 
@@ -2481,10 +2578,22 @@ function syncMobileFocusedInputScroll(target = document.activeElement) {
 
     const viewportBottom = viewportSize.top + viewportSize.height;
     const rect = target.getBoundingClientRect();
-    const overflow = rect.bottom - viewportBottom + 16;
+    let remaining = rect.bottom - viewportBottom + 16;
 
-    if (overflow > 0) {
-        scroller.scrollTop += overflow;
+    for (const scroller of scrollers) {
+        if (remaining <= 0) {
+            break;
+        }
+        const maxScrollTop = scroller.scrollHeight - scroller.clientHeight;
+        if (maxScrollTop > 1) {
+            const before = scroller.scrollTop;
+            const next = clampNumber(before + remaining, 0, maxScrollTop);
+            scroller.scrollTop = next;
+            remaining -= (next - before);
+        } else if (scroller.scrollHeight === 0 && scroller.clientHeight === 0) {
+            scroller.scrollTop += remaining;
+            break;
+        }
     }
 }
 
