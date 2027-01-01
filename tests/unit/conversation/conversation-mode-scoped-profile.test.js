@@ -118,6 +118,7 @@ async function importGenerationAndPromptHarness({
         getCharacterAuthorNote: jest.fn(() => ''),
         getCharacterForAvatar: jest.fn(av => characters.find(c => c.avatar === av) || null),
         getCharacterImageDetails: jest.fn(() => ''),
+        getConversationDisplayName: jest.fn(() => 'Alice'),
         getConversationParticipants: jest.fn(() => participants),
         getParticipantNamesForDisplay: jest.fn(list => list.map(p => p.name)),
     }));
@@ -788,6 +789,7 @@ describe('conversation mode scoped connection profile', () => {
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/media.js'), () => ({
             getCharacterForAvatar: jest.fn(() => ({ name: 'Alice', avatar: 'alice.png' })),
             getCharacterIndexForAvatar: jest.fn(() => 0),
+            getConversationDisplayName: jest.fn(() => 'Alice'),
             getConversationParticipants: jest.fn(() => []),
             getEffectiveConversationStatus: jest.fn(() => 'online'),
             getParticipantNamesForDisplay: participants => participants.map(participant => participant.name),

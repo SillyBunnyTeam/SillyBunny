@@ -72,6 +72,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/media.js', () => ({
     getCharacterAuthorNote: () => '',
     getCharacterForAvatar: avatar => ({ avatar, name: 'Aster' }),
+    getConversationDisplayName: () => 'Aster',
     getConversationParticipants: () => [],
     getEffectiveConversationStatus: () => 'online',
     getParticipantNamesForDisplay: () => [],

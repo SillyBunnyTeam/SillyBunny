@@ -57,5 +57,11 @@
         "text": "Check for updates",
         "role": "row title",
         "reason": "The maintainer's own wording for this switch, which they approved with its caption (notification centre, row 43)."
+    },
+    {
+        "file": "public/scripts/sillybunny-conversation/tts.js",
+        "text": "Text-to-Speech is turned off",
+        "role": "toast title",
+        "reason": "The maintainer's own wording for this message (notification centre, the messages of the extensions). Text-to-Speech is the feature's name in it."
     }
 ]
