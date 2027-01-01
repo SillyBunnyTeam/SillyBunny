@@ -901,8 +901,12 @@ function cloneAgentExtraValue(value) {
     return value === undefined ? undefined : structuredClone(value);
 }
 
-export function getAgentExtraValue(message, key) {
-    const swipeInfo = getActiveSwipeInfo(message);
+/** The swipe that the message shows now, as its record in the message, which stays the same object for as long as the swipe exists. */
+export const getShownSwipe = message => getActiveSwipeInfo(message, { create: true }) ?? null;
+
+/** @param {object} [swipe] Another swipe of the message than the one that it shows. */
+export function getAgentExtraValue(message, key, swipe = null) {
+    const swipeInfo = swipe ?? getActiveSwipeInfo(message);
     if (swipeInfo?.extra) {
         return swipeInfo.extra[key];
     }
@@ -910,22 +914,33 @@ export function getAgentExtraValue(message, key) {
     return message?.extra?.[key];
 }
 
-export function setAgentExtraValue(message, key, value) {
+export function setAgentExtraValue(message, key, value, swipe = null) {
     if (!message) {
+        return;
+    }
+
+    const shownSwipe = getActiveSwipeInfo(message, { create: true });
+    if (swipe && swipe !== shownSwipe) {
+        swipe.extra = { ...swipe.extra, [key]: cloneAgentExtraValue(value) };
         return;
     }
 
     message.extra ??= {};
     message.extra[key] = value;
 
-    const swipeInfo = getActiveSwipeInfo(message, { create: true });
+    const swipeInfo = shownSwipe;
     if (swipeInfo?.extra) {
         swipeInfo.extra[key] = cloneAgentExtraValue(value);
     }
 }
 
-export function deleteAgentExtraValue(message, key) {
+export function deleteAgentExtraValue(message, key, swipe = null) {
     if (!message) {
+        return;
+    }
+
+    if (swipe && swipe !== getActiveSwipeInfo(message)) {
+        delete swipe.extra?.[key];
         return;
     }
 

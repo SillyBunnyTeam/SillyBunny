@@ -158,3 +158,45 @@ test.describe('a narration', () => {
         await expect(signs(page)).toHaveCount(0);
     });
 });
+
+test('a companion writes its note on the swipe that it was asked for, while the user looks at another one', async ({ page }) => {
+    const requests = [];
+    await start(page);
+    await page.route('**/api/backends/chat-completions/generate', (route) => { requests.push(route); });
+    await page.evaluate(async () => {
+        const sillyTavern = window.SillyTavern.getContext();
+        await sillyTavern.selectCharacterById(0);
+        const { saveAgent, getEnabledAgents } = await import('/scripts/extensions/in-chat-agents/agent-store.js');
+        await saveAgent({ id: 'sb-test-companion', name: 'Test Companion', enabled: true, execution: 'companion', prompt: 'Write a note.', companion: { displayMode: 'card', trigger: 'manual' } });
+        window.sbCompanions = getEnabledAgents().map(({ id }) => id);
+        const message = { name: sillyTavern.name2, is_user: false, mes: 'Second answer', send_date: Date.now(), extra: {}, swipe_id: 1, swipes: ['First answer', 'Second answer'], swipe_info: [{ extra: {} }, { extra: {} }] };
+        sillyTavern.chat.push(message);
+        sillyTavern.addOneMessage(message);
+    });
+    expect(await page.evaluate(() => window.sbCompanions)).toContain('sb-test-companion');
+    const last = page.locator('#chat .mes').last();
+    const swipeTo = index => page.evaluate(async (id) => {
+        const { syncMesToSwipe, syncSwipeToMes, chat, updateMessageBlock, eventSource, event_types } = await import('/script.js');
+        syncMesToSwipe();
+        syncSwipeToMes(null, id);
+        updateMessageBlock(chat.length - 1, chat.at(-1));
+        await eventSource.emit(event_types.MESSAGE_SWIPED, chat.length - 1);
+        await eventSource.emit(event_types.MESSAGE_UPDATED, chat.length - 1);
+    }, index);
+    await page.evaluate(async () => {
+        const { runCompanionAgentOnMessage } = await import('/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+        window.sbNote = null;
+        void runCompanionAgentOnMessage('sb-test-companion', window.SillyTavern.getContext().chat.length - 1).then((result) => { window.sbNote = result; });
+    });
+    await expect.poll(() => requests.length).toBe(1);
+    await expect(last).toContainText('Companion is writing a note');
+    await swipeTo(0);
+    await expect(last).toContainText('First answer');
+    await expect(last).not.toContainText('Companion is writing a note');
+    await requests[0].fulfill({ json: { choices: [{ message: { role: 'assistant', content: 'A note of the second answer.' }, finish_reason: 'stop' }] } });
+    await expect.poll(() => page.evaluate(() => window.sbNote?.status)).toBe('done');
+    await expect(last).not.toContainText('A note of the second answer.');
+    await swipeTo(1);
+    await expect(last).toContainText('A note of the second answer.');
+    await expect(last).not.toContainText('Companion is writing a note');
+});
