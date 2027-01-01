@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
 import { makeFakeDialog } from '../../support/util/home-dialog-fixture.js';
+import { installMutationObserverTracker } from '../../support/util/mutation-observer-tracker.js';
 
 const pub = relative => fileURLToPath(new URL(`../../../public/${relative}`, import.meta.url));
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -55,29 +56,6 @@ function installBasicMatchMedia(matchesFn = () => false) {
     }));
 }
 
-function installMutationObserverTracker() {
-    const records = [];
-    globalThis.MutationObserver = class TrackingMutationObserver extends OriginalMutationObserver {
-        constructor(callback) {
-            super(callback);
-            this._record = { targets: [], disconnected: false };
-            records.push(this._record);
-        }
-
-        observe(target, options) {
-            this._record.targets.push(target);
-            this._record.disconnected = false;
-            return super.observe(target, options);
-        }
-
-        disconnect() {
-            this._record.disconnected = true;
-            return super.disconnect();
-        }
-    };
-    return records;
-}
-
 afterEach(() => {
     jest.restoreAllMocks();
     jest.useRealTimers();
@@ -106,7 +84,7 @@ describe('sillybunny-home: mount, bundled-extras, getting-started window & toast
             unobserve() {}
             disconnect() {}
         };
-        const observerRecords = installMutationObserverTracker();
+        const observerRecords = installMutationObserverTracker(OriginalMutationObserver);
         const loadStylesSpy = jest.fn(() => Promise.resolve());
         loadListEditorStylesImpl = loadStylesSpy;
 

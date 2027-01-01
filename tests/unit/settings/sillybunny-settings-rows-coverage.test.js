@@ -1,31 +1,11 @@
 /** @jest-environment jsdom */
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom tests use synchronous DOM assertions. */
-import { createI18nMock } from '../../support/util/i18n-mock.js';
+import { mockSettingsRowPeers } from '../../support/util/settings-row-peers.js';
 import { jest, describe, test, expect, beforeAll, afterAll, beforeEach, afterEach } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 
-await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-motion.js', () => ({
-    animateHeightFrom: jest.fn(),
-    animateIn: jest.fn(),
-    animateOut: jest.fn((_element, _frames, hide) => hide()),
-    play: jest.fn(),
-    stopMotion: jest.fn(),
-    MOTION_FAST: 200,
-    MOTION_SLOW: 250,
-    MOTION_POPOVER_CLOSE: 150,
-    MOTION_EASE_OUT_CUBIC: 'cubic-bezier(0.33, 1, 0.68, 1)',
-    SPRING_SHEET: {},
-}));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-action-menu.js', () => ({
-    MOBILE_QUERY: '(max-width: 768px)',
-    positionPopover: jest.fn(() => '0px 0'),
-}));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-sheet.js', () => ({
-    blockUpstreamDrawerClose: jest.fn(),
-    createSheetController: jest.fn(),
-}));
+await mockSettingsRowPeers('(max-width: 768px)');
 
 const { splitUserSettingsContent, SB_USER_SETTINGS_CONTAINER_IDS } = await import('../../../public/scripts/sillybunny-settings-content.js');
 const { normalizeSettingsPresentation } = await import('../../../public/scripts/sillybunny-settings-presentation.js');

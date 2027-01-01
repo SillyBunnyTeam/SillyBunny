@@ -4178,15 +4178,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/users.js` [`archiver` import removed; `createBackupArchive()`; `walkBackupFiles()`; `zip-native-deflate.js` import] |
+| File | `src/users.js` [`archiver` import removed; `createBackupArchive()`; `user-backup-files.js` and `zip-native-deflate.js` imports] |
 | Area | Full account data backup export (`POST /api/users/backup`, `createBackupArchive()`). |
 | Divergence reason | Upstream imports `archiver` (81 transitive packages) at startup, which adds cold-boot latency and memory even when no backup is exported. SillyBunny streams backups with lazy `fflate` (STORE for compressed media) and falls back to lazy `archiver` only past ZIP64 limits. |
-| Target seam | `src/zip-native-deflate.js` (`NativeDeflateZipEntry`, `crc32()`, `BACKUP_DEFLATE_LEVEL`, `getZipEntryName()`, `getZipUnixAttributes()`); the streaming helpers stay in `src/users.js`. |
+| Target seam | `src/user-backup-files.js` (root, file walk, ZIP32 limits and checked open); `src/zip-native-deflate.js` (`NativeDeflateZipEntry`, `crc32()`, `BACKUP_DEFLATE_LEVEL`, `getZipEntryName()`, `getZipUnixAttributes()`); the streaming helpers stay in `src/users.js`. |
 | Adapter shape | No top-level `archiver` import. `createBackupArchive()` streams files through lazy `fflate`: native-zlib deflate for compressible files, STORE for compressed media, clamped DOS mtimes, Unix modes, backpressured reads, secret exclusions, vanished-path tolerance, and mid-stream ZIP32 entry and offset bounds. Past ZIP32 limits it falls back to lazy `archiver` with `forceZip64: true`, which listens for read-stream errors. The root resolves with `realpath()`; files open with `O_NOFOLLOW`. `getZipEntryName()` cleans names. Entries whose disk path is their ZIP name claim it first, then renamed files, then renamed empty folders; a clashing entry is skipped with a warning. Non-empty folders and symlinks get no entries. |
 | Protecting tests | `tests/unit/server/prebuilt-lib-and-backup-zip.test.js`; `tests/unit/server/zip-native-deflate.test.js`; `tests/unit/data/users-backup-restore-names.test.js`; `tests/unit/server/users-private-routes.test.js`; `tests/unit/server/users-folder-guards.test.js`; `tests/unit/data/users-backup-zip-failures.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Restore the top-level `archiver` import and upstream's `createBackupArchive()` body, delete `walkBackupFiles()` and its helpers, and remove the backup ZIP cases from `tests/unit/server/prebuilt-lib-and-backup-zip.test.js` and the other protecting tests. The backup stays standard ZIP/ZIP64; no user data changes. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Validation | 2026-12-29: backup, file identity and CI unit tests. |
+| Rollback path | Restore the top-level `archiver` import and upstream's `createBackupArchive()` body, remove `src/user-backup-files.js` and its import, and remove the backup ZIP cases from `tests/unit/server/prebuilt-lib-and-backup-zip.test.js` and the other protecting tests. The backup stays standard ZIP/ZIP64; no user data changes. |
+| Last reviewed | 2026-12-29, backup file walk extraction |
 | Owner | Server and data compatibility integrator. |
 
 ### `Dockerfile` and `docker/docker-entrypoint.sh` - cached layer install, prebuilt dist assets, and direct init
@@ -4583,15 +4583,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/users.js`, `src/endpoints/chats.js` and `src/endpoints/characters.js` [`file-identity.js` import and the `dev`/`ino` comparisons; `trySaveChatLocked` in `chats.js`; `isSameFile` in `characters.js`]; `Start.bat` and `start.sh` [`--include=dev` on `npm ci` and `npm install`]; `Start.bat` [`NODE_COMPILE_CACHE` capture-and-clear, `:warn_ignored_compile_cache`] |
+| File | `src/users.js` [`openBackupFile()` import and calls]; `src/endpoints/chats.js` and `src/endpoints/characters.js` [`file-identity.js` import and the `dev`/`ino` comparisons; `trySaveChatLocked` in `chats.js`; `isSameFile` in `characters.js`]; `Start.bat` and `start.sh` [`--include=dev` on `npm ci` and `npm install`]; `Start.bat` [`NODE_COMPILE_CACHE` capture-and-clear, `:warn_ignored_compile_cache`] |
 | Area | Windows file identity on `libuv < 1.51`, Windows `NODE_COMPILE_CACHE` rule, `node-development` dependency install. |
 | Divergence reason | Windows `libuv < 1.51` can leave `st_dev === 0` on path-based `stat`, so strict `dev` checks reject chat saves and backups. A Windows `NODE_COMPILE_CACHE` outside `%USERPROFILE%` may be writable by other users. `NODE_ENV=production` makes `npm` omit dev dependencies unless `--include=dev` is passed. |
-| Target seam | `src/file-identity.js` (`hasWindowsPathStatZeroDev`, `runtimeHasZeroPathStatDev`, `sameFileDev`, `sameFileIdentity`); `src/durable-file-write.js`; `isReliablePathStatTuple()` in `src/chat-io-fastpath.js`; `src/chat-recovery.js`; `src/endpoints/chat-archive.js`; Windows branch of `enableNodeCompileCache()` in `src/node-compile-cache.js`; `Start-Node.bat`. |
-| Adapter shape | All `fstat`, `lstat` and identity-record `dev`/`ino` comparisons in the three server files and in `src/durable-file-write.js` delegate to `src/file-identity.js` (strict `dev === dev`, except Windows `libuv < 1.51` when one side is `0` or `0n` and `ino` is non-zero and equal); `isSameFile` also checks drive root and `birthtimeNs`; `trySaveChatLocked` keeps `activeFileStats.dev` on cross-device symlinks. `Start.bat` and `Start-Node.bat` capture `NODE_COMPILE_CACHE` into `SILLYBUNNY_REQUESTED_COMPILE_CACHE`, clear it before Node.js runs, set the default folder and print one notice when the value differed. `Start.bat`, `Start-Node.bat` and `start.sh` pass `--include=dev` for `node-development`. |
+| Target seam | `src/file-identity.js` (`hasWindowsPathStatZeroDev`, `runtimeHasZeroPathStatDev`, `sameFileDev`, `sameFileIdentity`); `src/user-backup-files.js`; `src/durable-file-write.js`; `isReliablePathStatTuple()` in `src/chat-io-fastpath.js`; `src/chat-recovery.js`; `src/endpoints/chat-archive.js`; Windows branch of `enableNodeCompileCache()` in `src/node-compile-cache.js`; `Start-Node.bat`. |
+| Adapter shape | All `fstat`, `lstat` and identity-record `dev`/`ino` comparisons in the two endpoints, `src/user-backup-files.js` and `src/durable-file-write.js` delegate to `src/file-identity.js` (strict `dev === dev`, except Windows `libuv < 1.51` when one side is `0` or `0n` and `ino` is non-zero and equal); `isSameFile` also checks drive root and `birthtimeNs`; `trySaveChatLocked` keeps `activeFileStats.dev` on cross-device symlinks. `Start.bat` and `Start-Node.bat` capture `NODE_COMPILE_CACHE` into `SILLYBUNNY_REQUESTED_COMPILE_CACHE`, clear it before Node.js runs, set the default folder and print one notice when the value differed. `Start.bat`, `Start-Node.bat` and `start.sh` pass `--include=dev` for `node-development`. |
 | Protecting tests | `tests/unit/server/file-identity.test.js`; `tests/unit/server/startup-webpack-and-compile-cache.test.js`; `tests/unit/server/cross-platform-launchers.test.js`; `tests/unit/server/launcher-path-legs.test.js`; `tests/unit/server/start-node-bat-syntax.test.js`; `tests/unit/server/sillybunny-launcher-smol.test.js`; `tests/unit/data/util-write-atomic-fallback.test.js`; `tests/unit/chat/chat-save-fastpath-differential.test.js`; `tests/unit/server/prebuilt-lib-and-backup-zip.test.js`; `tests/unit/extensions/sillybunny-chats-archive.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
+| Validation | 2026-12-29: backup, file identity and CI unit tests. |
 | Rollback path | Restore direct `dev`/`ino` checks in the touched server files; remove `src/file-identity.js`, `isReliablePathStatTuple()` and `tests/unit/server/file-identity.test.js`; restore the previous `platform === 'win32'` short-circuit in `src/node-compile-cache.js`; remove the capture-and-clear step, `:warn_ignored_compile_cache` and `--include=dev` from the launchers; revert the companion test changes. No stored data or config schema changes. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Last reviewed | 2026-12-29, backup file walk extraction |
 | Owner | Server runtime, cross-platform launchers, and data-integrity integrator. |
 
 ### `public/scripts/extensions/connection-manager/index.js`, `public/scripts/extensions/shared.js`, `public/scripts/openai.js` and `public/scripts/slash-commands.js` - duplicate profile key rotation and LinkAPI model switching
@@ -5994,15 +5994,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `src/endpoints/extensions.js` [`BUNDLED_THIRD_PARTY_EXTENSIONS`; block from `getManifestRepoUrl()` to `rejectBundledThirdPartyExtension()`: `clearDirectoryContents()`, `copyDirectoryContents()`, `getRemoteDefaultBranch()`, `ensureExtensionRepo()`, `isBundledThirdPartyExtension()`; `ensureExtensionRepo()` calls in `/update`, `/branches`, `/switch` and `/version`; refusals in `/update`, `/branches`, `/switch`, `/move` and `/delete`; the `/version` answer] |
+| File | `src/endpoints/extensions.js` [`BUNDLED_THIRD_PARTY_EXTENSIONS`; `ensureExtensionRepo()` import and binding; `isBundledThirdPartyExtension()` and `rejectBundledThirdPartyExtension()`; `ensureExtensionRepo()` calls in `/update`, `/branches`, `/switch` and `/version`; refusals in `/update`, `/branches`, `/switch`, `/move` and `/delete`; the `/version` answer] |
 | Area | Extension updater for global extensions that SillyBunny ships. |
 | Divergence reason | SillyBunny ships some third-party extensions as global extensions without a `.git` folder, so upstream's git routes cannot read them. The updater must also not change, move or delete them, because the install owns their files. |
-| Target seam | `none yet`: should the bootstrap move into a SillyBunny module that `extensions.js` imports? |
+| Target seam | `src/extension-repo-bootstrap.js` (`ensureExtensionRepo()`); the endpoint supplies `openRepository`, `getManifest` and `prepareOriginRemote`. |
 | Adapter shape | `ensureExtensionRepo()` makes an extension without `.git` a shallow checkout of its manifest homepage, on the remote's default branch, and commits the shipped files on top. The four git routes call it before they read the repository. `rejectBundledThirdPartyExtension()` answers 400 in `/update`, `/branches`, `/switch`, `/move` and `/delete` for a name in `BUNDLED_THIRD_PARTY_EXTENSIONS`; `/version` reports such an extension as up to date. Upstream's git remote checks stay. |
-| Protecting tests | `tests/unit/extensions/extensions-bundled-third-party.test.js` (classification and refused mutations, also for a case variant); no test runs `ensureExtensionRepo()`. |
-| Validation | 2026-12-20: `extensions-bundled-third-party`, `upstream-markers` and `upstream-touch-ledger-format` unit tests; root lint. |
-| Rollback path | Remove the marked block, the `ensureExtensionRepo()` calls and the refusals. A bundled extension without `.git` then fails in the git routes, and the updater can change its files. No user data changes. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Protecting tests | `tests/unit/extensions/extensions-bundled-third-party.test.js` (classification and refused mutations, also for a case variant); `tests/unit/server/extension-repo-bootstrap.test.js` (checkout, snapshot recovery and remote refusal through `/version`). |
+| Validation | 2026-12-29: extension bootstrap, bundled extensions, Android git environment and CI unit tests. |
+| Rollback path | Remove the bootstrap module, its import and binding, the `ensureExtensionRepo()` calls and the bundled extension checks and refusals. A bundled extension without `.git` then fails in the git routes, and the updater can change its files. No user data changes. |
+| Last reviewed | 2026-12-29, extension repository bootstrap extraction |
 | Owner | Server security integrator. |
 
 ### `public/scripts/extensions/tts/index.js` - groups, rows and key fields for image sources and TTS providers

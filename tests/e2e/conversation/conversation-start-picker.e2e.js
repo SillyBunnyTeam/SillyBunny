@@ -1,66 +1,17 @@
 import { expect, test } from '@playwright/test';
-import { resetConversations, uniquePersona } from '../../support/helpers/conversation-seed.js';
-import { matchesAssetPath } from '../../support/helpers/frontend-asset-url.js';
-import { fetchJsonOrSkip } from '../../support/helpers/route-fetch.js';
-import { applyWelcomeSettings } from '../../support/helpers/welcome-dialog.js';
-import { bootApp } from '../../support/app/boot.js';
+import { resetConversations } from '../../support/helpers/conversation-seed.js';
+import { NEW_MENU } from '../../support/helpers/conversation-list-steps.js';
+import { bootConversationWorkspace } from '../../support/helpers/conversation-workspace-boot.js';
 
 test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: 'reduce' } });
 
-const NEW_MENU = '[data-sb-conversation-action="open-new-menu"]';
 const COMPOSER = '#sb_conversation_input';
 const PICKER = '.sb-picker';
 
 async function boot(page, baseURL, { stylesheetDelay = 0 } = {}) {
     const origin = new URL(baseURL).origin;
     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(new URL(baseURL).hostname);
-    let settingsVersion = Date.now();
-    const persona = uniquePersona();
-    const readOnlyEndpoints = new Set([
-        '/api/characters/all', '/api/characters/chats', '/api/groups/all', '/api/backgrounds/all',
-        '/api/avatars/get', '/api/stats/get', '/api/secrets/read', '/api/users/me',
-    ]);
-
-    await page.route('**/*', async route => {
-        const url = new URL(route.request().url());
-        if (url.origin !== origin) {
-            return route.abort();
-        }
-        if (url.pathname === '/api/extensions/discover') {
-            const extensions = await fetchJsonOrSkip(route);
-            if (!extensions) return;
-            return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
-        }
-        if (url.pathname === '/api/settings/save') {
-            return route.fulfill({ json: { version: ++settingsVersion } });
-        }
-        if (matchesAssetPath(url.pathname, '/css/sillybunny-conversation.css') && stylesheetDelay) {
-            await new Promise(resolve => setTimeout(resolve, stylesheetDelay));
-            return route.fallback();
-        }
-        // The conversations are on the server of the test, which each test empties after the page has loaded.
-        if (readOnlyEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/') || url.pathname.startsWith('/api/sillybunny-conversation/')) {
-            return route.fallback();
-        }
-        if (url.pathname.startsWith('/api/backends/')) {
-            return route.fulfill({ json: { data: [] } });
-        }
-        if (url.pathname.startsWith('/api/') && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(route.request().method())) {
-            return route.fulfill({ json: {} });
-        }
-        return route.fallback();
-    });
-
-    await bootApp(page, {
-        writes: 'real',
-        settings: (settings, answer) => {
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings.user_avatar = persona;
-            settings.power_user.auto_connect = false;
-            answer.request_compression = { ...answer.request_compression, enabled: false };
-        },
-    });
+    await bootConversationWorkspace(page, origin, stylesheetDelay);
     await resetConversations(page);
 }
 

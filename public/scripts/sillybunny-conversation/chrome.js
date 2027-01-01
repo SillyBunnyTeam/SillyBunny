@@ -107,7 +107,7 @@ registerConversationRenderer('interface', () => refreshConversationInterface({
 }));
 
 const CONVERSATION_STYLESHEET_HREF = 'css/sillybunny-conversation.css?v=b3de6eb6d8';
-const EDITOR_SHELL_STYLESHEET_HREF = 'css/sillybunny-editor-shell.css?v=6e9361d1f2';
+const EDITOR_SHELL_STYLESHEET_HREF = 'css/sillybunny-editor-shell.css?v=6abfdc87db';
 const EDITOR_SHELL_STYLESHEET_ID = 'deferred-editor-shell-css';
 
 /**

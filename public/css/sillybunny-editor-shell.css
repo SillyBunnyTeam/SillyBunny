@@ -1134,6 +1134,41 @@ body.reduced-motion :is(.sb-chip-entry, .sb-chip__remove, .sb-list-pagination__p
     font-family: inherit;
 }
 
+.sb-dialog:is(.sb-world-info-properties-dialog, .sb-persona-properties-dialog, .sb-prompt-properties-dialog) .sb-dialog__body {
+    padding: var(--sb-settings-inset);
+}
+
+/* The sheet holds the same controls as the bar, drawn as a boxed list: card fill, 12px radius, rows with the list's inline padding. */
+.sb-dialog:is(.sb-world-info-properties-dialog, .sb-persona-properties-dialog, .sb-prompt-properties-dialog) :is(.sb-wi-properties, .sb-persona-properties, .sb-prompt-properties) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--sb-radius-card);
+    background: var(--sb-card-fill);
+    box-shadow: var(--sb-shadow-card);
+}
+
+.sb-dialog:is(.sb-world-info-properties-dialog, .sb-persona-properties-dialog, .sb-prompt-properties-dialog) :is(.sb-wi-property, .sb-persona-property, .sb-prompt-property) {
+    min-height: 50px;
+    padding: 6px 12px;
+    justify-content: space-between;
+    font-size: var(--sb-type-body);
+}
+
+.sb-dialog:is(.sb-world-info-properties-dialog, .sb-persona-properties-dialog, .sb-prompt-properties-dialog) :is(.sb-wi-property, .sb-persona-property, .sb-prompt-property):not([hidden]) ~ :is(.sb-wi-property, .sb-persona-property, .sb-prompt-property):not([hidden]) {
+    border-top: 1px solid var(--sb-shell-border);
+}
+
+@media (forced-colors: active) {
+    .sb-dialog:is(.sb-world-info-properties-dialog, .sb-persona-properties-dialog, .sb-prompt-properties-dialog) :is(.sb-wi-properties, .sb-persona-properties, .sb-prompt-properties) {
+        outline: 1px solid CanvasText;
+        outline-offset: -1px;
+    }
+}
+
 #sb-settings-page .sb-wi-editor[data-collapsed='true'] .sb-wi-property-summary,
 #sb-settings-page .sb-persona-editor[data-collapsed='true'] .sb-persona-property-summary {
     display: block;

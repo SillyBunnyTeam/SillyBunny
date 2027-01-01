@@ -370,3 +370,18 @@ describe('popover edges', () => {
         expect(rule).toMatch(/\n\s*border:\s*0;/);
     });
 });
+
+describe('properties sheet boxed lists', () => {
+    const editorShellCss = read('public', 'css', 'sillybunny-editor-shell.css');
+    const sheetForcedBlocks = [...editorShellCss.matchAll(/@media \(forced-colors: active\)/g)].map(match => blockAt(editorShellCss, match.index));
+    const listSelector = '.sb-dialog:is(.sb-world-info-properties-dialog, .sb-persona-properties-dialog, .sb-prompt-properties-dialog) :is(.sb-wi-properties, .sb-persona-properties, .sb-prompt-properties)';
+    const separatorSelector = '.sb-dialog:is(.sb-world-info-properties-dialog, .sb-persona-properties-dialog, .sb-prompt-properties-dialog) :is(.sb-wi-property, .sb-persona-property, .sb-prompt-property):not([hidden]) ~ :is(.sb-wi-property, .sb-persona-property, .sb-prompt-property):not([hidden])';
+
+    test('row separators use --sb-shell-border so prefers-contrast: more strengthens them', () => {
+        expect(declarationsOf(editorShellCss, separatorSelector)).toBe('border-top: 1px solid var(--sb-shell-border);');
+    });
+
+    test('boxed-list containers keep a 1px inset CanvasText outline under forced colours', () => {
+        expect(declarationsOf(sheetForcedBlocks.join('\n'), listSelector)).toBe('outline: 1px solid CanvasText; outline-offset: -1px;');
+    });
+});
