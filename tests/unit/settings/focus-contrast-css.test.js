@@ -151,6 +151,22 @@ describe('forced colours: the edge of a surface that draws it as a shadow ring',
     });
 });
 
+describe('Settings Close controls', () => {
+    test('the Close buttons are raised circles at every width', () => {
+        const css = read('public', 'css', 'sillybunny-tabs.css');
+        const base = read('public', 'css', 'sillybunny-tabs', '170-settings-sidebar-and-content.css');
+        const baseRule = blockAt(base, base.indexOf('.sb-settings-close-button {'));
+        expect(baseRule).toContain('border-radius: var(--sb-radius-pill);');
+        expect(baseRule).toContain('background: var(--sb-raised-bg);');
+        expect(declarationsOf(css, '.sb-settings-close-button:hover')).toContain('background: var(--sb-raised-hover-bg);');
+        expect(declarationsOf(css, '.sb-settings-close-button:active')).toContain('background: var(--sb-raised-active-bg);');
+    });
+
+    test('the Close buttons keep an edge in forced colours', () => {
+        expect(forcedColorsBlocks.join('\n')).toContain('.sb-settings-close-button');
+    });
+});
+
 describe('prefers-contrast: more', () => {
     test('the theme sheet has one token block, and it holds the stronger strengths of the Layer Ladder', () => {
         expect(contrastBlocks).toHaveLength(1);
@@ -339,14 +355,17 @@ describe('the focus ring of a toast', () => {
 describe('popover edges', () => {
     // --sb-shadow-popover draws the edge as a ring, so a popover that also keeps a border draws it twice.
     test.each([
-        ['sillybunny-persona-detail.css', '.sb-persona-property-popover'],
-        ['sillybunny-world-info-editor.css', '.sb-wi-property-popover'],
+        ['sillybunny-editor-shell.css', '.sb-persona-property-popover'],
+        ['sillybunny-editor-shell.css', '.sb-wi-property-popover'],
         ['sillybunny-conversation.css', '#sheld[data-sb-conversation-mode=\'on\'] .sb-conversation-picker:not([hidden])'],
         ['sillybunny-tabs.css', '.sb-search-results'],
         ['sillybunny-color-picker.css', '.sb-color-picker-menu'],
     ])('%s: %s has no border under the ring', (file, selector) => {
-        const css = read('public', 'css', file);
-        const rule = blockAt(css, css.indexOf(`\n${selector} {`));
+        const css = `\n${read('public', 'css', file)}`;
+        const standalone = css.indexOf(`\n${selector} {`);
+        const start = standalone === -1 ? css.indexOf(`\n${selector},`) : standalone;
+        expect(start).toBeGreaterThanOrEqual(0);
+        const rule = blockAt(css, start);
         expect(rule).toContain('box-shadow: var(--sb-shadow-popover)');
         expect(rule).toMatch(/\n\s*border:\s*0;/);
     });

@@ -398,6 +398,7 @@ if (!cliArgs.disableCsrf) {
         applyCsrfTokenHeaders(res);
         res.json({
             'token': csrfSyncProtection.generateToken(req),
+            'handle': req.user?.profile.handle, // SillyBunny: a page takes a new token only for the account that it was loaded for.
         });
     });
 

@@ -299,12 +299,14 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
         openChatSearch = null,
         chatSearchToggle = null,
         inlineEditors = [],
+        settingsEditorBackBtn = null,
+        conversationChatBackBtn = null,
     } = {}) {
         const docListeners = new Map();
         const byId = new Map();
         if (universalSearch) byId.set('sb-universal-search', universalSearch);
         if (settingsPage) byId.set('sb-settings-page', settingsPage);
-        if (settingsSearchRow) byId.set('sb-settings-sidebar-search-row', settingsSearchRow);
+        if (settingsSearchRow) byId.set('sb-settings-search-row', settingsSearchRow);
         if (settingsSearchToggle) byId.set('sb-settings-search-toggle', settingsSearchToggle);
         if (settingsBackBtn) byId.set('sb-settings-back', settingsBackBtn);
         if (settingsCloseBtn) byId.set('sb-settings-close', settingsCloseBtn);
@@ -313,6 +315,7 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
             settingsPage.querySelectorAll = selector => {
                 if (selector.includes('sb-subpage--open')) return settingsSubpages;
                 if (selector.includes('sb-list-editor')) return settingsListEditors;
+                if (selector.includes('#sb_character_editor_back')) return settingsEditorBackBtn ? [settingsEditorBackBtn] : [];
                 return [];
             };
         }
@@ -329,6 +332,7 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
             querySelector: selector => {
                 if (selector === '.sb-bottom-chat-search-open') return openChatSearch;
                 if (selector === '.sb-bottom-chat-search-toggle') return chatSearchToggle;
+                if (selector.includes('.sb-conversation-header-back')) return conversationChatBackBtn;
                 return null;
             },
             querySelectorAll: selector => {
@@ -357,6 +361,17 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
         const doc = makeMockDoc();
         expect(hasBackTarget(doc)).toBe(false);
         expect(handleBackGesture(doc)).toBe(false);
+    });
+
+    test('Back closes the real Settings search row before the Settings page', () => {
+        const settingsPage = createFakeElement({ id: 'sb-settings-page' });
+        const toggle = createFakeElement({ tagName: 'BUTTON', onClick: () => searchRow.classList.remove('is-expanded') });
+        const searchRow = createFakeElement({ id: 'sb-settings-search-row', classes: ['is-expanded'] });
+        const doc = makeMockDoc({ settingsPage, settingsSearchRow: searchRow, settingsSearchToggle: toggle });
+
+        expect(hasBackTarget(doc)).toBe(true);
+        expect(handleBackGesture(doc)).toBe(true);
+        expect(searchRow.classList.contains('is-expanded')).toBe(false);
     });
 
     test('dismisses overlays in exact single-surface priority order', () => {
@@ -402,6 +417,22 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
         const subpage = createFakeElement({ classes: ['sb-subpage', 'sb-subpage--open'] });
         subpage.querySelector = s => (s === '.sb-subpage-back' ? subpageBack : null);
 
+        const settingsEditorBackBtn = createFakeElement({
+            id: 'sb_character_editor_back',
+            tagName: 'BUTTON',
+            onClick: () => {
+                calls.push('settings-character-editor');
+                settingsEditorBackBtn.hidden = true;
+            },
+        });
+        const conversationChatBackBtn = createFakeElement({
+            tagName: 'BUTTON',
+            classes: ['sb-conversation-header-back'],
+            onClick: () => {
+                calls.push('conversation-chat');
+                conversationChatBackBtn.hidden = true;
+            },
+        });
         const settingsBackBtn = createFakeElement({
             id: 'sb-settings-back',
             tagName: 'BUTTON',
@@ -431,8 +462,10 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
             sidePanels: [sidePanel],
             settingsPage,
             settingsSubpages: [subpage],
+            settingsEditorBackBtn,
             settingsBackBtn,
             settingsCloseBtn,
+            conversationChatBackBtn,
         });
         doc.addEventListener('keydown', e => {
             if (e.key === 'Escape' && universalSearch.classList.contains('is-open')) {
@@ -458,10 +491,16 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
         expect(resolveTopmostBackTarget(doc)?.kind).toBe('settings-subpage');
         expect(handleBackGesture(doc)).toBe(true);
 
+        expect(resolveTopmostBackTarget(doc)?.kind).toBe('settings-character-editor');
+        expect(handleBackGesture(doc)).toBe(true);
+
         expect(resolveTopmostBackTarget(doc)?.kind).toBe('settings-mobile-content');
         expect(handleBackGesture(doc)).toBe(true);
 
         expect(resolveTopmostBackTarget(doc)?.kind).toBe('settings-page');
+        expect(handleBackGesture(doc)).toBe(true);
+
+        expect(resolveTopmostBackTarget(doc)?.kind).toBe('conversation-chat');
         expect(handleBackGesture(doc)).toBe(true);
 
         expect(hasBackTarget(doc)).toBe(false);
@@ -472,8 +511,10 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
             'universal-search',
             'side-panel',
             'settings-subpage',
+            'settings-character-editor',
             'settings-mobile-content',
             'settings-page',
+            'conversation-chat',
         ]);
     });
 
@@ -526,6 +567,149 @@ describe('Frontend Back-gesture stack (sillybunny-android-bridge.js)', () => {
         controller.dispose();
         expect(registeredBack).toBeNull();
         expect(registeredInset).toBeNull();
+    });
+
+    describe('the notice before Back minimises the app', () => {
+        const NOTICE = 'Go back again to minimise SillyBunny';
+
+        /** A toast as the page sees it: an element that is in the document, on its way out, or held back. */
+        function createToastr(observers) {
+            const toasts = [];
+            const change = () => observers.forEach(callback => callback());
+            const info = jest.fn((message, title, options) => {
+                const element = createFakeElement({ classes: ['toast'] });
+                element.style = { display: '' };
+                element.isConnected = true;
+                const toast = [element];
+                toasts.push({
+                    toast,
+                    message,
+                    options,
+                    leaves() {
+                        element.classList.add('sb-toast-leaving');
+                        change();
+                        element.isConnected = false;
+                        change();
+                    },
+                    makesRoom() {
+                        element.classList.add('sb-toast-leaving');
+                        change();
+                    },
+                    comesBack() {
+                        element.classList.remove('sb-toast-leaving');
+                        change();
+                    },
+                });
+                return toast;
+            });
+            return { toasts, toastr: { info, clear: jest.fn() } };
+        }
+
+        function bootNotice({ withToastr = true, popups = [] } = {}) {
+            const reported = [];
+            let observers = [];
+            let back = null;
+            const doc = makeMockDoc({ popups });
+            const { toasts, toastr } = createToastr({ forEach: callback => observers.forEach(callback) });
+            const win = {
+                ...(withToastr ? { toastr } : {}),
+                MutationObserver: class {
+                    constructor(callback) { this.callback = callback; }
+                    observe() { if (!observers.includes(this.callback)) observers.push(this.callback); }
+                    disconnect() { observers = observers.filter(callback => callback !== this.callback); }
+                },
+            };
+            const controller = initAndroidHostBridge({
+                win,
+                doc,
+                host: {
+                    reportBackState: state => reported.push(state),
+                    onBack: callback => {
+                        back = callback;
+                        return () => {};
+                    },
+                },
+                getMinimiseNotice: () => NOTICE,
+            });
+            return { controller, doc, win, toasts, reported, pressBack: () => back(), countWatchers: () => observers.length };
+        }
+
+        test('takes the first Back, leaves the next one to Android, and arms again when the toast has left', () => {
+            const { controller, win, toasts, reported, pressBack, countWatchers } = bootNotice();
+            const watchers = countWatchers();
+            expect(reported.at(-1)).toBe(true);
+
+            expect(pressBack()).toBe(true);
+            expect(toasts).toHaveLength(1);
+            expect(toasts[0].message).toBe(NOTICE);
+            // It shows at once and leaves by itself.
+            expect(toasts[0].options).toEqual({ priority: 'high' });
+            expect(reported.at(-1)).toBe(false);
+
+            // Android sent this one before the new state reached it.
+            expect(pressBack()).toBe(false);
+            expect(toasts).toHaveLength(1);
+
+            // toastr tells nobody when other code clears a toast, so only the element says that it is gone.
+            toasts[0].leaves();
+            expect(reported.at(-1)).toBe(true);
+            expect(countWatchers()).toBe(watchers);
+            expect(pressBack()).toBe(true);
+            expect(toasts).toHaveLength(2);
+            expect(win.SillyBunnyShell.hasBackTarget()).toBe(false);
+            controller.dispose();
+            expect(countWatchers()).toBe(0);
+        });
+
+        test('a newer toast that takes its place arms it again, until it is back on screen', () => {
+            const { controller, toasts, reported, pressBack } = bootNotice();
+            pressBack();
+            toasts[0].makesRoom();
+            expect(reported.at(-1)).toBe(true);
+            toasts[0].comesBack();
+            expect(reported.at(-1)).toBe(false);
+            controller.dispose();
+        });
+
+        test('a surface that opens while the notice shows takes the next Back', () => {
+            const popup = createFakeElement({ classes: ['sb-action-sheet'], hidden: true });
+            popup.addEventListener('keydown', event => {
+                if (event.key === 'Escape') popup.hidden = true;
+            });
+            const { controller, doc, reported, pressBack } = bootNotice({ popups: [popup] });
+            pressBack();
+            popup.hidden = false;
+            doc.dispatchEvent(new FakeEvent(BACK_STATE_DIRTY_EVENT));
+            expect(reported.at(-1)).toBe(true);
+            expect(pressBack()).toBe(true);
+            expect(popup.hidden).toBe(true);
+            expect(reported.at(-1)).toBe(false);
+            controller.dispose();
+        });
+
+        test('goes when the app goes to the background, and its late end does not touch a newer notice', () => {
+            const { controller, doc, win, toasts, reported, pressBack } = bootNotice();
+            pressBack();
+            doc.visibilityState = 'hidden';
+            doc.dispatchEvent(new FakeEvent('visibilitychange'));
+            expect(win.toastr.clear).toHaveBeenCalledWith(toasts[0].toast, { force: true });
+            expect(reported.at(-1)).toBe(true);
+
+            doc.visibilityState = 'visible';
+            doc.dispatchEvent(new FakeEvent('visibilitychange'));
+            expect(pressBack()).toBe(true);
+            expect(toasts).toHaveLength(2);
+            toasts[0].leaves();
+            expect(reported.at(-1)).toBe(false);
+            expect(pressBack()).toBe(false);
+            controller.dispose();
+        });
+
+        test('leaves Back to Android when no toast can be shown', () => {
+            const { controller, pressBack } = bootNotice({ withToastr: false });
+            expect(pressBack()).toBe(false);
+            controller.dispose();
+        });
     });
 
     test('resolves and dismisses active inline message editors below dialogs and popups', () => {

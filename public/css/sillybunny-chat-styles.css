@@ -724,7 +724,6 @@ body.ripplestyle #chat {
         background: var(--moonlit-sb-bot-message-bg) !important;
         border-radius: var(--moonlit-sb-card-radius);
         overflow: clip;
-        padding: 0 !important;
         margin: 8px 0 !important;
 
         &[is_user="true"] {
@@ -856,6 +855,10 @@ body.ripplestyle #chat {
         }
     }
 }
+body.ripplestyle #sheld:not([data-selection-mode='true']) #chat .mes {
+    padding: 0 !important;
+}
+
 body.ripplestyle.no-timer.no-mesIDDisplay.no-tokenCount {
     #chat .mes .mesAvatarWrapper {
         padding-bottom: var(--moonlit-sb-ripple-left-bottom-gap) !important;
@@ -1286,7 +1289,7 @@ body.hushstyle {
     }
 }
 body:is(.echostyle, .whisperstyle, .hushstyle, .ripplestyle, .tidestyle) #chat .mes.smallSysMes::before,
-body:is(.echostyle, .whisperstyle, .hushstyle, .ripplestyle, .tidestyle) #chat .mes.smallSysMes::after {
+body:is(.echostyle, .whisperstyle, .hushstyle, .ripplestyle, .tidestyle) #chat .mes.smallSysMes:not(.is-selection-selected, :focus-visible)::after {
     display: none !important;
 }
 
@@ -1644,11 +1647,29 @@ body.whisperstyle #chat .mes:not(.smallSysMes) .mes_edit_buttons .menu_button {
 /* Per-message actions are off while messages are selected. A Shift-click would extend the browser's text selection over the rows between the two clicks. */
 #sheld[data-selection-mode='true'] #chat > .mes {
     --sb-selection-gutter: 44px;
+    box-sizing: border-box;
     position: relative;
     padding-inline-start: var(--sb-selection-gutter);
     -webkit-user-select: none;
     user-select: none;
     cursor: pointer;
+    transition: background-color var(--sb-transition-fast);
+}
+
+/* Keep flush portrait edges in Ripple while preserving the start gutter for the selection check. */
+body.ripplestyle #sheld[data-selection-mode='true'] #chat > .mes {
+    padding-block: 0;
+    padding-inline-end: 0;
+}
+
+/* Document, Echo, and Tide lack full outer card padding, so selection mode adds spacing around the ring and card corners. */
+body:is(.documentstyle, .echostyle, .tidestyle) #sheld[data-selection-mode='true'] #chat > .mes {
+    padding-block: 6px;
+    padding-inline-end: 9px;
+}
+
+body:is(.documentstyle, .tidestyle, .flatchat) #sheld[data-selection-mode='true'] #chat > .mes {
+    border-radius: var(--sb-radius-card);
 }
 
 #sheld[data-selection-mode='true'] #chat > .mes :is(.mes_buttons, .mes_edit_buttons, .extraMesButtons, .swipe_left, .swipe_right, .swipeRightBlock, .swipes-counter) {
@@ -1659,6 +1680,7 @@ body.whisperstyle #chat .mes:not(.smallSysMes) .mes_edit_buttons .menu_button {
     position: absolute;
     inset-inline-start: 8px;
     inset-block-start: 14px;
+    z-index: 3;
 }
 
 /* A tool call or a narrator line is one short row, so its check is centred on it. */
@@ -1669,6 +1691,105 @@ body.whisperstyle #chat .mes:not(.smallSysMes) .mes_edit_buttons .menu_button {
 #chat > .mes[is_system='true'] > .sb-selection-check {
     inset-block-start: 50%;
     transform: translateY(-50%);
+}
+
+/* Tint Moonlit custom properties and Bubbles ::before so the destructive wash sits behind text without important declarations. Draw the inset ring on ::after so it stays visible above edge-to-edge portraits and banners. */
+#sheld[data-selection-mode='true'] #chat > .mes.is-selection-selected {
+    background-color: var(--sb-delete-selected-bg);
+    --moonlit-sb-bot-message-bg: color-mix(in srgb, var(--sb-color-danger) 18%, color-mix(in srgb, var(--SmartThemeBotMesBlurTintColor) var(--sb-shell-surface-opacity-percent, 100%), transparent));
+    --moonlit-sb-user-message-bg: color-mix(in srgb, var(--sb-color-danger) 18%, color-mix(in srgb, var(--SmartThemeUserMesBlurTintColor) var(--sb-shell-surface-opacity-percent, 100%), transparent));
+}
+
+body.bubblechat #sheld[data-selection-mode='true'] #chat > .mes.is-selection-selected {
+    background-color: transparent;
+}
+
+body.bubblechat #sheld[data-selection-mode='true'] #chat > .mes.is-selection-selected::before {
+    background: var(--sb-delete-selected-bot-bg);
+}
+
+body.bubblechat #sheld[data-selection-mode='true'] #chat > .mes[is_user='true'].is-selection-selected::before {
+    background: var(--sb-delete-selected-user-bg);
+}
+
+body.documentstyle #sheld[data-selection-mode='true'] #chat > .mes.is-selection-selected {
+    background-color: var(--sb-delete-selected-bot-bg);
+}
+
+body.documentstyle #sheld[data-selection-mode='true'] #chat > .mes[is_user='true'].is-selection-selected {
+    background-color: var(--sb-delete-selected-user-bg);
+}
+
+body.documentstyle #sheld[data-selection-mode='true'] #chat > .mes.is-selection-selected .mes_block {
+    background: transparent;
+}
+
+#sheld[data-selection-mode='true'] #chat > .mes.is-selection-selected::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border-radius: inherit;
+    box-shadow: var(--sb-delete-selected-ring);
+    pointer-events: none;
+}
+
+@media (hover: hover) {
+    #sheld[data-selection-mode='true'] #chat > .mes:not(.is-selection-selected):hover {
+        background-color: var(--sb-flat-hover-bg);
+        --moonlit-sb-bot-message-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, color-mix(in srgb, var(--SmartThemeBotMesBlurTintColor) var(--sb-shell-surface-opacity-percent, 100%), transparent));
+        --moonlit-sb-user-message-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, color-mix(in srgb, var(--SmartThemeUserMesBlurTintColor) var(--sb-shell-surface-opacity-percent, 100%), transparent));
+    }
+
+    body.bubblechat #sheld[data-selection-mode='true'] #chat > .mes:not(.is-selection-selected):hover {
+        background-color: transparent;
+    }
+
+    body.bubblechat #sheld[data-selection-mode='true'] #chat > .mes:not(.is-selection-selected):hover::before {
+        background: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, var(--SmartThemeBotMesBlurTintColor));
+    }
+
+    body.bubblechat #sheld[data-selection-mode='true'] #chat > .mes[is_user='true']:not(.is-selection-selected):hover::before {
+        background: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, var(--SmartThemeUserMesBlurTintColor));
+    }
+
+    body.documentstyle #sheld[data-selection-mode='true'] #chat > .mes:not(.smallSysMes, .is-selection-selected):hover {
+        background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, var(--SmartThemeBotMesBlurTintColor));
+    }
+
+    body.documentstyle #sheld[data-selection-mode='true'] #chat > .mes[is_user='true']:not(.smallSysMes, .is-selection-selected):hover {
+        background-color: color-mix(in srgb, var(--SmartThemeBodyColor) 5%, var(--SmartThemeUserMesBlurTintColor));
+    }
+
+    body.documentstyle #sheld[data-selection-mode='true'] #chat > .mes:not(.smallSysMes, .is-selection-selected):hover .mes_block {
+        background: transparent;
+    }
+
+    #sheld[data-selection-mode='true'] #chat > .mes.is-selection-selected:hover {
+        background-color: var(--sb-delete-selected-hover-bg);
+        --moonlit-sb-bot-message-bg: color-mix(in srgb, var(--sb-color-danger) 24%, color-mix(in srgb, var(--SmartThemeBotMesBlurTintColor) var(--sb-shell-surface-opacity-percent, 100%), transparent));
+        --moonlit-sb-user-message-bg: color-mix(in srgb, var(--sb-color-danger) 24%, color-mix(in srgb, var(--SmartThemeUserMesBlurTintColor) var(--sb-shell-surface-opacity-percent, 100%), transparent));
+    }
+
+    body.bubblechat #sheld[data-selection-mode='true'] #chat > .mes.is-selection-selected:hover {
+        background-color: transparent;
+    }
+
+    body.bubblechat #sheld[data-selection-mode='true'] #chat > .mes.is-selection-selected:hover::before {
+        background: var(--sb-delete-selected-bot-hover-bg);
+    }
+
+    body.bubblechat #sheld[data-selection-mode='true'] #chat > .mes[is_user='true'].is-selection-selected:hover::before {
+        background: var(--sb-delete-selected-user-hover-bg);
+    }
+
+    body.documentstyle #sheld[data-selection-mode='true'] #chat > .mes.is-selection-selected:hover {
+        background-color: var(--sb-delete-selected-bot-hover-bg);
+    }
+
+    body.documentstyle #sheld[data-selection-mode='true'] #chat > .mes[is_user='true'].is-selection-selected:hover {
+        background-color: var(--sb-delete-selected-user-hover-bg);
+    }
 }
 
 /* A message is one Tab stop and takes a ring of its own (the keys of a transcript are in DESIGN.md, Chat Transcript). The ring is solid
@@ -1691,12 +1812,41 @@ body.whisperstyle #chat .mes:not(.smallSysMes) .mes_edit_buttons .menu_button {
 }
 
 #sheld[data-selection-mode='true'] #chat > .mes:focus-visible {
-    outline: none;
-    box-shadow: var(--sb-focus-ring-inset);
+    outline: 2px solid transparent;
+    box-shadow: none;
 }
 
-#sheld[data-selection-mode='true'] #chat > .mes:focus-visible::after {
-    content: none;
+#sheld[data-selection-mode='true'] #chat > .mes:not(.is-selection-selected):focus-visible::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border-radius: inherit;
+    box-shadow: var(--sb-transcript-focus-ring);
+    pointer-events: none;
+}
+
+/* Layer the Accent focus band inside the red delete ring on ::after so #chat overflow never clips it. */
+#sheld[data-selection-mode='true'] #chat > .mes.is-selection-selected:focus-visible::after {
+    box-shadow: var(--sb-delete-selected-focus-ring);
+}
+
+@media (forced-colors: active) {
+    /* Use CanvasText for selected rows so the global important Highlight focus outline remains distinct. */
+    #sheld[data-selection-mode='true'] #chat > .mes.is-selection-selected {
+        outline: 2px solid CanvasText;
+        outline-offset: -2px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #sheld[data-selection-mode='true'] #chat > .mes {
+        transition: none;
+    }
+}
+
+body.reduced-motion #sheld[data-selection-mode='true'] #chat > .mes {
+    transition: none;
 }
 
 /* Grows the 18px counter to the pointer's floor without moving it: up beside the arrow (which keeps its taps by z-index),

@@ -1,6 +1,6 @@
 # Chat saves, temporary chats and server-written replies
 
-**Read this when you change:** `public/script.js` (`Generate()`, chat reload and save), `public/scripts/server-generations.js`, `public/scripts/chats.js`, `public/scripts/resumable-generation.js`, `public/scripts/generation-commit-plan.js`, `src/generation-commit.js`, `public/scripts/sillybunny-temporary-chat*.js`, `public/scripts/sillybunny-conversation/reply-events*.js`, `public/scripts/sillybunny-chat-history-selection.js`, `src/endpoints/chats.js` (`backupChat()`, `backupChatPreWrite()`), `src/chat-backup-store.js`, `src/chat-save-comparison.js`, `src/chat-io-fastpath.js`.
+**Read this when you change:** `public/script.js` (`Generate()`, chat reload and save), `public/scripts/server-generations.js`, `public/scripts/chats.js`, `public/scripts/resumable-generation.js`, `public/scripts/generation-commit-plan.js`, `src/generation-commit.js`, `public/scripts/sillybunny-temporary-chat*.js`, `public/scripts/sillybunny-conversation/reply-events*.js`, `public/scripts/sillybunny-chat-history-selection.js`, `public/scripts/slash-commands.js` (`openChat()`), `public/scripts/power-user.js` (`doRandomChat()`), `src/endpoints/chats.js` (`backupChat()`, `backupChatPreWrite()`), `src/chat-backup-store.js`, `src/chat-save-comparison.js`, `src/chat-io-fastpath.js`.
 
 ## Server-written replies and the page's own save
 
@@ -25,6 +25,12 @@
 - **Rule:** Call `flushPendingChatSavesForNavigation()` before `setCharacterId()` in every route out of a chat. Decide "nothing changed since Discard" by comparing each message's `mes` and `swipe_id`, as `describeChatContents()` does, not `chat.length`.
 - **Why:** A pending save goes out with the new card's file name, or Discard drops an edited temporary chat without asking.
 - **Guard:** partial: `tests/unit/chat/temporary-chat-navigation-commands.test.js` (`/random`), `tests/unit/chat/temporary-chat-navigation-go.test.js` (`/go`). Nothing guards the message comparison or a new route.
+
+## Opening a character with a reload
+
+- **Rule:** Open a character with `selectCharacterById()`. Do not call `setCharacterId()` and then `reloadCurrentChat()`.
+- **Why:** A reload only reads the file of the chat that is open. It stops when the file is missing, and the messages of the last character are then saved under the new one.
+- **Guard:** partial: `tests/e2e/chat/open-character-commands.e2e.js` (`/go`, `/random`; e2e). A new command has no test.
 
 ## A run of requests over the chats of one owner
 

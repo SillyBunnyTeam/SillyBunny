@@ -206,11 +206,13 @@
     justify-content: center;
     width: max(var(--sb-density-floor), calc(36px - 4px * var(--sb-density-t)));
     height: max(var(--sb-density-floor), calc(36px - 4px * var(--sb-density-t)));
+    /* A narrow window gives every button a taller floor, which would make the circle an oval. */
+    min-height: 0;
     flex-shrink: 0;
     border: 0;
-    border-radius: var(--sb-radius-control);
-    background: transparent;
-    color: var(--sb-shell-text-secondary);
+    border-radius: var(--sb-radius-pill);
+    background: var(--sb-raised-bg);
+    color: var(--sb-shell-text);
     cursor: pointer;
     transition: background-color var(--sb-transition-fast), color var(--sb-transition-fast);
 }
@@ -233,13 +235,12 @@
 
 @media (hover: hover) {
     .sb-settings-close-button:hover {
-        background: var(--sb-flat-hover-bg);
-        color: var(--sb-shell-text);
+        background: var(--sb-raised-hover-bg);
     }
 }
 
 .sb-settings-close-button:active {
-    background: var(--sb-flat-active-bg);
+    background: var(--sb-raised-active-bg);
 }
 
 .sb-settings-close-button:focus-visible {
