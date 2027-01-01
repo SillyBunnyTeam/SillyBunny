@@ -406,7 +406,7 @@ export function initializeMobileBottomBar() {
         return;
     }
     state.initialized = true;
-    initAndroidHostBridge();
+    initAndroidHostBridge({ getMinimiseNotice: () => t`Go back again to minimise SillyBunny` });
     document.addEventListener(HOME_STATE_CHANGED_EVENT, syncBarShown);
 
     const bar = document.getElementById('sb-bottom-chat-bar');

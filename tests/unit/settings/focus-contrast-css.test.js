@@ -151,6 +151,22 @@ describe('forced colours: the edge of a surface that draws it as a shadow ring',
     });
 });
 
+describe('Settings Close controls', () => {
+    test('the Close buttons are raised circles at every width', () => {
+        const css = read('public', 'css', 'sillybunny-tabs.css');
+        const base = read('public', 'css', 'sillybunny-tabs', '170-settings-sidebar-and-content.css');
+        const baseRule = blockAt(base, base.indexOf('.sb-settings-close-button {'));
+        expect(baseRule).toContain('border-radius: var(--sb-radius-pill);');
+        expect(baseRule).toContain('background: var(--sb-raised-bg);');
+        expect(declarationsOf(css, '.sb-settings-close-button:hover')).toContain('background: var(--sb-raised-hover-bg);');
+        expect(declarationsOf(css, '.sb-settings-close-button:active')).toContain('background: var(--sb-raised-active-bg);');
+    });
+
+    test('the Close buttons keep an edge in forced colours', () => {
+        expect(forcedColorsBlocks.join('\n')).toContain('.sb-settings-close-button');
+    });
+});
+
 describe('prefers-contrast: more', () => {
     test('the theme sheet has one token block, and it holds the stronger strengths of the Layer Ladder', () => {
         expect(contrastBlocks).toHaveLength(1);

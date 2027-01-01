@@ -28,6 +28,7 @@ import io.github.sillybunnyteam.sillybunny.app.AppTheme
 import io.github.sillybunnyteam.sillybunny.app.LaunchCoordinator
 import io.github.sillybunnyteam.sillybunny.app.LaunchPreferences
 import io.github.sillybunnyteam.sillybunny.app.WebKeysHost
+import io.github.sillybunnyteam.sillybunny.app.minimiseOnBackAtTopLevel
 import io.github.sillybunnyteam.sillybunny.app.webKeyShortcuts
 import io.github.sillybunnyteam.sillybunny.firstrun.AndroidNotificationPermission
 import io.github.sillybunnyteam.sillybunny.server.LaunchSession
@@ -58,6 +59,7 @@ class MainActivity : ComponentActivity(), WebKeysHost {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        minimiseOnBackAtTopLevel()
         components = AppComponents.get(this)
         preferences = LaunchPreferences(this)
         if (savedInstanceState == null) {
