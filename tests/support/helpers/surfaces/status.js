@@ -1355,7 +1355,7 @@ const logsEmpty = status({
         await reveal(page, LOGS_EMPTY);
         await settle(page);
     },
-    sources: [`${SCRIPTS}/sillybunny-server-tools.js`],
+    sources: [`${SCRIPTS}/sillybunny-console-logs.js`],
 });
 
 const BACKGROUNDS_HINT = '#bg_chat_hint .sb-status-page';

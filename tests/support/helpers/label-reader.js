@@ -162,13 +162,14 @@ const menuTitle = { index: 1, role: 'heading' };
 const caption = index => ({ index, role: 'caption' });
 export const POSITIONAL_HELPERS = {
     'public/scripts/sillybunny-server-tools.js': {
-        createServerButtonRow: button, createServerSection: heading, createServerToolsGroup: heading,
+        createServerButtonRow: button, createServerSection: heading,
         createThumbnailFormatRow: rowTitle, createThumbnailQualityRow: rowTitle, createThumbnailSizeRow: rowTitle,
     },
     'public/scripts/sillybunny-appearance.js': { item: { index: 1, role: 'menu item' } },
     'public/scripts/sillybunny-background-gallery.js': { item: menuItem, iconButton: tooltip },
     'public/scripts/sillybunny-character-editor.js': { _createGreetingButton: { index: 1, role: 'tooltip' } },
     'public/scripts/sillybunny-character-list.js': { makeMenuItem: menuItem, actionButton: tooltip, menu: menuTitle },
+    'public/scripts/sillybunny-console-logs.js': { createServerToolsGroup: heading },
     'public/scripts/sillybunny-folder-manager.js': { rowButton: tooltip },
     'public/scripts/sillybunny-persona-detail.js': { iconButton: tooltip, button },
     'public/scripts/sillybunny-persona-filters.js': { filterButton: tooltip },

@@ -31,6 +31,7 @@ import {
     getOneCharacter,
     getRequestHeaders,
     getThumbnailUrl,
+    // SillyBunny: an avatar that a command uploads replaces the cached picture.
     refreshCharacterAvatar,
     is_send_press,
     main_api,
@@ -38,8 +39,6 @@ import {
     name2,
     neutralCharacterName,
     newAssistantChat,
-    // SillyBunny: /go and /char leave a temporary chat through the same seam as every other way into a chat.
-    flushPendingChatSavesForNavigation,
     online_status,
     reloadCurrentChat,
     refreshSwipeButtons,
@@ -77,7 +76,7 @@ import { hideChatMessageRange } from './chats.js';
 import { getContext, saveMetadataDebounced } from './extensions.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
 // SillyBunny: member commands mutate the selected group directly; view uses pagination-independent action transport
-import { findGroupMemberId, groups, is_group_generating, openGroupById, regenerateGroup, resetSelectedGroup, saveGroupChat, selected_group, getGroupMembers, runGroupMemberActionByChid, runGroupMemberCommand } from './group-chats.js';
+import { findGroupMemberId, groups, is_group_generating, openGroupById, regenerateGroup, saveGroupChat, selected_group, getGroupMembers, runGroupMemberActionByChid, runGroupMemberCommand } from './group-chats.js';
 import { chat_completion_sources, isCustomConnectionTransition, MINIMAX_ENDPOINT, oai_settings, POLLINATIONS_ENDPOINT, promptManager, SILICONFLOW_ENDPOINT, ZAI_ENDPOINT, getAdditionalParameters, setAdditionalParameters } from './openai.js';
 import { LINKAPI_ENDPOINT } from './linkapi-utils.js'; // SillyBunny: validate LinkAPI region values in /api-url.
 import { getInputOptionsFromSelect } from './sillybunny-model-options.js'; // SillyBunny: /model suggestions for inputs that list their models in a select.
@@ -5408,7 +5407,7 @@ async function goToCharacterCallback(_, name) {
     const character = findChar({ name: name });
     if (character) {
         const chid = getCharIndex(character);
-        // SillyBunny: the user may decline to leave a temporary chat, and then nothing changes.
+        // SillyBunny: the character may not open, for example when the user declines to leave a temporary chat.
         if (!await openChat(String(chid))) {
             return '';
         }
@@ -5428,15 +5427,8 @@ async function goToCharacterCallback(_, name) {
 }
 
 async function openChat(chid) {
-    // SillyBunny: leaving a temporary chat asks first; pending saves of a normal chat land before the switch.
-    if (!await flushPendingChatSavesForNavigation()) {
-        return false;
-    }
-    resetSelectedGroup();
-    setCharacterId(chid);
-    await delay(1);
-    await reloadCurrentChat();
-    return true;
+    // SillyBunny: select the character as a click does. A reload does not load the character's editor, and it fails for a character that has no chat yet.
+    return await selectCharacterById(Number(chid), { switchMenu: false });
 }
 
 /**

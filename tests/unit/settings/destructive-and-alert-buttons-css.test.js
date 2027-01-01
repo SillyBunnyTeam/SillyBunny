@@ -240,6 +240,7 @@ describe('the fills of a menu row', () => {
     test.each([
         ['css/sillybunny-message-actions.css', ['.sb-action-menu-item:hover', '.sb-action-menu-item:focus-visible'], '.sb-action-menu-item:active'],
         ['css/sillybunny-editor-shell.css', ['.sb-picker__option:hover', '.sb-picker__option.is-active', '.sb-picker__option:focus-visible'], '.sb-picker__option:active'],
+        ['css/sillybunny-editor-shell.css', [':is(.sb-wi-property-option, .sb-persona-property-option).is-active'], ':is(.sb-wi-property-option, .sb-persona-property-option):active'],
         ['css/sillybunny-switcher.css', ['.sb-switcher__row.is-active', '.sb-switcher__footer:hover'], '.sb-switcher__row:active'],
         ['css/sillybunny-tabs.css', ['.sb-search-result:hover', '.sb-search-result.is-active', '.sb-search-result:focus-visible'], '.sb-search-result:active'],
         ['css/sillybunny-tabs.css', ['.sb-mode-menu-item:hover', '.sb-mode-menu-item:focus-visible'], '.sb-mode-menu-item:active'],

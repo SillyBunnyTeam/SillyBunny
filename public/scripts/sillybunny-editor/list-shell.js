@@ -6,7 +6,7 @@ import { avoidsAutoTextFocus, blurActiveTextEntry, focusAutoTarget } from './tou
 
 const DEFAULT_COLLAPSE_AT = 720;
 
-export const LIST_EDITOR_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=d0fb023c8c', id: 'deferred-editor-shell-css' };
+export const LIST_EDITOR_STYLESHEET = { href: 'css/sillybunny-editor-shell.css?v=6e9361d1f2', id: 'deferred-editor-shell-css' };
 /** The header, action, field and section rules that every explicit-save editor shares. index.html preloads it. */
 export const EDITOR_CHROME_STYLESHEET = { href: 'css/sillybunny-character-editor.css?v=8ad87bd448', id: 'deferred-editor-chrome-css' };
 export const ENTITY_LIST_STYLESHEET = { href: 'css/sillybunny-entity-list.css?v=761857ee46', id: 'deferred-entity-list-css' };

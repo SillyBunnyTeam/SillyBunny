@@ -551,6 +551,8 @@ dialog.popup.sb-dialog--alert > .popup-controls > .menu_button,
     height: 100%;
 }
 
+dialog.popup.sb-dialog:is([data-presentation='sheet'], [data-covers-sheet]) > .sb-dialog__handle,
+.sb-side-panel--sheet > .sb-dialog__handle,
 :is(.sb-dialog-host[data-presentation='sheet'] .sb-dialog, .sb-dialog-host > .sb-dialog[data-covers-sheet], .sb-action-sheet) > .sb-dialog__handle {
     display: block;
     position: absolute;
@@ -562,6 +564,8 @@ dialog.popup.sb-dialog--alert > .popup-controls > .menu_button,
     touch-action: none;
 }
 
+dialog.popup.sb-dialog:is([data-presentation='sheet'], [data-covers-sheet]) > .sb-dialog__handle::before,
+.sb-side-panel--sheet > .sb-dialog__handle::before,
 :is(.sb-dialog-host[data-presentation='sheet'] .sb-dialog, .sb-dialog-host > .sb-dialog[data-covers-sheet], .sb-action-sheet) > .sb-dialog__handle::before {
     content: '';
     position: absolute;

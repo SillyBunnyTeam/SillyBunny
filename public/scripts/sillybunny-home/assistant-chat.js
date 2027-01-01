@@ -1,19 +1,12 @@
 import { characters, doNewChat, getPastCharacterChats, selectCharacterById } from '../../script.js';
 import { t } from '../i18n.js';
 import { getLastChatMode } from '../sillybunny-chat-mode-memory.js';
-import { conversationState } from '../sillybunny-conversation/state.js';
+import { closeConversationWorkspace } from '../sillybunny-conversation/state.js';
 import { startTemporaryChat } from '../sillybunny-temporary-chat.js';
 import { createAssistantActions } from './assistant-actions.js';
 
 function reportFailure() {
     globalThis.toastr?.error(t`This chat couldn't open. Try again, or reload SillyBunny.`);
-}
-
-/** The same event that the Conversation workspace listens to for every other way out of it. */
-function closeConversationWorkspace() {
-    if (conversationState.conversationWorkspaceOpen) {
-        window.dispatchEvent(new CustomEvent('sb:close-conversation-workspace'));
-    }
 }
 
 function findCharacterId(avatar) {

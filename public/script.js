@@ -3846,10 +3846,12 @@ export async function reloadCurrentChatUnsafe() {
     const targetGroup = selected_group;
     // SillyBunny: a group names its target by the group id; this_chid follows the member that speaks, and a stopped group turn clears it.
     const isReloadCharacterChanged = () => !targetGroup && this_chid !== targetChid;
+    // SillyBunny: a run that only waits for a typed command writes no reply, and that command can be what asks for this reload.
+    const hasReplyRun = () => Boolean(activeGenerationRun && !activeGenerationRun.awaitsCommand);
     // SillyBunny: cooperative bounded abort barrier if generation/streaming is active
     const hadActiveGeneration = shouldAbortReloadForActiveGeneration({
         isSendPressed: is_send_press,
-        hasActiveGenerationRun: Boolean(activeGenerationRun),
+        hasActiveGenerationRun: hasReplyRun(),
     });
 
     if (hadActiveGeneration) {
@@ -3860,7 +3862,7 @@ export async function reloadCurrentChatUnsafe() {
             while (
                 shouldAbortReloadForActiveGeneration({
                     isSendPressed: is_send_press,
-                    hasActiveGenerationRun: Boolean(activeGenerationRun),
+                    hasActiveGenerationRun: hasReplyRun(),
                 }) &&
                 Date.now() < abortDeadline
             ) {
@@ -3870,7 +3872,7 @@ export async function reloadCurrentChatUnsafe() {
             if (
                 shouldAbortReloadForActiveGeneration({
                     isSendPressed: is_send_press,
-                    hasActiveGenerationRun: Boolean(activeGenerationRun),
+                    hasActiveGenerationRun: hasReplyRun(),
                 })
             ) {
                 toastr.warning(
@@ -4063,6 +4065,11 @@ export async function reloadCurrentChatUnsafe() {
             t`Reload failed`,
         );
         return;
+    }
+
+    // SillyBunny: the name changes only together with the messages, so a reload that fails keeps the name of the chat on screen. In a group it belongs to the member that speaks.
+    if (!targetGroup) {
+        setCharacterName(characters[targetChid].name);
     }
 
     await clearChat({ clearData: false });
@@ -8134,6 +8141,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         type,
         isGroupDispatch: Boolean(selected_group && !is_group_generating),
         terminal: false,
+        awaitsCommand: false,
     } : null;
     if (run) {
         activeGenerationRun = run;
@@ -8246,7 +8254,14 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
         let replacedMessageIdentity = null;
 
         if (!(dryRun || depth || suppressUserMessage || type == 'regenerate' || type == 'swipe' || type == 'quiet')) {
-            const interruptedByCommand = await processCommands(String($('#send_textarea').val()));
+            let interruptedByCommand = false;
+            // SillyBunny: this run waits for the typed command, so a chat reload that the command asks for must not wait for this run.
+            run.awaitsCommand = true;
+            try {
+                interruptedByCommand = await processCommands(String($('#send_textarea').val()));
+            } finally {
+                run.awaitsCommand = false;
+            }
             if (!isCurrent()) return;
 
             if (interruptedByCommand) {

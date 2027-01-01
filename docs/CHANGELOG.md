@@ -1,5 +1,24 @@
 # Changelog
 
+## v2.0.1: Security and Bug Fixes
+
+This is a small hotfix for v2.0.0. Alongside fixing some major bugs, it synchronises SillyBunny to SillyTavern 1.20.2, including its security fixes. We recommend that you update as soon as you can. If you use our Android app, please update the app itself as well.
+
+### Fixed
+
+- **Overwritten or deleted data.** Using two accounts in one browser can no longer mix up their data, and regenerating a lost reply no longer deletes other messages. (#1265)
+- **Replies saved under the wrong name.** Opening a character with `/go` or `/random` no longer makes them reply as the character you had open before. (#1281)
+- **Commands that changed the wrong message.** Typed commands such as `/delname` and `/sendas` now update the chat on your screen, so your next edit or deletion no longer hits a different message. (#1281)
+- **Chats that wouldn't save.** You should no longer see "Chat integrity check failed" when your antivirus, backup, or file sync software touches a chat file. (#1257)
+- **Mobile on-screen keyboards no longer accidentally cover the message box.** This affected Safari on iOS, and our Android app on tablets. (#1238, #1241)
+- **Importing your data.** You can now import backup ZIPs larger than 500 MB, and folder imports now work in our Android app. (#1250)
+- **Broken styling in messages.** SillyBunny no longer mistakes double parentheses in CSS or code for OOC notes. (#1258)
+- **Deleting messages didn't show clearly which messages were being deleted.** This is now made abundantly clear with bold highlighting since it is a destructive action. (#1261)
+- **Batch Lorebook imports work without selecting an existing/active lorebook.** This wasn't possible to do before without selecting a lorebook or creating an unrelated one, if you never made one. (#1262)
+- **Live logs.** The Logs page updates by itself again. (#1266)
+
+SillyBunny now uses Bun 1.5.0 by default. If our launchers say that your Bun version is older, run `bun upgrade`.
+
 ## v2.0.0: A Brand New Libadwaita Look
 
 After months of work, we're proud to release SillyBunny v2.0.0! v2.0.0 is our largest update yet. It completely overhauls the whole user interface and user experience to a new Libadwaita design language, adds a dedicated Android APK (no more Termux!), replaces ZIP installs with guided installers, and introduces our Reisen and Tewi bundled assistants, built with a SillyBunny lorebook and knowledge.
