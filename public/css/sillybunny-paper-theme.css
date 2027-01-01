@@ -53,7 +53,7 @@
 
 /*
  * Soft, rounded app surfaces. Controls inside the libadwaita-styled bottom chat bar, Conversation
- * chrome, the top bar, message edit rows, shell close buttons, dialog header icon and close buttons, status-page actions, button rows (the group's box rounds them), checkboxes and radios (switches are pills, selection checks are circles), inputs inside a row (the row is the field, and a slider track is a pill), and the greeting picture are excluded so their own corner contracts survive on phones.
+ * chrome, the top bar, message edit rows, shell and settings close buttons, dialog header icon and close buttons, status-page actions, button rows (the group's box rounds them), checkboxes and radios (switches are pills, selection checks are circles), inputs inside a row (the row is the field, and a slider track is a pill), and the greeting picture are excluded so their own corner contracts survive on phones.
  */
 .drawer-content,
 .popup {
@@ -64,7 +64,7 @@
 input:not(.sb-dialog__entry, [type='checkbox'], [type='radio'], .ds-row *),
 textarea:not(.sb-dialog__entry):not(#sheld[data-sb-conversation-mode='on'] *),
 select:not(.sb-dialog__entry),
-button:not(.sb-status-page__action, .ds-button-row):not(.ica--tpanel-handle):not(.gg-action-button):not(.sb-shell-close):not(.sb-dialog__icon-button, .sb-dialog__close):not(.sbGreetingArtOpen):not(:is(#sheld[data-sb-conversation-mode='on'], #sb-bottom-chat-bar, #top-bar, .mes_edit_buttons, .mes_reasoning_actions) *) {
+button:not(.sb-status-page__action, .ds-button-row):not(.ica--tpanel-handle):not(.gg-action-button):not(.sb-shell-close):not(.sb-dialog__icon-button, .sb-dialog__close, .sb-settings-close-button):not(.sbGreetingArtOpen):not(:is(#sheld[data-sb-conversation-mode='on'], #sb-bottom-chat-bar, #top-bar, .mes_edit_buttons, .mes_reasoning_actions) *) {
     border-radius: var(--sb-radius-control) !important;
 }
 
@@ -88,16 +88,21 @@ body.bubblechat .mes {
     margin-left: 0 !important;
     margin-right: 0 !important;
     margin-bottom: 8px !important;
-    padding: 6px 8px !important;
     border: 0 !important;
     box-shadow: none !important;
 }
 
-body.bubblechat .mes[is_user='true'] {
+/* Exclude selection mode so mobile card overrides do not collapse the start gutter or cover the delete tint. :where() keeps the
+   specificity of `body.bubblechat .mes`, because toggle-dependent.css overrides this padding on the last message without an avatar. */
+body.bubblechat .mes:not(:where(#sheld[data-selection-mode='true'] .mes)) {
+    padding: 6px 8px !important;
+}
+
+body.bubblechat .mes[is_user='true']:not(:where(#sheld[data-selection-mode='true'] .mes)) {
     background-color: var(--SmartThemeUserMesBlurTintColor) !important;
 }
 
-body.bubblechat .mes[is_user='false'] {
+body.bubblechat .mes[is_user='false']:not(:where(#sheld[data-selection-mode='true'] .mes)) {
     background-color: var(--SmartThemeBotMesBlurTintColor) !important;
 }
 

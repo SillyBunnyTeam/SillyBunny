@@ -439,6 +439,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-27, personas list rework. |
 | Owner | UI shell integrator. |
 
+### `public/index.html` - Settings Back label
+
+| Field | Value |
+| --- | --- |
+| File | `public/index.html` [`#sb-settings-back` accessible-name seed] |
+| Area | Back control in the mobile Settings content header. |
+| Divergence reason | The Settings page is SillyBunny-owned. Its Back control names the active section so the accessible name and tooltip identify the destination. |
+| Target seam | `buildSettingsPageFor()` in `public/scripts/sillybunny-tabs.js`. |
+| Adapter shape | The marked button keeps a static Backend accessible-name seed; `buildSettingsPageFor()` sets both `aria-label` and `title` to the translated section name. |
+| Protecting tests | `tests/foundation/shell-navigation.e2e.js` (Backend, Customize and Characters labels). |
+| Validation | 2026-12-30: root and tests lint, CSS cache keys, ledger and lexicon tests, and the foundation navigation and mobile swipe-back e2e specs. |
+| Rollback path | Restore the old Settings Navigation label and remove the `buildSettingsPageFor()` assignments. No stored data changes. |
+| Last reviewed | 2026-12-30, mobile Back navigation. |
+| Owner | UI shell integrator. |
+
 ### `public/scripts/tags.js` and `public/scripts/personas.js` - favorites and tags of personas
 
 | Field | Value |
@@ -2978,7 +2993,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/css/login.css` [self-contained tokens under `body.login`, copied from the Libadwaita and Libadwaita Light themes, `prefers-color-scheme` picks the tone; Alert-tier dialog, illustration slot, user grid, fields, buttons, hover, coarse-pointer, reduced-motion and forced-colours rules; sky tokens `--sb-login-sky-top` and `--sb-login-sky-bottom` per tone; slot `linear-gradient`, `contain: size`, `align-items: flex-start`; banner height `min(30dvh, 10.5rem)`; `--sb-focus-ring` at 80% of Accent; `#loginArt[data-sb-art-fit='smooth'] .sbPixelArt`; column block with the 48rem dialog, `minmax(0, 17rem)` column, 24rem slot and centred form]; `public/login.html` [`#loginArt` slot, a decorative placeholder registered as `login-both`, hidden from assistive technology; Login and Send as `menu_button_primary`; `#errorMessage` with `role="alert"`, present and empty; stylesheet keys, see the "stylesheet cache keys" entry]; `public/scripts/login.js` [each `.userSelect` card, and `#loginButton`, `#sendRecovery` and `#cancelRecovery`, `role="button"`, `tabindex="0"`, Enter and Space run its click handler (`makeKeyboardButton()`), the card named by its visible text, avatars `alt=""`; dynamic `import()` of `sillybunny-login-art.js` with a `catch`, and `mountLoginArt()` on `#loginArt`]; `public/scripts/a11y.js` [no list roles on `#userList` and its cards, which overwrote the button role] |
+| File | `public/css/login.css` [self-contained tokens under `body.login`, copied from the Libadwaita and Libadwaita Light themes, `prefers-color-scheme` picks the tone; Alert-tier dialog, illustration slot, user grid, fields, buttons, hover, coarse-pointer, reduced-motion and forced-colours rules; sky tokens `--sb-login-sky-top` and `--sb-login-sky-bottom` per tone; slot `linear-gradient`, `contain: size`, `align-items: flex-start`; banner height `min(30dvh, 10.5rem)`; `--sb-focus-ring` at 80% of Accent; `#loginArt[data-sb-art-fit='smooth'] .sbPixelArt`; column block with the 48rem dialog, `minmax(0, 17rem)` column, 24rem slot and centred form]; `public/login.html` [`#loginArt` slot, a decorative placeholder registered as `login-both`, hidden from assistive technology; Login and Send as `menu_button_primary`; `#errorMessage` with `role="alert"`, present and empty; stylesheet keys, see the "stylesheet cache keys" entry]; `public/scripts/login.js` [each `.userSelect` card, and `#loginButton`, `#sendRecovery` and `#cancelRecovery`, `role="button"`, `tabindex="0"`, Enter and Space run its click handler (`makeKeyboardButton()`), the card named by its visible text, avatars `alt=""`; dynamic `import()` of `sillybunny-login-art.js` with a `catch`, and `mountLoginArt()` on `#loginArt`; for `performLogin()`, see the "CSRF token of another account" entry]; `public/scripts/a11y.js` [no list roles on `#userList` and its cards, which overwrote the button role] |
 | Area | The login page. |
 | Divergence reason | The login page follows the Libadwaita design in the system colour scheme and shows the mascot picture beside or above the form. Each account card is a button that Tab, Enter and Space operate, and a failed login is announced. Upstream's page does none of this. |
 | Target seam | `login.css`'s own tokens (the page loads `style.css`, not `sillybunny-theme.css`); `createArtPlaceholder()` and the `login-{column,banner}-{day,night}` rows of `PIXEL_ART` in `public/scripts/sillybunny-home/art-sources.js`; `public/scripts/sillybunny-login-art.js`, taking `createPixelFigure`, `sizePixelFigure`, `largestStepThatFits` and `watchPixelScale` from `public/scripts/sillybunny-home/pixel-art.js`. |
@@ -3252,10 +3267,10 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Chat lifecycle: a Roleplay chat that is never written to disk (Temporary Chat), and every way out of a chat. |
 | Divergence reason | A user can chat with a character with nothing written to disk: no chat file, stats, last-chat record, server commit or vector index. Each upstream save path needs a guard, and every way out of the chat, including `/go`, `/char` and `/random`, asks to save, discard or stay. |
 | Target seam | `public/scripts/sillybunny-temporary-chat-state.js` (flag, reserved chat name, `isTemporaryChatWith`, `reassertReservedChatName`, `assertChatFileWritable`; no imports); `public/scripts/sillybunny-temporary-chat.js` (`startTemporaryChat`, `leaveTemporaryChat`). Own guards: `server-generations.js` (`getOpenChatTarget`), `sillybunny-conversation/auto-engine.js`, `sillybunny-tabs.js`. |
-| Adapter shape | One-line `// SillyBunny:` markers. `script.js`: state imports; `selectCharacterById({ temporary })` calls `getTemporaryChat()` in place of `getChat()`, and reselecting the open card passes `staying: true`; `getOneCharacter()` and `getCharacters()` restore the reserved name; `clearChat()` skips the itemized-prompt save; the save after an aborted generation is skipped; `reloadCurrentChatUnsafe()` redraws from memory, and ends the temporary chat when another card is selected; `saveChatDebounced()`, `saveChatImmediately()`, `updateRemoteChatName()` and `flushPendingChatSaves()` write nothing; `flushPendingChatSavesForNavigation({ staying })` calls `leaveTemporaryChat()`; `renameCharacter()` leaves first; the settings payload sends `active_character: null`; `select_selected_character` writes the real chat name to `#selected_chat_pole`; `doNewChat()` never deletes the real chat. `stats.js`: `statMesProcess()` returns early. `slash-commands.js`: `openChat()` passes the leave seam before `setCharacterId()` and stops on false; a normal chat flushes a pending save first. `power-user.js`: `doRandomChat()` picks the character, passes the seam, then resets the group. `welcome-screen.js`: `openRecentCharacterChat()` asks before it selects. `bookmarks.js`: both commands call `assertChatFileWritable()`. `vectors/index.js`: a module-local `getCurrentChatId` returns `''` for a temporary chat. |
+| Adapter shape | One-line `// SillyBunny:` markers. `script.js`: state imports; `selectCharacterById({ temporary })` calls `getTemporaryChat()` in place of `getChat()`, and reselecting the open card passes `staying: true`; `getOneCharacter()` and `getCharacters()` restore the reserved name; `clearChat()` skips the itemized-prompt save; the save after an aborted generation is skipped; `reloadCurrentChatUnsafe()` redraws from memory, and ends the temporary chat when another card is selected; `saveChatDebounced()`, `saveChatImmediately()`, `updateRemoteChatName()` and `flushPendingChatSaves()` write nothing; `flushPendingChatSavesForNavigation({ staying })` calls `leaveTemporaryChat()`; `renameCharacter()` leaves first; the settings payload sends `active_character: null`; `select_selected_character` writes the real chat name to `#selected_chat_pole`; `doNewChat()` never deletes the real chat. `stats.js`: `statMesProcess()` returns early. `slash-commands.js` `openChat()` and `power-user.js` `doRandomChat()` open the character with `selectCharacterById()`, which asks first, and stop on false. `welcome-screen.js`: `openRecentCharacterChat()` asks before it selects. `bookmarks.js`: both commands call `assertChatFileWritable()`. `vectors/index.js`: a module-local `getCurrentChatId` returns `''` for a temporary chat. |
 | Protecting tests | `tests/e2e/chat/temporary-chat.e2e.js` (no write outside a read-only allowlist; leave paths; vectors); `tests/unit/chat/temporary-chat-seams.test.js`; `tests/unit/chat/temporary-chat-navigation.test.js`; `tests/unit/chat/stats-temporary-chat.test.js`; `tests/unit/chat/sillybunny-temporary-chat.test.js`; `tests/unit/chat/sillybunny-temporary-chat-state.test.js`; `tests/unit/chat/chat-save-queue-runtime.test.js` (normal save path); `tests/unit/chat/server-generations-frontend.test.js`; `tests/unit/ci/script-export-surface.test.js` (snapshot unchanged). |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Remove each marker and the state imports in the seven files and the guards in `server-generations.js`, `sillybunny-conversation/auto-engine.js` and `sillybunny-tabs.js`. Delete `sillybunny-temporary-chat.js`, `sillybunny-temporary-chat-state.js` and their tests. No saved setting depends on the state. `/go`, `/char` and `/random` then send a pending save to the new character's file again. |
+| Rollback path | Remove each marker and the state imports in the seven files and the guards in `server-generations.js`, `sillybunny-conversation/auto-engine.js` and `sillybunny-tabs.js`. Delete `sillybunny-temporary-chat.js`, `sillybunny-temporary-chat-state.js` and their tests. No saved setting depends on the state. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Feature maintainer. |
 
@@ -4969,6 +4984,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Server security maintainer. |
 
+### `src/server-main.js`, `src/users.js`, `public/script.js`, `public/scripts/login.js`, `public/scripts/world-info.js` and `public/scripts/group-chats.js` - CSRF token of another account
+
+| Field | Value |
+| --- | --- |
+| File | `src/server-main.js` [`handle` in the answer of `/csrf-token`]; `src/users.js` [`setSessionUser()`]; `public/script.js` [`refreshCsrfToken()`; `saveChatImmediately()`; `saveSettingsInner()`; imports]; `public/scripts/login.js` [`performLogin()`; `sendRecoveryPart1()`; `sendRecoveryPart2()`]; `public/scripts/world-info.js` [`_save()`; import]; `public/scripts/group-chats.js` [`_save()`] |
+| Area | Accounts: another account signs in while a page of the first one is open. |
+| Divergence reason | The tabs of a browser share one session. In SillyBunny a CSRF token is good for one account, and an open page writes only to the account that it was loaded for. |
+| Target seam | `isTokenForThisPage()` and `fetchWithCsrfRetry()` in `public/scripts/csrf-token-refresh.js`. |
+| Adapter shape | `setSessionUser()` drops the CSRF token when the handle of the session changes. `/csrf-token` names the signed-in handle while CSRF protection is on. `refreshCsrfToken()` asks `isTokenForThisPage()` about the prefetched and the fetched answer, and keeps the old token when it says no, so the server refuses the saves. The login and recovery requests fetch a token before they post, because a sign-in in another tab has ended the one that the login page loaded. A recovery request that cannot read its token shows the error on the form. The chat, settings, lorebook and group saves retry once through `fetchWithCsrfRetry()`, so a tab that signs back in to its own account saves again. |
+| Protecting tests | `tests/unit/server/user-sessions.test.js` (`setSessionUser`); `tests/unit/server/csrf-token-refresh.test.js` (the account of a token); `tests/unit/server/login-page.test.js` (the recovery token); `tests/unit/chat/save-csrf-retry.test.js` (the chat save retries); `tests/unit/chat/story-mode-persistence-group.test.js` (the group save retries); `tests/unit/settings/settings-save-queue.test.js` (the settings save retries); `tests/e2e/server/account-switch.e2e.js` (two accounts and an old tab with real saves; two login tabs). |
+| Validation | 2026-12-30: lint, server types, focused unit suites, `account-switch` and `lost-reply-message` e2e specs. |
+| Rollback path | Remove the marked lines, `isTokenForThisPage()` and the listed tests together, because each part relies on the others. Restore the removed `applyCsrfTokenHeaders(res);` entry in `tests/support/fixtures/upstream-marker-baseline.json`. |
+| Last reviewed | 2026-12-30, account isolation fix |
+| Owner | Server security maintainer. |
+
 ### `src/additional-headers.js`, `src/endpoints/tokenizers.js`, `src/prompt-converters.js`, `src/endpoints/extensions.js`, `src/endpoints/volcengine.js`, `src/endpoints/vectors.js`, `src/endpoints/image-metadata.js`, `src/endpoints/thumbnails.js`, and `src/server-main.js` - server input guards, explicit response types, safe redirects, and static log format strings
 
 | Field | Value |
@@ -5177,6 +5207,36 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | Replace each `isReloadCharacterChanged()` by `this_chid !== targetChid` and delete the function. A reload that stops a group turn is then dropped again. No saved data changes. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Owner | Generation lifecycle owner. |
+
+### `public/script.js` - a typed command can reload the chat while its own send runs
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`Generate()`: `awaitsCommand` of the run, set around `processCommands()`; `reloadCurrentChatUnsafe()`: `hasReplyRun()` and its three uses in the check for an active generation] |
+| Area | Chat lifecycle: reloading the chat from a command typed in the chat box. |
+| Divergence reason | SillyBunny's `Generate()` registers its run before the typed command, and its reload waits for a run to end. Run and command waited for each other, so the reload was cancelled. The screen kept old messages with wrong numbers, and the next edit or deletion hit another message. |
+| Target seam | `public/scripts/chat-reload-guard.js` holds the check that takes the result of `hasReplyRun()`. |
+| Adapter shape | The run has `awaitsCommand: false`. `Generate()` sets it to `true` before `processCommands()` and back to `false` in `finally`. `hasReplyRun()` is true for an active run that does not wait for a command, and the three calls of `shouldAbortReloadForActiveGeneration()` in the reload use it. `stopGeneration()` still counts every run, because Stop must end the request of a typed `/gen`. |
+| Protecting tests | `tests/e2e/chat/typed-reload-commands.e2e.js` (screen, memory and file after `/chat-reload`, `/delname`, `/sendas` and `/rename-char`; a reload during a reply); `tests/unit/chat/reload-current-chat-data-preservation.test.js` (character and group, a command that throws, Stop during a typed request). |
+| Validation | 2026-12-31: root and tests lint; full unit suite; the related Chromium specs; the new spec in WebKit and Firefox. |
+| Rollback path | Remove `awaitsCommand` and use `Boolean(activeGenerationRun)` in the three checks again. A typed command that reloads the chat is then cancelled again. No saved data changes. |
+| Last reviewed | 2026-12-31, hotfix v2.0.1 (#1281) |
+| Owner | Generation lifecycle owner. |
+
+### `public/script.js`, `public/scripts/slash-commands.js` and `public/scripts/power-user.js` - `/go` and `/random` select the character, and a reload sets its name
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`reloadCurrentChatUnsafe()`: the `setCharacterName()` call after `commitChatStaging()`]; `public/scripts/slash-commands.js` [`openChat()`; the check of its result in `goToCharacterCallback()`]; `public/scripts/power-user.js` [`doRandomChat()`; import of `selectCharacterById`] |
+| Area | Chat lifecycle: opening a character with a command, and reloading the open chat. |
+| Divergence reason | Upstream's reload calls `getChat()`, which sets name, greeting and editor. SillyBunny's reload only replaces the messages of an open chat. After `/go` it kept the last character's name, and it failed without a chat file. |
+| Target seam | none: permanent hook (each command calls the function that a click calls, and the reload sets the name where it commits the messages). |
+| Adapter shape | `openChat()` returns `selectCharacterById(Number(chid), { switchMenu: false })`, and `goToCharacterCallback()` returns `''` on false. `doRandomChat()` makes the same call, returns `''` on false, and sets the active character after it. Neither calls `setCharacterId()`, `resetSelectedGroup()` or `reloadCurrentChat()`. `reloadCurrentChatUnsafe()` calls `setCharacterName()` with the name of the target character right after the commit, not in a group. |
+| Protecting tests | `tests/e2e/chat/open-character-commands.e2e.js` (prompt, reply name, chat file and editor after both commands); `tests/unit/chat/reload-current-chat-data-preservation.test.js` (the name after a reload, a failed one, one that was overtaken, a rename and a group); `tests/unit/chat/temporary-chat-navigation-go.test.js`; `tests/unit/chat/temporary-chat-navigation-commands.test.js`. |
+| Validation | 2026-12-30: root and tests lint; full unit suite; the related Chromium specs. The full browser suites are pending. |
+| Rollback path | Use upstream's `openChat()` and `doRandomChat()` only when `reloadCurrentChatUnsafe()` calls `getChat()` again. Then remove the `setCharacterName()` call too. No saved data changes. |
+| Last reviewed | 2026-12-30, hotfix v2.0.1 (#1281) |
 | Owner | Generation lifecycle owner. |
 
 ### `tests/frontend/frontent-test-utils.js` - Welcome and app-ready waits in `testSetup`

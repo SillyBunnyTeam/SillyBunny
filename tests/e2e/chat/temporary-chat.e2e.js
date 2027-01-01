@@ -721,7 +721,13 @@ for (const { label, size } of matrixViewports(VIEWPORTS, [DESKTOP], viewport => 
                     const other = await characterIdOf(page, OTHER_NAME);
                     return page.evaluate(async (id) => (await import('/scripts/sillybunny-temporary-chat.js')).startTemporaryChat(id), other);
                 },
-                'the /random command': page => page.evaluate(async () => (await window.SillyTavern.getContext().executeSlashCommandsWithOptions('/random')).pipe),
+                // The tag leaves one character to pick, because the character that is open already leaves nothing and asks nothing.
+                'the /random command': page => page.evaluate(async (avatar) => {
+                    const { tag_map, tags } = await import('/scripts/tags.js');
+                    tags.push({ id: 'tc-tag', name: 'TC Tag' });
+                    tag_map[avatar] = ['tc-tag'];
+                    return (await window.SillyTavern.getContext().executeSlashCommandsWithOptions('/random TC Tag')).pipe;
+                }, OTHER_AVATAR),
                 'the /go command': page => page.evaluate(async () => (await window.SillyTavern.getContext().executeSlashCommandsWithOptions('/go QA Other')).pipe),
                 'selecting a group': page => page.evaluate(async () => {
                     const { groups, openGroupById } = await import('/scripts/group-chats.js');

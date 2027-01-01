@@ -258,13 +258,23 @@ internal class WebShell(
             return true
         }
         val view = webView ?: return false
-        if (!view.canGoBack()) {
+        if (!canLeavePage(view, view.url)) {
             // Stale state: stop intercepting so the next Back reaches the system.
             canGoBack = false
             return false
         }
         view.goBack()
         return true
+    }
+
+    /**
+     * Whether Back walks the WebView's history. On SillyBunny's own page it does not: that page closes its layers itself, and
+     * behind it lie only its login page or a sign-in that has ended.
+     */
+    private fun canLeavePage(view: WebView, url: String?): Boolean {
+        val page = url?.toUri()
+        val isMainPage = appOrigin?.let { WebNavigationPolicy.isAppUrl(page, it) } == true && page?.path.orEmpty().trimEnd('/').isEmpty()
+        return view.canGoBack() && !isMainPage
     }
 
     /** Forwards native host IME overlap in CSS px to the active SillyBunny document. */
@@ -660,13 +670,13 @@ internal class WebShell(
                 inExternalSignIn = false
             }
             prunePrewarmHistory(view)
-            canGoBack = view.canGoBack()
+            canGoBack = canLeavePage(view, url)
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
             if (view !== webView || url == BLANK) return
             prunePrewarmHistory(view)
-            canGoBack = view.canGoBack()
+            canGoBack = canLeavePage(view, url)
         }
 
         @SuppressLint("WebViewClientOnReceivedSslError") // Always cancels; never proceeds.
