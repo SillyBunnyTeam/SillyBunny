@@ -13,9 +13,7 @@ import { openShellTarget } from './shell-targets.js';
 import { describeTiles, mountTiles } from './tiles-view.js';
 // The APP_READY listener that opens Welcome has to exist before that event fires, so it is imported here, at load, and not on the first render of Home.
 import './welcome-boot.js';
-import { openAbout, openAssistantPicker, openBundledExtras, openGettingStarted, openHelp, openKeyboardShortcuts, showWelcome } from './windows.js';
-
-const pendingMenuTriggers = new WeakSet();
+import { loadHomeMenuFor, openAbout, openAssistantPicker, openBundledExtras, openGettingStarted, openHelp, openKeyboardShortcuts, showWelcome } from './windows.js';
 
 /**
  * @typedef {object} HomeContext
@@ -149,21 +147,11 @@ function mountMenuButton(panel, { getDisplayMode, setDisplayMode, openRecentChat
         openAbout,
     };
     button.addEventListener('click', (event) => {
-        if (pendingMenuTriggers.has(button)) {
-            return;
-        }
-        const keyboard = event.detail === 0;
-        const menuState = { displayMode: getDisplayMode(), gettingStartedHidden: gettingStarted.isHidden() };
-        pendingMenuTriggers.add(button);
-        import('./menu.js')
-            .then(({ openHomeMenu }) => {
-                if (!button.isConnected) {
-                    return;
-                }
-                openHomeMenu(button, menuState, actions, { keyboard });
-            })
-            .catch(error => console.error('Could not open the Home menu.', error))
-            .finally(() => pendingMenuTriggers.delete(button));
+        loadHomeMenuFor(button, 'Could not open the Home menu.', () => {
+            const keyboard = event.detail === 0;
+            const menuState = { displayMode: getDisplayMode(), gettingStartedHidden: gettingStarted.isHidden() };
+            return { open: ({ openHomeMenu }) => openHomeMenu(button, menuState, actions, { keyboard }) };
+        });
     });
 }
 
