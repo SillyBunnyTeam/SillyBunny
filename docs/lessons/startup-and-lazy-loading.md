@@ -80,6 +80,12 @@
 - **Why:** Each caller that toasts makes its own report for one failed import, and the removed button takes the focus.
 - **Guard:** `tests/unit/settings/held-panel.test.js` (no toast, one log), `tests/unit/settings/held-panel.test.js` (focus after Retry)
 
+## The files of a lazy module come one after the other
+
+- **Rule:** An action that loads a module with imports of its own asks for all of the files at once, as `loadNotificationParts()` in `sillybunny-tabs.js` does, also for a module whose content the surface must not miss.
+- **Why:** The browser finds an import only in the file before it, so each level is another trip to the server. On a slow connection the press seems to do nothing.
+- **Guard:** partial: `tests/unit/server/startup-module-graph.test.js`, `tests/e2e/dialogs/notification-centre.e2e.js` (the notification centre only)
+
 ## A window waits for the lazy module that its menus read
 
 - **Rule:** A window whose menus or rows use a lazy module awaits `importOrReport(import(…))` before it opens, and the module loads one file. Its own helpers load when an action needs them (the ZIP helpers of `sillybunny-chat-history-selection.js`).

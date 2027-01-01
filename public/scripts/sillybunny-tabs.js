@@ -418,9 +418,33 @@ const notificationCentreLoader = createLazyController(
 const notificationCentreGate = createLoadGate();
 let notificationCentreRequest = 0;
 
+/**
+ * What the notification centre imports, asked for together with it. Each file names the next one, so they would come one after the other, and
+ * on a slow connection a press on the title would show nothing for seconds. The running work is among them, because the list must not say
+ * that nothing runs while the row of work that has begun is on its way.
+ */
+const loadNotificationParts = () => Promise.allSettled([
+    import('./sillybunny-notification-kept.js'),
+    import('./sillybunny-notification-picture.js'),
+    import('./sillybunny-notification-side.js'),
+    import('./sillybunny-notification-swipe.js'),
+    import('./sillybunny-press-guard.js'),
+    import('./sillybunny-running-work.js'),
+    import('./sillybunny-open-chat.js'),
+    import('./sillybunny-conversation/personas.js'),
+]);
+
+/** While the notification centre loads, the title looks as it does when the list is open, so that the press shows. */
+function markNotificationCentreWait(isWaiting) {
+    const title = document.getElementById('sb-topbar-title');
+    if (isWaiting) title?.setAttribute('aria-busy', 'true');
+    else title?.removeAttribute('aria-busy');
+}
+
 /** Gives up on a notification centre that is still loading. One that is open closes itself when another surface takes the focus. */
 function forgetNotificationCentreRequest() {
     notificationCentreRequest++;
+    markNotificationCentreWait(false);
 }
 
 /**
@@ -438,12 +462,13 @@ function toggleNotificationCentre({ keyboard = false, returnFocusTo = null } = {
     closeModeDropdown();
     closeShownMenus();
     const request = ++notificationCentreRequest;
+    markNotificationCentreWait(true);
     // It loads beside the centre, which does not wait for it.
     const server = importOrReport(import('./sillybunny-server-notifications.js'), 'the notifications of the server');
     return notificationCentreGate(
         'open',
         // Building the centre and opening it are two tasks, because together they are a long one on a phone.
-        () => loadControllerOrReport(() => Promise.all([notificationCentreLoader.load(), loadPanelStylesheets('notification-centre')])
+        () => loadControllerOrReport(() => Promise.all([notificationCentreLoader.load(), loadPanelStylesheets('notification-centre'), loadNotificationParts()])
             .then(([centre]) => new Promise(resolve => setTimeout(resolve, 0, centre))), 'Notifications'),
         (centre, latest) => {
             // A window that a key has opened meanwhile would cover it.
@@ -452,7 +477,16 @@ function toggleNotificationCentre({ keyboard = false, returnFocusTo = null } = {
             void server.then(module => module?.syncServerNotifications())
                 .catch(error => console.warn('[SillyBunny] The notifications of the server did not load:', error));
         },
-        { arg: { request, how: { keyboard, returnFocusTo } }, hold: () => holdUntilGivenUp(forgetNotificationCentreRequest) },
+        {
+            arg: { request, how: { keyboard, returnFocusTo } },
+            hold: () => {
+                const release = holdUntilGivenUp(forgetNotificationCentreRequest);
+                return () => {
+                    release();
+                    markNotificationCentreWait(false);
+                };
+            },
+        },
     );
 }
 

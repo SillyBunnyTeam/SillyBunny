@@ -35,12 +35,12 @@
     background: var(--sb-flat-active-bg);
 }
 
-.sb-brand-title[aria-expanded='true'] {
+.sb-brand-title:is([aria-expanded='true'], [aria-busy='true']) {
     background: var(--sb-flat-selected-bg);
 }
 
 @media (hover: hover) {
-    .sb-brand-title[aria-expanded='true']:hover {
+    .sb-brand-title:is([aria-expanded='true'], [aria-busy='true']):hover {
         background: var(--sb-flat-selected-hover-bg);
     }
 }

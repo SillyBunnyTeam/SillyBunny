@@ -489,7 +489,9 @@ inEngines(() => {
             };
             const requested = page.waitForRequest(/sillybunny-notification-centre\.js/);
             await title(page).click();
+            await expect(title(page)).toHaveAttribute('aria-busy', 'true');
             await givingUp[how]();
+            if (how !== 'a window that a key opens') await expect(title(page)).not.toHaveAttribute('aria-busy');
             await requested;
             const loaded = page.waitForResponse(/sillybunny-notification-centre\.js/);
             release();
@@ -497,6 +499,7 @@ inEngines(() => {
             // The module has run, and the open that waited for it would have come with it.
             await page.evaluate(() => import('/scripts/sillybunny-notification-centre.js').then(() => new Promise(resolve => setTimeout(resolve, 300))));
             await expect(page.locator('#sb-notification-centre')).toBeHidden();
+            await expect(title(page)).not.toHaveAttribute('aria-busy');
             // It closes the window, and nothing happens where there is none.
             await page.keyboard.press('Escape');
             await expect(page.getByRole('dialog', { name: 'Help' })).toHaveCount(0);
@@ -504,6 +507,49 @@ inEngines(() => {
             await expect(entry(page, 'Import failed')).toBeVisible();
         });
     }
+
+    test('the first press shows at once, asks for everything in one go, and opens with the row of work that has begun', async ({ page }) => {
+        await start(page);
+        const files = ['centre', 'kept', 'picture', 'side', 'swipe'].map(part => `sillybunny-notification-${part}.js`)
+            .concat('sillybunny-press-guard.js', 'sillybunny-running-work.js', 'sillybunny-open-chat.js', 'personas.js');
+        /** @type {Map<string, () => Promise<void>>} */
+        const held = new Map();
+        await page.route(url => files.some(file => url.pathname.endsWith(`/${file}`)), route => new Promise((resolve) => {
+            held.set(new URL(route.request().url()).pathname.split('/').pop(), async () => {
+                await route.fallback();
+                resolve();
+            });
+        }));
+        // What the list says in the moment in which it opens.
+        await page.evaluate(async () => {
+            const control = document.getElementById('sb-topbar-title');
+            new MutationObserver(() => {
+                if (control.getAttribute('aria-expanded') === 'true') window.sbFirst ??= document.getElementById('sb-notification-centre').textContent;
+            }).observe(control, { attributes: true, attributeFilter: ['aria-expanded'] });
+            const { showRunningWork } = await import('/scripts/sillybunny-request-errors.js');
+            showRunningWork('test', { title: 'Work that runs', text: 'Writing…' });
+        });
+        const resting = await title(page).evaluate(node => getComputedStyle(node).backgroundColor);
+        await title(page).click();
+        await page.mouse.move(0, 400);
+        await expect(title(page)).toHaveAttribute('aria-busy', 'true');
+        await expect(title(page)).not.toHaveCSS('background-color', resting);
+        // None of them is answered yet.
+        await expect.poll(() => [...held.keys()].sort()).toEqual([...files].sort());
+
+        // The row's own file is the last to come.
+        const last = held.get('sillybunny-running-work.js');
+        const others = files.filter(file => file !== 'sillybunny-running-work.js');
+        const loaded = Promise.all(others.map(file => page.waitForResponse(response => response.url().includes(file)).then(response => response.finished())));
+        await Promise.all(others.map(file => held.get(file)()));
+        await loaded;
+        await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 300)));
+        await expect(title(page)).toHaveAttribute('aria-busy', 'true');
+        await last();
+        await expect(centre(page)).toBeVisible();
+        expect(await page.evaluate(() => window.sbFirst)).toContain('Work that runs');
+        await expect(title(page)).not.toHaveAttribute('aria-busy');
+    });
 
     test('a card that its caller removes from the page leaves the focus in the list, and the last one leaves the empty page', async ({ page }) => {
         await start(page);

@@ -322,8 +322,9 @@ The list under the top bar's title is a surface of its own. What it looks like i
   inline `transform` and `opacity`; `takeSwipe()` takes both away and gives the motion with which the card leaves from there.
   `sheet-gestures.js` stays a gesture of its own: a sheet has one direction and a scrim, and takes the pointer at the press. A card
   cannot do that, because it scrolls, is pressed and has text to select.
-- **The first open:** the task of the press reads no size, because the first read lays out the whole panel there. A `ResizeObserver` and
-  the second frame read what they need.
+- **The first open:** the press asks for every file of the list at once (`loadNotificationParts()` in `sillybunny-tabs.js`), also for the module
+  of the running work, so that the list does not open without the row of work that has begun. The task of the press reads no size,
+  because the first read lays out the whole panel there. A `ResizeObserver` and the second frame read what they need.
 - **What a message is about:** a `toastr` call takes the option `about`, which toastr ignores. It is a string that names the one
   thing the message is about, such as `chat:Maren.png/2026-12-29`. The newest message about a thing takes the place of the
   older one, whatever its type, words and buttons are, and two messages with the same words about two things stay two. Without
