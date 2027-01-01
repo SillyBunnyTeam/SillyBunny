@@ -1,6 +1,5 @@
-import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { seedConversation } from '../../support/helpers/conversation-seed.js';
+import { seedConversation, uniquePersona } from '../../support/helpers/conversation-seed.js';
 import { GatedModel } from '../../support/helpers/gated-model.js';
 import { showToasts } from '../../support/helpers/maintainer-server.js';
 import { bootApp } from '../../support/app/boot.js';
@@ -17,7 +16,7 @@ const ROUTE_PREFIX = '/api/sillybunny-conversation';
 
 /** @type {GatedModel} */
 let model;
-const persona = `qa-persona-${randomUUID().slice(0, 8)}.png`;
+const persona = uniquePersona();
 
 test.beforeEach(async () => {
     model = new GatedModel();

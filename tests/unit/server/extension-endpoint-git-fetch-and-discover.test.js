@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import '../../../src/fetch-patch.js';
 import { setConfigFilePath } from '../../../src/util.js';
 import { removeTempDir } from '../../support/util/remove-temp-dir.js';
+import { createMediaDirectories } from '../../support/util/media-test-directories.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const originalWorkingDirectory = process.cwd();
@@ -110,23 +111,7 @@ describe('hot APIs media & extension optimizations', () => {
         clearExtensionManifestCache();
 
         tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sillybunny-perf-media-'));
-        directories = {
-            root: tempRoot,
-            avatars: path.join(tempRoot, 'User Avatars'),
-            backgrounds: path.join(tempRoot, 'backgrounds'),
-            characters: path.join(tempRoot, 'characters'),
-            extensions: path.join(tempRoot, 'extensions'),
-            worlds: path.join(tempRoot, 'worlds'),
-            thumbnailsAvatar: path.join(tempRoot, 'thumbnails', 'avatar'),
-            thumbnailsAvatarMobile: path.join(tempRoot, 'thumbnails', 'avatar', 'mobile'),
-            thumbnailsBg: path.join(tempRoot, 'thumbnails', 'bg'),
-            thumbnailsBgMobile: path.join(tempRoot, 'thumbnails', 'bg', 'mobile'),
-            thumbnailsPersona: path.join(tempRoot, 'thumbnails', 'persona'),
-            thumbnailsPersonaMobile: path.join(tempRoot, 'thumbnails', 'persona', 'mobile'),
-        };
-        for (const directory of Object.values(directories)) {
-            fs.mkdirSync(directory, { recursive: true });
-        }
+        directories = createMediaDirectories(tempRoot);
     });
 
     afterEach(async () => {

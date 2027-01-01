@@ -105,7 +105,8 @@ async function exerciseUpgrade({ page, baseURL, settings, desktopIconsOnly }) {
         await button.click();
         await expect(page.locator('#sb-settings-page')).toBeVisible();
         await expect(page.locator(`button[data-sb-settings-tab="${entryPoint.tabId}"]`)).toHaveAttribute('aria-selected', 'true');
-        await page.locator('#sb-settings-close').click();
+        // A phone opens the section on its list, which has a Close of its own.
+        await page.locator(':is(#sb-settings-close, #sb-settings-sidebar-close):not([inert] *)').filter({ visible: true }).click();
         await expect(page.locator('#sb-settings-page')).toBeHidden();
     }
 

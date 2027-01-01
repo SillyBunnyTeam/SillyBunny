@@ -83,7 +83,7 @@ const TOAST_SHOW_METHOD = 'sbToastIn';
 const TOAST_HIDE_METHOD = 'sbToastOut';
 /** toastr closes a message with this method when the user presses Dismiss, and hides it with the other one when its time is over. */
 const TOAST_CLOSE_METHOD = 'sbToastClose';
-const TOAST_LEAVING_CLASS = 'sb-toast-leaving';
+export const TOAST_LEAVING_CLASS = 'sb-toast-leaving';
 
 const TOAST_HOLD_METHOD = 'sbToastHold';
 /** libadwaita's REPLACE_DURATION: how long a toast takes to show while another one is still leaving. */

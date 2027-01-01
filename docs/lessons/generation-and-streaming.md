@@ -38,6 +38,12 @@
 - **Why:** `isGenerating()` is `false` during interceptors, aborted generations emit no end event, and nested starts emit only one end event.
 - **Guard:** partial: `tests/unit/connections/connection-profile-kept-notices.test.js` and `tests/unit/dialogs/sillybunny-running-work-sources.test.js` cover their own helper; other callers can still read `isGenerating()` or `body[data-generating]`, which an agent clears.
 
+## A typed command runs inside a send
+
+- **Rule:** `Generate()` registers `activeGenerationRun` before it runs a typed command. Code that a command can reach, and that waits for the active run to end, skips a run with `awaitsCommand`. Stop does not skip it.
+- **Why:** The command and the run wait for each other until a timeout, and the step of the command is dropped. A Stop that skips the run leaves the request of a typed `/gen` going.
+- **Guard:** partial: `tests/e2e/chat/typed-reload-commands.e2e.js` (the chat reload; e2e), `tests/unit/chat/reload-current-chat-data-preservation.test.js` (the reload and Stop). A new wait has no test.
+
 ## Send shows before the run has ended
 
 - **Rule:** A complete reply shows Send again, but the promise of `Generate()` or `swipe()` settles later, after the listeners and the chat save. A guard on Send that waits for such a promise, a mutex around it or `swipeState` lets a press in between go out or holds it (`createHeldSend()`).

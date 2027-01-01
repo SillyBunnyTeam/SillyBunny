@@ -21,7 +21,7 @@ import { t } from './i18n.js';
 import { humanizedDateTime } from './RossAscends-mods.js';
 import { createBanner } from './sillybunny-editor/banner.js';
 import { openAlert } from './sillybunny-editor/dialog.js';
-import { conversationState } from './sillybunny-conversation/state.js';
+import { closeConversationWorkspace } from './sillybunny-conversation/state.js';
 import {
     enterTemporaryState,
     exitTemporaryState,
@@ -129,12 +129,6 @@ export function endTemporaryChat() {
     window.removeEventListener('beforeunload', warnBeforeUnload);
     delete document.documentElement.dataset[PAGE_MARK];
     removeBanner();
-}
-
-function closeConversationWorkspace() {
-    if (conversationState.conversationWorkspaceOpen) {
-        window.dispatchEvent(new CustomEvent('sb:close-conversation-workspace'));
-    }
 }
 
 /**

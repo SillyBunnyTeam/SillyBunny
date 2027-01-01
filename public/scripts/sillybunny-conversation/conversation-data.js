@@ -27,11 +27,9 @@
 import { createSerialQueue, rebaseChat, describeSyncedMessages } from './conversation-data-merge.js';
 import { isPendingServerReply } from './pending-reply.js';
 import { getReminderState } from './reminders.js';
-import { summarizeChat } from './conversation-summary.js';
+import { pickSummary, recomputeAggregates, summarizeChat } from './conversation-summary.js';
 
 const CHAT_STATE_FIELDS = Object.freeze(['readThrough', 'lastActivity', 'followupCount', 'lastAutoMessageAt', 'sessionMarkers']);
-const SUMMARY_FIELDS = Object.freeze(['messageCount', 'lastMessageAt', 'preview', 'previewKind', 'unread', 'lastMessageRole', 'hasUserMessage']);
-const EMPTY_SUMMARY = Object.freeze({ messageCount: 0, lastMessageAt: 0, preview: '', previewKind: '', unread: 0, lastMessageRole: '', hasUserMessage: false });
 
 export const FREQUENT_DELAY_MS = 400;
 export const FREQUENT_MAX_WAIT_MS = 3000;
@@ -75,10 +73,6 @@ function replaceContents(target, source) {
     return target;
 }
 
-function pickSummary(entry) {
-    return Object.fromEntries(SUMMARY_FIELDS.map(field => [field, entry?.[field] ?? EMPTY_SUMMARY[field]]));
-}
-
 function blankHeader() {
     return { chat_metadata: {}, user_name: 'unused', character_name: 'unused' };
 }
@@ -102,6 +96,38 @@ export function mergePatches(older, newer) {
         }
     }
     return merged;
+}
+
+function sameValue(left, right) {
+    return JSON.stringify(left) === JSON.stringify(right);
+}
+
+/** Drops the parts of a patch that the view already has, so that a repeated call sends nothing. */
+function withoutNoOps(view, patch) {
+    const result = {};
+    for (const [key, value] of Object.entries(patch)) {
+        if (key === 'settings') {
+            const changed = Object.fromEntries(Object.entries(value).filter(([name, item]) => (item === null ? Object.hasOwn(view.settings, name) : !sameValue(view.settings[name], item))));
+            if (Object.keys(changed).length) {
+                result.settings = changed;
+            }
+        } else if (key === 'chats') {
+            const chats = {};
+            for (const [chatId, state] of Object.entries(value)) {
+                const entry = view.chats.find(item => item.id === chatId);
+                const changed = Object.fromEntries(Object.entries(state).filter(([field, item]) => !entry || !sameValue(entry[field], item)));
+                if (Object.keys(changed).length) {
+                    chats[chatId] = changed;
+                }
+            }
+            if (Object.keys(chats).length) {
+                result.chats = chats;
+            }
+        } else if (!sameValue(view[key], value)) {
+            result[key] = value;
+        }
+    }
+    return result;
 }
 
 /**
@@ -342,22 +368,19 @@ export function createConversationData(adapter) {
     // ------------------------------------------------------------------------------------------------------------
     // The cache of conversations
 
-    function recomputeAggregates(view) {
-        const chats = view.chats ?? [];
-        const latest = chats.reduce((best, entry) => ((entry.lastMessageAt ?? 0) > (best.lastMessageAt ?? 0) ? entry : best), { lastMessageAt: 0, preview: '', previewKind: '', lastMessageRole: '' });
-        view.messageCount = chats.reduce((sum, entry) => sum + (entry.messageCount ?? 0), 0);
-        view.unread = chats.reduce((sum, entry) => sum + (entry.unread ?? 0), 0);
-        view.lastMessageAt = latest.lastMessageAt ?? 0;
-        view.preview = latest.preview ?? '';
-        view.previewKind = latest.previewKind ?? '';
-        view.lastMessageRole = latest.lastMessageRole ?? '';
-        view.hasUserMessage = chats.some(entry => entry.hasUserMessage);
-    }
-
     function refreshEntrySummary(view, entry) {
         const session = sessions.get(keyOf({ conversationId: view.id, chatId: entry.id }));
         if (session?.chat) {
             Object.assign(entry, summarizeChat(session.chat.messages, entry.readThrough ?? ''));
+        }
+    }
+
+    function refreshLoadedSummary({ conversationId, chatId }) {
+        const view = views.get(conversationId);
+        const entry = view?.chats.find(item => item.id === chatId);
+        if (view && entry) {
+            refreshEntrySummary(view, entry);
+            recomputeAggregates(view);
         }
     }
 
@@ -577,36 +600,17 @@ export function createConversationData(adapter) {
         }
     }
 
-    function sameValue(left, right) {
-        return JSON.stringify(left) === JSON.stringify(right);
-    }
-
-    /** Drops the parts of a patch that the view already has, so that a repeated call sends nothing. */
-    function withoutNoOps(view, patch) {
-        const result = {};
-        for (const [key, value] of Object.entries(patch)) {
-            if (key === 'settings') {
-                const changed = Object.fromEntries(Object.entries(value).filter(([name, item]) => (item === null ? Object.hasOwn(view.settings, name) : !sameValue(view.settings[name], item))));
-                if (Object.keys(changed).length) {
-                    result.settings = changed;
-                }
-            } else if (key === 'chats') {
-                const chats = {};
-                for (const [chatId, state] of Object.entries(value)) {
-                    const entry = view.chats.find(item => item.id === chatId);
-                    const changed = Object.fromEntries(Object.entries(state).filter(([field, item]) => !entry || !sameValue(entry[field], item)));
-                    if (Object.keys(changed).length) {
-                        chats[chatId] = changed;
-                    }
-                }
-                if (Object.keys(chats).length) {
-                    result.chats = chats;
-                }
-            } else if (!sameValue(view[key], value)) {
-                result[key] = value;
-            }
+    function schedulePendingPatch(id, pending, merged, firstAt) {
+        if (pending) {
+            adapter.clearTimer(pending.timer);
         }
-        return result;
+        const delay = isFrequentOnly(merged)
+            ? Math.max(0, Math.min(FREQUENT_DELAY_MS, firstAt + FREQUENT_MAX_WAIT_MS - adapter.now()))
+            : 0;
+        const timer = adapter.setTimer(() => {
+            void flushConversation(id);
+        }, delay);
+        pendingPatches.set(id, { patch: merged, firstAt, timer });
     }
 
     function patchConversation(id, patch) {
@@ -622,16 +626,7 @@ export function createConversationData(adapter) {
         const pending = pendingPatches.get(id);
         const merged = pending ? mergePatches(pending.patch, effective) : effective;
         const firstAt = pending?.firstAt ?? adapter.now();
-        if (pending) {
-            adapter.clearTimer(pending.timer);
-        }
-        const delay = isFrequentOnly(merged)
-            ? Math.max(0, Math.min(FREQUENT_DELAY_MS, firstAt + FREQUENT_MAX_WAIT_MS - adapter.now()))
-            : 0;
-        const timer = adapter.setTimer(() => {
-            void flushConversation(id);
-        }, delay);
-        pendingPatches.set(id, { patch: merged, firstAt, timer });
+        schedulePendingPatch(id, pending, merged, firstAt);
         emit('list', { id });
         return true;
     }
@@ -903,12 +898,7 @@ export function createConversationData(adapter) {
 
     function attachSession(session) {
         sessions.set(keyOf(session.address), session);
-        const view = views.get(session.address.conversationId);
-        const entry = view?.chats.find(item => item.id === session.address.chatId);
-        if (view && entry) {
-            refreshEntrySummary(view, entry);
-            recomputeAggregates(view);
-        }
+        refreshLoadedSummary(session.address);
         evict();
     }
 
@@ -998,12 +988,7 @@ export function createConversationData(adapter) {
             session.retryTimer = null;
         }
         session.retries = 0;
-        const view = views.get(session.address.conversationId);
-        const entry = view?.chats.find(item => item.id === session.address.chatId);
-        if (view && entry) {
-            refreshEntrySummary(view, entry);
-            recomputeAggregates(view);
-        }
+        refreshLoadedSummary(session.address);
         // `local` says that the caller made the change itself, so it renders what it changed and a listener need not.
         emit('chat', { address: session.address, local: true });
         emit('list', { id: session.address.conversationId });
@@ -1136,12 +1121,7 @@ export function createConversationData(adapter) {
         session.synced = describeSyncedMessages(serverRecords.slice(1));
         session.dirty = result.appended > 0 || Boolean(result.headerChanged);
         session.shrink = false;
-        const view = views.get(conversationId);
-        const entry = view?.chats.find(item => item.id === chatId);
-        if (view && entry) {
-            refreshEntrySummary(view, entry);
-            recomputeAggregates(view);
-        }
+        refreshLoadedSummary({ conversationId, chatId });
         announceChatRead(session.address);
         emit('chat', { address: session.address });
         emit('list', { id: conversationId });
@@ -1279,12 +1259,7 @@ export function createConversationData(adapter) {
             session.synced = describeSyncedMessages(messages);
             session.dirty = false;
             session.failed = '';
-            const view = views.get(conversationId);
-            const entry = view?.chats.find(item => item.id === chatId);
-            if (view && entry) {
-                refreshEntrySummary(view, entry);
-                recomputeAggregates(view);
-            }
+            refreshLoadedSummary({ conversationId, chatId });
             announceChatRead(session.address);
             emit('chat', { address: session.address });
             emit('list', { id: conversationId });
@@ -1319,7 +1294,7 @@ export function createConversationData(adapter) {
     // Lifecycle of conversations and chats
 
     function decorateNew(conversation) {
-        return { ...conversation, chats: (conversation.chats ?? []).map(entry => ({ ...entry, ...EMPTY_SUMMARY })) };
+        return { ...conversation, chats: (conversation.chats ?? []).map(entry => ({ ...entry, ...pickSummary() })) };
     }
 
     async function createConversation(input) {
@@ -1337,16 +1312,7 @@ export function createConversationData(adapter) {
         const current = pendingPatches.get(id);
         const merged = current ? mergePatches(saved.patch, current.patch) : saved.patch;
         const firstAt = Math.min(saved.firstAt, current?.firstAt ?? saved.firstAt);
-        if (current) {
-            adapter.clearTimer(current.timer);
-        }
-        const delay = isFrequentOnly(merged)
-            ? Math.max(0, Math.min(FREQUENT_DELAY_MS, firstAt + FREQUENT_MAX_WAIT_MS - adapter.now()))
-            : 0;
-        const timer = adapter.setTimer(() => {
-            void flushConversation(id);
-        }, delay);
-        pendingPatches.set(id, { patch: merged, firstAt, timer });
+        schedulePendingPatch(id, current, merged, firstAt);
     }
 
     /** Re-arms saving for a dirty session whose timers were paused during a failed delete. */
@@ -1422,7 +1388,7 @@ export function createConversationData(adapter) {
             lastAutoMessageAt: 0,
             lastActivity: 0,
             sessionMarkers: {},
-            ...EMPTY_SUMMARY,
+            ...pickSummary(),
         };
         view.chats.push(entry);
         if (activate) {

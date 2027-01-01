@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { installI18nGlobals } from '../../support/util/i18n-globals.js';
+import { captureBrowserGlobals } from '../../support/util/browser-globals.js';
 
 function isArrayIndexKey(prop) {
     if (typeof prop !== 'string' || prop.length === 0) return false;
@@ -77,19 +79,8 @@ function measureSlashCommandParseWork(parser, raw) {
     }
 }
 
-// Seed minimal localStorage so i18n module load stays quiet in Node Jest.
-if (!global.localStorage) {
-    global.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-}
+installI18nGlobals();
 
-// i18n.js creates its MutationObserver while the module loads, and Node has none.
-if (!global.MutationObserver) {
-    global.MutationObserver = class {
-        observe() {}
-        disconnect() {}
-        takeRecords() { return []; }
-    };
-}
 const mockCharacters = [];
 const mockSaveSettingsDebounced = jest.fn();
 
@@ -148,30 +139,12 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
 const { SlashCommand } = await import('../../../public/scripts/slash-commands/SlashCommand.js');
 const { PARSER_FLAG, SlashCommandParser } = await import('../../../public/scripts/slash-commands/SlashCommandParser.js');
 
-const originalGlobals = {
-    document: global.document,
-    window: global.window,
-    HTMLElement: global.HTMLElement,
-    Element: global.Element,
-    MutationObserver: global.MutationObserver,
-    localStorage: global.localStorage,
-    fetch: global.fetch,
-    scheduler: global.scheduler,
-    $: global.$,
-};
+const restoreBrowserGlobals = captureBrowserGlobals();
 
 afterEach(() => {
     jest.clearAllMocks();
     mockCharacters.length = 0;
-    global.document = originalGlobals.document;
-    global.window = originalGlobals.window;
-    global.HTMLElement = originalGlobals.HTMLElement;
-    global.Element = originalGlobals.Element;
-    global.MutationObserver = originalGlobals.MutationObserver;
-    global.localStorage = originalGlobals.localStorage;
-    global.fetch = originalGlobals.fetch;
-    global.scheduler = originalGlobals.scheduler;
-    global.$ = originalGlobals.$;
+    restoreBrowserGlobals();
 });
 
 describe('O(N) STScript parser benchmark', () => {

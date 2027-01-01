@@ -135,24 +135,6 @@ body #completion_prompt_manager_popup[data-sb-prompt-owned] {
     line-height: 1.2;
 }
 
-.sb-prompt-list-header .sb-list-header__button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    box-sizing: border-box;
-    width: var(--sb-control-icon-physical-size);
-    min-width: var(--sb-control-icon-physical-size);
-    height: var(--sb-control-icon-physical-size);
-    margin: 0;
-    padding: 0;
-    border: 0;
-    border-radius: var(--sb-icon-control-radius);
-    font-size: var(--sb-type-control);
-    line-height: 1;
-    cursor: pointer;
-}
-
 .sb-prompt-selection-actions {
     flex: none;
 }
@@ -597,19 +579,6 @@ label.sb-prompt-property {
 
 .sb-prompt-editor[data-collapsed='true'] .sb-prompt-detail > .sb-editor-summary-row:not(:has(> :not([hidden]))) {
     display: none;
-}
-
-.sb-dialog.sb-prompt-properties-dialog .sb-prompt-properties {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 0;
-    border: 0;
-    background: transparent;
-}
-
-.sb-dialog.sb-prompt-properties-dialog .sb-prompt-property {
-    min-height: 44px;
-    justify-content: space-between;
 }
 
 /* The first selector outranks `#sb-settings-page .sb-prompt-editor .menu_button`, which sets `box-shadow: none`. */

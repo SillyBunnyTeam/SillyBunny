@@ -10,7 +10,7 @@
     border: 0;
     border-radius: var(--sb-radius-control);
     background: transparent;
-    color: var(--sb-shell-text-secondary);
+    color: var(--sb-shell-text);
     cursor: pointer;
     transition: background-color var(--sb-transition-fast), color var(--sb-transition-fast);
 }

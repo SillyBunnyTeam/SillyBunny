@@ -277,26 +277,6 @@ body.sb-has-side-panel-sheet #form_sheld {
     box-shadow: var(--sb-shadow-dialog), var(--sb-shadow-dialog-highlight), inset 0 0 0 1px color-mix(in srgb, var(--SmartThemeBorderColor) 85%, transparent);
 }
 
-.sb-side-panel--sheet > .sb-dialog__handle {
-    display: block;
-    position: absolute;
-    z-index: 2;
-    inset: 0 50% auto auto;
-    width: 80px;
-    height: 20px;
-    translate: 50% 0;
-    touch-action: none;
-}
-
-.sb-side-panel--sheet > .sb-dialog__handle::before {
-    content: '';
-    position: absolute;
-    inset: 8px 19px auto;
-    height: 4px;
-    border-radius: var(--sb-radius-pill);
-    background: color-mix(in srgb, var(--SmartThemeBodyColor) 36%, transparent);
-}
-
 /* The header starts the swipe-down close. The top inset leaves room for the grab handle above the title. */
 .sb-side-panel--sheet > .sb-side-panel__header {
     grid-auto-rows: minmax(44px, auto);

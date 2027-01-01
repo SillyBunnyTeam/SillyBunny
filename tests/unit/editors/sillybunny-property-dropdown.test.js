@@ -10,7 +10,7 @@ const { attachPropertyDropdown } = await import('../../../public/scripts/sillybu
 const keys = ['ArrowUp', 'ArrowDown', 'Home', 'End', 'Enter', ' ', 'Escape'];
 const handles = [];
 
-function setup({ surfaceClass = 'sb-wi-property-popover', optionClass = 'sb-wi-property-option', current = 'b', matches = Object.is, options } = {}) {
+function setup({ editor = 'wi', current = 'b', matches = Object.is, options } = {}) {
     const trigger = document.createElement('button');
     trigger.setAttribute('aria-expanded', 'false');
     document.body.append(trigger);
@@ -19,10 +19,9 @@ function setup({ surfaceClass = 'sb-wi-property-popover', optionClass = 'sb-wi-p
     const labels = new Map();
     const handle = attachPropertyDropdown({
         trigger,
-        id: `${surfaceClass}-id`,
+        id: `${editor}-id`,
         label: 'Property',
-        surfaceClass,
-        optionClass,
+        editor,
         options: options ?? values.map(value => ({ value, label: value.toUpperCase() })),
         labelOf: option => labels.get(option.value) ?? option.label,
         getValue: () => current,
@@ -31,7 +30,7 @@ function setup({ surfaceClass = 'sb-wi-property-popover', optionClass = 'sb-wi-p
         renderValue: (value, option) => { trigger.textContent = option?.label ?? value; },
     });
     handles.push(handle);
-    return { trigger, handle, writes, labels, list: () => document.querySelector(`.${surfaceClass}`) };
+    return { trigger, handle, writes, labels, list: () => document.getElementById(`${editor}-id`) };
 }
 
 function keydown(target, key) {
@@ -67,15 +66,16 @@ describe('attachPropertyDropdown', () => {
     });
 
     test.each([
-        ['World Info', 'sb-wi-property-popover', 'sb-wi-property-option', 'b', Object.is],
-        ['Persona numeric match', 'sb-persona-property-popover', 'sb-persona-property-option', 2, (option, value) => Number(option) === value],
-    ])('%s list roles, active descendant, selected option and handled key containment', (_name, surfaceClass, optionClass, current, matches) => {
-        const { trigger, list } = setup({ surfaceClass, optionClass, current, matches });
+        ['wi', 'sb-wi-property-popover', 'sb-wi-property-option', 'b', Object.is],
+        ['persona', 'sb-persona-property-popover', 'sb-persona-property-option', 2, (option, value) => Number(option) === value],
+    ])('%s list roles, active descendant, selected option and handled key containment', (editor, surfaceClass, optionClass, current, matches) => {
+        const { trigger, list } = setup({ editor, current, matches });
         const ancestor = jest.fn();
         document.body.addEventListener('keydown', ancestor);
         trigger.click();
         const node = list();
         const options = [...node.querySelectorAll('[role="option"]')];
+        expect(node.classList.contains(surfaceClass)).toBe(true);
         expect(node.getAttribute('role')).toBe('listbox');
         expect(options.map(option => option.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
         expect(node.getAttribute('aria-activedescendant')).toBe(options[1].id);
@@ -152,7 +152,7 @@ describe('attachPropertyDropdown', () => {
 
     test('opening another dropdown closes the first and destroy closes and unbinds', () => {
         const first = setup();
-        const second = setup({ surfaceClass: 'sb-persona-property-popover', optionClass: 'sb-persona-property-option' });
+        const second = setup({ editor: 'persona' });
         first.trigger.click();
         second.trigger.click();
         expect(first.list()).toBeNull();
@@ -220,7 +220,7 @@ describe('attachPropertyDropdown', () => {
         closedNode.querySelector('[role="option"]').click();
         expect(writes).toHaveBeenCalledTimes(1);
 
-        const empty = setup({ surfaceClass: 'sb-empty-property-popover', options: [] });
+        const empty = setup({ options: [] });
         empty.trigger.click();
         expect(empty.list()).toBeNull();
         expect(empty.trigger.getAttribute('aria-expanded')).toBe('false');

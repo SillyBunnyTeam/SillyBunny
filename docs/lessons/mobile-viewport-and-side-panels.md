@@ -1,6 +1,6 @@
 # Mobile viewport, touch and side panels
 
-**Read this when you change:** `public/scripts/viewport-coordinator.js`, `public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, `public/scripts/mobile-shell-lifecycle/`, `public/scripts/sillybunny-action-menu.js`, `public/scripts/browser-fixes.js`, `public/css/sillybunny-mobile-shell.css`, `public/css/sillybunny-mobile-navigation.css`, `public/css/sillybunny-tabs/`, `public/css/sillybunny-conversation.css`, `public/scripts/sillybunny-editor/touch-focus.js`, `public/scripts/sillybunny-haptics.js`, `public/scripts/sillybunny-editor/side-panel.js`, `public/scripts/sillybunny-editor/breakpoints.js`, `public/css/sillybunny-side-panel.css`, `public/css/sillybunny-theme.css`.
+**Read this when you change:** `public/scripts/viewport-coordinator.js`, `public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, `public/scripts/mobile-shell-lifecycle/`, `public/scripts/sillybunny-action-menu.js`, `public/scripts/browser-fixes.js`, `public/css/sillybunny-mobile-shell.css`, `public/css/sillybunny-mobile-navigation.css`, `public/css/sillybunny-tabs/`, `public/css/sillybunny-conversation.css`, `public/scripts/sillybunny-editor/touch-focus.js`, `public/scripts/sillybunny-haptics.js`, `public/scripts/sillybunny-swipe-back.js`, `public/scripts/sillybunny-editor/side-panel.js`, `public/scripts/sillybunny-editor/breakpoints.js`, `public/css/sillybunny-side-panel.css`, `public/css/sillybunny-theme.css`.
 
 ## Reading the visible viewport and the keyboard
 
@@ -79,3 +79,9 @@
 - **Rule:** Do not cancel `pointerdown` on a button to keep the focus in the field beside it. Keep the field's text through its `focusout` instead, or cancel only a mouse press (`event.pointerType === 'mouse'`).
 - **Why:** Playwright's WebKit with touch sends no `click` after a tap whose `pointerdown` was cancelled, so Safari on a phone can ignore the tap.
 - **Guard:** partial: `tests/e2e/extensions/extension-key-rows.e2e.js` (Apply of the key rows, tapped, in the WebKit project); another button has no test.
+
+## A gesture that hands a page over to its slide
+
+- **Rule:** Let the finger hold the property that the page's own slide animates, and start that slide from the held value. Do not add a second animation, such as `translate` over a `transform` transition. Read the page once the direction is clear, not at `pointerdown`.
+- **Why:** WebKit starts two animations at different moments, so the page jumps. A layout read at each touch delays every tap and scroll.
+- **Guard:** partial: `tests/e2e/mobile/swipe-back.e2e.js` (the slide in Chromium, the end position in three engines); no test measures the cost of a touch.

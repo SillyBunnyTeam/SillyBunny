@@ -42,6 +42,8 @@ The layers and the order of the top bar are in [The Layered Shell](PRODUCT.md#th
 
 ### Settings Pages
 
+On a phone, Backend, Customize and Characters each open on their list of pages the first time after a load, so that the user meets every page. After that a section opens where the user left it, on the list or on a page. A search result or a link that names a page opens that page.
+
 Customize has at most 13 pages, at most 5 in each category. A separator divides the categories on desktop and phone. The categories have no headings and the separators hide during a search.
 
 - **App:** Appearance, Backgrounds & Effects, Interface, Bars & Panels.

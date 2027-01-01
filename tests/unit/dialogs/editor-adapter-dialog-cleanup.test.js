@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { installMutationObserverTracker } from '../../support/util/mutation-observer-tracker.js';
 
 const pub = relative => fileURLToPath(new URL(`../../../public/${relative}`, import.meta.url));
 const flushMicrotasks = async (rounds = 6) => {
@@ -38,29 +39,6 @@ function installBasicMatchMedia(matchesFn = () => false) {
         addEventListener: jest.fn(),
         removeEventListener: jest.fn(),
     }));
-}
-
-function installMutationObserverTracker() {
-    const records = [];
-    globalThis.MutationObserver = class TrackingMutationObserver extends OriginalMutationObserver {
-        constructor(callback) {
-            super(callback);
-            this._record = { targets: [], disconnected: false };
-            records.push(this._record);
-        }
-
-        observe(target, options) {
-            this._record.targets.push(target);
-            this._record.disconnected = false;
-            return super.observe(target, options);
-        }
-
-        disconnect() {
-            this._record.disconnected = true;
-            return super.disconnect();
-        }
-    };
-    return records;
 }
 
 afterEach(() => {
@@ -143,7 +121,7 @@ describe('sillybunny-editor/adapters: secret-key-manager, data-bank, window-cont
 
     test('data-bank-dialog disposes the bindListFocus observer on destroy()', async () => {
         installBasicMatchMedia(() => false);
-        const observerRecords = installMutationObserverTracker();
+        const observerRecords = installMutationObserverTracker(OriginalMutationObserver);
 
         const { frameDataBankManager } = await import('../../../public/scripts/sillybunny-editor/adapters/data-bank-dialog.js');
 
@@ -168,7 +146,7 @@ describe('sillybunny-editor/adapters: secret-key-manager, data-bank, window-cont
     });
 
     test('window-content-dialogs starts observers only in onOpening, disconnects on close, and disposes both select rows', async () => {
-        const observerRecords = installMutationObserverTracker();
+        const observerRecords = installMutationObserverTracker(OriginalMutationObserver);
         const adapters = await import('../../../public/scripts/sillybunny-editor/adapters/window-content-dialogs.js');
         const template = name => readFileSync(pub(`scripts/templates/${name}.html`), 'utf8');
 
