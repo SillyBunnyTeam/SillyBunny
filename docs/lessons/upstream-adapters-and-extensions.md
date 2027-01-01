@@ -1,6 +1,6 @@
 # Adapters for upstream controls and extensions
 
-**Read this when you change:** `public/scripts/sillybunny-settings-presentation.js`, `public/scripts/sillybunny-appearance.js`, `public/scripts/group-chats.js`, `public/scripts/sillybunny-backend-pages.js`, `public/scripts/sillybunny-tabs/backend-panels.js`, `public/scripts/sillybunny-editor/select-row.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/tooltip-text.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, `public/scripts/sillybunny-editor/adapters/data-bank-dialog.js`, `public/scripts/sillybunny-preset-autosave.js`, `public/scripts/sillybunny-editor/tag-filter-menu.js`, `public/scripts/extensions/quick-image-gen/index.js`, `public/scripts/extensions/quick-image-gen/style.css`, `public/scripts/extensions/expressions/chat-style-sprites.js`, `public/scripts/extensions/in-chat-agents/agent-store.js`.
+**Read this when you change:** `public/scripts/sillybunny-settings-presentation.js`, `public/scripts/sillybunny-appearance.js`, `public/scripts/group-chats.js`, `public/scripts/sillybunny-backend-pages.js`, `public/scripts/sillybunny-tabs/backend-panels.js`, `public/scripts/sillybunny-editor/select-row.js`, `public/scripts/sillybunny-editor/rows.js`, `public/scripts/sillybunny-editor/tooltip-text.js`, `public/scripts/sillybunny-editor/adapters/utility-dialogs.js`, `public/scripts/sillybunny-editor/adapters/data-bank-dialog.js`, `public/scripts/sillybunny-preset-autosave.js`, `public/scripts/sillybunny-editor/tag-filter-menu.js`, `public/scripts/extensions/quick-image-gen/index.js`, `public/scripts/extensions/quick-image-gen/style.css`, `public/scripts/extensions/expressions/chat-style-sprites.js`, `public/scripts/extensions/in-chat-agents/agent-store.js`, `public/scripts/extensions/in-chat-agents/agent-runner.js`.
 
 ## Upstream elements that extensions append to
 
@@ -115,6 +115,12 @@
 - **Rule:** Code that sets the open state of an extension's drawer from the extension's saved state skips a drawer with `data-sb-detail-opened="true"`. The Extensions page opens such a drawer as the body of its subpage and hides its header.
 - **Why:** The saved state shuts the drawer on the next settings event, and nothing on the page can open it again.
 - **Guard:** partial: `tests/unit/extensions/bpt-bootstrap-observer.test.js` (Bunny Preset Tools only; another extension that keeps a state of its own is not covered).
+
+## A swipe record that is made on demand
+
+- **Rule:** Read a message's stored data before you ask for its swipe record, or start the record with the data of the message, as `getShownSwipe()` in `in-chat-agents/agent-runner.js` does. `ensureSwipes()` makes a record with an empty `extra`.
+- **Why:** The reader prefers the record, so what an older chat keeps in `message.extra` only is out of reach, and the next write loses it.
+- **Guard:** partial: `tests/unit/extensions/in-chat-agents-runner.test.js` (companions' notes only).
 
 ## A heading over a run of extension settings
 

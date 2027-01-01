@@ -340,7 +340,9 @@ The list under the top bar's title is a surface of its own. What it looks like i
   - Write how far the work is on the card, as a number from 0 to 1: `$toast.attr('data-sb-progress', done / all)`. Without it the
     centre reads a text such as "13/40" or "33%".
   - Work without a toast, such as a reply that is being written, calls `syncWork(key, work)` (`sillybunny-running-work.js`) with
-    what runs now, or with null, as often as that may have changed. Load the module with `import()` when the work starts.
+    what runs now, or with null, as often as that may have changed. `showRunningWork(key, work)` and `withRunningWork(key, work, task)`
+    (`sillybunny-request-errors.js`) load that module with the first work, and an answer that comes late brings no row back.
+  - An extension that runs behind `loader` of `getContext()` changes its card with `update({ message, progress })` of the handle.
   - The title says what runs and the text what else there is, because a row of running work can show the title alone.
   - `stays: true` marks a message that is no work, because it asks something or covers the page. It stays on screen. One with an
     input, a select, a text area or an editable element stays too, without the option, because a row has no place for a field.

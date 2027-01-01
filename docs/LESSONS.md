@@ -127,7 +127,7 @@ Each file starts with its title and a line `**Read this when you change:**` that
 - [Menus, popovers and pickers](lessons/menus-and-pickers.md) (13): popovers, pickers, glyph boxes, context-menu key, secondary click, clicks that a control stops, a press on a popover trigger, arrow keys, a first focus that a frame delays, a field for a stored ID, Back, the tap after a flick
 - [Toasts and in-app notifications](lessons/toasts-and-notifications.md) (20): toast rules, timeouts, `onHidden`, `about`, the state of a message, a card that a finger swipes, the list of notifications, events of the server, late actions, what a message promises, what a load of the page leaves, retries, layout reads, a resting pointer, toastr calls, colours
 - [Settings pages and sidebar search](lessons/settings-pages-and-search.md) (10): page frame, scrollbars, one switch, search index, document Escape, focus into a page that has just opened
-- [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) (20): adopted controls, hover text, extension rows, sprites
+- [Adapters for upstream controls and extensions](lessons/upstream-adapters-and-extensions.md) (21): adopted controls, hover text, extension rows, sprites
 - [Lists, row handlers and editors](lessons/lists-and-editors.md) (21): row handlers, keyboard moves, key guards of selection lists, Show More focus, editor headers, fields set again after a save
 - [Accessible names, roles and descriptions](lessons/accessible-names-and-roles.md) (8): names that hold visible text, row roles, descriptions
 - [Label, copy and button-form checks](lessons/copy-and-label-checks.md) (8): label checker, locale keys, placeholders, button forms
