@@ -272,6 +272,19 @@ export class ActionLoaderHandle {
     }
 
     /**
+     * SillyBunny: says what the work does now and how far it is, while it runs.
+     * @param {{ message: string, progress?: number }} state `progress` is from 0 to 1, and left out while nobody knows it.
+     */
+    update({ message, progress }) {
+        const card = this.#toast?.[0];
+        if (!card) return;
+        const text = card.querySelector('.action-loader-message');
+        if (text && text.textContent !== message) text.textContent = message;
+        if (progress === undefined) delete card.dataset.sbProgress;
+        else card.dataset.sbProgress = String(progress);
+    }
+
+    /**
      * Triggers the stop action on this loader.
      * Calls the custom onStop handler if provided, otherwise calls stopGeneration().
      * Then hides this loader.

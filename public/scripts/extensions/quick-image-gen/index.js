@@ -3866,7 +3866,7 @@ async function refreshComfyModelCatalog() {
 
     if (error?.message?.includes("403 Forbidden")) {
         showCatalogStatus("-- 403 Forbidden (see error) --");
-        qigToast.error(error.message, "ComfyUI Connection Error", { timeOut: 0, extendedTimeOut: 0, escapeHtml: true });
+        qigToast.error(error.message, "ComfyUI Connection Error", { escapeHtml: true });
         return;
     }
     fillDatalist("qig-comfy-clip-catalog", components.clip);
@@ -4205,28 +4205,68 @@ function clearCache() {
     }
 }
 
-function showStatus(msg) {
-    let status = cachedElements["qig-status"];
-    if (!status?.isConnected) status = document.getElementById("qig-status");
-    if (!status) {
-        if (!msg) return;
-        status = document.createElement("div");
-        status.id = "qig-status";
-        status.setAttribute("role", "status");
-        status.setAttribute("aria-live", "polite");
-        status.setAttribute("aria-atomic", "true");
-        document.body.appendChild(status);
-    }
-    cachedElements["qig-status"] = status;
-    if (msg) {
-        status.textContent = msg;
-        status.style.display = "block";
-    } else {
-        status.style.display = "none";
-    }
+// SillyBunny divergence: a run is a card among the app's running work, in place of a status over the page.
+const RUN_STAGE_TEXTS = {
+    image: "Generating an image...",
+    prompt: "Creating image prompt...",
+    review: "Waiting for your review...",
+    scene: "Summarizing scene for image prompt...",
+};
+
+/** What each run does now: its stage, the image that it makes of how many, and how far that image is from 0 to 1. */
+const runStages = new WeakMap();
+const runCards = new Map();
+
+const findRun = (signal) => [activeGenerationRun, activeExternalGenerationRun].find(run => run && run.signal === signal) ?? null;
+
+function setRunStage(signal, change) {
+    const run = findRun(signal);
+    if (!run) return;
+    runStages.set(run, { ...runStages.get(run), ...change });
+    syncRunWork();
 }
 
-const hideStatus = () => showStatus();
+function describeRun(run) {
+    const { stage = "image", index = 0, count = 1, share } = runStages.get(run) ?? {};
+    return {
+        message: stage === "image" && count > 1 ? `Generating image ${index + 1}/${count}...` : RUN_STAGE_TEXTS[stage],
+        progress: count > 1 || share !== undefined ? (index + (share ?? 0)) / count : undefined,
+    };
+}
+
+function stopRun(run) {
+    if (run === activeGenerationRun) requestGenerationCancel("Generation cancelled by user", { force: true });
+    else abortExternalGenerationRun(run);
+}
+
+/** Says what runs now, as often as it may have changed. A run that is over loses its card here, whatever ended it. */
+function syncRunWork() {
+    const live = [activeGenerationRun, activeExternalGenerationRun].filter(run => run && !run.signal.aborted);
+    for (const [run, card] of runCards) {
+        if (live.includes(run)) continue;
+        runCards.delete(run);
+        void card?.hide();
+    }
+    for (const run of live) {
+        const { message, progress } = describeRun(run);
+        if (run.onProgress) {
+            run.onProgress(progress);
+            continue;
+        }
+        if (!runCards.has(run)) {
+            runCards.set(run, getContext?.()?.loader?.show({
+                blocking: false,
+                slug: "qig-image-generation",
+                title: "Image Generation",
+                message,
+                onStop: () => stopRun(run),
+                // The same work has the same picture, whichever extension does it.
+                from: { extension: "stable-diffusion" },
+            }));
+        }
+        runCards.get(run)?.update?.({ message, progress });
+    }
+}
 
 function setGenerationActiveUI(active, { disableGenerateButton = false } = {}) {
     updateQigStatusLine();
@@ -4288,10 +4328,11 @@ function beginGeneration({ settings = getGenerationSettingsForRun(), context = g
     isGenerating = true;
     currentAbortController = run.controller;
     setGenerationActiveUI(true, { disableGenerateButton });
+    syncRunWork();
     return run;
 }
 
-function endGeneration(run, { disableGenerateButton = false } = {}) {
+function endGeneration(run) {
     if (!generationRunManager.finish(run)) return false;
     a1111SubmittedRunIds.delete(run.id);
     if (activeComfyPrompt?.runId === run.id) activeComfyPrompt = null;
@@ -4300,8 +4341,9 @@ function endGeneration(run, { disableGenerateButton = false } = {}) {
     isGenerating = false;
     cancelRequested = false;
     paletteCancelLockUntil = 0;
-    showStatus(null);
-    setGenerationActiveUI(false, { disableGenerateButton });
+    syncRunWork();
+    // SillyBunny divergence: the palette setting can take the button over while an automatic run goes on, so each end gives it back.
+    setGenerationActiveUI(false, { disableGenerateButton: true });
     return true;
 }
 
@@ -4377,6 +4419,7 @@ function cancelTrackedComfyPromptOnce(tracked) {
 function abortExternalGenerationRun(run, reason) {
     if (!run || run.signal.aborted) return false;
     run.controller.abort(reason instanceof DOMException ? reason : new DOMException("Generation cancelled", "AbortError"));
+    syncRunWork();
     if (run.comfyPrompt) {
         void cancelTrackedComfyPromptOnce(run.comfyPrompt).catch(error => log(`ComfyUI cancellation failed: ${error.message}`));
     }
@@ -4389,13 +4432,15 @@ function assertExternalGenerationRun(run) {
     }
 }
 
-function enqueueExternalGeneration(task, parentSignal = null) {
+function enqueueExternalGeneration(task, parentSignal = null, onProgress = null) {
     const controller = new AbortController();
     const run = {
         id: nextExternalGenerationRunId++,
         controller,
         signal: controller.signal,
         comfyPrompt: null,
+        // SillyBunny divergence: a caller that shows the work itself hears how far it is, and the run has no card of its own.
+        onProgress,
         // SillyBunny divergence: capability runs own budgets independently of interactive generation.
         context: { outputBudget: { count: 0, bytes: 0, error: null } },
     };
@@ -4406,10 +4451,12 @@ function enqueueExternalGeneration(task, parentSignal = null) {
     const execute = async () => {
         if (run.signal.aborted) throw getAbortError(run.signal);
         activeExternalGenerationRun = run;
+        syncRunWork();
         try {
             return await task(run);
         } finally {
             if (activeExternalGenerationRun === run) activeExternalGenerationRun = null;
+            syncRunWork();
             parentSignal?.removeEventListener("abort", abortFromParent);
         }
     };
@@ -4467,7 +4514,7 @@ function requestGenerationCancel(reason = "Generation cancelled by user", { forc
     transientGenerationSettingsState.clear();
     generationStartLockUntil = Math.max(generationStartLockUntil, now + PALETTE_CANCEL_LOCK_MS);
     paletteCancelLockUntil = 0;
-    showStatus(null);
+    syncRunWork();
     setGenerationActiveUI(false, { disableGenerateButton: true });
 
     // Best-effort server cancellation. ComfyUI never receives a bodyless global interrupt.
@@ -7364,7 +7411,7 @@ async function generateSceneDescription(s, sceneText, signal, options = {}) {
 
     if (signal?.aborted) throw getAbortError(signal);
     log("Generating plain scene description via SillyTavern LLM...");
-    showStatus("🤖 Summarizing scene for image prompt...");
+    setRunStage(signal, { stage: "scene" });
 
     try {
         const ctx = getContext();
@@ -7484,9 +7531,8 @@ async function generateLLMPrompt(s, basePrompt, signal, options = {}) {
 
     if (signal?.aborted) throw getAbortError(signal);
 
-    // Only show status message when actually generating
     log("Generating prompt via SillyTavern LLM...");
-    showStatus("🤖 Creating image prompt...");
+    setRunStage(signal, { stage: "prompt" });
 
     try {
         const ctx = getContext();
@@ -8943,7 +8989,7 @@ async function genNanobanana(prompt, negative, s, signal, options = {}) {
     throw new Error("No image in response");
 }
 
-function startA1111ProgressPolling(baseUrl, generationSignal) {
+function startA1111ProgressPolling(baseUrl, generationSignal, onProgress) {
     const controller = new AbortController();
     const pollingSignal = generationSignal
         ? combineAbortSignals([generationSignal, controller.signal])
@@ -8969,11 +9015,7 @@ function startA1111ProgressPolling(baseUrl, generationSignal) {
             if (response.ok) {
                 const progress = await readResponseJson(response, 1024 * 1024);
                 if (!stopped && progress.progress > 0 && progress.progress < 1) {
-                    const percent = Math.round(progress.progress * 100);
-                    const step = progress.state?.sampling_step !== undefined
-                        ? ` | Step ${progress.state.sampling_step}/${progress.state.sampling_steps}` : "";
-                    const eta = progress.eta_relative ? ` | ~${Math.round(progress.eta_relative)}s left` : "";
-                    showStatus(`Generating... ${percent}%${step}${eta}`);
+                    onProgress(progress.progress);
                 }
             }
         } catch { /* ignore polling errors */ }
@@ -9137,7 +9179,6 @@ async function genLocal(prompt, negative, s, signal, options = {}) {
                 }
                 activeComfyPrompt = trackedPrompt;
             }
-            showStatus("🖼️ ComfyUI workflow queued...");
             try {
                 const historyResult = await pollComfyHistory(promptResponse.prompt_id, {
                     baseUrl,
@@ -9581,7 +9622,7 @@ async function genLocal(prompt, negative, s, signal, options = {}) {
 
     log(`A1111: steps=${s.steps}, cfg=${s.cfgScale}, clip_skip=${clipSkip}, loras=${s.a1111Loras || 'none'}, hires=${s.a1111HiresFix && !isImg2Img ? 'on' : 'off'}, adetailer=${s.a1111Adetailer ? 'on' : 'off'}, ip-adapter=${s.a1111IpAdapter && s.localRefImage ? 'on' : 'off'}, controlnet=${s.a1111ControlNet ? 'on' : 'off'}`);
 
-    stopProgressPolling = startA1111ProgressPolling(baseUrl, requestSignal);
+    stopProgressPolling = startA1111ProgressPolling(baseUrl, requestSignal, share => setRunStage(signal, { share }));
 
     const getAlternateControlNetScriptKey = (key) => key === "ControlNet" ? "sd_forge_controlnet" : "ControlNet";
     const parseA1111ErrorDetail = async (res) => {
@@ -12462,7 +12503,7 @@ export function teardownQuickImageGen() {
         popup.remove();
     }
     openQigPopups.length = 0;
-    document.getElementById("qig-status")?.remove();
+    syncRunWork();
     document.getElementById("qig-settings")?.remove();
 
     document.querySelectorAll(`.${QIG_MESSAGE_ACTION_CLASS}`).forEach(element => element.remove());
@@ -13232,10 +13273,8 @@ async function showPromptReviewStage({
     }
 
     const returnFocus = document.activeElement;
-    const status = document.getElementById("qig-status");
-    const previousStatus = status?.style.display === "block" ? status.textContent : "";
-    const waitingStatus = "Waiting for your review...";
-    showStatus(waitingStatus);
+    const { stage: stageBefore = "image" } = runStages.get(findRun(signal)) ?? {};
+    setRunStage(signal, { stage: "review" });
     const isRequest = mode === "request";
     const isResult = mode === "result";
     const isFinal = mode === "final";
@@ -13371,8 +13410,7 @@ async function showPromptReviewStage({
         removeAbortListener();
         openQigReviews.delete(popup);
         if (popup?.dlg?.isConnected) void popup.completeCancelled();
-        const currentStatus = document.getElementById("qig-status");
-        if (currentStatus?.style.display === "block" && currentStatus.textContent === waitingStatus) showStatus(previousStatus);
+        setRunStage(signal, { stage: stageBefore });
         restoreQigPopupFocus(returnFocus);
     }
 }
@@ -14283,6 +14321,7 @@ async function finalizeFirstExternalResult(providerResult, prompt, negative, set
 async function executeExternalImageGeneration(prompt, negative, settings, context, {
     applyScopedPipeline = false,
     finalizationOptions = {},
+    onProgress = null,
     signal = null,
 } = {}) {
     return enqueueExternalGeneration(async run => {
@@ -14343,7 +14382,7 @@ async function executeExternalImageGeneration(prompt, negative, settings, contex
             if (providerResult) releaseTransientProviderResult(providerResult);
             throw error;
         }
-    }, signal);
+    }, signal, onProgress);
 }
 
 function getCapabilitySettingsSnapshot({ avatar = "", character = null, characterName = "" } = {}) {
@@ -14362,6 +14401,7 @@ async function generateCapabilityImage(prompt, negative = "", {
     character = null,
     characterName = "",
     finalizationOptions = {},
+    onProgress = null,
     signal = null,
 } = {}) {
     await waitForPromiseWithSignal(ensureQuickImageGenReady(), signal);
@@ -14371,13 +14411,14 @@ async function generateCapabilityImage(prompt, negative = "", {
         ? createScopedCharacterGenerationContext({ avatar, character, characterName })
         : null;
     const settings = context ? getGenerationSettingsForRun(context) : getGenerationSettingsForRun();
-    return executeExternalImageGeneration(prompt, negative, settings, context, { finalizationOptions, signal });
+    return executeExternalImageGeneration(prompt, negative, settings, context, { finalizationOptions, onProgress, signal });
 }
 
 async function generateScopedImage(prompt, negative = "", {
     avatar = "",
     character = null,
     finalizationOptions = {},
+    onProgress = null,
     signal = null,
 } = {}) {
     await waitForPromiseWithSignal(ensureQuickImageGenReady(), signal);
@@ -14387,6 +14428,7 @@ async function generateScopedImage(prompt, negative = "", {
     return executeExternalImageGeneration(prompt, negative, settings, context, {
         applyScopedPipeline: true,
         finalizationOptions,
+        onProgress,
         signal,
     });
 }
@@ -14412,7 +14454,7 @@ async function regenerateImage(effectiveRequest = lastEffectiveRequest, returnFo
         ? !!promptCandidate.promptWasLLM
         : lastPromptWasLLM;
     if (!regenerationPrompt.trim()) {
-        showStatus("❌ No previous prompt to regenerate");
+        qigToast.error("No previous prompt to regenerate");
         return;
     }
     _automationRevision += 1;
@@ -14433,7 +14475,7 @@ async function regenerateImage(effectiveRequest = lastEffectiveRequest, returnFo
         && (!sourceTargetSnapshot
             || (sourceMessageId && sourceTargetSnapshot.messageId !== sourceMessageId)
             || (sourceMessageSignature && sourceTargetSnapshot.signature !== sourceMessageSignature)))) {
-        showStatus("❌ The original source message changed; regeneration was cancelled");
+        qigToast.error("The original source message changed; regeneration was cancelled");
         return;
     }
     const provider = effectiveRequest?.provider
@@ -14502,14 +14544,12 @@ async function regenerateImage(effectiveRequest = lastEffectiveRequest, returnFo
     try {
         checkAborted(cancelCheckpoint);
         if (batchCount <= 1) {
-            showStatus("🔄 Regenerating...");
             const result = await generateForProvider(regenerationPrompt, regenerationNegative, s, run.signal, {
                 ...providerRuntimeOptions,
                 batchIndex: 0,
                 batchCount: 1,
             });
             checkAborted(cancelCheckpoint);
-            hideStatus();
             if (result) {
                 const entries = await finalizeGeneratedResults(result, regenerationPrompt, regenerationNegative, s, getGenerationFinalizationOptions(run, {
                     referenceRuntimeOptions: providerRuntimeOptions,
@@ -14534,7 +14574,7 @@ async function regenerateImage(effectiveRequest = lastEffectiveRequest, returnFo
             const outcome = await collectBatchResults(batchCount, async (i) => {
                 checkAborted(cancelCheckpoint);
                 if (s.sequentialSeeds) setGenerationSeedValue(s, seedForBatchIndex(baseSeed, i));
-                showStatus(`🔄 Regenerating ${i + 1}/${batchCount}...`);
+                setRunStage(run.signal, { stage: "image", index: i, count: batchCount, share: undefined });
                 const expandedPrompt = expandWildcards(regenerationPrompt);
                 const expandedNegative = expandWildcards(regenerationNegative);
                 const result = await generateForProvider(expandedPrompt, expandedNegative, s, run.signal, {
@@ -14556,7 +14596,6 @@ async function regenerateImage(effectiveRequest = lastEffectiveRequest, returnFo
             });
             const { results } = outcome;
             reportPartialBatchErrors("Regeneration", outcome);
-            hideStatus();
             if (results.length) commitRegenerationState();
             if (results.length > 1) {
                 displayBatchResults(results, returnFocusElement);
@@ -14567,15 +14606,14 @@ async function regenerateImage(effectiveRequest = lastEffectiveRequest, returnFo
     } catch (e) {
         if (e.name === "AbortError") {
             log("Regeneration cancelled by user");
-            qigToast.info("Generation cancelled");
+            if (!run.signal.aborted) qigToast.info("Generation cancelled");
         } else {
-            showStatus(`❌ ${e.message}`);
             log(`Regenerate error: ${e.message}`);
-            setTimeout(hideStatus, 3000);
+            qigToast.error("Generation failed: " + e.message);
         }
     } finally {
         setGenerationSeedValue(s, originalSeed);
-        endGeneration(run, { disableGenerateButton: true });
+        endGeneration(run);
     }
 }
 
@@ -16603,8 +16641,7 @@ async function saveCharSettings() {
     if (!await persistCharacterStores(nextSettings, nextRefs)) return;
     charSettingsOverrideApplied = true;
     updateCharacterSettingsUI();
-    showStatus("💾 Saved settings for this character");
-    setTimeout(hideStatus, 2000);
+    qigToast.success("Saved settings for this character");
 }
 
 async function resetCharSettings() {
@@ -17044,8 +17081,7 @@ async function saveConfigurationAsNow() {
         : [...configurations, record];
     if (!await commitConfigurationStore(nextStore, { activeId: record.id })) return;
     renderConfigurationSelect();
-    showStatus(`💾 Saved configuration: ${name}`);
-    setTimeout(hideStatus, 2000);
+    qigToast.success(`Saved configuration: ${name}`);
 }
 
 function saveConfigurationAs() {
@@ -17066,8 +17102,7 @@ async function updateSelectedConfigurationNow() {
     const record = { id: current.id, name: current.name, ...snapshotConfiguration() };
     if (!await commitConfigurationStore(configurations.map(entry => (entry?.id === activeId ? record : entry)))) return;
     renderConfigurationSelect();
-    showStatus(`💾 Updated configuration: ${current.name}`);
-    setTimeout(hideStatus, 2000);
+    qigToast.success(`Updated configuration: ${current.name}`);
 }
 
 function updateSelectedConfiguration() {
@@ -17121,8 +17156,7 @@ async function loadConfiguration(id) {
     closePalettePresetMenu();
     if (s.provider === "local" && s.localType === "comfyui") refreshComfyModelCatalog();
     if (s.provider === "local" && s.localType === "a1111") document.getElementById("qig-a1111-model-refresh")?.click();
-    showStatus(`📂 Loaded configuration: ${p.name}`);
-    setTimeout(hideStatus, 2000);
+    qigToast.success(`Loaded configuration: ${p.name}`);
 }
 
 async function deleteSelectedConfigurationNow() {
@@ -21720,7 +21754,6 @@ function addInputButton() {
         if (isGenerating) {
             if (!requestGenerationCancel()) return;
             log("User cancelled generation via palette button");
-            qigToast.info("Cancelling generation...");
             return;
         }
         if (isGenerationStartDebounced(now)) return;
@@ -21810,7 +21843,7 @@ async function generateImageInjectPalette() {
 
         if (matches.length === 0) {
             log("Palette inject: No image tags found, asking LLM for one tag from the selected scene");
-            showStatus("🔍 No image tags found; asking LLM for one image tag...");
+            setRunStage(run.signal, { stage: "prompt" });
 
             const sceneContext = paletteSourceText;
             const injectInstruction = resolvePrompt(getInjectPromptTemplate(s));
@@ -21879,9 +21912,8 @@ async function generateImageInjectPalette() {
 
         log(`Palette inject: Found ${matches.length} image tag(s), generating images...`);
         const baseSceneText = getMessages(s, ctx) || "";
-        for (const extractedPrompt of matches) {
+        for (const [tagIndex, extractedPrompt] of matches.entries()) {
             checkAborted(cancelCheckpoint);
-            showStatus("🖼️ Generating palette-inject image...");
 
             const originalSeed = getGenerationSeedValue(s);
             try {
@@ -21903,7 +21935,7 @@ async function generateImageInjectPalette() {
                 const outcome = await collectBatchResults(batchCount, async (i) => {
                     checkAborted(cancelCheckpoint);
                     setGenerationSeedValue(s, useSequentialSeeds ? seedForBatchIndex(baseSeed, i) : baseSeed);
-                    showStatus(`🖼️ Generating palette-inject image ${i + 1}/${batchCount}...`);
+                    setRunStage(run.signal, { stage: "image", index: tagIndex * batchCount + i, count: matches.length * batchCount, share: undefined });
                     const expandedPrompt = expandWildcards(prompt);
                     const expandedNegative = expandWildcards(negative);
                     const result = await generateForProvider(expandedPrompt, expandedNegative, s, run.signal, { batchIndex: i, batchCount });
@@ -21953,11 +21985,11 @@ async function generateImageInjectPalette() {
     } catch (e) {
         if (e.name === "AbortError") {
             log("Palette inject: Generation cancelled by user");
-            qigToast.info("Generation cancelled");
+            if (!run.signal.aborted) qigToast.info("Generation cancelled");
             return { status: "cancelled", generated: generatedCount, failed: failedCount };
         } else {
             log(`Palette inject: Error: ${e.message}`);
-            qigToast.error("Palette inject failed: " + e.message, "", { timeOut: 0, extendedTimeOut: 0, closeButton: true, escapeHtml: true });
+            qigToast.error("Palette inject failed: " + e.message, "", { escapeHtml: true });
             return {
                 status: generatedCount > 0 ? "partial" : "failed",
                 generated: generatedCount,
@@ -21981,7 +22013,7 @@ async function generateImageInjectPalette() {
                 log(`Palette inject: Failed to persist consumed tags: ${e.message}`);
             }
         }
-        endGeneration(run, { disableGenerateButton: true });
+        endGeneration(run);
         if (_paletteInjectSerial === mySerial) {
             _paletteInjectActive = false;
         }
@@ -22033,7 +22065,6 @@ async function generateImageFromPlainDescription() {
         checkAborted(cancelCheckpoint);
         rememberLastGenerationSource();
         log(`Plain description: Generating AI prompt from ${basePrompt.length} chars`);
-        showStatus("🤖 Turning description into image prompt...");
 
         const worldInfoContext = await resolveWorldInfoForPromptPipeline(s, {
             context: ctx,
@@ -22062,7 +22093,7 @@ async function generateImageFromPlainDescription() {
         const outcome = await collectBatchResults(batchCount, async (i) => {
             checkAborted(cancelCheckpoint);
             setGenerationSeedValue(s, useSequentialSeeds ? seedForBatchIndex(baseSeed, i) : baseSeed);
-            showStatus(`🖼️ Generating image ${i + 1}/${batchCount}...`);
+            setRunStage(run.signal, { stage: "image", index: i, count: batchCount, share: undefined });
             const expandedPrompt = expandWildcards(prompt);
             const expandedNegative = expandWildcards(negative);
             const result = await generateForProvider(expandedPrompt, expandedNegative, s, run.signal, { batchIndex: i, batchCount });
@@ -22116,14 +22147,14 @@ async function generateImageFromPlainDescription() {
     } catch (e) {
         if (e.name === "AbortError") {
             log("Plain description generation cancelled by user");
-            qigToast.info("Generation cancelled");
+            if (!run?.signal.aborted) qigToast.info("Generation cancelled");
         } else {
             log(`Plain description error: ${e.message}`);
-            qigToast.error("Plain description generation failed: " + e.message, "", { timeOut: 0, extendedTimeOut: 0, closeButton: true, escapeHtml: true });
+            qigToast.error("Plain description generation failed: " + e.message, "", { escapeHtml: true });
         }
     } finally {
         if (s && originalSeed != null) setGenerationSeedValue(s, originalSeed);
-        if (run) endGeneration(run, { disableGenerateButton: true });
+        if (run) endGeneration(run);
         clearStyleCache();
         log("Plain description: Cleared caches after generation");
     }
@@ -22229,7 +22260,6 @@ async function generateImage() {
 
     debugLog(`Base prompt: ${basePrompt.substring(0, 100)}...`);
     const batchCount = normalizeBatchCount(s.batchCount);
-    showStatus(`🎨 Generating ${plural(batchCount, "image")}...`);
 
     const originalLLMPromptSource = scenePrompt || basePrompt;
     let llmPromptSource = originalLLMPromptSource;
@@ -22289,7 +22319,7 @@ async function generateImage() {
             const outcome = await collectBatchResults(batchCount, async (i) => {
                 checkAborted(cancelCheckpoint);
                 setGenerationSeedValue(s, useSequentialSeeds ? seedForBatchIndex(baseSeed, i) : baseSeed);
-                showStatus(`🖼️ Generating image ${i + 1}/${batchCount}...`);
+                setRunStage(run.signal, { stage: "image", index: i, count: batchCount, share: undefined });
                 const expandedPrompt = expandWildcards(prompt);
                 const expandedNegative = expandWildcards(negative);
                 const result = await generateForProvider(expandedPrompt, expandedNegative, s, run.signal, {
@@ -22381,16 +22411,16 @@ async function generateImage() {
     } catch (e) {
         if (e.name === "AbortError") {
                         log("Generation cancelled by user");
-            qigToast.info("Generation cancelled");
+            if (!run.signal.aborted) qigToast.info("Generation cancelled");
             return { status: "cancelled", generated: 0, failed: 0 };
         } else {
             log(`Error: ${e.message}`);
-            qigToast.error("Generation failed: " + e.message, "", { timeOut: 0, extendedTimeOut: 0, closeButton: true, escapeHtml: true });
+            qigToast.error("Generation failed: " + e.message, "", { escapeHtml: true });
             return attachResultFailures({ status: "failed", generated: 0, failed: e.failedCount || 1, message: e.message }, getResultFailures(e));
         }
     } finally {
         setGenerationSeedValue(s, originalSeed);
-        endGeneration(run, { disableGenerateButton: true });
+        endGeneration(run);
         // Clear caches after each generation to prevent reusing stale prompts
         clearStyleCache();
         log("Cleared all caches after generation");
@@ -22906,12 +22936,11 @@ async function processInjectMessage(messageText, messageIndex, job = null) {
         });
         let injectGeneratedCount = 0;
         let injectFailedCount = 0;
-        for (const extractedPrompt of matches) {
+        for (const [tagIndex, extractedPrompt] of matches.entries()) {
             const originalSeed = getGenerationSeedValue(s);
             try {
                 checkAborted(cancelCheckpoint);
                 debugLog(`Inject: Generating image for: ${extractedPrompt.substring(0, 80)}...`);
-                showStatus("🖼️ Generating inject-mode image...");
 
                 const preparedPrompt = await prepareQigFinalPrompt({
                     settings: s,
@@ -22931,7 +22960,7 @@ async function processInjectMessage(messageText, messageIndex, job = null) {
                 const outcome = await collectBatchResults(batchCount, async (i) => {
                     checkAborted(cancelCheckpoint);
                     setGenerationSeedValue(s, useSequentialSeeds ? seedForBatchIndex(baseSeed, i) : baseSeed);
-                    showStatus(`🖼️ Generating inject image ${i + 1}/${batchCount}...`);
+                    setRunStage(run.signal, { stage: "image", index: tagIndex * batchCount + i, count: matches.length * batchCount, share: undefined });
                     const expandedPrompt = expandWildcards(prompt);
                     const expandedNegative = expandWildcards(negative);
                     const result = await generateForProvider(expandedPrompt, expandedNegative, s, run.signal, { batchIndex: i, batchCount });
@@ -22966,17 +22995,13 @@ async function processInjectMessage(messageText, messageIndex, job = null) {
             } catch (e) {
                 if (e.name === "AbortError") {
                     log("Inject: Generation cancelled by user");
-                    qigToast.info("Generation cancelled");
+                    if (!run.signal.aborted) qigToast.info("Generation cancelled");
                     break; // Exit the entire match loop on cancel
                 } else {
                     injectFailedCount += e.failedCount || 1;
                     log(`Inject: Generation error: ${e.message}`);
-                    // One sticky toast for the whole message, not one per tag.
-                    qigToast.notifyOnce("inject-generation-failed", "error", "Inject generation failed: " + e.message, "", {
-                        timeOut: 0,
-                        extendedTimeOut: 0,
-                        closeButton: true,
-                    });
+                    // One toast for the whole message, not one per tag.
+                    qigToast.notifyOnce("inject-generation-failed", "error", "Inject generation failed: " + e.message);
                 }
             } finally {
                 setGenerationSeedValue(s, originalSeed);
@@ -23507,7 +23532,7 @@ void quickImageGenInitializationPromise.catch(() => {});
 /**
  * A failed init used to leave nothing but a console line, so the drawer simply never
  * appeared. Surface it in the extensions panel — where the drawer should have been —
- * and as a sticky toast, so the failure is attributable instead of looking like the
+ * and as an error toast, so the failure is attributable instead of looking like the
  * extension was never installed.
  */
 function reportInitializationFailure(err) {
@@ -23517,7 +23542,6 @@ function reportInitializationFailure(err) {
     qigToast.error(
         `Quick Image Gen could not start: ${detail}. Check the browser console for details.`,
         "Quick Image Gen",
-        { timeOut: 0, extendedTimeOut: 0 },
     );
     try {
         const mount = document.getElementById("extensions_settings");
@@ -23807,16 +23831,14 @@ async function handleMetadataDrop(e) {
     const hasNoMime = !fileType;
     if (!isPngMime && !(hasNoMime && isPngName)) return;
     if (file.size > MAX_PNG_FILE_BYTES) {
-        showStatus("❌ PNG exceeds the 25 MB limit");
+        qigToast.error("PNG exceeds the 25 MB limit");
         return;
     }
 
-    showStatus("🔍 Reading metadata...");
     try {
         const info = await readInfoFromPNG(file);
         if (info.parameters == null && info.structured == null) {
-            showStatus("❌ No generation parameters found");
-            setTimeout(() => showStatus(null), 2000);
+            qigToast.error("No generation parameters found");
             return;
         }
 
@@ -23854,8 +23876,7 @@ async function handleMetadataDrop(e) {
                 || Object.keys(structuredRequest.parameters || {}).length
                 || Object.keys(structuredRequest.settings || {}).length);
         if (!Object.keys(params).length && !hasStructuredSettings) {
-            showStatus("❌ No generation parameters found");
-            setTimeout(() => showStatus(null), 2000);
+            qigToast.error("No generation parameters found");
             return;
         }
         if (params) {
@@ -23884,8 +23905,7 @@ async function handleMetadataDrop(e) {
                 identityChanges.push(`local backend ${s.localType || "a1111"} → ${importedBackend}`);
             }
             if (identityChanges.length && !(await qigConfirm(`Importing this metadata will change ${identityChanges.join(", ")}. Continue?`, { okButton: "Import Metadata" }))) {
-                showStatus("Metadata import cancelled");
-                setTimeout(() => showStatus(null), 2000);
+                qigToast.info("Metadata import cancelled");
                 return;
             }
 
@@ -24044,12 +24064,11 @@ async function handleMetadataDrop(e) {
 
             saveSettingsDebounced();
             syncConfigurationIndicators();
-            showStatus("✅ Settings updated from image!");
-            setTimeout(() => showStatus(null), 2000);
+            qigToast.success("Settings updated from image");
         }
     } catch (err) {
         log("Error reading metadata: " + err);
-        showStatus("❌ Error reading metadata");
+        qigToast.error("Error reading metadata");
     }
 }
 

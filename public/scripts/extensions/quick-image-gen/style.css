@@ -1081,33 +1081,6 @@
     margin-left: 4px;
 }
 
-#qig-status {
-    display: none;
-    position: fixed;
-    bottom: max(20px, env(safe-area-inset-bottom));
-    left: 50%;
-    transform: translateX(-50%);
-    max-width: min(680px, calc(100vw - 28px));
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor) 94%, var(--SmartThemeBodyColor) 6%);
-    color: var(--SmartThemeBodyColor);
-    padding: 10px 16px;
-    border: 1px solid var(--qig-line, var(--SmartThemeBorderColor));
-    border-radius: 8px;
-    z-index: 99998;
-    pointer-events: none;
-    font-size: 13px;
-    line-height: 1.45;
-    text-align: center;
-    overflow-wrap: anywhere;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-    animation: qig-pulse 1.5s infinite;
-}
-
-@keyframes qig-pulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.7; }
-}
-
 /* Popup styles */
 .qig-popup {
     display: none;
@@ -2082,7 +2055,6 @@
     #qig-settings *,
     .qig-popup *,
     .qig-native-review *,
-    #qig-status,
     .qig-batch-thumb,
     .qig-paragraph-item,
     .qig-collapsible__icon {

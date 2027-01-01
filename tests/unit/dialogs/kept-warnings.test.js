@@ -15,22 +15,21 @@ const harness = useToastrHarness();
 const { advance, finishAnimations } = harness;
 const publicRoot = fileURLToPath(new URL('../../../public/', import.meta.url));
 
-/** Vendored code, and an extension that is kept as its author wrote it. */
-const NOT_OURS = /^(?:lib|scripts\/extensions\/(?:third-party|quick-image-gen))\//;
+const VENDORED = /^(?:lib|scripts\/extensions\/third-party)\//;
 
-/** Every `toastr.error()` and `toastr.warning()` that passes a `timeOut` of 0. */
+/** Every `toastr.error()` and `toastr.warning()` that passes a `timeOut` of 0, also through the notifier of Quick Image Gen. */
 function findStayingCalls() {
     const found = [];
     for (const file of readdirSync(publicRoot, { recursive: true }).map(name => name.split(path.sep).join('/'))) {
-        if (!file.endsWith('.js') || NOT_OURS.test(file)) {
+        if (!file.endsWith('.js') || VENDORED.test(file)) {
             continue;
         }
         const source = readFileSync(path.join(publicRoot, file), 'utf8');
-        if (!source.includes('toastr') || !source.includes('timeOut: 0')) {
+        if (!/toastr|qigToast/.test(source) || !source.includes('timeOut: 0')) {
             continue;
         }
         full(parse(source, { ecmaVersion: 'latest', sourceType: 'module' }), (node) => {
-            if (node.type === 'CallExpression' && ['error', 'warning'].includes(node.callee.property?.name) && /toastr?$|toast$/.test(source.slice(node.callee.object?.start, node.callee.object?.end))
+            if (node.type === 'CallExpression' && ['error', 'warning', 'notifyOnce'].includes(node.callee.property?.name) && /toastr?$/i.test(source.slice(node.callee.object?.start, node.callee.object?.end))
                 && node.arguments.some(argument => argument.type === 'ObjectExpression' && argument.properties.some(option => option.key?.name === 'timeOut' && option.value.value === 0))) {
                 found.push(file);
             }

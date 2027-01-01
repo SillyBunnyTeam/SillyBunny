@@ -269,6 +269,7 @@ export async function loadQigModule(options = {}) {
         extensionSettings: extension_settings,
         ConnectionManagerRequestService: state.ConnectionManagerRequestService,
         saveChat: jest.fn(async () => {}),
+        ...options.context,
     }));
 
     const callGenericPopup = options.callGenericPopup || jest.fn(async () => 1);
