@@ -51,6 +51,7 @@ describe('the text filters of TTS', () => {
 
     test.each([
         ['a skipped block that spans paragraphs', { mes: `${hiddenBlock}Answer\nNext` }, { skip_tags: true }, ['Answer', 'Next'], ['Answer Next']],
+        ['skipped blocks whose tags are not plain Latin words', { mes: '<思考>Hidden</思考><status bar>Hidden</status bar><_plan>Hidden</_plan>Answer\nNext' }, { skip_tags: true }, ['Answer', 'Next'], ['Answer Next']],
         ['a regex match that spans paragraphs', { mes: `${hiddenBlock}Answer\nNext` }, { apply_regex: true, regex_pattern: '/<thinking>.*?<\\/thinking>/gs' }, ['Answer', 'Next'], ['Answer Next']],
         ['only quotes', { mes: 'She said "One" and "Two".\n"Three", he said.' }, { narrate_quoted_only: true }, ['"One" ... "Two"', '"Three"'], ['"One" ... "Two" ... "Three"']],
         ['only quotes, with a skipped block and a quote in a formatting tag', { mes: `${hiddenBlock}<b>"Shown"</b> he said.\nThen "Next".` }, { narrate_quoted_only: true, skip_tags: true }, ['"Shown"', '"Next"'], ['"Shown" ... "Next"']],

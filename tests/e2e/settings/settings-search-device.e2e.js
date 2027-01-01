@@ -1,43 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { fetchJsonOrSkip } from '../../support/helpers/route-fetch.js';
-import { applyWelcomeSettings } from '../../support/helpers/welcome-dialog.js';
-import { bootApp } from '../../support/app/boot.js';
+import { bootSettingsPage } from '../../support/helpers/settings-test-boot.js';
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
 async function openSearch(page, baseURL, query = 'button size', groupName = 'Customize · Interface') {
-    const origin = new URL(baseURL).origin;
     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(new URL(baseURL).hostname);
-    let version = Date.now();
-    const readEndpoints = new Set([
-        '/api/characters/all', '/api/characters/chats', '/api/groups/all', '/api/backgrounds/all',
-        '/api/avatars/get', '/api/stats/get', '/api/secrets/read', '/api/users/me',
-    ]);
-    await page.route('**/*', async route => {
-        const request = route.request();
-        const url = new URL(request.url());
-        if (url.origin !== origin) return route.abort();
-        if (url.pathname === '/api/extensions/discover') {
-            const extensions = await fetchJsonOrSkip(route);
-            if (!extensions) return;
-            return route.fulfill({ json: extensions.filter(extension => !extension.name.startsWith('third-party/')) });
-        }
-        if (readEndpoints.has(url.pathname) || url.pathname.startsWith('/api/tokenizers/')) return route.fallback();
-        if (url.pathname.startsWith('/api/backends/')) return route.fulfill({ json: { data: [] } });
-        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) {
-            return route.fulfill({ json: url.pathname === '/api/settings/save' ? { version: ++version } : {} });
-        }
-        return route.fallback();
-    });
-    await bootApp(page, {
-        writes: 'real',
-        settings: (settings, answer) => {
-            settings.firstRun = false;
-            applyWelcomeSettings(settings);
-            settings.power_user.auto_connect = false;
-            answer.request_compression = { ...answer.request_compression, enabled: false };
-        },
-    });
+    await bootSettingsPage(page, baseURL);
     // The context option keeps the mobile settings slide transitions off, so captures stay settled.
     expect(await page.evaluate(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close()));

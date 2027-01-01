@@ -317,10 +317,10 @@ inEngines(() => {
                 // eslint-disable-next-line playwright/no-conditional-in-test -- Only the mobile, animated parameter has pane push navigation.
                 if (width === 390 && motionExpected) {
                     // Pane push navigation still belongs to a deliberate in-page Back/tab change.
-                    await page.locator('#sb-settings-back').click();
-                    await expect(page.locator('#sb-settings-page')).not.toHaveClass(/sb-settings-page--content/); // eslint-disable-line playwright/no-conditional-expect
                     await page.getByRole('tab', { name: 'Characters', exact: true }).click();
                     await expect(page.locator('#sb-settings-page')).toHaveClass(/sb-settings-page--content/); // eslint-disable-line playwright/no-conditional-expect
+                    await page.locator('#sb-settings-back').click();
+                    await expect(page.locator('#sb-settings-page')).not.toHaveClass(/sb-settings-page--content/); // eslint-disable-line playwright/no-conditional-expect
                 }
             });
         });
@@ -1839,7 +1839,8 @@ test.describe('tag strips of the Characters list when a web font arrives late', 
             tags.tags.push(...definitions);
             for (const character of app.characters) tags.tag_map[character.avatar] = definitions.map(tag => tag.id);
         });
-        await page.locator('#sb-character-toggle').click();
+        // A row off screen has no layout, and a phone opens Characters on its list of pages.
+        await openPage(page, 'characters:characters');
         await expect(page.locator('.sb-character-list[data-mounted="true"] .ds-entity-row__tags').first()).toBeVisible();
         const readStrips = () => page.evaluate(() => [...document.querySelectorAll('.sb-character-list[data-mounted="true"] .ds-entity-row__tags')].slice(0, 6).map((strip) => {
             const box = strip.getBoundingClientRect();
