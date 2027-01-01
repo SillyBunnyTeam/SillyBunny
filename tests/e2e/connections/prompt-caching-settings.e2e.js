@@ -286,7 +286,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
             const toasts = page.locator('.toast-error');
             await expect(toasts).toHaveCount(1);
             await expect(toasts).toContainText('config.yaml is read-only');
-            await expect(toasts).toContainText('Server config');
+            await expect(toasts).toContainText('Your request options could not be saved');
             await expect(page.getByRole('alertdialog')).toHaveCount(0);
         });
 

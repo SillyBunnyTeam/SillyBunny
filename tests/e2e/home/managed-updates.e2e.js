@@ -555,7 +555,7 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
 
                 await alertOf(page).getByRole('button', { name: 'Update' }).click();
 
-                await expect(updatedToast(page)).toHaveText('Updated Tewi. A backup of your version was kept.');
+                await expect(updatedToast(page)).toHaveText('Updated Tewi. A backup of your version was kept');
             });
 
             test('Update that went through is not called a failure when showing the result fails', async ({ page }) => {

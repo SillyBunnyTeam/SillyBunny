@@ -121,3 +121,15 @@
 - **Rule:** An action that asks for a reply again calls `Generate()` or `resumeGroupRound()` with its own options, such as `suppressUserMessage`, never `.trigger('click')`. Its test runs a real generation and reads the chat file and the message box afterwards.
 - **Why:** Regenerate removes the last reply or a whole group round, and Continue sends or runs what is in the message box.
 - **Guard:** partial: `tests/e2e/chat/lost-reply-regenerate.e2e.js`. A new retry has no test.
+
+## An error shown as it was thrown
+
+- **Rule:** Report a failed action with `reportFailure(title, error)` from `sillybunny-request-errors.js`, and name the action in the title. Throw words that the user may read as a `StatedError`, or through `createAnswerError()` or `createFailedResponseError()`.
+- **Why:** "Failed to fetch" does not say what failed, and the words of a plain `Error` go to the console only, so a reason that SillyBunny knows is lost.
+- **Guard:** partial: `tests/unit/ci/raw-error-messages.test.js` (SillyBunny's own files); no test sees a known reason that is thrown as a plain `Error`.
+
+## A step that fails after a save
+
+- **Rule:** Run what follows a save, such as reading or drawing a list again, in `runAfterSave(title, step)`. Then leave the page in a state that the next save cannot use to write over the saved data.
+- **Why:** In one `try`, a failed redraw reads as a failed save, the user repeats the action, and a stale list or file time lets the repeat replace what was saved.
+- **Guard:** partial: `tests/unit/editors/world-info-save.test.js`, `tests/unit/server/sillybunny-server-tools-branch-switch.test.js` (a new lorebook and the thumbnail settings)

@@ -92,7 +92,7 @@ export function mountAgentGroups({ host, services, onClose, preparePopup }) {
         label: t`Save Agents as Group…`, field: 'create-group', icon: 'layer-group',
         onActivate: () => {
             preparePopup?.(create.row);
-            return run(() => controller.create());
+            return run(t`Your agent group could not be saved`, () => controller.create());
         },
     });
     page.body.append(createPrefGroup({ field: 'save-group', rows: [create.row] }).section);
