@@ -23,6 +23,8 @@ const works = page => centre(page).getByRole('list', { name: 'In Progress' }).ge
 const doNotDisturb = page => centre(page).getByRole('switch', { name: 'Do Not Disturb' });
 const clear = page => centre(page).getByRole('button', { name: 'Clear All Notifications' });
 const boxOf = async locator => /** @type {{ x: number, y: number, width: number, height: number }} */ (await locator.boundingBox());
+/** The first press loads the list, and the title says for how long. On a busy server that can take longer than a wait for an element. */
+const isLoaded = page => expect(title(page)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 });
 /** The key of the centre: Command on Apple platforms, which Playwright's WebKit reports on every host. */
 const shortcut = async page => `${await page.evaluate(async () => (await import('/scripts/sillybunny-platform.js')).isApplePlatform()) ? 'Meta' : 'Control'}+Shift+M`;
 
@@ -456,6 +458,8 @@ inEngines(() => {
                 await page.locator(opener).click();
                 await expect(page.locator(menu)).toBeVisible();
                 await open();
+                // The menu of the chat modes starts to load Conversation mode, and the list waits in the same queue.
+                await isLoaded(page);
                 await expect(entry(page, 'Import failed')).toBeVisible();
                 await expect(page.locator(menu), `${menu} closes`).toBeHidden();
                 await expect(centre(page), 'and the list stays').toBeVisible();
@@ -484,7 +488,8 @@ inEngines(() => {
                 'a press elsewhere': () => page.mouse.click((search.x + search.width + control.x) / 2 + 30, control.y + control.height / 2),
                 'a window that a key opens': async () => {
                     await page.keyboard.press('F1');
-                    await expect(page.getByRole('dialog', { name: 'Help' })).toBeVisible();
+                    // Help loads its own files, one after the other.
+                    await expect(page.getByRole('dialog', { name: 'Help' })).toBeVisible({ timeout: 30_000 });
                 },
             };
             const requested = page.waitForRequest(/sillybunny-notification-centre\.js/);
@@ -512,14 +517,20 @@ inEngines(() => {
         await start(page);
         const files = ['centre', 'kept', 'picture', 'side', 'swipe'].map(part => `sillybunny-notification-${part}.js`)
             .concat('sillybunny-press-guard.js', 'sillybunny-running-work.js', 'sillybunny-open-chat.js', 'personas.js');
-        /** @type {Map<string, () => Promise<void>>} */
-        const held = new Map();
-        await page.route(url => files.some(file => url.pathname.endsWith(`/${file}`)), route => new Promise((resolve) => {
-            held.set(new URL(route.request().url()).pathname.split('/').pop(), async () => {
-                await route.fallback();
-                resolve();
-            });
+        // WebKit asks again for a file that is still loading when another one imports it, and waits for both answers. So a release holds for
+        // every request of the file, also for one that comes later.
+        const held = new Map(files.map((file) => {
+            let release = () => {};
+            const released = new Promise((resolve) => { release = resolve; });
+            return [file, { release, released }];
         }));
+        const asked = new Set();
+        await page.route(url => files.some(file => url.pathname.endsWith(`/${file}`)), async (route) => {
+            const file = new URL(route.request().url()).pathname.split('/').pop();
+            asked.add(file);
+            await held.get(file).released;
+            await route.fallback();
+        });
         // What the list says in the moment in which it opens.
         await page.evaluate(async () => {
             const control = document.getElementById('sb-topbar-title');
@@ -535,17 +546,17 @@ inEngines(() => {
         await expect(title(page)).toHaveAttribute('aria-busy', 'true');
         await expect(title(page)).not.toHaveCSS('background-color', resting);
         // None of them is answered yet.
-        await expect.poll(() => [...held.keys()].sort()).toEqual([...files].sort());
+        await expect.poll(() => [...asked].sort()).toEqual([...files].sort());
 
         // The row's own file is the last to come.
-        const last = held.get('sillybunny-running-work.js');
         const others = files.filter(file => file !== 'sillybunny-running-work.js');
         const loaded = Promise.all(others.map(file => page.waitForResponse(response => response.url().includes(file)).then(response => response.finished())));
-        await Promise.all(others.map(file => held.get(file)()));
+        others.forEach(file => held.get(file).release());
         await loaded;
         await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 300)));
         await expect(title(page)).toHaveAttribute('aria-busy', 'true');
-        await last();
+        held.get('sillybunny-running-work.js').release();
+        await isLoaded(page);
         await expect(centre(page)).toBeVisible();
         expect(await page.evaluate(() => window.sbFirst)).toContain('Work that runs');
         await expect(title(page)).not.toHaveAttribute('aria-busy');
