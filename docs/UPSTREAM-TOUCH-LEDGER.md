@@ -4377,26 +4377,26 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Area | Image Captioning: posting a caption and captioning a picture again. |
 | Divergence reason | A caption can take a while. Upstream posts it into the chat that is open when it arrives, and loses the new caption of a picture without a message when the chat of the picture was closed. |
 | Target seam | `none: permanent hook` (the check stands between the request and the write). |
-| Adapter shape | `getCaptionForFile()` keeps the key of the open chat and compares it before it saves the picture. `sendCaptionedMessage()` compares it after the review. `captionExistingMessage()` checks that the message is still in the open chat, before the review and at its end. Each check throws through `throwIfChatChanged()`, and upstream's `catch` shows the error. The automatic run stops with that error. |
+| Adapter shape | `getCaptionForFile()` keeps the key of the open chat and compares it before it saves the picture. `sendCaptionedMessage()` compares it after the review. `captionExistingMessage()` checks that the message is still in the open chat, before the review and at its end. Each check throws through `throwIfChatChanged()`, which names another chat only when one is open. Upstream's `catch` shows the error, and the automatic run stops with it. |
 | Protecting tests | `tests/unit/extensions/caption-chat-switch.test.js`; `tests/e2e/extensions/caption-results.e2e.js`. |
-| Validation | 2027-01-01: both test files, which fail on the code before the change; lint; `upstream-markers`. |
+| Validation | 2027-01-02: both test files, which fail on the code before the change; lint; `upstream-markers`. |
 | Rollback path | Remove the two functions, their calls, the `chatKey` parameter, the two test files and this entry. Saved chats keep their format. |
-| Last reviewed | 2027-01-01, extension data faults |
+| Last reviewed | 2027-01-02, extension data faults |
 | Owner | Extensions integrator. |
 
 ### `public/scripts/extensions/translate/index.js` - a translation that fails or comes late
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/translate/index.js` [`canReplaceMessageBoxText()`; `translateImpersonate()`; `onTranslateInputMessageClick()`; `translateOutgoingMessage()`; `isTextUnchanged` parameter of `translateIncomingMessage()` and `translateIncomingMessageReasoning()`, passed by `onTranslateChatClick()`; `isInOpenChat()`] |
+| File | `public/scripts/extensions/translate/index.js` [`canReplaceMessageBoxText()`; `translateImpersonate()`; `onTranslateInputMessageClick()`; `translateOutgoingMessage()`; `isTextUnchanged` parameter of `translateIncomingMessage()` and `translateIncomingMessageReasoning()`, passed by `onTranslateChatClick()`; `isInOpenChat()`; `getOpenChatKey()`] |
 | Area | Chat Translation: the message box, sent messages and Translate Chat. |
 | Divergence reason | Upstream's `translate()` resolves to `undefined` after an error, and its callers do not check. They write "undefined" into the message box and the sent message, and drop translations. They also replace what the user types meanwhile, and write into the chat that is open when a translation arrives. |
 | Target seam | `none: permanent hook` (each check belongs to the line that writes the result). |
-| Adapter shape | The two message box callers ask `canReplaceMessageBoxText()` before they write. `translateOutgoingMessage()` sets `mes` and `display_text` after the translation, and only when it is a string and `mes` did not change. A failure in Translate Chat keeps `display_text` and `reasoning_display_text`; other callers remove them before the request. Each writer asks `isInOpenChat()` first. Translate Chat goes through the messages that the chat had at the start, calls `saveChatDebounced()` after each one, and stops with a warning when they are no longer in the open chat. |
+| Adapter shape | The two message box callers ask `canReplaceMessageBoxText()` before they write. `translateOutgoingMessage()` sets `mes` and `display_text` after the translation, and only when it is a string and `mes` did not change. A failure in Translate Chat keeps `display_text` and `reasoning_display_text`; other callers remove them before the request. Each writer asks `isInOpenChat()` first. Translate Chat goes through the messages that the chat had at the start, calls `saveChatDebounced()` after each one, and stops with a warning when they are no longer there. The warning names another chat only when one is open. |
 | Protecting tests | `tests/unit/extensions/translate-results.test.js`; `tests/e2e/extensions/translate-results.e2e.js`. |
-| Validation | 2027-01-01: both test files, which fail on the code before the change; lint; `upstream-markers`. |
+| Validation | 2027-01-02: both test files, which fail on the code before the change; lint; `upstream-markers`. |
 | Rollback path | Restore upstream's five functions and remove `canReplaceMessageBoxText()`, the two test files and this entry. Saved chats keep their format. |
-| Last reviewed | 2027-01-01, extension data faults |
+| Last reviewed | 2027-01-02, extension data faults |
 | Owner | Extensions integrator. |
 
 ### `public/scripts/extensions/attachments/index.js` and `public/scripts/chats.js` - Data Bank commands that fail

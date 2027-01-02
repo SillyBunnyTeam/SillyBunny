@@ -40,7 +40,7 @@ inEngines(() => {
         await openChatOf(page, SECOND);
         answer.open();
 
-        await expect(toastWithText(page, 'Failed to caption')).toContainText('The chat changed in the meantime');
+        await expect(toastWithText(page, 'Failed to caption')).toContainText('A different chat was loaded');
         await expect(messageTexts(page)).toHaveText(['Other.']);
         expect(app.savedChatOf(SECOND).map(message => message.mes)).toEqual(['Other.']);
         expect(app.savedChatOf(FIRST).map(message => message.mes)).toEqual(['Hello.']);
@@ -68,7 +68,7 @@ inEngines(() => {
         await openChatOf(page, SECOND);
         answer.open();
 
-        await expect(toastWithText(page, 'Failed to caption')).toContainText('The chat changed in the meantime');
+        await expect(toastWithText(page, 'Failed to caption')).toContainText('A different chat was loaded');
         await expect(messageTexts(page)).toHaveText(['Other.']);
     });
 });

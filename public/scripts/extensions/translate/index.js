@@ -203,6 +203,12 @@ function isInOpenChat(message, messageId) {
     return getContext().chat[messageId] === message;
 }
 
+/** SillyBunny: names the open chat by its owner and its file, because its messages can change while it stays open. */
+function getOpenChatKey() {
+    const { characters, characterId, groupId, chatId } = getContext();
+    return JSON.stringify([groupId, characters[characterId]?.avatar, chatId]);
+}
+
 async function translateImpersonate() {
     const sendTextArea = $('#send_textarea');
     const text = sendTextArea.val().toString();
@@ -621,12 +627,17 @@ async function onTranslateChatClick() {
 
         toastr.info(`${chat.length} message(s) queued for translation.`, 'Please wait...');
 
+        const chatKey = getOpenChatKey(); // SillyBunny: tells another chat from a change of this one.
+
         // SillyBunny: the run belongs to these messages, so it stops when they are no longer the ones of the open chat.
         for (const [i, message] of [...chat].entries()) {
             if (isInOpenChat(message, i)) await translateIncomingMessageReasoning(i, true);
             if (isInOpenChat(message, i)) await translateIncomingMessage(i, true);
             if (!isInOpenChat(message, i)) {
-                toastr.warning(t`The chat changed in the meantime. Messages translated so far remain translated`, t`Chat translation stopped`);
+                const isAnotherChatOpen = Boolean(getContext().chatId) && getOpenChatKey() !== chatKey;
+                toastr.warning(isAnotherChatOpen
+                    ? t`A different chat was loaded. Messages translated so far remain translated`
+                    : t`The chat changed in the meantime. Messages translated so far remain translated`, t`Chat translation stopped`);
                 return;
             }
             // SillyBunny: opening another chat waits for a pending save, so the translations so far are kept.

@@ -101,12 +101,31 @@ inEngines(() => {
         await openChatOf(page, SECOND);
         second.open();
 
-        await expect(toastWithText(page, 'Chat translation stopped')).toHaveCount(1);
+        await expect(toastWithText(page, 'Chat translation stopped')).toContainText('A different chat was loaded. Messages translated so far remain translated');
         await expect(messageTexts(page)).toHaveText(['Other one', 'Other two', 'Other three']);
         expect(requested).toEqual(['One', 'Two']);
         expect(app.savedChatOf(SECOND).map(message => message.extra?.display_text)).toEqual([undefined, undefined, undefined]);
 
         await openChatOf(page, FIRST);
         await expect(messageTexts(page)).toHaveText(['DE One', 'Two', 'Three']);
+    });
+
+    test('Translate Chat does not speak of another chat when a message of its chat was deleted', async ({ page }) => {
+        const second = createGate();
+        await page.route('**/api/translate/google', async (route) => {
+            const { text } = route.request().postDataJSON();
+            if (text === 'Two') await second.wait;
+            await route.fulfill({ body: `DE ${text}` });
+        });
+        await bootTwoChats(page, { first: [{ mes: 'One' }, { mes: 'Two' }, { mes: 'Three' }], second: [{ mes: 'Other.' }], settings: translateSettings('none') });
+        const waiting = page.waitForRequest(request => request.url().endsWith('/api/translate/google') && request.postDataJSON().text === 'Two');
+
+        await chooseFromWandMenu(page, '#translate_chat');
+        await waiting;
+        await page.evaluate(() => SillyTavern.getContext().executeSlashCommandsWithOptions('/cut 0'));
+        second.open();
+
+        await expect(toastWithText(page, 'Chat translation stopped')).toContainText('The chat changed in the meantime. Messages translated so far remain translated');
+        await expect(messageTexts(page)).toHaveText(['Two', 'Three']);
     });
 });

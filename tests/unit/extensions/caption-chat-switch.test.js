@@ -67,7 +67,46 @@ describe('a message whose pictures are captioned on their own', () => {
 
         expect(global.fetch.mock.calls.filter(([url]) => url === '/api/extra/caption')).toHaveLength(1);
         expect(toastr.error).toHaveBeenCalledTimes(1);
-        expect(toastr.error).toHaveBeenCalledWith('The chat changed in the meantime', 'Failed to caption');
+        expect(toastr.error).toHaveBeenCalledWith('A different chat was loaded', 'Failed to caption');
+    });
+});
+
+describe('a picture that is captioned on its own while its message goes', () => {
+    const upload = { ...PICTURE, source: 'upload' };
+
+    test.each([
+        ['the message was deleted from the same chat', () => context.chat.pop()],
+        ['the same chat was loaded again', () => { context.chat = context.chat.map(message => ({ ...message })); }],
+        ['the chat was closed and none is open', () => Object.assign(context, { characterId: undefined, chatId: undefined, chat: [] })],
+    ])('does not speak of another chat when %s', async (_name, change) => {
+        context.chat = [{ mes: 'Look.', extra: { media: [{ ...upload }] } }];
+        const { events, settings, toastr } = await loadCaption();
+        settings.caption.auto_mode = true;
+
+        const sent = events.emit('MESSAGE_SENT', 0);
+        await reviewOpened.promise;
+        change();
+        review.resolve('A picture of a rabbit');
+        await sent;
+
+        expect(toastr.error.mock.calls).toEqual([['The chat changed in the meantime', 'Failed to caption']]);
+    });
+
+    test('speaks of another chat when it was opened during a caption that failed', async () => {
+        context.chat = [{ mes: 'Look.', extra: { media: [{ ...upload }, { ...upload }] } }];
+        const { events, settings, toastr } = await loadCaption();
+        settings.caption.auto_mode = true;
+        const answer = global.fetch.getMockImplementation();
+        let captions = 0;
+        global.fetch.mockImplementation(async (url, ...rest) => {
+            if (url !== '/api/extra/caption' || ++captions > 1) return answer(url, ...rest);
+            openSecondChat();
+            return { ok: false };
+        });
+
+        await events.emit('MESSAGE_SENT', 0);
+
+        expect(toastr.error.mock.calls.at(-1)).toEqual(['A different chat was loaded', 'Failed to caption']);
     });
 });
 
@@ -83,7 +122,7 @@ describe('a caption that the user reviews while another chat opens', () => {
 
         expect(context.chat).toEqual([{ mes: 'Other.', extra: {} }]);
         expect(context.saveChat).not.toHaveBeenCalled();
-        expect(toastr.error).toHaveBeenCalledWith('The chat changed in the meantime', 'Failed to caption');
+        expect(toastr.error).toHaveBeenCalledWith('A different chat was loaded', 'Failed to caption');
     });
 
     test('is posted when its chat is still open', async () => {

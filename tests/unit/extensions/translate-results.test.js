@@ -5,13 +5,15 @@ import { createDeferred, loadUpstreamExtension, settled } from '../../support/ut
 const failed = { ok: false, statusText: 'Internal Server Error' };
 const translated = text => ({ ok: true, text: async () => text });
 
+const FIRST_CHAT = { characters: [{ avatar: 'first.png' }, { avatar: 'second.png' }], characterId: 0, groupId: null, chatId: 'a chat' };
+
 let chat;
 
 async function loadTranslate(autoMode) {
     return loadUpstreamExtension('translate', {
         html: '<textarea id="send_textarea"></textarea><div id="translate_wand_container"></div><div id="chat"></div>',
         settings: { translate: { provider: 'google', target_language: 'de', internal_language: 'en', auto_mode: autoMode } },
-        context: { chat, saveChat: jest.fn(async () => {}) },
+        context: { ...FIRST_CHAT, chat, saveChat: jest.fn(async () => {}) },
         script: { reloadCurrentChat: jest.fn(), saveChatDebounced: jest.fn(), updateMessageBlock: jest.fn(), updateMessageTokenAccounting: jest.fn() },
         extensions: { renderExtensionTemplateAsync: async (_extension, name) => (name === 'buttons' ? '<div id="translate_chat"></div><div id="translate_input_message"></div>' : '') },
         modules: {
@@ -103,6 +105,35 @@ describe('a message that the user sent', () => {
         await events.emit('USER_MESSAGE_RENDERED', 0);
 
         expect(chat[0]).toEqual({ is_user: true, mes: 'My text', extra: { display_text: 'Mein Text' } });
+    });
+});
+
+describe('Translate Chat, when its messages are no longer in the open chat', () => {
+    const ANOTHER_CHAT = 'A different chat was loaded. Messages translated so far remain translated';
+    const SAME_CHAT = 'The chat changed in the meantime. Messages translated so far remain translated';
+
+    test.each([
+        ['another character with a chat of the same name was opened', ANOTHER_CHAT, context => Object.assign(context, { characterId: 1, chat: [{ mes: 'Other', extra: {} }] })],
+        ['another chat of the same character was opened', ANOTHER_CHAT, context => Object.assign(context, { chatId: 'another chat', chat: [{ mes: 'Other', extra: {} }] })],
+        ['a group was opened', ANOTHER_CHAT, context => Object.assign(context, { characterId: undefined, groupId: 'group', chatId: 'group chat', chat: [] })],
+        ['a message was deleted', SAME_CHAT, context => context.chat.shift()],
+        ['the same chat was loaded again', SAME_CHAT, context => { context.chat = context.chat.map(message => ({ ...message })); }],
+        ['the chat was closed and none is open', SAME_CHAT, context => Object.assign(context, { characterId: undefined, chatId: undefined, chat: [] })],
+    ])('stops after %s, and says what happened', async (_name, text, change) => {
+        chat = [{ mes: 'One', extra: {} }, { mes: 'Two', extra: {} }, { mes: 'Three', extra: {} }];
+        const second = createDeferred();
+        global.fetch.mockResolvedValueOnce(translated('Eins')).mockReturnValueOnce(second.promise);
+        const { context, toastr } = await loadTranslate('none');
+
+        document.getElementById('translate_chat').click();
+        await settled(() => expect(global.fetch).toHaveBeenCalledTimes(2));
+        change(context);
+        second.resolve(translated('Zwei'));
+        await settled(() => expect(toastr.warning).toHaveBeenCalled());
+
+        expect(toastr.warning.mock.calls).toEqual([[text, 'Chat translation stopped']]);
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+        expect(context.saveChat).not.toHaveBeenCalled();
     });
 });
 
