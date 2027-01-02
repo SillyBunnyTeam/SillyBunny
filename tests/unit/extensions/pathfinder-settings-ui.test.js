@@ -99,6 +99,7 @@ await jest.unstable_mockModule(pub('scripts/templates.js'), () => ({
     renderTemplateAsync: jest.fn(async () => ''),
 }));
 await jest.unstable_mockModule(pub('scripts/reasoning.js'), () => ({ removeReasoningFromString: v => v }));
+await jest.unstable_mockModule(pub('scripts/server-generations.js'), () => ({ describeOpenChat: () => ({ key: 'chat', name: 'Chat', chat: { chat: {}, file: 'Chat' } }) }));
 await jest.unstable_mockModule(pub('scripts/events.js'), () => ({
     eventSource: events,
     event_types: eventTypes,

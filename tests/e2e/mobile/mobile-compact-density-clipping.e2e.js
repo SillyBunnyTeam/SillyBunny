@@ -177,7 +177,7 @@ inEngines(() => {
                     }
                 });
 
-                // A narrower bar shortens the title or hides it by design (the bar hides it when less than 60px of it would show).
+                // A narrower bar shortens the title or shows a bell in its place by design (when less than 60px of it would show).
                 if (width >= LABEL_FITS_FROM) {
                     test(`${compact ? 'Compact' : 'normal'} density: the default title of the top bar is not cut`, async ({ page }) => {
                         page.setDefaultTimeout(15_000);

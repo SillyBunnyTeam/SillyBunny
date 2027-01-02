@@ -9,6 +9,7 @@ import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from '
 import { SlashCommandEnumValue, enumTypes } from '../../slash-commands/SlashCommandEnumValue.js';
 import { enumIcons } from '../../slash-commands/SlashCommandCommonEnumsProvider.js';
 import { applyLocale, t } from '/scripts/i18n.js';
+import { reportFailure } from '../../sillybunny-request-errors.js';
 import { registerExtensionCapability } from '../../sillybunny-conversation/extension-capabilities.js';
 import { adoptTtsProviderSettings } from '../../sillybunny-editor/adapters/utility-dialogs.js'; // SillyBunny: providers that build their settings in code get the page's groups and rows.
 
@@ -313,7 +314,7 @@ async function onNarrateOneMessage() {
     }
 
     const started = await narrateTtsMessage(message, { messageId: Number(id), manual: true, force: true });
-    if (!started) return;
+    if (!started || !isTtsProcessing()) return; // SillyBunny: a message with nothing to read is over by now.
 
     activeNarrateButton = $(this);
     activeNarrateButton.removeClass('fa-bullhorn').addClass('fa-stop');
@@ -489,6 +490,7 @@ function syncTtsWorkerTimer() {
 async function moduleWorker() {
     if (!extension_settings.tts.enabled) {
         stopTtsWorkerTimer();
+        updateUiAudioPlayState(); // SillyBunny: the sound that TTS was switched off in can have ended.
         return;
     }
 
@@ -524,8 +526,10 @@ function resetTtsPlayback() {
 
     // Set audio ready to process again
     audioQueueProcessorReady = true;
+    audioPaused = false; // SillyBunny: the next narration does not start paused.
     stopTtsWorkerTimer();
     resetNarrateButtonIcon();
+    syncNarrationWork(); // SillyBunny: the caller does not always update the state of the player.
 }
 
 function resetNarrateButtonIcon() {
@@ -671,6 +675,7 @@ const audioJobQueue = [];
  */
 let currentAudioJob;
 let audioPaused = false;
+let narrationWork = null; // SillyBunny: see syncNarrationWork().
 let audioQueueProcessorReady = true;
 
 /**
@@ -684,6 +689,12 @@ async function playAudioData(audioJob) {
         console.log('Cancelled TTS playback because currentAudioJob was null');
         return;
     }
+    // SillyBunny: a sound that the browser cannot play has no end, and what waits behind it would never play.
+    audioElement.onerror = () => {
+        if (currentAudioJob !== audioJob) return;
+        console.warn('TTS could not play a sound:', audioElement.error);
+        completeCurrentAudioJob(audioJob);
+    };
     if (audioBlob instanceof Blob) {
         const srcUrl = await getBase64Async(audioBlob);
         if (currentAudioJob !== audioJob) return;
@@ -694,6 +705,7 @@ async function playAudioData(audioJob) {
             if (currentAudioJob !== audioJob) return;
         }
 
+        audioElement.autoplay = !audioPaused; // SillyBunny: see toggleNarration().
         audioElement.src = srcUrl;
     } else if (typeof audioBlob === 'string') {
         audioElement.src = audioBlob;
@@ -705,8 +717,18 @@ async function playAudioData(audioJob) {
         if (currentAudioJob !== audioJob) return;
         console.debug('Starting TTS playback');
         audioElement.playbackRate = extension_settings.tts.playback_rate;
-        void audioElement.play();
+        if (audioPaused) return; // SillyBunny: Pause was pressed while the sound was loading.
+        startSound(audioJob); // SillyBunny: a refused start ends the sound.
     }, { once: true });
+}
+
+// SillyBunny: a sound that the browser refuses to start has no end, as one that it cannot play. A pause or another sound also ends the
+// wait for the start, with an AbortError, and the sound goes on later.
+function startSound(audioJob) {
+    audioElement.play()?.catch((error) => {
+        console.warn('TTS could not start a sound:', error);
+        if (error?.name !== 'AbortError') completeCurrentAudioJob(audioJob);
+    });
 }
 
 globalThis.tts_preview = function (id) {
@@ -758,6 +780,35 @@ function updateUiAudioPlayState() {
     } else {
         $('#ttsExtensionMenuItem').hide();
     }
+    syncNarrationWork(); // SillyBunny: every change of the playback comes here.
+}
+
+// SillyBunny: a narration is running work in the notification centre, with the controls of the player. The voices of the system do not go
+// through the player, so they can only be stopped.
+function syncNarrationWork() {
+    // A pause also holds what waits, and only this card can end it. Between two voices what waits keeps the card, unless TTS was switched off.
+    const waiting = audioPaused || (narrationWork && extension_settings.tts.enabled) ? audioJobQueue[0] ?? ttsJobQueue[0] : null;
+    const name = currentAudioJob?.char ?? currentTtsJob?.name ?? waiting?.char ?? waiting?.name;
+    if (!name) resetNarrateButtonIcon();
+    if (!name && !narrationWork) return;
+    narrationWork = name ? {
+        title: name,
+        text: [currentAudioJob, currentTtsJob, waiting].map(job => job?.text ?? job?.paragraphText ?? job?.mes).find(Boolean) ?? '',
+        controls: [
+            ...(currentAudioJob || audioPaused ? [{ id: 'pause', name: audioPaused ? t`Play` : t`Pause`, icon: audioPaused ? 'fa-play' : 'fa-pause', run: toggleNarration }] : []),
+            { id: 'stop', name: t`Stop`, run: () => { resetTtsPlayback(); updateUiAudioPlayState(); } },
+        ],
+    } : null;
+    void import('../../sillybunny-running-work.js').then(({ syncNarration }) => syncNarration(narrationWork)).catch(error => console.warn('Running work did not load:', error));
+}
+
+// SillyBunny: see syncNarrationWork().
+function toggleNarration() {
+    audioPaused = !audioPaused;
+    if (audioPaused) audioElement.pause();
+    else if (currentAudioJob) startSound(currentAudioJob);
+    updateUiAudioPlayState();
+    void wrapper.update(); // What the pause held.
 }
 
 function onAudioControlClicked() {
@@ -797,7 +848,9 @@ function completeCurrentAudioJob(audioJob = currentAudioJob) {
     currentAudioJob = null;
     if (!isTtsProcessing()) {
         resetNarrateButtonIcon();
+        audioPaused = false; // SillyBunny: a pause ends with the narration that it held.
     }
+    updateUiAudioPlayState(); // SillyBunny: the worker can be busy with the next voice.
     // updateUiPlayState();
     void processAudioJobQueue();
     void wrapper.update();
@@ -825,7 +878,7 @@ async function addAudioJob(response, char, epoch = ttsPlaybackEpoch) {
     if (!isTtsEpochCurrent(epoch)) {
         return null;
     }
-    audioJobQueue.push({ audioBlob, char, epoch });
+    audioJobQueue.push({ audioBlob, char, epoch, text: currentTtsJob?.paragraphText ?? currentTtsJob?.mes }); // SillyBunny: `text` for syncNarrationWork()
     syncTtsWorkerTimer();
     console.debug('Pushed audio job to queue.');
     await processAudioJobQueue();
@@ -946,11 +999,22 @@ async function tts(text, voiceId, char, voiceMapKey = null) {
     } catch (error) {
         terminalStatus = controller.signal.aborted || !isCurrent() || error?.name === 'AbortError' ? 'cancelled' : 'error';
         if (terminalStatus === 'error') throw error;
+        if (isCurrent()) completeTtsJob(); // SillyBunny: the provider gave up by itself, and nothing else ends the job.
     } finally {
         if (ttsGenerationAbortController === controller) ttsGenerationAbortController = null;
         // Every started job ends with exactly one terminal event.
         await eventSource.emit(event_types.TTS_JOB_COMPLETE, { messageId, characterName: char, status: terminalStatus });
     }
+}
+
+/** SillyBunny: a browser names why its own voice failed with a code, which goes to the console. The words of a provider stay as they are. @param {any} error */
+function reportNarrationFailure(error) {
+    if (error?.name === 'SystemTtsError') {
+        reportFailure(t`The message could not be read aloud`, error);
+        return;
+    }
+    toastr.error(error.toString());
+    console.error(error);
 }
 
 function parseMessageSegments(text) {
@@ -1110,7 +1174,10 @@ async function processTtsQueue() {
                 throw `${char} not in voicemap. Configure character in extension settings voice map`;
             }
 
+            updateUiAudioPlayState(); // SillyBunny: the worker waits for the voice, which can take long to make.
+            const jobEpoch = ttsPlaybackEpoch;
             const voice = await ttsProvider.getVoice(voiceMapEntry);
+            if (!isTtsEpochCurrent(jobEpoch)) return; // SillyBunny: stopped while the provider looked for the voice.
             const voiceId = voice.voice_id;
             if (voiceId == null) {
                 toastr.error(`Specified voice for ${char} was not found. Check the TTS extension settings.`);
@@ -1120,8 +1187,7 @@ async function processTtsQueue() {
             // Pass the full voiceMapKey (e.g., "User ("Quotes")") as well with character name
             await tts(segmentText, voiceId, char, voiceMapKey);
         } catch (error) {
-            toastr.error(error.toString());
-            console.error(error);
+            reportNarrationFailure(error); // SillyBunny: see its declaration.
             currentTtsJob = null;
             scheduleTtsQueueWakeup();
         }
@@ -1178,6 +1244,7 @@ async function processTtsQueue() {
                 name: char,
                 segmentType: segments[i].type,
                 segmentText: segments[i].text,
+                paragraphText: currentTtsJob.paragraphText, // SillyBunny: for syncNarrationWork(), because several voices can share a paragraph.
                 is_user: currentTtsJob.is_user,
                 mes: currentTtsJob.mes,
                 extra: currentTtsJob.extra,
@@ -1191,8 +1258,7 @@ async function processTtsQueue() {
         currentTtsJob = null;
         scheduleTtsQueueWakeup();
     } catch (error) {
-        toastr.error(error.toString());
-        console.error(error);
+        reportNarrationFailure(error); // SillyBunny: see its declaration.
         currentTtsJob = null;
         scheduleTtsQueueWakeup();
     }
@@ -1552,8 +1618,7 @@ function onTtsProviderChange() {
     extension_settings.tts.currentProvider = ttsProviderSelection;
     $('#playback_rate_block').toggle(extension_settings.tts.currentProvider !== 'System');
     void loadTtsProvider(ttsProviderSelection).catch(error => {
-        toastr.error(error.toString());
-        console.error(error);
+        reportFailure(t`The Text-to-Speech provider could not be loaded`, error); // SillyBunny: names what failed.
     });
 }
 

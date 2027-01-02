@@ -97,7 +97,7 @@ import {
     watchChatLoads,
 } from '../script.js';
 // SillyBunny: enqueueChatSave bounds each queued group chat save by upstream's hard timeout.
-import { enqueueChatSave, getQueuedChatSaveAbortReason } from './chat-save-guard.js';
+import { enqueueChatSave, getQueuedChatSaveAbortReason, isChatHeldForSignIn, reportSavedChat, reportUnsavedChat } from './chat-save-guard.js';
 import { getChatBackupSaveOptions } from './chat-backup-sequence.js';
 import { printTagList, getTagsList, createTagMapFromList, applyTagsOnCharacterSelect, tag_map, applyTagsOnGroupSelect, printTagFilters, tag_filter_type } from './tags.js';
 import { FILTER_TYPES, FilterHelper } from './filters.js';
@@ -119,7 +119,8 @@ import { createStatusPage } from './sillybunny-editor/status-page.js'; // SillyB
 import { focusAutoTarget } from './sillybunny-editor/touch-focus.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { compressRequest } from './request-compression.js';
-import { fetchWithCsrfRetry } from './csrf-token-refresh.js';
+import { fetchSave, fetchWithCsrfRetry } from './csrf-token-refresh.js';
+import { noteServerAnswer, reportFailure } from './sillybunny-request-errors.js'; // SillyBunny: what an answer says beside its body, and the name of the action that failed.
 import { chat_completion_sources, oai_settings } from './openai.js';
 import { getRegexedString, regex_placement } from './extensions/regex/engine.js';
 import { ToolManager } from './tool-calling.js';
@@ -700,12 +701,12 @@ let groupChatQueueOrder = new Map();
  * @param {boolean} reload Whether to reload characters after saving
  */
 async function _save(group, reload = true) {
-    // SillyBunny: a save that another account's sign-in refused tries again with the token of this page, so a tab that is back in its account saves again.
-    const response = await fetchWithCsrfRetry('/api/groups/edit', () => ({
+    // SillyBunny: the save waits for the sign-in when the account was signed out.
+    const response = await fetchSave('/api/groups/edit', () => ({
         method: 'POST',
         headers: getRequestHeaders(),
         body: JSON.stringify(group),
-    }), { refreshCsrfToken });
+    }));
     // SillyBunny: surface metadata-save failures so chat rename can roll back consistently.
     if (!response.ok) {
         throw new Error(`Could not save group ${group.id}.`);
@@ -749,6 +750,15 @@ export function getGroupRoundRemaining() {
 }
 
 /**
+ * SillyBunny: the members of the open group, of the ones given, who can speak: still in it, not muted, and with a card.
+ * @param {string[]} avatars
+ */
+export function findGroupSpeakers(avatars) {
+    const enabledMembers = getGroupEnabledMembers(groups.find(x => x.id === selected_group));
+    return avatars.filter(avatar => enabledMembers.includes(avatar) && getCharacterIdByAvatar(avatar) !== -1);
+}
+
+/**
  * Lets the members left in a round that was cut short take their turns, in order. Members no longer
  * in the group, or muted, are skipped.
  * @param {string[]} avatars Members still to speak
@@ -759,11 +769,7 @@ export async function resumeGroupRound(avatars) {
     if (!group || is_group_generating) {
         return;
     }
-    const enabledMembers = getGroupEnabledMembers(group);
-    const chids = avatars
-        .filter(avatar => enabledMembers.includes(avatar))
-        .map(avatar => getCharacterIdByAvatar(avatar))
-        .filter(chid => chid !== -1);
+    const chids = findGroupSpeakers(avatars).map(avatar => getCharacterIdByAvatar(avatar));
     if (!chids.length) {
         return;
     }
@@ -771,6 +777,9 @@ export async function resumeGroupRound(avatars) {
     setExternalAbortController(abortController);
     return generateGroupWrapper(false, 'normal', { signal: abortController.signal, force_chids: chids, suppressUserMessage: true });
 }
+
+/** SillyBunny: a chat for a message about it. @param {string} chatId @returns {import('./chat-save-guard.js').SavedChat} */
+const getGroupChatTarget = chatId => ({ chat: { group: String(groups.find(({ chats }) => chats?.includes(chatId))?.id ?? selected_group) }, file: String(chatId) });
 
 /**
  * Loads group chat messages from the server.
@@ -791,6 +800,7 @@ async function loadGroupChat(chatId, throwOnError = false, allowCreate = false) 
         if (throwOnError) throw new Error(`Could not load group chat ${chatId}.`);
         return [];
     }
+    noteServerAnswer(response, getGroupChatTarget(chatId)); // SillyBunny: the server says when it restored the chat from its recovery copy.
 
     const data = await response.json();
     // SillyBunny: a malformed response must not seed a greeting over persisted chat data.
@@ -817,6 +827,7 @@ async function groupChatExists(chatId) {
             headers: getRequestHeaders(),
             body: JSON.stringify({ id: chatId }),
         }), { refreshCsrfToken });
+        noteServerAnswer(response, getGroupChatTarget(chatId)); // SillyBunny: this check restores a damaged chat before the group loads it.
 
         if (response.ok) {
             return 'present';
@@ -1483,14 +1494,19 @@ async function saveGroupChatImmediately({ groupId, shouldSaveGroup, force = fals
         signal,
     });
     // SillyBunny: rebuild compressed save requests after refreshing a stale CSRF token.
-    const response = await fetchWithCsrfRetry('/api/chats/group/save', buildSaveGroupChatRequest, { refreshCsrfToken });
+    const saveTarget = { chat: { group: String(groupId) }, file: String(chatId) }; // SillyBunny: names the chat in the message of a failure.
+    // SillyBunny: a request without an answer leaves the chat unsaved too, and its error is only logged by the callers.
+    const response = await fetchWithCsrfRetry('/api/chats/group/save', buildSaveGroupChatRequest, { refreshCsrfToken })
+        .catch(error => { reportUnsavedChat(saveTarget); throw error; });
+    const isHeldForSignIn = await isChatHeldForSignIn(saveTarget, response); // SillyBunny: an account that was signed out has one message for all its chats.
     if (signal?.aborted) throw signal.reason;
 
     if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         const isIntegrityError = errorData?.error === 'integrity' && !force;
         if (!isIntegrityError) {
-            toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Group Chat could not be saved`);
+            // SillyBunny: this message stays until a save works and asks for no reload, which would lose the newest messages.
+            if (!isHeldForSignIn) reportUnsavedChat(saveTarget, { wouldShrink: errorData?.error === 'destructive' });
             console.error('Group chat could not be saved', response);
             if (throwOnError) {
                 throw new Error('Group chat could not be saved');
@@ -1533,6 +1549,7 @@ async function saveGroupChatImmediately({ groupId, shouldSaveGroup, force = fals
     const responseData = await response.json().catch(() => ({}));
     if (signal?.aborted) throw signal.reason;
     rememberQueuedGroupChatIntegrity(chatId, responseData?.integrity);
+    reportSavedChat(saveTarget); // SillyBunny: ends the message of an earlier failure.
     if (!isChatChanged() && typeof responseData?.integrity === 'string' && responseData.integrity) {
         chat_metadata.integrity = responseData.integrity;
     }
@@ -1653,12 +1670,12 @@ export async function renameGroupMember(oldAvatar, newAvatar, newName) {
                             if (messages[0] && Object.hasOwn(messages[0], 'chat_metadata') && messages[0].chat_metadata) {
                                 applyQueuedGroupChatIntegrity(messages[0].chat_metadata, chatId, isActiveGroupChat);
                             }
-                            const saveChatRequest = await compressRequest({
+                            // SillyBunny: the save waits for the sign-in when the account was signed out.
+                            const saveChatResponse = await fetchSave('/api/chats/group/save', () => compressRequest({
                                 method: 'POST',
                                 headers: getRequestHeaders(),
                                 body: JSON.stringify({ id: chatId, chat: [...messages] }),
-                            });
-                            const saveChatResponse = await fetch('/api/chats/group/save', saveChatRequest);
+                            }));
 
                             if (!saveChatResponse.ok) {
                                 throw new Error('Group member could not be renamed');
@@ -3251,7 +3268,7 @@ function select_group_chats(groupId, skipAnimation) {
     // SillyBunny: gate every native open path, not only shell navigation
     groupEditorReady = prepareGroupEditorReveal(document.getElementById('rm_group_chats_block'),
         () => ['group_edit', 'group_create'].includes(menu_type)).catch(error => {
-        reportGroupEditorError(error);
+        reportFailure(t`The group editor could not be loaded`, error);
         return false;
     });
     const loadResult = beginGroupEditorLoad(groupId ?? null);
@@ -3491,17 +3508,14 @@ function onGroupActionClick(event) {
     event.stopPropagation();
     const action = $(this).data('action');
     const member = $(this).closest('.group_member');
-    return runGroupEditorAction(() => runGroupMemberAction(action, member));
+    return runGroupEditorAction(describeMembersFailure(), () => runGroupMemberAction(action, member));
 }
+
+const describeMembersFailure = () => t`The members of “${getEditedGroup()?.name ?? ''}” could not be updated`;
 
 // SillyBunny: DOM callbacks consume errors; awaited command APIs still reject
-function reportGroupEditorError(error) {
-    console.error(error);
-    toastr.error(error?.message || t`Error`);
-}
-
-function runGroupEditorAction(action) {
-    return Promise.resolve().then(action).catch(reportGroupEditorError);
+function runGroupEditorAction(title, action) {
+    return Promise.resolve().then(action).catch(error => reportFailure(title, error));
 }
 
 // SillyBunny: delegated clicks, switches and menus use one action path, including
@@ -3568,7 +3582,7 @@ async function applyGroupMemberAction(action, member) {
     if (action === 'speak') {
         const chid = Number(member.attr('data-chid'));
         if (Number.isInteger(chid)) {
-            Generate('normal', { force_chid: chid }).catch(reportGroupEditorError);
+            Generate('normal', { force_chid: chid }).catch(error => reportFailure(t`${characters[chid]?.name ?? ''} could not reply`, error));
         }
     }
 }
@@ -3709,7 +3723,7 @@ function bindGroupListKeyboard(container, onlyMembers) {
         onOpen: (row, event) => {
             if (!onlyMembers) {
                 if (event.type === 'click' && !isGroupCandidateRowClick(event)) return false;
-                return runGroupEditorAction(() => runGroupMemberAction('add', $(row)));
+                return runGroupEditorAction(describeMembersFailure(), () => runGroupMemberAction('add', $(row)));
             }
             row.focus({ preventScroll: true });
             return openGroupMemberEditor(row.dataset.avatar);
@@ -3719,7 +3733,7 @@ function bindGroupListKeyboard(container, onlyMembers) {
 
 // SillyBunny: the row press and the member menu share one route to the character editor
 function openGroupMemberEditor(avatarId) {
-    return runGroupEditorAction(() => objectNavigation.navigate({ kind: 'character-editor', id: avatarId, via: 'group-member' }, {
+    return runGroupEditorAction(t`“${characters.find(({ avatar }) => avatar === avatarId)?.name ?? ''}” could not be opened`, () => objectNavigation.navigate({ kind: 'character-editor', id: avatarId, via: 'group-member' }, {
         // SillyBunny: a leave-guard Save may turn a create draft into a persisted group
         from: () => ({ kind: 'group-editor', id: openGroupId ?? 'create' }),
     }));
@@ -3728,7 +3742,7 @@ function openGroupMemberEditor(avatarId) {
 function onGroupMemberSwitchChange() {
     const action = this.checked ? 'enable' : 'disable';
     const member = $(this).closest('.group_member');
-    return runGroupEditorAction(() => runGroupMemberAction(action, member));
+    return runGroupEditorAction(describeMembersFailure(), () => runGroupMemberAction(action, member));
 }
 
 function onGroupMemberMenuClick(event) {
@@ -3743,7 +3757,7 @@ function onGroupMemberMenuClick(event) {
     const actionItem = (label, icon, action, extra = {}) => ({
         label,
         icon: `fa-solid fa-${icon}`,
-        onSelect: () => runGroupEditorAction(() => runGroupMemberAction(action, member)),
+        onSelect: () => runGroupEditorAction(describeMembersFailure(), () => runGroupMemberAction(action, member)),
         ...extra,
     });
     const actions = [];
@@ -3751,8 +3765,8 @@ function onGroupMemberMenuClick(event) {
     if (openGroupId) actions.push(actionItem(t`Speak Now`, 'comment', 'speak'));
     // SillyBunny: the row has no chevron, so the menu names the row's press
     actions.push({ label: t`View Character Card`, icon: 'fa-solid fa-address-card', onSelect: () => openGroupMemberEditor(avatarId) });
-    actions.push({ label: t`Model Override…`, icon: 'fa-solid fa-microchip', onSelect: () => runGroupEditorAction(() => editGroupMemberModel(member)) });
     const title = member.find('.ch_name').text();
+    actions.push({ label: t`Model Override…`, icon: 'fa-solid fa-microchip', onSelect: () => runGroupEditorAction(t`The model override for “${title}” could not be changed`, () => editGroupMemberModel(member)) });
     // SillyBunny: the move items come from the shared reorder helper, which leaves them out at an end of the order and while a search or filter hides members
     const moves = reorderMenuItems({
         index,
@@ -3760,7 +3774,7 @@ function onGroupMemberMenuClick(event) {
         filtered: groupMembersFilter.hasAnyFilter() || Boolean($('#rm_group_members_filter').val()),
         name: title,
         move: async (to) => {
-            await runGroupEditorAction(() => runGroupMemberAction(to < index ? 'up' : 'down', member));
+            await runGroupEditorAction(describeMembersFailure(), () => runGroupMemberAction(to < index ? 'up' : 'down', member));
             return (getEditedGroup()?.members ?? []).indexOf(avatarId) === to;
         },
         focus: () => member[0]?.querySelector('.sb-group-member-menu') ?? null,
@@ -4000,7 +4014,7 @@ export async function openGroupById(groupId, { switchMenu = true, onAccepted } =
     if (selected_group === groupId) {
         // SillyBunny: opt-in acceptance preserves save-before-dismissal order.
         if (onAccepted) {
-            if (!await flushPendingChatSavesForNavigation()) return false;
+            if (!await flushPendingChatSavesForNavigation({ staying: true })) return false;
             if (isOpenOutdated()) return false;
             onAccepted();
         }
@@ -4483,6 +4497,7 @@ export async function getGroupPastChats(groupId) {
                 headers: getRequestHeaders(),
                 body: JSON.stringify({ id: chatId }),
             });
+            noteServerAnswer(response, getGroupChatTarget(chatId)); // SillyBunny: as in groupChatExists().
             if (response.ok) {
                 const data = await response.json();
                 chats.push(data);

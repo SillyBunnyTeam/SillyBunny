@@ -9,7 +9,7 @@ export const HOME_COPY = Object.freeze({
     tileHelp: 'Want some extra help? Consult our help handbook at any time.',
     helpIntro: 'Welcome to our handbook. …I know I\'m not the greatest at explaining things in simple terms, but I\'ll try my best to make this as easy as possible for you! Please select a category.',
     tileExtras: 'Goodies I found just for you!',
-    windowLoadError: 'This window couldn\'t open. Try again, or reload SillyBunny.',
+    windowLoadError: 'This window could not open. Try again, or reload SillyBunny',
     gettingStartedIntro: 'Just follow these four small steps, and you\'ll be ready for your first chat! I\'ll show you where everything is.',
     gettingStartedIntroDone: 'You did it! Everything\'s set up. Start a chat whenever you\'re ready, and come find me in your Home screen if anything puzzles you.',
     toastDone: 'Well done! That step is finished.',
@@ -23,9 +23,9 @@ export const HOME_COPY = Object.freeze({
     recentFilterEmptyBody: 'No chats match this filter. Choose All to see every chat.',
     pickerEmptyHead: 'No Characters Yet',
     assistantsLexiconNote: 'Our assistants come bundled with a SillyBunny lexicon lorebook which provides important context for assistant troubleshooting and help. Be aware that this is quite an extensive lorebook, and may result in them having a larger than expected initial prompt size.',
-    assistantActionError: 'This chat couldn\'t open. Try again, or reload SillyBunny.',
+    assistantActionError: 'This chat could not open. Try again, or reload SillyBunny',
     extrasIntro: 'Gege, you\'re in luck! I found all of these add-ons myself! The first-party ones come from the SillyBunny team, and the third-party ones are their biased favourites~',
-    extrasActionError: 'Failed to apply action. Try again, or check the Extensions panel.',
+    extrasActionError: 'Try again, or check Extensions',
 });
 
 /** The line under each step of Getting Started while it is open, by step id. */
@@ -65,7 +65,7 @@ export const EXTRA_DESCRIPTIONS = Object.freeze({
 });
 
 /** The toast of a failed update of an assistant card, by the name of the card. */
-export const assistantUpdateError = name => `Couldn't update ${name}. Try again, or reload SillyBunny.`;
+export const assistantUpdateError = name => `Could not update ${name}. Try again, or reload SillyBunny`;
 
 /** The toast of a failed restore of an assistant card, by the name of the card. */
-export const assistantRestoreError = name => `Couldn't restore ${name}. Try again, or reload SillyBunny.`;
+export const assistantRestoreError = name => `Could not restore ${name}. Try again, or reload SillyBunny`;

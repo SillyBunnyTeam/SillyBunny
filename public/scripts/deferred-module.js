@@ -1,3 +1,5 @@
+import { t } from './i18n.js';
+
 /**
  * Shares successful imports and in-flight requests. A new URL after failure lets
  * an explicit retry bypass the browser's cached module-load rejection.
@@ -105,7 +107,21 @@ export function createLazyController(url, create, importModule) {
 const reportedImportFailures = new WeakSet();
 
 /**
- * Awaits an `import()` that a dialog or an action needs. A failed import is logged and shown in one toast per error, and gives
+ * Says once that a lazily loaded part of the app did not arrive.
+ * @param {string} label What did not load, for the console.
+ * @param {unknown} error
+ */
+export function reportImportFailure(label, error) {
+    if (error !== null && typeof error === 'object') {
+        if (reportedImportFailures.has(error)) return;
+        reportedImportFailures.add(error);
+    }
+    console.error(`[SillyBunny] Could not load ${label}:`, error);
+    toastr.error(t`Check the server connection, then reload the page`, t`A part of SillyBunny could not be loaded`, { preventDuplicates: true });
+}
+
+/**
+ * Awaits an `import()` that a dialog or an action needs. A failed import is logged and shown in one notification per error, and gives
  * undefined, so the caller stops, as `loadControllerOrReport()` does for a tab module in `sillybunny-tabs.js`. Pass the
  * `import('./file.js')` expression itself, so that the build still sees the literal specifier.
  * @template T
@@ -115,12 +131,7 @@ const reportedImportFailures = new WeakSet();
  */
 export function importOrReport(importing, label) {
     return Promise.resolve(importing).catch(error => {
-        if (error !== null && typeof error === 'object') {
-            if (reportedImportFailures.has(error)) return undefined;
-            reportedImportFailures.add(error);
-        }
-        console.error(`[SillyBunny] Could not load ${label}:`, error);
-        toastr.error(String(error?.message || error), undefined, { preventDuplicates: true });
+        reportImportFailure(label, error);
         return undefined;
     });
 }

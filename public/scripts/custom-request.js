@@ -180,7 +180,7 @@ export class TextCompletionService {
 
             const json = await response.json();
             if (!response.ok || json.error) {
-                throw new Error(String(json.error?.message || 'Response not OK'));
+                throw createFailedResponseError({ status: response.status, body: json }); // SillyBunny: says that the words are the provider's.
             }
 
             if (!extractData) {
@@ -546,7 +546,7 @@ export class ChatCompletionService {
         if (!data.stream) {
             const json = await response.json();
             if (!response.ok || json.error) {
-                throw new Error(String(json.error?.message || 'Response not OK'));
+                throw createFailedResponseError({ status: response.status, body: json }); // SillyBunny: says that the words are the provider's.
             }
 
             if (!extractData) {

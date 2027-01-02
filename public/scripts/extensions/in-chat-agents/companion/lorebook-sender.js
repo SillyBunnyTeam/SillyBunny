@@ -1,3 +1,5 @@
+import { t } from '../../../i18n.js';
+
 const EMPTY_RESULT = 'lorebook has nothing durable this turn.';
 const FALLBACK_BOOK_NAME = 'Lorebook Scout';
 const TITLE_PATTERN = /^\s*\*\*(?!keys\b)(.+?)\*\*\s*$/i;
@@ -182,12 +184,12 @@ async function sendLorebookEntries(content, context, notifier) {
         entries = parseLorebookEntries(content);
     } catch (error) {
         console.warn('[In-Chat Agents] Could not parse lorebook companion result.', error);
-        notifier?.warning?.('Could not read lorebook entries. Use a bold title, a Keys line with 2-5 comma-separated trigger keywords, and a body for each entry.');
+        notifier?.warning?.(t`Each entry needs a bold title, a Keys line with at least 2 keywords, and a text`, t`Lorebook entries could not be read`);
         return null;
     }
 
     if (entries.length === 0) {
-        notifier?.info?.('No durable lorebook entries to send.');
+        notifier?.info?.('No durable lorebook entries to send');
         return { bookName: null, created: 0, duplicates: 0 };
     }
 
@@ -244,16 +246,16 @@ async function sendLorebookEntries(content, context, notifier) {
 
         await offerFallbackLorebookAttachment(context, bookName, attachToChat);
         if (created > 0) {
-            const duplicateNote = duplicates > 0 ? ` Skipped ${duplicates} duplicate${duplicates === 1 ? '' : 's'}.` : '';
-            notifier?.success?.(`Added ${created} lorebook entr${created === 1 ? 'y' : 'ies'} to "${bookName}".${duplicateNote}`);
+            const duplicateNote = duplicates > 0 ? `. Skipped ${duplicates} duplicate${duplicates === 1 ? '' : 's'}` : '';
+            notifier?.success?.(`Added ${created} lorebook entr${created === 1 ? 'y' : 'ies'} to “${bookName}”${duplicateNote}`);
         } else {
-            notifier?.info?.(`No new entries added to "${bookName}"; ${duplicates} already exist${duplicates === 1 ? 's' : ''}.`);
+            notifier?.info?.(`No new entries added to “${bookName}”; ${duplicates} already exist${duplicates === 1 ? 's' : ''}`);
         }
 
         return { bookName, created, duplicates };
     } catch (error) {
         console.error('[In-Chat Agents] Could not send companion result to lorebook.', error);
-        notifier?.error?.('Could not send entries to the lorebook.');
+        notifier?.error?.('Could not send entries to the lorebook');
         return null;
     }
 }

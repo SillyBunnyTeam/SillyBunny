@@ -18,7 +18,8 @@ import { t } from './i18n.js';
  * @property {boolean} iconAvailable
  * @property {() => Promise<void>} [init=null]
  * @property {() => Promise<boolean>} isAvailable
- * @property {() => Promise<File[]>} scrape
+ * SillyBunny: `showWork()` shows that the work has begun, until it ends.
+ * @property {(run: { showWork: () => JQuery }) => Promise<File[]>} scrape
  */
 
 /**
@@ -66,13 +67,20 @@ export class ScraperManager {
      * @param {string} scraperId ID of the scraper to run
      * @returns {Promise<File[]>} List of files scraped by the scraper
      */
-    static runDataBankScraper(scraperId) {
+    static async runDataBankScraper(scraperId) {
         const scraper = ScraperManager.#scrapers.find(s => s.id === scraperId);
         if (!scraper) {
             console.warn(`Scraper with ID ${scraperId} not found`);
             return;
         }
-        return scraper.scrape();
+        // SillyBunny: the message of a scraper that has begun stands for its work, and goes with it, also when it fails.
+        let toast = null;
+        const showWork = () => (toast = toastr.info(t`Working, please wait...`, t`Data Bank`, { timeOut: 0, extendedTimeOut: 0 }));
+        try {
+            return await scraper.scrape({ showWork });
+        } finally {
+            if (toast) toastr.clear(toast);
+        }
     }
 
     /**
@@ -174,7 +182,7 @@ class WebScraper {
      * Scrape file attachments from a webpage.
      * @returns {Promise<File[]>} File attachments scraped from the webpage
      */
-    async scrape() {
+    async scrape({ showWork }) { // SillyBunny: see runDataBankScraper().
         const template = $(await renderExtensionTemplateAsync('attachments', 'web-scrape', {}));
         // SillyBunny: move the upstream main textarea into a full-width entry row.
         const linksString = await callGenericPopup(template, POPUP_TYPE.INPUT, '', { ...scraperDialogOptions(template, 'web'), wide: false, large: false, okButton: 'Scrape', cancelButton: 'Cancel', rows: 4 });
@@ -190,7 +198,7 @@ class WebScraper {
             return;
         }
 
-        const toast = toastr.info(t`Working, please wait...`);
+        const toast = showWork(); // SillyBunny: see runDataBankScraper().
 
         const files = [];
 
@@ -274,7 +282,7 @@ class MediaWikiScraper {
         }
     }
 
-    async scrape() {
+    async scrape({ showWork }) { // SillyBunny: see runDataBankScraper().
         let url = '';
         let filter = '';
         let output = 'single';
@@ -302,7 +310,7 @@ class MediaWikiScraper {
             return;
         }
 
-        const toast = toastr.info(t`Working, please wait...`);
+        const toast = showWork(); // SillyBunny: see runDataBankScraper().
 
         const result = await fetch('/api/plugins/fandom/scrape-mediawiki', {
             method: 'POST',
@@ -382,7 +390,7 @@ class FandomScraper {
         }
     }
 
-    async scrape() {
+    async scrape({ showWork }) { // SillyBunny: see runDataBankScraper().
         let fandom = '';
         let filter = '';
         let output = 'single';
@@ -410,7 +418,7 @@ class FandomScraper {
             return;
         }
 
-        const toast = toastr.info(t`Working, please wait...`);
+        const toast = showWork(); // SillyBunny: see runDataBankScraper().
 
         const result = await fetch('/api/plugins/fandom/scrape', {
             method: 'POST',
@@ -532,7 +540,7 @@ class YouTubeScraper {
      * Scrape transcript from a YouTube video.
      * @returns {Promise<File[]>} File attachments scraped from the YouTube video
      */
-    async scrape() {
+    async scrape({ showWork }) { // SillyBunny: see runDataBankScraper().
         let lang = '';
         const template = $(await renderExtensionTemplateAsync('attachments', 'youtube-scrape', {}));
         // SillyBunny: adopt both entries; leave the upstream post-close language listener timing intact.
@@ -546,7 +554,7 @@ class YouTubeScraper {
             return;
         }
 
-        const toast = toastr.info(t`Working, please wait...`);
+        const toast = showWork(); // SillyBunny: see runDataBankScraper().
         const { transcript, id } = await this.getScript(String(videoUrl), lang);
         toastr.clear(toast);
 

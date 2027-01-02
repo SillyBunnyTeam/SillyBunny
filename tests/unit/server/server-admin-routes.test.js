@@ -138,6 +138,27 @@ afterAll(async () => {
     fs.rmSync(tempRoot, { recursive: true, force: true });
 });
 
+describe('POST /api/server-admin/security-risks', () => {
+    afterEach(() => {
+        globalThis.COMMAND_LINE_ARGS = { ...(originalCommandLineArgs ?? {}), configPath };
+    });
+
+    test.each([
+        ['is open to the network', { listen: true }, true],
+        ['has a password in front', { listen: true, basicAuthMode: true }, false],
+        ['has a whitelist', { listen: true, whitelistMode: true }, false],
+        ['listens on this machine only', { listen: false }, false],
+    ])('says whether a server without accounts %s', async (_name, args, networkOpen) => {
+        globalThis.COMMAND_LINE_ARGS = { ...args, configPath };
+        const answer = await postJson('/security-risks', {});
+        expect(answer).toMatchObject({ status: 200, body: { networkOpen, csrfDisabled: false, accountsWithoutPassword: 0 } });
+    });
+
+    test('is for administrators', async () => {
+        expect((await postJson('/security-risks', {}, { admin: false })).status).toBe(403);
+    });
+});
+
 describe('POST /api/server-admin/thumbnails/clear-cache', () => {
     test('rejects non-admin users with 403 and leaves cached thumbnails untouched', async () => {
         fs.mkdirSync(activeDirectories.thumbnailsAvatar, { recursive: true });

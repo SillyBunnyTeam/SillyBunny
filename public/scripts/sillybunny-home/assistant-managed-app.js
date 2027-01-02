@@ -22,8 +22,8 @@ const REQUEST_TIMEOUT_MS = 5000;
  */
 function reportManagedFailure({ action, name }) {
     globalThis.toastr?.error(action === 'restore'
-        ? t`Couldn't restore ${name}. Try again, or reload SillyBunny.`
-        : t`Couldn't update ${name}. Try again, or reload SillyBunny.`);
+        ? t`Could not restore ${name}. Try again, or reload SillyBunny`
+        : t`Could not update ${name}. Try again, or reload SillyBunny`);
 }
 
 const isOverlayOpen = () => isActionMenuOpen() || document.querySelector('dialog[open]') !== null;
@@ -53,7 +53,7 @@ export function createAppManagedAssistants({ afterChange }) {
                 askUpdate: async card => (await import('./managed-update-alert.js')).openManagedUpdateAlert(card.name),
                 getDismissed,
                 saveDismissed: dismissed => accountStorage.setItem(DISMISSED_KEY, serializeDismissed(dismissed)),
-                notifyUpdated: card => globalThis.toastr?.success(t`Updated ${card.name}. A backup of your version was kept.`),
+                notifyUpdated: card => globalThis.toastr?.success(t`Updated ${card.name}. A backup of your version was kept`),
                 afterChange: async (change) => {
                     if (change.fileChanged) {
                         status.markCurrent(change.filename);

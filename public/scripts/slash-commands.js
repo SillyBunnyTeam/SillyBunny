@@ -4832,7 +4832,7 @@ async function echoCallback(args, value) {
     const severity = args.severity ? args.severity : 'info';
 
     /** @type {ToastrOptions} */
-    const options = {};
+    const options = { stays: true }; // SillyBunny: a timeout of 0 shows it until it is dismissed, and does not stand for running work.
     if (args.timeout && !isNaN(parseInt(args.timeout))) options.timeOut = parseInt(args.timeout);
     if (args.extendedTimeout && !isNaN(parseInt(args.extendedTimeout))) options.extendedTimeOut = parseInt(args.extendedTimeout);
     if (isTrueBoolean(args.preventDuplicates)) options.preventDuplicates = true;
@@ -5082,7 +5082,7 @@ async function askSelectedCharacter(args, text, prevChId, character, chId) {
         if (String(this_chid) === String(prevChId)) {
             await saveChatConditional();
         } else {
-            toastr.error(t`It is strongly recommended to reload the page.`, t`Something went wrong`);
+            toastr.error(t`It is strongly recommended to reload the page.`, t`Something went wrong`, { kept: false }); // SillyBunny: `kept: false`, because a load of the page ends it.
         }
     }
 
@@ -5781,9 +5781,11 @@ async function duplicateCharacterCallback(args) {
     const shouldSelect = isTrueBoolean(args.select);
     if (shouldSelect) {
         const characterIndex = characters.findIndex(c => c.avatar === newAvatarKey);
-        if (characterIndex !== -1) {
-            await selectCharacterById(characterIndex);
+        // SillyBunny: the list could not be read again. A script that asked for the copy must not go on with the character that is open.
+        if (characterIndex === -1) {
+            throw new Error(t`Character "${newAvatarKey}" not found`);
         }
+        await selectCharacterById(characterIndex);
     }
 
     return newAvatarKey;
@@ -6013,7 +6015,7 @@ export async function generateSystemMessage(args, prompt) {
     const trim = isTrueBoolean(args?.trim?.toString());
 
     // Generate and regex the output if applicable
-    const toast = toastr.info(t`Please wait`, t`Generating...`);
+    const toast = toastr.info(t`Generating...`, t`Please wait`); // SillyBunny: a toast shows its text alone, so that says what happens.
     const message = await generateQuietPrompt({ quietPrompt: prompt, trimToSentence: trim });
     toastr.clear(toast);
 
@@ -7028,7 +7030,7 @@ async function setApiUrlCallback({ api = null, connect = 'true', quiet = 'false'
         }
 
         if (!permittedValues.includes(url)) {
-            !isQuiet && toastr.info(t`Generation requests may fail.`, t`Unknown VertexAI region '${url}'`);
+            !isQuiet && toastr.warning(t`Generation requests may fail.`, t`Unknown VertexAI region '${url}'`); // SillyBunny: a warning, as for MiniMax, so the notification centre keeps it.
         }
 
         if (!isCurrentlyVertexAI && autoConnect) {
@@ -7295,6 +7297,9 @@ const clearCommandProgressDebounced = debounce(clearCommandProgress);
  * @prop {string} [source] (null) String indicating where the code come from (e.g., QR name)
  */
 
+/** SillyBunny: the click on the message of a script error works after a load of the page too. @param {{ message: string, line: number, column: number, hint: string }} error */
+const keptDetailsOf = ({ message, line, column, hint }) => ({ action: { name: 'show-details', values: { title: '', text: [message, `${t`Line`}: ${line} ${t`Column`}: ${column}`, hint].join('\n') } } });
+
 /**
  * Execute slash commands while showing progress indicator and pause/stop buttons on
  * chat input.
@@ -7372,7 +7377,8 @@ export async function executeSlashCommandsOnChatInput(text, options = {}) {
                 toastr.error(
                     `${toast}${clickHint}`,
                     'Slash Command Execution Error',
-                    { escapeHtml: false, timeOut: 10000, onclick: () => callGenericPopup(toast, POPUP_TYPE.TEXT, '', { allowHorizontalScrolling: true, allowVerticalScrolling: true }) },
+                    // SillyBunny: `about` keeps the same error one entry in the notification centre, however often a script fails.
+                    { escapeHtml: false, timeOut: 10000, about: `script-error:${toast}`, onclick: () => callGenericPopup(toast, POPUP_TYPE.TEXT, '', { allowHorizontalScrolling: true, allowVerticalScrolling: true }), kept: keptDetailsOf(ex) },
                 );
             } else {
                 toastr.error(result.errorMessage);
@@ -7430,7 +7436,8 @@ async function executeSlashCommandsWithOptions(text, options = {}) {
             toastr.error(
                 `${toast}${clickHint}`,
                 'SlashCommandParserError',
-                { escapeHtml: false, timeOut: 10000, onclick: () => callGenericPopup(toast, POPUP_TYPE.TEXT, '', { allowHorizontalScrolling: true, allowVerticalScrolling: true }) },
+                // SillyBunny: `about` keeps the same error one entry in the notification centre, however often a script fails.
+                { escapeHtml: false, timeOut: 10000, about: `script-error:${toast}`, onclick: () => callGenericPopup(toast, POPUP_TYPE.TEXT, '', { allowHorizontalScrolling: true, allowVerticalScrolling: true }), kept: keptDetailsOf(ex) },
             );
             const result = new SlashCommandClosureResult();
             return result;
@@ -7461,7 +7468,8 @@ async function executeSlashCommandsWithOptions(text, options = {}) {
                 toastr.error(
                     `${toast}${clickHint}`,
                     'SlashCommandExecutionError',
-                    { escapeHtml: false, timeOut: 10000, onclick: () => callGenericPopup(toast, POPUP_TYPE.TEXT, '', { allowHorizontalScrolling: true, allowVerticalScrolling: true }) },
+                    // SillyBunny: `about` keeps the same error one entry in the notification centre, however often a script fails.
+                    { escapeHtml: false, timeOut: 10000, about: `script-error:${toast}`, onclick: () => callGenericPopup(toast, POPUP_TYPE.TEXT, '', { allowHorizontalScrolling: true, allowVerticalScrolling: true }), kept: keptDetailsOf(ex) },
                 );
             } else {
                 toastr.error(e.message);

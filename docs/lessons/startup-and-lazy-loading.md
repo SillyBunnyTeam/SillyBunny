@@ -40,7 +40,7 @@
 
 ## A lazy module that fails to load is reported
 
-- **Rule:** Load a lazy tab module through `loadControllerOrReport()` or `reportLazyModuleFailure()` in `sillybunny-tabs.js`. They log, show one `toastr.error` with `preventDuplicates` per failed import, and the action stops. A page that a lazy module builds shows its own error page and makes no toast.
+- **Rule:** Load a lazy tab module through `loadControllerOrReport()` in `sillybunny-tabs.js`, or report its failure with `reportImportFailure()` in `deferred-module.js`. They log, show one `toastr.error` with `preventDuplicates` per failed import, and the action stops. A page that a lazy module builds shows its own error page and makes no toast.
 - **Why:** Without a report, the settings search shows "No matching pages" and a chat action does nothing.
 - **Guard:** partial: `tests/unit/mobile/viewport-coordinator-and-tabs-split.test.js` ("a lazy controller that cannot load is reported, not dropped"; the search, the results, a chat pick and the Editor panel)
 
@@ -79,6 +79,12 @@
 - **Rule:** A held page that fails to build shows the error page with Retry and makes no toast. Other callers of the same module (`updateEditorPanel()`, `activateHeldSettingsPages()`) only log (`logHeldPageFailure()`). Retry puts the focus on the active page tab, or on Close where the sidebar is inert.
 - **Why:** Each caller that toasts makes its own report for one failed import, and the removed button takes the focus.
 - **Guard:** `tests/unit/settings/held-panel.test.js` (no toast, one log), `tests/unit/settings/held-panel.test.js` (focus after Retry)
+
+## The files of a lazy module come one after the other
+
+- **Rule:** An action that loads a module with imports of its own asks for all of the files at once, as `loadNotificationParts()` in `sillybunny-tabs.js` does, also for a module whose content the surface must not miss.
+- **Why:** The browser finds an import only in the file before it, so each level is another trip to the server. On a slow connection the press seems to do nothing.
+- **Guard:** partial: `tests/unit/server/startup-module-graph.test.js`, `tests/e2e/dialogs/notification-centre.e2e.js` (the notification centre only)
 
 ## A window waits for the lazy module that its menus read
 

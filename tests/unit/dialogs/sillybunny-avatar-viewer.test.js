@@ -213,6 +213,7 @@ describe('the two modes', () => {
             ['scripts/sillybunny-conversation/conversation-pages.js', { closeConversationList: noop, observeConversationLayout: noop, openConversationList: noop, syncConversationPage: noop, toggleConversationList: noop }],
             ['scripts/sillybunny-conversation/settings-store.js', { getGlobalConversationSettings: () => ({}), getSettings: () => ({}) }],
             ['scripts/sillybunny-conversation/screen-target.js', { isComposerHeld: () => false, withConversationSwitch: fn => fn() }],
+            ['scripts/sillybunny-conversation/character-work.js', { stopImageWork: noop }],
             ['scripts/sillybunny-conversation/state.js', { conversationState: {}, sendQueue: [] }],
             ['scripts/sillybunny-conversation/send-queue.js', { processSendQueue: noopAsync }],
             ['scripts/sillybunny-conversation/send-queue-utils.js', { createForcedConversationQueueItem: () => ({}) }],

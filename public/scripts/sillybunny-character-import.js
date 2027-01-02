@@ -2,6 +2,7 @@ import { characters, default_avatar, getThumbnailUrl, runCharacterImport, select
 import { extensionNames, extension_settings } from './extensions.js';
 import { eventSource, event_types } from './events.js';
 import { t } from './i18n.js';
+import { describeFailure, reportFailure } from './sillybunny-request-errors.js';
 import { renderTemplateAsync } from './templates.js';
 import { createButtonRow, createPrefGroup, createRow, createTextAreaField } from './sillybunny-editor/rows.js';
 import { createEntityRow } from './sillybunny-editor/entity-row.js';
@@ -20,26 +21,19 @@ function element(tag, className = '', text = '') {
     return node;
 }
 
-function button(label, action, id = '') {
-    const control = element('button', 'menu_button', label);
-    control.type = 'button';
-    control.id = id;
-    control.addEventListener('click', () => {
-        Promise.resolve().then(action).catch(error => globalThis.toastr?.error(error.message));
-    });
-    return control;
-}
-
 function group({ label, field, subtitle, rows = [] }) {
     const { section, group: box } = createPrefGroup({ title: label, subtitle, field: `import-${field}`, rows });
     section.classList.add('sb-import-section');
     return { section, group: box, heading: section.querySelector('.ds-pref-group-heading'), subtitle: section.querySelector('.ds-pref-group-subtitle') };
 }
 
-function resultButton(label, glyph, action) {
-    const control = button('', action);
-    control.removeAttribute('id');
-    control.classList.add('sb-import-result-action');
+/** @param {string} failure What the user reads when the action fails. */
+function resultButton(label, glyph, failure, action) {
+    const control = element('button', 'menu_button sb-import-result-action');
+    control.type = 'button';
+    control.addEventListener('click', () => {
+        Promise.resolve().then(action).catch(error => reportFailure(failure, error));
+    });
     control.title = label;
     control.setAttribute('aria-label', label);
     const icon = element('i', `fa-solid fa-${glyph}`);
@@ -159,18 +153,18 @@ export function mountCharacterImport(host) {
     function renderResult(result, index) {
         const actions = [];
         if (result.ok && result.kind === 'character') {
-            actions.push(resultButton(t`Chat`, 'comment', async () => {
+            actions.push(resultButton(t`Chat`, 'comment', t`The chat with “${result.name}” could not be opened`, async () => {
                 if (!await confirmActiveEditorLeave()) return;
                 const id = characters.findIndex(character => character.avatar === result.id);
                 if (id < 0) return;
                 if (await selectCharacterById(id, { switchMenu: false })) rememberOpenedEntity('character', result.id);
             }));
-            actions.push(resultButton(t`Edit`, 'pencil', () => {
+            actions.push(resultButton(t`Edit`, 'pencil', t`“${result.name}” could not be opened`, () => {
                 returnFocus = `import-result:${index}`;
                 return objectNavigation.navigate({ kind: 'character-editor', id: result.id, via: 'import' }, { from: { kind: 'import' } });
             }));
         } else if (result.ok && result.kind === 'lorebook') {
-            actions.push(resultButton(t`World Info`, 'book-atlas', () => objectNavigation.navigate({ kind: 'world-info', id: result.id, via: 'import' }, { from: { kind: 'import' } })));
+            actions.push(resultButton(t`World Info`, 'book-atlas', t`“${result.name}” could not be opened`, () => objectNavigation.navigate({ kind: 'world-info', id: result.id, via: 'import' }, { from: { kind: 'import' } })));
         }
         const status = element('span', 'sb-import-result-status');
         const glyph = element('i', `fa-solid fa-${result.ok ? 'circle-check' : 'triangle-exclamation'}`);
@@ -206,8 +200,9 @@ export function mountCharacterImport(host) {
             summary.textContent = `${items.length - failures} / ${items.length}`;
             results.replaceChildren(...items.map(renderResult));
         } catch (error) {
+            console.error('[SillyBunny] The import could not finish:', error);
             resultsSection.dataset.state = 'error';
-            results.replaceChildren(createStatusPage({ state: 'error', title: t`Error`, description: String(error.message), compact: true }).element);
+            results.replaceChildren(createStatusPage({ state: 'error', title: t`Error`, description: describeFailure(error), compact: true }).element);
         } finally {
             busy = false;
             content.setAttribute('aria-busy', 'false');
@@ -262,6 +257,6 @@ export function mountCharacterImport(host) {
         mounted.delete(host);
         throw error;
     });
-    controller.ready.catch(error => globalThis.toastr?.error(error.message));
+    controller.ready.catch(error => reportFailure(t`The character import page could not be opened`, error));
     return controller;
 }

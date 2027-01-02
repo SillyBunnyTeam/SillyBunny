@@ -317,10 +317,10 @@ describe('one failed module load is one report', () => {
             releasePanel,
             applyPageWidth() {},
             getShellState: () => ({ tabs }),
-            sbReportedLazyFailures: new WeakSet(),
             ...globals,
         });
-        const all = ['reportLazyModuleFailure', 'logHeldPageFailure', 'loadControllerOrReport', 'markPanelsBusyUntilBuilt', 'restoreSettingsFocus', 'registerShellTab', ...names];
+        loadDeclarations(sandbox, 'scripts/deferred-module.js', ['reportedImportFailures', 'reportImportFailure']);
+        const all = ['logHeldPageFailure', 'loadControllerOrReport', 'markPanelsBusyUntilBuilt', 'restoreSettingsFocus', 'registerShellTab', ...names];
         loadDeclarations(sandbox, 'scripts/sillybunny-tabs.js', all);
         const functions = vm.runInContext(`({ ${all.join(', ')} })`, sandbox);
         return { ...functions, toastr, logged, tabs, sandbox };

@@ -4,6 +4,8 @@ import { MENU_SHEET_QUERY, OVERLAY_SHEET_QUERY } from './breakpoints.js';
 const SWIPE_DISTANCE_RATIO = 0.3;
 const SWIPE_VELOCITY = 0.5;
 const DRAG_SLOP = 4;
+/** A finger that rests this long, in ms, has ended its swipe, however fast that was. */
+const REST_TIME = 80;
 const INTERACTIVE_SELECTOR = 'button, input, select, textarea, a[href], [contenteditable], [role="button"], [role="switch"], [role="menuitem"]';
 
 function settle(result, onResolved) {
@@ -11,8 +13,8 @@ function settle(result, onResolved) {
 }
 
 /**
- * Drag-to-close for bottom sheets (AdwDialog bottom sheet): the sheet follows the finger and
- * either closes or springs back.
+ * Drag-to-close for bottom sheets (AdwDialog bottom sheet) and for a panel that hangs from the top of the window: the
+ * surface follows the finger and either closes or springs back.
  * @param {object} options
  * @param {HTMLElement} options.surface
  * @param {HTMLElement|null} [options.scrim]
@@ -21,13 +23,16 @@ function settle(result, onResolved) {
  *     drags that start on a control are always ignored, except on the handle.
  * @param {'transform'|'translate'} [options.property] The property that carries the drag offset. A surface whose
  *     `transform` belongs to someone else (Popper writes one inline) uses `translate`, which composes with it.
+ * @param {'bottom'|'top'} [options.edge] The edge of the window that the surface leaves through.
  * @param {() => boolean} options.isActive
- * @param {(offset: number) => boolean|Promise<boolean>} options.requestClose
+ * @param {(offset: number) => boolean|Promise<boolean>} options.requestClose `offset` is how far the drag has moved the surface, in px.
  * @returns {() => void} Unbinds the listeners.
  */
-export function bindSheetGestures({ surface, scrim = null, targets, startSelector = null, property = 'transform', isActive, requestClose }) {
+export function bindSheetGestures({ surface, scrim = null, targets, startSelector = null, property = 'transform', edge = 'bottom', isActive, requestClose }) {
     let drag = null;
-    const offsetValue = offset => (property === 'translate' ? `0 ${offset}px` : `translateY(${offset}px)`);
+    // Offsets and velocities are positive towards the edge that the surface leaves through.
+    const direction = edge === 'top' ? -1 : 1;
+    const offsetValue = offset => (property === 'translate' ? `0 ${offset * direction}px` : `translateY(${offset * direction}px)`);
     const restValue = property === 'translate' ? '0 0' : 'none';
 
     function reset() {
@@ -73,11 +78,14 @@ export function bindSheetGestures({ surface, scrim = null, targets, startSelecto
     }
 
     function track(event) {
-        const offset = Math.max(0, event.clientY - drag.startY);
+        const offset = Math.max(0, (event.clientY - drag.startY) * direction);
         const elapsed = event.timeStamp - drag.lastTime;
-        if (elapsed > 0) drag.velocity = (event.clientY - drag.lastY) / elapsed;
-        drag.lastY = event.clientY;
-        drag.lastTime = event.timeStamp;
+        // The release reports the place of the last move, so an event without a distance does not end the speed at once.
+        if (elapsed > 0 && (event.clientY !== drag.lastY || elapsed > REST_TIME)) {
+            drag.velocity = (event.clientY - drag.lastY) * direction / elapsed;
+            drag.lastY = event.clientY;
+            drag.lastTime = event.timeStamp;
+        }
         drag.offset = offset;
         return offset;
     }
@@ -227,6 +235,14 @@ function setEscapeBound(bound) {
     escapeBound = bound;
     if (bound) document.addEventListener('keydown', onEscapeKey, true);
     else document.removeEventListener('keydown', onEscapeKey, true);
+}
+
+/**
+ * Closes every menu that `presentMenuAsSheet` follows, for a surface that takes its place. Upstream closes these at a click
+ * elsewhere, which a key does not send.
+ */
+export function closeShownMenus() {
+    [...shownMenus].forEach(menu => menu.close());
 }
 
 function readTriggerTooltip(trigger) {
@@ -471,6 +487,7 @@ export function presentMenuAsSheet({ node, getTrigger = () => null, close = null
 
     const entry = {
         node,
+        close: requestClose,
         owns(target) {
             const trigger = getTrigger();
             return target === document.body || target === document.documentElement

@@ -77,6 +77,16 @@ async function bootSdWithModelMock({
     };
 }
 
+/** Image Generation with the Extras server as its source. `answer` gives what that server says to a model change. */
+async function bootSdWithExtras(answer) {
+    const catalog = { model: 'first-model', models: ['first-model', 'second-model'], samplers: [] };
+    const doExtrasFetch = jest.fn(async (_url, init) => init?.method === 'POST' ? answer() : { ok: true, json: async () => catalog });
+    activeHarness = await loadSdModule({ modules: ['sd'], sdSettings: { source: 'extras', model: 'first-model' }, doExtrasFetch });
+    await activeHarness.sdModule.init();
+    await flushMicrotasks(20);
+    return { harness: activeHarness, doExtrasFetch };
+}
+
 afterEach(() => {
     activeHarness?.cleanup();
     activeHarness = null;
@@ -249,6 +259,40 @@ describe('image model selection', () => {
         window.$(customInput).val('  ').trigger('change');
         await flushMicrotasks(4);
         expect(harness.extension_settings.sd.model).toBe('future-image-model');
+    });
+
+    test.each([
+        ['does not arrive', async () => { throw new TypeError('Failed to fetch'); }, false],
+        ['is refused', async () => ({ ok: false, status: 500 }), false],
+        ['works', async () => ({ ok: true, status: 200 }), true],
+    ])('a model change on the Extras server that %s has one message', async (_case, answer, isLoaded) => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        jest.spyOn(console, 'log').mockImplementation(() => {});
+        const { harness: { toastr }, doExtrasFetch } = await bootSdWithExtras(answer);
+        Object.values(toastr).forEach(show => show.mockClear());
+        const progress = {};
+        toastr.info.mockReturnValue(progress);
+
+        window.$('#sd_model').val('second-model').trigger('change');
+        await flushMicrotasks(20);
+
+        const changes = doExtrasFetch.mock.calls.filter(([, init]) => init?.method === 'POST');
+        expect(changes.map(([url, init]) => [String(url), JSON.parse(init.body)])).toEqual([['http://localhost:5100/api/image/model', { model: 'second-model' }]]);
+        expect(toastr.error.mock.calls).toEqual(isLoaded ? [] : [['Check the Extras server connection, then try again', 'The image model could not be changed']]);
+        expect(toastr.success.mock.calls).toEqual(isLoaded ? [['Model successfully loaded!', 'Image Generation']] : []);
+        expect(toastr.warning).not.toHaveBeenCalled();
+        expect(toastr.clear.mock.calls).toEqual([[progress]]);
+    });
+
+    test('a model change tells the Extras server that it is JSON, because the server refuses it otherwise', async () => {
+        jest.spyOn(console, 'log').mockImplementation(() => {});
+        const { doExtrasFetch } = await bootSdWithExtras(async () => ({ ok: true, status: 200 }));
+
+        window.$('#sd_model').val('second-model').trigger('change');
+        await flushMicrotasks(20);
+
+        const changes = doExtrasFetch.mock.calls.filter(([, init]) => init?.method === 'POST');
+        expect(changes.map(([, init]) => init.headers)).toEqual([{ 'Content-Type': 'application/json' }]);
     });
 
     test('OpenAI image generation and settings omit retired Sora 2 video paths', async () => {

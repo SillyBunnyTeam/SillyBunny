@@ -3,6 +3,7 @@ import { t } from '../../i18n.js';
 import { custom_endpoint_presets, getEndpointSecretId, oai_settings, restoreCustomEndpointPresetSelection, selected_custom_endpoint_preset } from '../../openai.js';
 import { findCustomEndpointPresetByName, isSameServer, resolveNamedCustomEndpointProfile } from '../../openai-preset-utils.js';
 import { clearTypedSecret, readSecretState, secret_state } from '../../secrets.js';
+import { StatedError, withdrawNotice, withdrawNotices } from '../../sillybunny-request-errors.js';
 import { SERVER_LIMIT, activate, activateNoKey, confirmServerKey, findRememberedKey, hasStoredKey, isManaged, readServers, rememberServerInUse } from '../../sillybunny-server-keys.js';
 import { accountStorage } from '../../util/AccountStorage.js';
 import { describeAppliedContent } from './profile-dirty-read.js';
@@ -124,11 +125,16 @@ function closeNotice(id) {
     const notice = notices.get(id);
     if (notice) toastr.clear(notice.toast, { force: true });
     notices.delete(id);
+    // The one from before a load of the page.
+    withdrawNotice(aboutOf(id));
 }
 
+const ABOUT = 'profile-credentials:';
+const aboutOf = id => ABOUT + id;
+
 // The notice asks for an Update, which records the choice. A new name or folder is an update too, and leaves it open.
-eventSource.on(event_types.CONNECTION_PROFILE_UPDATED, (/** @type {object} */ _before, /** @type {object} */ after) => {
-    if (notices.has(after.id) && notices.get(after.id).content !== describeAppliedContent(after)) closeNotice(after.id);
+eventSource.on(event_types.CONNECTION_PROFILE_UPDATED, (/** @type {object} */ before, /** @type {object} */ after) => {
+    if ((notices.get(after.id)?.content ?? describeAppliedContent(before)) !== describeAppliedContent(after)) closeNotice(after.id);
 });
 
 /** @param {string} text Set as text and never read as markup, because a profile name is the user's own text */
@@ -144,17 +150,17 @@ function createText(text) {
  */
 function showNotice(profile, { key, parameters }) {
     const lines = [
-        key === 'missing' && t`This profile has no API key. Choose one and press Update`,
-        key === 'deleted' && t`This profile's API key was deleted. Choose another one and press Update`,
+        key === 'missing' && t`It has no API key. Choose one and press Update`,
+        key === 'deleted' && t`Its API key was deleted. Choose another one and press Update`,
         // Update saves into the selected profile, which is another one.
-        key === 'request' && t`A request through this profile was sent without an API key. Switch to it, choose a key and press Update`,
-        parameters && t`The previous server's Additional Parameters weren't sent to this server. Set them and press Update`,
+        key === 'request' && t`A request was sent without an API key. Switch to the profile, choose a key and press Update`,
+        parameters && t`The previous server’s Additional Parameters were not sent. Set them and press Update`,
     ].filter(Boolean);
     if (!lines.length) return;
     closeNotice(profile.id);
     const message = document.createElement('div');
     message.append(...lines.map(createText));
-    const toast = toastr.warning(message, createText(profile.name ?? ''), { timeOut: 0, extendedTimeOut: 0, escapeHtml: false });
+    const toast = toastr.warning(message, createText(t`Connection profile “${profile.name ?? ''}” is incomplete`), { escapeHtml: false, about: aboutOf(profile.id) });
     notices.set(profile.id, { toast, content: describeAppliedContent(profile) });
 }
 
@@ -184,7 +190,7 @@ export function followProfileCredentials() {
         const isActive = () => secret_state[live.key]?.some(entry => entry.active && entry.id === keyId);
         if (keyId) {
             return isActive() ? null : readSecretState().then(() => {
-                if (!isActive()) throw new Error(KEY_FAILURE);
+                if (!isActive()) throw new StatedError(KEY_FAILURE);
             });
         }
         if (belongsTo(before, live.key, live.url)) return null;
@@ -198,7 +204,7 @@ export function followProfileCredentials() {
         const remembered = dropped.key ? undefined : findRememberedKey(live.key, live.url);
         if (!remembered) dropped.key ??= 'missing';
         return (remembered ? activate(live.key, remembered) : activateNoKey(live.key)).catch(() => {
-            throw new Error(KEY_FAILURE);
+            throw new StatedError(KEY_FAILURE);
         });
     }
 
@@ -274,6 +280,8 @@ export function followProfileCredentials() {
          */
         notify(profile) {
             if (appliedId !== profile.id) closeNotice(appliedId);
+            // After a load of the page nobody knows which profile was applied last.
+            withdrawNotices((_notice, key) => key.startsWith(ABOUT) && key !== aboutOf(profile.id));
             appliedId = profile.id;
             showNotice(profile, dropped);
         },

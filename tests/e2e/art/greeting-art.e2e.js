@@ -464,7 +464,8 @@ inEngines(() => {
                 await expect(page.locator('#sheld')).toHaveAttribute('data-sb-conversation-mode', 'on', { timeout: STARTUP_TIMEOUT });
                 await expect(page.locator(FIGURES)).toHaveCount(0);
 
-                await page.locator('#sb-topbar-title').click();
+                await page.locator('#sb-mode-toggle').click();
+                await page.getByRole('menuitemradio', { name: /Roleplay/ }).click();
                 await expect(page.locator('#sheld')).not.toHaveAttribute('data-sb-conversation-mode', 'on');
                 await expectOneFigure(page);
             });

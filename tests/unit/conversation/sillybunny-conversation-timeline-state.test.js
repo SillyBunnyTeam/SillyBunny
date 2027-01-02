@@ -52,6 +52,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/rows.j
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/select-row.js', () => ({ createSelectRow: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/world-info.js', () => ({ world_names: [] }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
+    getConversationKey: avatar => avatar,
     getActiveConversationChat: (avatar, options = {}) => {
         const store = getStore(avatar, options.groupId || '', options.personaId || currentPersonaId);
         const chat = store?.chats?.[options.chatId || store.activeChatId];
@@ -103,6 +104,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     createToolbarReactionButtons: () => [],
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/render-scheduler.js', () => ({
+    afterConversationRender: () => {},
     registerConversationRenderer: jest.fn(),
     scheduleInterfaceRefresh: jest.fn(),
     scheduleConversationListRender: jest.fn(),

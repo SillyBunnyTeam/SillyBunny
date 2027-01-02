@@ -40,6 +40,8 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     promptConversationText: jest.fn(async () => null),
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
+    getConversationChatName: jest.fn(() => ''),
+    getConversationName: jest.fn(() => ''),
     clearLegacyConversationUnreadStorage: jest.fn(),
     getCharacterForAvatar: avatar => ({ avatar, name: 'Aster' }),
     getActiveConversationChat: () => ({ id: 'chat-1', messages: currentMessages, loaded: true }),
@@ -70,6 +72,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/media.js', () => ({
     getCharacterAuthorNote: () => '',
     getCharacterForAvatar: avatar => ({ avatar, name: 'Aster' }),
+    getConversationDisplayName: () => 'Aster',
     getConversationParticipants: () => [],
     getEffectiveConversationStatus: () => 'online',
     getParticipantNamesForDisplay: () => [],
@@ -93,6 +96,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     getCharacterStatus: () => ({ source: 'manual', status: 'online', activity: '' }),
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/render-scheduler.js', () => ({
+    afterConversationRender: () => {},
     registerConversationRenderer: jest.fn(),
     scheduleInterfaceRefresh: jest.fn(),
     scheduleConversationListRender: jest.fn(),

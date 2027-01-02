@@ -25,3 +25,4 @@ If you only want to save or restore your settings, select **Settings Snapshots**
 
 - If you see **Full data backup is disabled**, the current server configuration doesn't allow backups. Set `backups.allowFullDataBackup` to `true` in `config.yaml`.
 - If you only need to restore one chat, open **Chat History**, open **Menu**, then select **Backups**. SillyBunny makes chat backups automatically while you chat, and you can restore on an individual basis here.
+- If you see **Your backups could not be saved**, SillyBunny can't write its automatic backups. Check that your server has free disk space, and that it can write to its backups folder.

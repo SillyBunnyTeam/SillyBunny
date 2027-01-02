@@ -92,6 +92,7 @@ jest.unstable_mockModule('../../../public/scripts/extensions/shared.js', () => (
 jest.unstable_mockModule('../../../public/scripts/extensions/vectors/webllm.js', () => ({ WebLlmVectorProvider: class {} }));
 jest.unstable_mockModule('../../../public/scripts/reasoning.js', () => ({ removeReasoningFromString: jest.fn((str) => str) }));
 jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({ oai_settings: {} }));
+jest.unstable_mockModule('../../../public/scripts/server-generations.js', () => ({ describeOpenChat: jest.fn() })); // SillyBunny: names the chat in the message of its run.
 jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/adapters/utility-dialogs.js', () => ({ adoptPositionRadios: jest.fn() }));
 
 function makeChat() {

@@ -494,7 +494,7 @@ for (const width of [1440, 390]) {
             await custom.getByRole('button', { name: 'Group Menu', exact: true }).click();
             await page.getByRole('menuitem', { name: 'Delete…', exact: true }).click();
             await dialog.locator('.popup-button-ok').click();
-            await expect(page.locator('.toast-error')).toContainText('Failed to delete group');
+            await expect(page.locator('.toast-error')).toContainText('Your agent group “QA custom” could not be deleted');
             // The existing store mutates its cache before HTTP; A4 must not invent rollback.
             await expect(custom).toHaveCount(0);
             await expectClean(page, driver);

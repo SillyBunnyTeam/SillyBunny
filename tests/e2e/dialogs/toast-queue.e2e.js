@@ -30,7 +30,7 @@ test('the app listener still hears a queued message: a notification is a tap tar
     await page.evaluate(() => {
         window.toastr.info('First message', '', { timeOut: 700, extendedTimeOut: 700 });
         window.toastr.info('Second message', '', { timeOut: 5000, extendedTimeOut: 5000 });
-        window.toastr.info('Notification message', 'Title', { timeOut: 5000, extendedTimeOut: 5000 });
+        window.toastr.warning('Notification message', 'Title', { timeOut: 5000, extendedTimeOut: 5000 });
     });
     await expect(toast(page, 'Second')).toBeVisible({ timeout: 4000 });
     await expect(toast(page, 'Second'), 'a toast has no tap hint').not.toHaveAttribute('title', /.+/);
@@ -41,9 +41,10 @@ test('the app listener still hears a queued message: a notification is a tap tar
 });
 
 test('a toast with a button shows at once and the shown toast waits at the head of the queue', async ({ page }) => {
+    // A routine toast leaves early while another one waits, so these two are warnings.
     await page.evaluate(() => {
-        window.toastr.info('First message', '', { timeOut: 5000, extendedTimeOut: 5000 });
-        window.toastr.info('Second message', '', { timeOut: 5000, extendedTimeOut: 5000 });
+        window.toastr.warning('First message', '', { timeOut: 5000, extendedTimeOut: 5000 });
+        window.toastr.warning('Second message', '', { timeOut: 5000, extendedTimeOut: 5000 });
     });
     await expect(toast(page, 'First')).toBeVisible();
     await page.evaluate(() => {
@@ -105,6 +106,23 @@ test('a toast that waits starts its timeout when it shows, not when it is made',
     expect(times.goneAt - times.shownAt, 'stays about its own 700ms before it hides over 300ms').toBeGreaterThanOrEqual(900);
 });
 
+test('a routine toast leaves after about a second while another one waits, and the last one has its whole time', async ({ page }) => {
+    const times = await page.evaluate(async () => {
+        const started = performance.now();
+        const toasts = ['One', 'Two', 'Three'].map(text => window.toastr.success(text, 'Step'));
+        const leftAt = await Promise.all(toasts.map($toast => new Promise((resolve) => {
+            const watch = () => ($toast[0].classList.contains('sb-toast-leaving') ? resolve(performance.now() - started) : requestAnimationFrame(watch));
+            watch();
+        })));
+        return [leftAt[0], leftAt[1] - leftAt[0], leftAt[2] - leftAt[1]];
+    });
+    for (const time of times.slice(0, 2)) {
+        expect(time).toBeGreaterThanOrEqual(950);
+        expect(time).toBeLessThan(2500);
+    }
+    expect(times[2]).toBeGreaterThanOrEqual(4900);
+});
+
 test('many errors at once are all kept, ahead of the notices that were waiting', async ({ page }) => {
     const order = await page.evaluate(async () => {
         const { getToastQueue } = await import('/scripts/sillybunny-toast-motion.js');
@@ -133,17 +151,17 @@ test.describe('with a finger', () => {
             action.className = 'menu_button';
             action.textContent = 'Undo';
             body.append(action);
-            window.toastr.info(body, '', { timeOut: 700, extendedTimeOut: 700, escapeHtml: false });
+            window.toastr.info(body, '', { timeOut: 1500, extendedTimeOut: 700, escapeHtml: false });
         });
         const held = page.locator(TOAST_FORM_SELECTOR, { hasText: 'Removed' });
         await expect(held).toBeVisible();
         // The toast slides in over 300ms, and a box that is read during the slide is the one of the moving toast.
-        await expect.poll(() => held.evaluate(node => node.getAnimations().length)).toBe(0);
+        await held.evaluate(node => Promise.all(node.getAnimations().map(({ finished }) => finished)));
         const box = await held.locator('.toast-message button').boundingBox();
         const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
         const session = await page.context().newCDPSession(page);
         await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-        await page.waitForTimeout(2000);
+        await page.waitForTimeout(3000);
         await expect(held, 'the press holds the toast past its timeout').toBeVisible();
         await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await expect(held, 'it goes once the press ends').toHaveCount(0, { timeout: 4000 });
@@ -154,8 +172,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     test(`a toast's button sits at the end of the title line at ${viewport.width}px`, async ({ page }) => {
         await page.setViewportSize(viewport);
         await page.evaluate(() => {
-            window.toastr.info('<div>Removed Main Prompt <button type="button" class="menu_button" id="toast-action">Undo</button></div>', '', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false });
-            window.toastr.info('A plain toast', '', { timeOut: 0, extendedTimeOut: 0 });
+            window.toastr.info('<div>Removed Main Prompt <button type="button" class="menu_button" id="toast-action">Undo</button></div>', '', { timeOut: 0, extendedTimeOut: 0, stays: true, escapeHtml: false });
+            window.toastr.info('A plain toast', '', { timeOut: 0, extendedTimeOut: 0, stays: true });
         });
         const action = page.locator('#toast-action');
         const withButton = page.locator(TOAST_FORM_SELECTOR, { has: action });
@@ -180,8 +198,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
 
 test('a toast is a row of its parts, and an in-app notification keeps its block layout', async ({ page }) => {
     await page.evaluate(() => {
-        window.toastr.info('A plain toast', '', { timeOut: 0, extendedTimeOut: 0 });
-        window.toastr.info('A notification', 'Title', { timeOut: 0, extendedTimeOut: 0 });
+        window.toastr.info('A plain toast', '', { timeOut: 0, extendedTimeOut: 0, stays: true });
+        window.toastr.info('A notification', 'Title', { timeOut: 0, extendedTimeOut: 0, stays: true });
     });
     await expect(toast(page, 'A plain toast')).toBeVisible();
     expect(await toast(page, 'A plain toast').evaluate(node => getComputedStyle(node).display)).toBe('flex');
@@ -189,7 +207,7 @@ test('a toast is a row of its parts, and an in-app notification keeps its block 
 });
 
 test('a message with two buttons is an in-app notification, and keeps its block layout so the buttons do not share a cell', async ({ page }) => {
-    await page.evaluate(() => window.toastr.info('<div>Unsaved changes</div><div><button type="button" id="first-action">Restore</button><button type="button" id="second-action">Discard</button></div>', '', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false }));
+    await page.evaluate(() => window.toastr.info('<div>Unsaved changes</div><div><button type="button" id="first-action">Restore</button><button type="button" id="second-action">Discard</button></div>', '', { timeOut: 0, extendedTimeOut: 0, stays: true, escapeHtml: false }));
     await expect(page.locator('#first-action')).toBeVisible();
     expect(await page.locator(NOTIFICATION_FORM_SELECTOR).first().evaluate(node => getComputedStyle(node).display)).toBe('block');
     await page.locator('#second-action').click({ trial: true });

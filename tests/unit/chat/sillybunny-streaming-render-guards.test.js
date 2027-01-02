@@ -90,6 +90,7 @@ describe('streaming, reasoning and scroll render guards', () => {
             getRegexedString,
             regex_placement: { REASONING: 5 },
         }));
+        await jest.unstable_mockModule('../../../public/scripts/server-generations.js', () => ({ describeOpenChat: () => ({ key: 'chat', name: 'Chat', chat: { chat: {}, file: 'Chat' } }) }));
         await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
             getCurrentLocale: () => 'en',
             t: (strings, ...values) => strings.reduce((out, part, i) => out + part + (values[i] ?? ''), ''),

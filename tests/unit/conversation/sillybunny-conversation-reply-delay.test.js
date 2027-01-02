@@ -15,7 +15,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/media.js', () => ({ getCharacterForAvatar: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/notifications.js', () => ({ isConversationActive: jest.fn(() => false) }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/personas.js', () => ({ getAvailabilityCopy: () => ({ detail: 'Online.' }) }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/render-scheduler.js', () => ({ scheduleInterfaceRefresh: jest.fn() }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/render-scheduler.js', () => ({ afterConversationRender: () => {}, scheduleInterfaceRefresh: jest.fn(), scheduleTimelineRender: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/schedule.js', () => ({
     getCharacterStatus: () => ({ status: 'online', activity: null, source: 'manual' }),
 }));
@@ -24,7 +24,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     getLastUserActivity: () => 0,
     setConversationSessionMarker: jest.fn(),
 }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/state.js', () => ({ activeTypingParticipants: new Map() }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/state.js', () => ({ activeTypingParticipants: new Map(), imageWorks: new Set() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/conversation-store.js', () => ({ appendConversationChatMessage: jest.fn() }));
 
 const { waitForReplyDelay } = await import('../../../public/scripts/sillybunny-conversation/typing.js');

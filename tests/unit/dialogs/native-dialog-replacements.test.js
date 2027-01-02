@@ -104,6 +104,7 @@ describe('native dialog replacements execute through real modules and shared Ale
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/list-shell.js'), () => ({ loadListEditorStyles: jest.fn(async () => {}) }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/picker.js'), () => ({ closePicker: jest.fn(), isPickerOpen: () => false, openPicker: jest.fn() }));
         await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({ t: strings, translate: text => text }));
+        await jest.unstable_mockModule(pub('scripts/sillybunny-install-notice.js'), () => ({ isUpdateCheckOn: () => true, setUpdateCheckOn: jest.fn() }));
 
         const { createServerTools } = await import('../../../public/scripts/sillybunny-server-tools.js');
         const tools = createServerTools({
@@ -623,6 +624,7 @@ describe('native dialog replacements execute through real modules and shared Ale
         await jest.unstable_mockModule(pub('scripts/sillybunny-temporary-chat-state.js'), () => ({ isTemporaryChat: () => false }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/dialog.js'), () => ({ openAlert }));
         await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({ t: strings }));
+        await jest.unstable_mockModule(pub('scripts/server-generations.js'), () => ({ describeOpenChat: jest.fn() }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-editor/adapters/utility-dialogs.js'), () => ({ adoptPositionRadios: jest.fn() }));
 
         const vectors = await import('../../../public/scripts/extensions/vectors/index.js');

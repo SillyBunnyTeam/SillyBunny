@@ -3,6 +3,8 @@
  * circle, so it is cropped to a square and scaled down here before it is sent, which keeps the upload small.
  */
 
+import { StatedError } from '../../sillybunny-request-errors.js';
+
 const ACCEPTED_TYPES = Object.freeze(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 const ACCEPTED_EXTENSION_RE = /\.(?:png|jpe?g|gif|webp)$/i;
 const AVATAR_SIDE = 512;
@@ -27,7 +29,7 @@ function readImage(file) {
         };
         image.onerror = () => {
             URL.revokeObjectURL(url);
-            reject(new Error('The file is not a picture that the browser can read.'));
+            reject(new StatedError('The file is not a picture that the browser can read.'));
         };
         image.src = url;
     });
@@ -36,16 +38,16 @@ function readImage(file) {
 /**
  * @param {File} file
  * @returns {Promise<string>} A `data:image/png;base64,` URL of the middle square of the picture, at most 512 pixels wide.
- * @throws {Error} For a file that is not one of the accepted picture types, or that the browser cannot read.
+ * @throws {StatedError} For a file that is not one of the accepted picture types, or that the browser cannot read.
  */
 export async function toAvatarDataUrl(file) {
     if (!isAcceptedAvatarFile(file)) {
-        throw new Error('Choose a PNG, JPEG, GIF or WebP picture.');
+        throw new StatedError('Choose a PNG, JPEG, GIF or WebP picture.');
     }
     const image = await readImage(file);
     const side = Math.min(image.naturalWidth, image.naturalHeight);
     if (!(side > 0)) {
-        throw new Error('The picture has no dimensions that the browser can read.');
+        throw new StatedError('The picture has no dimensions that the browser can read.');
     }
     const size = Math.min(AVATAR_SIDE, side);
     const canvas = document.createElement('canvas');

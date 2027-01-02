@@ -1,5 +1,7 @@
+import { t } from './i18n.js';
 import { loadListEditorStyles } from './sillybunny-editor/list-shell.js';
 import { createButtonRow, createRow, createSwitchRow } from './sillybunny-editor/rows.js';
+import { reasonOf, reportFailure } from './sillybunny-request-errors.js';
 
 const SB_CONSOLE_LOG_LIMIT = 260;
 const SB_CONSOLE_LOG_REFRESH_MS = 2500;
@@ -192,15 +194,14 @@ export function createConsoleLogs({ createElement, createShellPanel, isShellTabO
                 refs.verboseLoggingStatus.textContent = result?.message || 'Logging config saved.';
                 refs.verboseLoggingStatus.dataset.state = 'saved';
             }
-            globalThis.toastr?.success?.('Logging config saved. Restart SillyBunny to apply it.', 'Console logs');
+            globalThis.toastr?.success?.('Logging config saved. Restart SillyBunny to apply it', 'Console logs');
         } catch (error) {
             setConsoleLogsVerboseLoggingUI(state.verboseLoggingEnabled ? 0 : 1);
-            console.error('Failed to save logging config for Console Logs.', error);
             if (refs?.verboseLoggingStatus instanceof HTMLElement) {
-                refs.verboseLoggingStatus.textContent = error?.message || 'Failed to save logging config.';
+                refs.verboseLoggingStatus.textContent = reasonOf(error) || 'Failed to save logging config.';
                 refs.verboseLoggingStatus.dataset.state = 'danger';
             }
-            globalThis.toastr?.error?.(error?.message || 'Failed to save logging config', 'Console logs');
+            reportFailure(t`Your logging setting could not be saved`, error);
         } finally {
             state.configBusy = false;
             updateConsoleLogsInteractivity();

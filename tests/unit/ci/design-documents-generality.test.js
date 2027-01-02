@@ -16,7 +16,7 @@ const FEATURE_NAMES = Object.freeze([
     'Tag Manager', 'Folder Manager', 'Backgrounds', 'Background Visibility', 'Paper Texture', 'Shell Style',
     'Visual Novel', 'visual-novel', 'Guided Generations', 'Chat Navigation', 'Scene Tracker', 'Open Assistant',
     'In-Chat Agents', 'Pathfinder', 'Companion', 'Expressions', 'Regex', 'Fractal',
-    'Hush', 'Whisper', 'Echo', 'Tide', 'Ripple',
+    'Hush', 'Whisper', 'Echo', 'Tide', 'Ripple', 'Notification Centre',
 ]);
 
 // A listed word that is not a feature where it stands: the Home key, named beside End or in a key combination.

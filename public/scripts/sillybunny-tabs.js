@@ -1,7 +1,7 @@
 import { DEFAULT_SCROLL_EDGE_SETTLE_DELAYS, jumpScrollElementToEdge } from './chat-scroll-edges.js';
 import { clearPanelPage, createDeferredPanel, holdPanel, releasePanel, showPanelPage } from './deferred-panel.js';
 import { createMessageAvatarSync } from './chat-render-lifecycle/index.js';
-import { createDeferredModule, createLazyController, createLoadGate } from './deferred-module.js';
+import { createDeferredModule, createLazyController, createLoadGate, importOrReport, reportImportFailure } from './deferred-module.js';
 import { hasServerReturnedAfterRestart } from './server-restart-monitor.js';
 import { initInstallNotice } from './sillybunny-install-notice.js';
 import {
@@ -30,7 +30,7 @@ import { initRetiredKeys } from './sillybunny-retired-keys.js';
 import { power_user } from './power-user.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { initializeMessageActions } from './sillybunny-message-actions.js';
-import { initializeToastMotion } from './sillybunny-toast-motion.js';
+import { initializeToastMotion, notificationStore } from './sillybunny-toast-motion.js';
 import './sillybunny-extension-actions.js';
 // Listens for the chat from the moment the app loads, because a chat can be on screen before Home has ever rendered.
 import './sillybunny-home/greeting-art-boot.js';
@@ -38,7 +38,7 @@ import { initializeColorPickers } from './sillybunny-color-picker.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
 import { isApplePlatform } from './sillybunny-platform.js';
 import { initializePresetAutosave } from './sillybunny-preset-autosave.js';
-import { adoptComposerMenus, adoptLegacyPopup, FOCUSABLE_SELECTOR } from './sillybunny-editor/sheet-gestures.js';
+import { adoptComposerMenus, adoptLegacyPopup, closeShownMenus, FOCUSABLE_SELECTOR } from './sillybunny-editor/sheet-gestures.js';
 import { openAlert } from './sillybunny-editor/dialog.js';
 import { createSearchEntry } from './sillybunny-editor/search-entry.js';
 import { bindRovingFocus } from './sillybunny-editor/list-focus.js';
@@ -55,6 +55,7 @@ import {
 } from './sillybunny-motion.js';
 import { createPresetApiSyncLifecycle } from './preset-api-sync-lifecycle/index.js';
 import { fetchWithCsrfRetry } from './csrf-token-refresh.js';
+import { noteServerAnswer, reportFailure } from './sillybunny-request-errors.js';
 import {
     CONVERSATION_UNREAD_CHANGED_EVENT,
     CONVERSATION_UNREAD_DATASET,
@@ -349,6 +350,21 @@ function dismissSwitcher() {
 }
 
 /**
+ * Escape and a press anywhere give up on a surface that is still loading.
+ * @param {() => void} giveUp
+ * @returns {() => void} Stops listening.
+ */
+function holdUntilGivenUp(giveUp) {
+    const abort = new AbortController();
+    const options = { capture: true, signal: abort.signal };
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) giveUp();
+    }, options);
+    document.addEventListener('pointerdown', giveUp, options);
+    return () => abort.abort();
+}
+
+/**
  * Opens the quick switcher of the chat mode that is open, and closes one that is open already.
  * @param {{ returnFocusTo?: HTMLElement|null }} [options] Where the focus returns, when that is not the button of the switcher.
  */
@@ -367,37 +383,92 @@ function toggleSwitcher({ returnFocusTo = null } = {}) {
         },
         {
             arg: request,
-            hold: () => {
-                // Escape and a press elsewhere give up on a switcher that is still loading.
-                const abort = new AbortController();
-                const options = { capture: true, signal: abort.signal };
-                document.addEventListener('keydown', event => {
-                    if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) dismissSwitcher();
-                }, options);
-                document.addEventListener('pointerdown', dismissSwitcher, options);
-                return () => abort.abort();
-            },
+            hold: () => holdUntilGivenUp(dismissSwitcher),
         },
     );
 }
 
-/** The failures that have been reported: callers that share one import share its error, and it is reported once. */
-const sbReportedLazyFailures = new WeakSet();
+const notificationCentreLoader = createLazyController(
+    new URL('./sillybunny-notification-centre.js', import.meta.url),
+    module => module.createNotificationCentre({
+        trigger: document.getElementById('sb-topbar-title'),
+        anchor: document.querySelector('.sb-topbar-brand'),
+        bar: document.getElementById('sb-topbar-primary'),
+    }),
+);
+const notificationCentreGate = createLoadGate();
+let notificationCentreRequest = 0;
 
 /**
- * Shows that a lazy module did not load for an action that has no page to show it: the console and a toast with the error,
- * as the settings panel does for its own load failure. A page that a lazy module builds shows its own error page instead
- * (`markPanelsBusyUntilBuilt`) and uses `logHeldPageFailure`. The next call that needs the module imports it again on a new URL.
- * @param {string} label What did not load, for the console.
- * @param {unknown} error
+ * What the notification centre imports, asked for together with it. Each file names the next one, so they would come one after the other, and
+ * on a slow connection a press on the title would show nothing for seconds. The running work is among them, because the list must not say
+ * that nothing runs while the row of work that has begun is on its way.
  */
-function reportLazyModuleFailure(label, error) {
-    if (error !== null && typeof error === 'object') {
-        if (sbReportedLazyFailures.has(error)) return;
-        sbReportedLazyFailures.add(error);
+const loadNotificationParts = () => Promise.allSettled([
+    import('./sillybunny-notification-kept.js'),
+    import('./sillybunny-notification-picture.js'),
+    import('./sillybunny-notification-side.js'),
+    import('./sillybunny-notification-swipe.js'),
+    import('./sillybunny-press-guard.js'),
+    import('./sillybunny-running-work.js'),
+    import('./sillybunny-open-chat.js'),
+    import('./sillybunny-conversation/personas.js'),
+]);
+
+/** While the notification centre loads, the title looks as it does when the list is open, so that the press shows. */
+function markNotificationCentreWait(isWaiting) {
+    const title = document.getElementById('sb-topbar-title');
+    if (isWaiting) title?.setAttribute('aria-busy', 'true');
+    else title?.removeAttribute('aria-busy');
+}
+
+/** Gives up on a notification centre that is still loading. One that is open closes itself when another surface takes the focus. */
+function forgetNotificationCentreRequest() {
+    notificationCentreRequest++;
+    markNotificationCentreWait(false);
+}
+
+/**
+ * Opens the notification centre, and closes it when it is open.
+ * @param {{ keyboard?: boolean, returnFocusTo?: HTMLElement|null }} [options] `keyboard` puts the focus on the newest entry. The
+ *     focus returns to the title unless `returnFocusTo` says where.
+ */
+function toggleNotificationCentre({ keyboard = false, returnFocusTo = null } = {}) {
+    if (notificationCentreLoader.current?.isOpen) {
+        notificationCentreLoader.current.close({ restoreFocus: true });
+        return Promise.resolve();
     }
-    console.error(`[SillyBunny] Could not load ${label}:`, error);
-    toastr.error(String(error?.message || error), undefined, { preventDuplicates: true });
+    closeAllDropdowns({ closeSurfaces: false });
+    // These close themselves at a press elsewhere, which the title keeps from them and a key does not send.
+    closeModeDropdown();
+    closeShownMenus();
+    const request = ++notificationCentreRequest;
+    markNotificationCentreWait(true);
+    // It loads beside the centre, which does not wait for it.
+    const server = importOrReport(import('./sillybunny-server-notifications.js'), 'the notifications of the server');
+    return notificationCentreGate(
+        'open',
+        // Building the centre and opening it are two tasks, because together they are a long one on a phone.
+        () => loadControllerOrReport(() => Promise.all([notificationCentreLoader.load(), loadPanelStylesheets('notification-centre'), loadNotificationParts()])
+            .then(([centre]) => new Promise(resolve => setTimeout(resolve, 0, centre))), 'Notifications'),
+        (centre, latest) => {
+            // A window that a key has opened meanwhile would cover it.
+            if (latest.request !== notificationCentreRequest || getTopmostDialog()) return;
+            centre.open(latest.how);
+            void server.then(module => module?.syncServerNotifications())
+                .catch(error => console.warn('[SillyBunny] The notifications of the server did not load:', error));
+        },
+        {
+            arg: { request, how: { keyboard, returnFocusTo } },
+            hold: () => {
+                const release = holdUntilGivenUp(forgetNotificationCentreRequest);
+                return () => {
+                    release();
+                    markNotificationCentreWait(false);
+                };
+            },
+        },
+    );
 }
 
 /**
@@ -418,7 +489,7 @@ function logHeldPageFailure(label, error) {
  * @returns {Promise<T|undefined>}
  */
 function loadControllerOrReport(load, label) {
-    return load().catch(error => reportLazyModuleFailure(label, error));
+    return load().catch(error => reportImportFailure(label, error));
 }
 
 /** The split Customize pages hold raw upstream rows until the Appearance module has regrouped them, so settings passes wait. */
@@ -3082,20 +3153,27 @@ function returnToChatSurface() {
     dismissSwitcher();
     window.dispatchEvent(new CustomEvent('sb:close-conversation-workspace'));
     recordRoleplayIfChatShown();
+    closePages();
+}
+
+function closePages() {
     closeShell('left');
     closeShell('right');
     closeCharacterPanel();
 }
 
-function bindTopBarTitle(title) {
-    if (!(title instanceof HTMLElement) || title.dataset.sbTopbarTitleBound === 'true') {
+/** The title of the bar opens the notification centre, and the mark beside it is a part of the same control. */
+function bindTopBarTitle(title, brand) {
+    if (title.dataset.sbTopbarTitleBound === 'true') {
         return;
     }
 
     title.dataset.sbTopbarTitleBound = 'true';
-    title.addEventListener('click', event => {
+    brand.append(createElement('span', { className: 'sb-topbar-ring', attrs: { 'aria-hidden': 'true' } }));
+    brand.addEventListener('click', event => {
         event.stopPropagation();
-        returnToChatSurface();
+        // A click without a pointer (assistive technology) opens it as a key does.
+        void toggleNotificationCentre({ keyboard: event.detail === 0 });
     });
     title.addEventListener('keydown', event => {
         if (event.key !== 'Enter' && event.key !== ' ') {
@@ -3104,8 +3182,53 @@ function bindTopBarTitle(title) {
 
         event.preventDefault();
         event.stopPropagation();
-        returnToChatSurface();
+        if (!event.repeat) void toggleNotificationCentre({ keyboard: true });
     });
+    notificationStore.subscribe(() => syncTopBarTitleState(title, brand));
+    notificationStore.subscribe(drawNotificationPictures);
+    eventSource.on(event_types.GENERATION_STARTED, showReplyAsWork);
+}
+
+/** A message shows who or what it is about. The first one that says so loads the module with the pictures. */
+function drawNotificationPictures() {
+    if (notificationStore.unpictured.length === 0) {
+        return;
+    }
+    void import('./sillybunny-notification-picture.js').then(({ createPicture }) => {
+        for (const { element, from } of notificationStore.unpictured) {
+            element.dataset.sbPicture = 'drawn';
+            element.prepend(createPicture(from));
+        }
+    }).catch(error => console.warn('[SillyBunny] The pictures of notifications did not load:', error));
+}
+
+/** A reply that is being written is running work in the notification centre. The first one loads the module, which follows the next ones. */
+function showReplyAsWork(type, options, isDryRun) {
+    if (isDryRun || type === 'quiet' || options?.isAuxiliaryGeneration) {
+        return;
+    }
+    eventSource.removeListener(event_types.GENERATION_STARTED, showReplyAsWork);
+    void import('./sillybunny-running-work.js').then(({ followReplies }) => followReplies(type)).catch(error => console.warn('[SillyBunny] Running work did not load:', error));
+}
+
+/**
+ * The mark beside the title with the ring around it, and the name of the control, which says the same: the item that is open, what a
+ * press opens, and that work runs.
+ */
+function syncTopBarTitleState(title, brand) {
+    const { indicator, running: { count, share } } = notificationStore;
+    const names = { none: translate('Notifications'), unseen: translate('New Notifications'), dnd: translate('Notifications, Do Not Disturb') };
+    const name = [title.textContent, names[indicator], ...(count > 0 ? [translate('In Progress')] : [])].join(', ');
+    const work = count === 0 ? 'none' : share === null ? 'runs' : 'counts';
+
+    // Only a change of the switch moves the strike of the bell, not the start of the app.
+    const wasStruck = brand.dataset.sbNotifications === 'dnd';
+    if (brand.dataset.sbNotifications !== undefined && wasStruck !== (indicator === 'dnd')) brand.dataset.sbBell = wasStruck ? 'freed' : 'struck';
+    if (brand.dataset.sbNotifications !== indicator) brand.dataset.sbNotifications = indicator;
+    if (brand.dataset.sbWork !== work) brand.dataset.sbWork = work;
+    if (work === 'counts') brand.style.setProperty('--sb-work-share', `${Math.round(share * 100)}%`);
+    if (title.title !== name) title.title = name;
+    if (title.getAttribute('aria-label') !== name) title.setAttribute('aria-label', name);
 }
 
 function getTopBarLabel() {
@@ -3133,14 +3256,11 @@ function updateTopBarBrand() {
     const label = getTopBarLabel();
     const isActiveChat = hasActiveTopBarChat(context);
 
-    bindTopBarTitle(title);
+    bindTopBarTitle(title, brand);
 
     // SillyBunny: this runs on every full viewport sync, and a rewrite of the same text would queue a fit each time.
-    const ariaLabel = `${label}. Tap to return to the chat.`;
     const brandState = isActiveChat ? 'chat' : 'idle';
     const changed = title.textContent !== label
-        || title.title !== label
-        || title.getAttribute('aria-label') !== ariaLabel
         || title.classList.contains('is-chat') !== isActiveChat
         || brand.dataset.brandState !== brandState;
 
@@ -3149,8 +3269,7 @@ function updateTopBarBrand() {
     }
 
     if (title.textContent !== label) title.textContent = label;
-    if (title.title !== label) title.title = label;
-    if (title.getAttribute('aria-label') !== ariaLabel) title.setAttribute('aria-label', ariaLabel);
+    syncTopBarTitleState(title, brand);
     title.classList.toggle('is-chat', isActiveChat);
     if (brand.dataset.brandState !== brandState) brand.dataset.brandState = brandState;
     queueTopbarFit();
@@ -3307,19 +3426,20 @@ function createTopbarClusterDivider(id) {
 // how wide the two groups want to be, so it cannot decide when to give something up. This does,
 // from the groups' natural widths. As the bar narrows each step only goes further: the title
 // shortens by its own ellipsis, the labels drop as soon as the labelled form leaves too little
-// for the title, the title hides, and only then do the Quick Access buttons move into the
-// overflow menu (with the title still hidden, so nothing comes back at a narrower width). Each
-// verdict is read from the natural widths of that form, measured here with the form applied and
+// for the title, the title becomes a button with a bell, and only then do the Quick Access buttons
+// move into the overflow menu (with the title still a bell, so nothing comes back at a narrower
+// width). In that last step, and on a phone that has no menu to move them to, the bar gives up its
+// gaps. `titleMark` is the room beside the title that its mark always keeps. Each verdict is read from the natural widths of that form, measured here with the form applied and
 // undone within one task, never from what is on screen now, so a verdict cannot feed back into
 // itself.
-function resolveTopbarFit({ available, gap, labelsForcedOff, canOverflow, measure }) {
+function resolveTopbarFit({ available, gap, labelsForcedOff, canOverflow, titleMark, measure, measureTitleIcon }) {
     const readings = new Map();
     const read = step => {
         const key = `${step.labelsOff}|${step.overflow}`;
 
         if (!readings.has(key)) {
             const widths = measure(step);
-            readings.set(key, { groups: widths.start + widths.end, titleNeeded: Math.min(SB_TOPBAR_BRAND_MIN_WIDTH, widths.title) });
+            readings.set(key, { groups: widths.start + widths.end, titleNeeded: Math.min(SB_TOPBAR_BRAND_MIN_WIDTH, widths.title) + titleMark });
         }
 
         return readings.get(key);
@@ -3334,18 +3454,18 @@ function resolveTopbarFit({ available, gap, labelsForcedOff, canOverflow, measur
     const icons = { labelsOff: true, overflow: false };
 
     if (!labelsForcedOff && fitsWithTitle(labelled)) {
-        return { ...labelled, titleHidden: false };
+        return { ...labelled, titleIcon: false, tight: false };
     }
 
     if (fitsWithTitle(icons)) {
-        return { ...icons, titleHidden: false };
+        return { ...icons, titleIcon: false, tight: false };
     }
 
-    if (!canOverflow || read(icons).groups + gap <= available) {
-        return { ...icons, titleHidden: true };
+    if (read(icons).groups + gap * 2 + measureTitleIcon() <= available) {
+        return { ...icons, titleIcon: true, tight: false };
     }
 
-    return { labelsOff: true, overflow: true, titleHidden: true };
+    return { labelsOff: true, overflow: canOverflow, titleIcon: true, tight: true };
 }
 
 function readTopbarGroupWidth(group) {
@@ -3368,13 +3488,14 @@ function readTopbarGroupWidth(group) {
     return count > 0 ? Math.ceil(total + gap * (count - 1)) : 0;
 }
 
-function setTopbarFitState({ labelsOff, overflow, titleHidden }) {
+function setTopbarFitState({ labelsOff, overflow, titleIcon = false, tight = false }) {
     const data = document.documentElement.dataset;
 
     for (const [key, active, value] of [
         ['sbTopbarLabels', labelsOff, 'off'],
         ['sbTopbarOverflow', overflow, 'true'],
-        ['sbTopbarTitle', titleHidden, 'hidden'],
+        ['sbTopbarTitle', titleIcon, 'icon'],
+        ['sbTopbarTight', tight, 'true'],
     ]) {
         if (active && data[key] !== value) {
             data[key] = value;
@@ -3408,13 +3529,21 @@ function fitTopbar() {
     }
 
     const labelsForcedOff = isTopbarIconsOnlyActive();
+    // The tight form has no gaps, so the gap is read without it.
+    setTopbarFitState({ labelsOff: false, overflow: false });
     const verdict = resolveTopbarFit({
         available,
         gap: Number.parseFloat(getComputedStyle(inner).columnGap) || 0,
         labelsForcedOff,
         canOverflow: !isMobileViewport() && getTopbarQuickAccessTargets().length > 0,
+        titleMark: Number.parseFloat(getComputedStyle(inner).getPropertyValue('--sb-title-mark-room')) || 0,
+        measureTitleIcon: () => {
+            setTopbarFitState({ labelsOff: true, overflow: false, titleIcon: true });
+
+            return title instanceof HTMLElement ? title.getBoundingClientRect().width : 0;
+        },
         measure: step => {
-            setTopbarFitState({ ...step, titleHidden: false });
+            setTopbarFitState(step);
 
             return {
                 start: readTopbarGroupWidth(startGroup),
@@ -3823,6 +3952,7 @@ async function fetchGroupChatFiles(chatContext) {
                     headers: getRequestHeadersFromContext(chatContext.context),
                     body: JSON.stringify({ id: chatId }),
                 }), { refreshCsrfToken });
+                noteServerAnswer(response, { chat: { group: String(chatContext.group.id) }, file: String(chatId) });
 
                 if (!response.ok) {
                     if (response.status === 404) {
@@ -4186,7 +4316,7 @@ function setChatSidebarOpenState(shouldOpen, options = {}) {
             if (token === chatSidebarOpenRequestToken) {
                 getChatbarState().sidebarOpen = false;
             }
-            reportLazyModuleFailure('Chat Sidebar', error);
+            reportImportFailure('Chat Sidebar', error);
         });
 }
 
@@ -4264,7 +4394,7 @@ function clearChatSearchHighlights() {
 function scheduleChatSearchHighlight(options = {}) {
     void loadChatActionsSearchController()
         .then(controller => controller.scheduleChatSearchHighlight(options))
-        .catch(error => reportLazyModuleFailure('Chat Search', error));
+        .catch(error => reportImportFailure('Chat Search', error));
 }
 
 function setChatSearchQuery(value, { source = null } = {}) {
@@ -4718,7 +4848,7 @@ function runCharacterPanelReveal(pendingTab, action, menuType = pendingTab) {
     });
     pending.catch(error => {
         if (token === characterPanelActionToken) characterPanelPendingTab = null;
-        if (!controllerLoaded) reportLazyModuleFailure('Characters panel', error);
+        if (!controllerLoaded) reportImportFailure('Characters panel', error);
     });
     characterPanelRevealPromise = pending;
     return pending;
@@ -4745,7 +4875,7 @@ function showCharacterListView(view = 'characters') {
     });
     pending.catch(error => {
         if (actionToken === characterPanelActionToken) characterPanelPendingTab = null;
-        if (!controllerLoaded) reportLazyModuleFailure('Characters panel', error);
+        if (!controllerLoaded) reportImportFailure('Characters panel', error);
     });
     characterListViewPromise = pending;
     return pending;
@@ -5314,6 +5444,7 @@ function closeAllDropdowns({ except = '', closeSurfaces = true } = {}) {
 
     // Close persona picker
     dismissSwitcher();
+    forgetNotificationCentreRequest();
 }
 
 function toggleShellPanel(shellKey, tabId = null) {
@@ -5788,7 +5919,7 @@ function buildTopBar() {
     }
 
     centerGroup.innerHTML = `
-        <div id="sb-topbar-title" class="sb-brand-title" role="button" tabindex="0" aria-label="Tap to Return to the Chat">${SB_IDLE_BRAND_LABEL}</div>
+        <div id="sb-topbar-title" class="sb-brand-title" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false">${SB_IDLE_BRAND_LABEL}</div>
     `;
 
     const quickActionsLeftDivider = createTopbarClusterDivider('sb-topbar-divider-quick-left');
@@ -6406,8 +6537,7 @@ async function revealSearchMatch(shellKey, match) {
         try {
             await match.action();
         } catch (error) {
-            console.error('[SillyBunny] Could not open search result.', error);
-            globalThis.toastr?.error?.(error?.message || t`Could not open this page.`);
+            reportFailure(match.failure ?? t`${match.displayText} could not be opened`, error);
         }
         return;
     }
@@ -7788,6 +7918,10 @@ function initAll() {
             return characterPanelRevealPromise;
         },
         toggleSwitcher,
+        /** Closes every page over the Roleplay chat. */
+        showChat: returnToChatSurface,
+        /** Closes the pages of the shell and stays in the mode that is on. */
+        closePages,
         /** The persona page closed, so the Editor tab belongs to the open character or group again. */
         releasePersonaEditor() {
             personaEditorRequested = false;
@@ -9183,6 +9317,17 @@ function initSettingsKeyboardShortcuts() {
 
             event.preventDefault();
             setUniversalSearchOpenState(true, { focusInput: true });
+            return;
+        }
+
+        // GNOME Shell opens its notification list with Super+M and Super+V, which a web page cannot have.
+        if (key === 'm' && event.shiftKey) {
+            if (!getTopmostDialog()) {
+                event.preventDefault();
+                if (!event.repeat) {
+                    void toggleNotificationCentre({ keyboard: true, returnFocusTo: active instanceof HTMLElement && active !== document.body ? active : null });
+                }
+            }
             return;
         }
 

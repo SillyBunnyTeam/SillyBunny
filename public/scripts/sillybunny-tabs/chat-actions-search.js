@@ -1,4 +1,5 @@
 import { t } from '../i18n.js';
+import { reportFailure } from '../sillybunny-request-errors.js';
 import { openAlert } from '../sillybunny-editor/dialog.js';
 import { registerSidePanel } from '../sillybunny-editor/side-panel.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
@@ -203,8 +204,7 @@ export function createChatActionsSearchController({
             invalidateChatFilesCache();
             scheduleBottomChatBarRefresh(160);
         } catch (error) {
-            console.error('[SillyBunny] Failed to auto-name current chat.', error);
-            globalThis.toastr?.error?.(String(error?.message || error), 'Auto-name chat');
+            reportFailure(t`Your chat could not be named`, error);
         } finally {
             setBottomChatActionBusy(button, false);
         }

@@ -2,6 +2,7 @@
 /* global globalThis */
 import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { describe, test, expect, jest, beforeEach, afterEach } from '@jest/globals';
+import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 
 function createEventSource() {
     const handlers = new Map();
@@ -27,6 +28,7 @@ function createEventSource() {
 
 describe('in-chat agent post-processing runner', () => {
     let chat;
+    let rows;
     let chatMetadata;
     let extensionPrompts;
     let enabledAgents;
@@ -320,6 +322,7 @@ describe('in-chat agent post-processing runner', () => {
             })),
         }));
 
+        await jest.unstable_mockModule('../../../public/scripts/server-generations.js', () => ({ describeOpenChat: () => ({ key: 'chat', name: 'Chat', chat: { chat: {}, file: 'Chat' } }) }));
         await jest.unstable_mockModule('../../../public/scripts/events.js', () => ({
             eventSource,
             event_types: eventTypes,
@@ -342,6 +345,8 @@ describe('in-chat agent post-processing runner', () => {
         }));
 
         await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
+        rows = new Map();
+        await jest.unstable_mockModule('../../../public/scripts/sillybunny-running-work.js', () => ({ syncWork: (key, work) => (work ? rows.set(key, work) : rows.delete(key)) }));
 
         await jest.unstable_mockModule('../../../public/scripts/popup.js', () => ({
             POPUP_RESULT: {
@@ -2790,6 +2795,197 @@ describe('in-chat agent post-processing runner', () => {
         expect(chat[0].extra.inChatAgentCompanionResults).toBeUndefined();
     });
 
+    describe('a companion whose swipe the user leaves while it works', () => {
+        const noteOf = (message, swipeId, agentId) => message.swipe_info[swipeId].extra.inChatAgentCompanionResults?.[agentId];
+        const makeMessage = () => ({
+            mes: 'Second', name: 'Assistant', is_user: false, is_system: false, extra: {}, swipe_id: 1, swipes: ['First', 'Second'],
+            swipe_info: [{ extra: { inChatAgentCompanionResults: { kept: { status: 'done', content: 'Note of the first' } } } }, { extra: {} }],
+        });
+        const leaveFor = (message, swipeId) => {
+            saveVisibleMessageToSwipe(message);
+            switchToSwipe(message, swipeId);
+        };
+        /** The model answers when the test says so. */
+        const holdModel = () => {
+            const answers = [];
+            generateQuietPrompt.mockImplementation(() => new Promise(resolve => answers.push(resolve)));
+            return answers;
+        };
+
+        test('has one row for its note, until the note is there', async () => {
+            const agent = createCompanionAgent({ id: 'kept', name: 'Keeper' });
+            enabledAgents = [agent];
+            const answers = holdModel();
+            const companionRunner = await import('../../../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            const message = makeMessage();
+            chat.push(message);
+
+            const running = companionRunner.runCompanionsOnMessage(0);
+            await waitFor(() => answers.length === 1 && rows.size > 0);
+            expect([...rows.values()]).toEqual([{ title: 'Keeper', text: 'Writing a note…', from: { extension: 'in-chat-agents' } }]);
+            leaveFor(message, 0);
+            expect(rows.size).toBe(1);
+            answers[0]('Note of the second');
+            await running;
+            await waitFor(() => rows.size === 0);
+            expect(rows.size).toBe(0);
+        });
+
+        test('keeps the notes of a message that has no record of its swipes', async () => {
+            const agent = createCompanionAgent({ id: 'kept' });
+            enabledAgents = [agent];
+            generateQuietPrompt.mockRejectedValue(new Error('No model'));
+            const companionRunner = await import('../../../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            const earlier = { kept: { status: 'done', content: 'Earlier' }, other: { status: 'done', content: 'Note of another companion' } };
+            const message = { mes: 'An answer', name: 'Assistant', is_user: false, is_system: false, extra: { inChatAgentCompanionResults: structuredClone(earlier) } };
+            chat.push(message);
+
+            await companionRunner.runCompanionAgentOnMessage(agent.id, 0, { repair: true });
+            expect(message.extra.inChatAgentCompanionResults).toEqual(earlier);
+            expect(companionRunner.getCompanionResults(message)).toEqual(earlier);
+        });
+
+        test('writes its note on that swipe, and the other one keeps its own', async () => {
+            const agent = createCompanionAgent({ id: 'kept' });
+            enabledAgents = [agent];
+            const answers = holdModel();
+            const companionRunner = await import('../../../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            const message = makeMessage();
+            chat.push(message);
+
+            const running = companionRunner.runCompanionAgentOnMessage(agent.id, 0);
+            await waitFor(() => answers.length === 1);
+            leaveFor(message, 0);
+            expect(noteOf(message, 1, agent.id).status).toBe('pending');
+            answers[0]('Note of the second');
+            await expect(running).resolves.toMatchObject({ status: 'done', content: 'Note of the second' });
+
+            expect(noteOf(message, 1, agent.id)).toMatchObject({ status: 'done', content: 'Note of the second' });
+            expect(noteOf(message, 0, agent.id)).toEqual({ status: 'done', content: 'Note of the first' });
+            expect(message.extra.inChatAgentCompanionResults[agent.id].content).toBe('Note of the first');
+            switchToSwipe(message, 1);
+            expect(message.extra.inChatAgentCompanionResults[agent.id].content).toBe('Note of the second');
+        });
+
+        test('says on that swipe that it failed', async () => {
+            const agent = createCompanionAgent({ id: 'kept' });
+            enabledAgents = [agent];
+            let fail;
+            generateQuietPrompt.mockImplementation(() => new Promise((resolve, reject) => { fail = reject; }));
+            const companionRunner = await import('../../../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            const message = makeMessage();
+            chat.push(message);
+
+            const running = companionRunner.runCompanionAgentOnMessage(agent.id, 0);
+            await waitFor(() => Boolean(fail));
+            leaveFor(message, 0);
+            fail(new Error('No model'));
+            await running;
+
+            expect(noteOf(message, 1, agent.id)).toMatchObject({ status: 'error', error: 'No model' });
+            expect(message.extra.inChatAgentCompanionResults[agent.id].status).toBe('done');
+        });
+
+        test('keeps its earlier note when it has not asked the model yet', async () => {
+            const agent = createCompanionAgent({ id: 'kept', companion: { includeWorldInfo: true } });
+            enabledAgents = [agent];
+            let finishScan;
+            getWorldInfoPrompt.mockImplementation(() => new Promise((resolve) => { finishScan = () => resolve({ worldInfoString: '' }); }));
+            const companionRunner = await import('../../../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            const message = makeMessage();
+            switchToSwipe(message, 0);
+            chat.push(message);
+
+            const running = companionRunner.runCompanionAgentOnMessage(agent.id, 0);
+            await waitFor(() => finishScan);
+            leaveFor(message, 1);
+            finishScan();
+            await running;
+            await waitFor(() => rows.size === 0);
+            expect(rows.size).toBe(0);
+
+            expect(generateQuietPrompt).not.toHaveBeenCalled();
+            expect(noteOf(message, 0, agent.id)).toEqual({ status: 'done', content: 'Note of the first' });
+        });
+
+        test('writes its note when the model went on with the reply meanwhile, which makes a new record', async () => {
+            const agent = createCompanionAgent({ id: 'kept' });
+            enabledAgents = [agent];
+            const answers = holdModel();
+            const companionRunner = await import('../../../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            const message = makeMessage();
+            chat.push(message);
+
+            const running = companionRunner.runCompanionAgentOnMessage(agent.id, 0);
+            await waitFor(() => answers.length === 1);
+            message.swipe_info[1] = { extra: structuredClone(message.extra) };
+            answers[0]('Note of the second');
+            await running;
+            expect(noteOf(message, 1, agent.id)).toMatchObject({ status: 'done', content: 'Note of the second' });
+            expect(message.extra.inChatAgentCompanionResults[agent.id].status).toBe('done');
+        });
+
+        test('has no row left for a note that was deleted while it waited', async () => {
+            globalSettings.companionExecutionMode = 'sequential';
+            const first = createCompanionAgent({ id: 'first-companion' });
+            const second = createCompanionAgent({ id: 'second-companion' });
+            enabledAgents = [first, second];
+            const answers = holdModel();
+            const companionRunner = await import('../../../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            const message = makeMessage();
+            chat.push(message);
+
+            const running = companionRunner.runCompanionsOnMessage(0);
+            await waitFor(() => rows.size === 2 && answers.length === 1);
+            companionRunner.deleteCompanionResult(message, second.id);
+            leaveFor(message, 0);
+            answers[0]('Note of the second');
+            await running;
+            await waitFor(() => rows.size === 0);
+            expect(rows.size).toBe(0);
+        });
+
+        test('keeps its note as the model wrote it, without the agents that read the text that shows now', async () => {
+            const agent = createCompanionAgent({ id: 'kept' });
+            enabledAgents = [agent, createCompanionOutputTransformAgent({ id: 'transformer' })];
+            const answers = holdModel();
+            const companionRunner = await import('../../../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            const message = makeMessage();
+            chat.push(message);
+
+            const running = companionRunner.runCompanionAgentOnMessage(agent.id, 0);
+            await waitFor(() => answers.length === 1);
+            leaveFor(message, 0);
+            answers[0]('Note of the second');
+            await waitFor(() => answers.length === 2);
+            expect(answers).toHaveLength(1);
+            await running;
+            expect(noteOf(message, 1, agent.id)).toMatchObject({ status: 'done', content: 'Note of the second' });
+        });
+
+        test.each(['sequential', 'parallel'])('begins nothing for the swipe that shows now, with %s runs', async (mode) => {
+            globalSettings.companionExecutionMode = mode;
+            const first = createCompanionAgent({ id: 'first-companion' });
+            const waiting = createCompanionAgent({ id: 'waiting-companion', companion: { dependencies: ['first-companion'], waitForDependencies: true } });
+            enabledAgents = [first, waiting];
+            const answers = holdModel();
+            const companionRunner = await import('../../../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            const message = makeMessage();
+            chat.push(message);
+
+            const running = companionRunner.runCompanionsOnMessage(0);
+            await waitFor(() => answers.length === 1);
+            leaveFor(message, 0);
+            answers[0]('Note of the second');
+            await running;
+
+            expect(answers).toHaveLength(1);
+            expect(noteOf(message, 1, first.id)).toMatchObject({ status: 'done', content: 'Note of the second' });
+            expect(noteOf(message, 1, waiting.id)).toBeUndefined();
+            expect(Object.keys(message.extra.inChatAgentCompanionResults)).toEqual(['kept']);
+        });
+    });
+
     test('does not apply tracker companion repair after switching chats', async () => {
         let resolveRepair;
         const tracker = createCompanionAgent({
@@ -4107,7 +4303,12 @@ describe('in-chat agent post-processing runner', () => {
         const generationPromise = eventSource.emit(eventTypes.GENERATION_AFTER_COMMANDS, 'normal', {}, false);
         await Promise.resolve();
 
-        expect(globalThis.toastr.info).toHaveBeenCalledWith('Pathfinder is processing lore for this reply…', 'Please wait', { timeOut: 0, extendedTimeOut: 0 });
+        // Without the agents' notifications it shows only once the set wait is over.
+        expect(globalThis.toastr.info).not.toHaveBeenCalled();
+        const { onSlow } = runSidecarRetrieval.mock.calls[0][4];
+        onSlow();
+        onSlow();
+        expect(globalThis.toastr.info.mock.calls).toEqual([['Pathfinder is processing lore for this reply…', '', { timeOut: 0, extendedTimeOut: 0 }]]);
         expect(globalThis.toastr.clear).not.toHaveBeenCalled();
 
         resolveRetrieval();
@@ -5010,6 +5211,53 @@ describe('in-chat agent post-processing runner', () => {
         })]);
     });
 
+    test.each([
+        ['pre-generation', 'The prompt was sent without its changes', () => eventSource.emit(eventTypes.GENERATE_AFTER_COMBINE_PROMPTS, { prompt: 'original', dryRun: false })],
+        ['post-main-generation', 'The reply was kept without its changes', () => eventSource.emit(eventTypes.MAIN_GENERATION_OUTPUT_READY, { type: 'normal', text: 'raw reply', isStreaming: false, cancelled: false })],
+    ])('a %s agent that does not finish is named once while the notifications are on, until it works', async (interceptTiming, text, reach) => {
+        enabledAgents = [createPreInterceptAgent({ preProcess: { interceptTiming } })];
+        const toastr = globalThis.toastr = createToastrRecorder();
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const { initAgentRunner } = await import('../../../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+        callGenericPopup.mockResolvedValue(1002);
+        const run = async () => {
+            await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+            await reach();
+        };
+        const problems = () => toastr.lines().filter(line => line.startsWith('warning'));
+
+        generateQuietPrompt.mockRejectedValue(new Error('offline'));
+        await run();
+        expect(problems()).toEqual([]);
+
+        globalSettings.promptTransformShowNotifications = true;
+        await run();
+        generateQuietPrompt.mockResolvedValue('');
+        await run();
+        expect(problems()).toEqual([`warning | ${enabledAgents[0].name} could not finish | ${text}`]);
+
+        generateQuietPrompt.mockResolvedValue('changed');
+        await run();
+        expect(problems()).toEqual([]);
+    });
+
+    test.each([
+        ['has nothing to ask', { prompt: '' }, async () => 'unused'],
+        ['was stopped by the user', {}, async () => { eventSource.emit(eventTypes.GENERATION_STOPPED); throw new DOMException('Stopped', 'AbortError'); }],
+    ])('an agent that %s is not named as one that did not finish', async (name, agent, answer) => {
+        enabledAgents = [createPreInterceptAgent({ preProcess: { interceptTiming: 'pre-generation' }, ...agent })];
+        const toastr = globalThis.toastr = createToastrRecorder();
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        globalSettings.promptTransformShowNotifications = true;
+        const { initAgentRunner } = await import('../../../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        initAgentRunner();
+        generateQuietPrompt.mockImplementation(answer);
+        await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+        await eventSource.emit(eventTypes.GENERATE_AFTER_COMBINE_PROMPTS, { prompt: 'original', dryRun: false });
+        expect(toastr.lines().filter(line => line.includes('could not finish'))).toEqual([]);
+    });
+
     test('falls back to raw output when a post-main intercept fails', async () => {
         enabledAgents = [createPreInterceptAgent({
             preProcess: { interceptTiming: 'post-main-generation' },
@@ -5108,6 +5356,107 @@ describe('in-chat agent post-processing runner', () => {
             agentId: 'agent-pre-intercept',
             outputText: 'visible plan',
         })]);
+    });
+
+    describe('Cancel on the card of an agent, which ends all of them,', () => {
+        /** The cards that are there, oldest first: the agent and the words of its button. */
+        let cards;
+        /** The answers that the agents wait for. */
+        let answers;
+        const show = () => cards.map(({ title, label }) => `${title}: ${label.textContent}`);
+        const answer = async () => {
+            const count = cards.length;
+            const [first] = cards;
+            answers.shift()('Rewritten');
+            await waitFor(() => cards[0] !== first || cards.length < count);
+        };
+
+        beforeEach(() => {
+            cards = [];
+            answers = [];
+            globalSettings.promptTransformShowNotifications = true;
+            globalSettings.appendAgentsExecutionMode = 'sequential';
+            generateQuietPrompt.mockImplementation(() => new Promise(resolve => answers.push(resolve)));
+            const info = (html, title) => {
+                const label = { textContent: /<span>(.*)<\/span>/.exec(html)?.[1] };
+                const $toast = [{ querySelector: () => label }];
+                if (label.textContent) cards.push({ $toast, title, label });
+                return $toast;
+            };
+            const clear = ($toast) => { cards = cards.filter(card => card.$toast !== $toast); };
+            globalThis.toastr = { info, clear, success: jest.fn(), warning: jest.fn(), error: jest.fn() };
+        });
+
+        const transform = (name, overrides = {}) => createCompanionOutputTransformAgent({ id: name, name, conditions: { runOnCompanionOutputs: false }, ...overrides, postProcess: { promptTransformShowNotifications: true } });
+
+        async function reply(agents, companions = []) {
+            enabledAgents = agents;
+            const { initAgentRunner, registerCompanionRuntime } = await import('../../../public/scripts/extensions/in-chat-agents/agent-runner.js');
+            initAgentRunner();
+            registerCompanionRuntime({ getRunnableCompanionAgents: () => companions, runCompanionStage: jest.fn(async () => {}) });
+            await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+            chat.push({ name: 'Assistant', mes: 'Original reply', is_user: false, is_system: false, extra: {} });
+            void eventSource.emit(eventTypes.MESSAGE_RECEIVED, 0, 'normal');
+            void eventSource.emit(eventTypes.GENERATION_ENDED, chat.length);
+            await waitForDeferredFlush(() => answers.length > 0);
+        }
+
+        test('says so while another one waits behind it, and names one agent for the last', async () => {
+            await reply([transform('First'), transform('Second')]);
+            expect(show()).toEqual(['First: Cancel Agents']);
+            await answer();
+            expect(show()).toEqual(['Second: Cancel Agent']);
+            await answer();
+            expect(show()).toEqual([]);
+        });
+
+        test('counts an agent that had nothing to ask only until its turn is over', async () => {
+            await reply([transform('Empty', { prompt: ' ' }), transform('Second')]);
+            expect(show()).toEqual(['Second: Cancel Agent']);
+            await answer();
+        });
+
+        test('counts the companions that run after the reply\'s agents', async () => {
+            await reply([transform('First')], [createCompanionAgent()]);
+            expect(show()).toEqual(['First: Cancel Agents']);
+            await answer();
+        });
+
+        test.each([['sequential', ['A: Cancel Agents'], ['B: Cancel Agent']], ['parallel', ['A: Cancel Agents', 'B: Cancel Agents'], ['B: Cancel Agent']]])('counts the agents before a reply, which run in %s', async (mode, both, last) => {
+            globalSettings.patchAgentsExecutionMode = mode;
+            enabledAgents = ['A', 'B'].map(name => createPreInterceptAgent({ id: name, name, preProcess: { applyMode: 'patch' } }));
+            const { initAgentRunner } = await import('../../../public/scripts/extensions/in-chat-agents/agent-runner.js');
+            initAgentRunner();
+            await eventSource.emit(eventTypes.GENERATION_STARTED, 'normal', {}, false);
+            const pass = eventSource.emit(eventTypes.GENERATE_AFTER_COMBINE_PROMPTS, { prompt: 'original', dryRun: false });
+            await waitFor(() => cards.length === both.length);
+            expect(show()).toEqual(both);
+            await answer();
+            await waitFor(() => cards[0]?.title === 'B');
+            expect(show()).toEqual(last);
+            await answer();
+            await pass;
+        });
+
+        test('counts a manual run that waits, and stops counting it when it has begun', async () => {
+            useManualTransformAgents();
+            enabledAgents.forEach((agent) => { agent.postProcess.promptTransformShowNotifications = true; });
+            chat.push({ name: 'Assistant', mes: 'Original reply', is_user: false, is_system: false, extra: {} });
+            const { runAgentOnMessage } = await import('../../../public/scripts/extensions/in-chat-agents/agent-runner.js');
+            const first = runAgentOnMessage('agent-manual-a', 0);
+            await waitFor(() => cards.length === 1);
+            const [{ title }] = cards;
+            expect(show()).toEqual([`${title}: Cancel Agent`]);
+            const second = runAgentOnMessage('agent-manual-b', 0);
+            await waitFor(() => show()[0].endsWith('Agents'));
+            expect(show()).toEqual([`${title}: Cancel Agents`]);
+            await answer();
+            await first;
+            await waitFor(() => cards.length === 1);
+            expect(show()[0]).toMatch(/: Cancel Agent$/);
+            await answer();
+            await second;
+        });
     });
 
     test('queues manual agent runs while another manual agent is active in sequential mode', async () => {
@@ -5635,7 +5984,8 @@ describe('in-chat agent post-processing runner', () => {
         expect(chat[0].mes).toBe('Fresh reply without a tracker.');
         expect(chatMetadata.agent_status_data).toBeUndefined();
         expect(generateQuietPrompt).toHaveBeenCalledTimes(1);
-        expect(globalThis.toastr.success).toHaveBeenCalledWith('1 post-process run, 1 error', 'Trackers fixed');
+        expect(globalThis.toastr.warning).toHaveBeenCalledWith('0 fixed, 1 failed', 'Some trackers could not be fixed');
+        expect(globalThis.toastr.success).not.toHaveBeenCalled();
     });
 
     test('manual tracker fix keeps metadata from the newest valid tracker state', async () => {
@@ -8154,9 +8504,6 @@ Helper context.`;
 
         expect(generateQuietPrompt).toHaveBeenCalledTimes(2);
         expect(chat[0].mes).toBe('Repaired by second tracker');
-        expect(globalThis.toastr.success).toHaveBeenCalledWith(
-            expect.stringContaining('1 error'),
-            'Trackers fixed',
-        );
+        expect(globalThis.toastr.warning).toHaveBeenCalledWith('1 fixed, 1 failed', 'Some trackers could not be fixed');
     });
 });

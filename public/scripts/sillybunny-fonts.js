@@ -720,10 +720,10 @@ export async function importFontFiles(files, host) {
     let fonts = normalizeFonts(original);
     const added = [];
     const replaced = [];
-    const rejected = file => toastr.error(t`This file cannot be used as a font.`, file.name);
+    const rejected = (file, text = t`This file cannot be used as a font`) => toastr.error(text, t`“${file.name}” could not be imported`);
 
     if (fonts.length + list.length > MAX_FONT_FILES) {
-        toastr.error(t`No more than ${MAX_FONT_FILES} font files can be saved.`);
+        toastr.error(t`No more than ${MAX_FONT_FILES} font files can be saved`);
         return [];
     }
 
@@ -740,7 +740,7 @@ export async function importFontFiles(files, host) {
             if (!face) continue;
         }
         if (!listImportedFamilies([...fonts, ...added]).includes(face.family) && listImportedFamilies([...fonts, ...added]).length >= MAX_FONT_FAMILIES) {
-            toastr.error(t`No more than ${MAX_FONT_FAMILIES} font families can be saved.`);
+            toastr.error(t`No more than ${MAX_FONT_FAMILIES} font families can be saved`);
             continue;
         }
         if (!await browserAccepts(face.family, bytes, face)) {
@@ -753,7 +753,7 @@ export async function importFontFiles(files, host) {
             path = await uploadFont(host, name, bytes);
         } catch (error) {
             console.error('Could not upload the font.', error);
-            rejected(file);
+            rejected(file, t`Check the server connection, then import the font again`);
             continue;
         }
         const [entry] = normalizeFonts([{ id: name.slice(FONT_FILE_PREFIX.length).split('.')[0], family: face.family, file: path, weight: face.weight, style: face.style, format: checked.format }]);
@@ -779,7 +779,7 @@ export async function importFontFiles(files, host) {
     }
     host.apply();
     for (const entry of replaced) await deleteFontFile(host, entry);
-    for (const family of listImportedFamilies(added)) toastr.success(t`Font imported`, family);
+    for (const family of listImportedFamilies(added)) toastr.success(t`Font “${family}” was imported`);
     return added;
 }
 
@@ -815,6 +815,6 @@ export async function removeFontFamily(family, host) {
     }
     host.apply();
     const results = await Promise.all(entries.map(entry => deleteFontFile(host, entry)));
-    if (results.includes(false)) toastr.error(t`Font not removed`, family);
+    if (results.includes(false)) toastr.warning(t`Its file is still saved locally on the server`, t`“${family}” was removed`);
     return true;
 }

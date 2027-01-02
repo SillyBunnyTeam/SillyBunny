@@ -2,6 +2,7 @@ import { createButtonRow, createEntryRow, createPropertyRow, createRow, createSw
 import { createSelectRow } from './sillybunny-editor/select-row.js';
 import { createSettingsGroup, readSettingsText as textOf } from './sillybunny-settings-subpage-descriptors.js';
 import { t } from './i18n.js';
+import { StatedError, reportFailure } from './sillybunny-request-errors.js';
 
 /**
  * Data groups. The upstream rows of General and Export are moved, never recreated, because
@@ -399,7 +400,7 @@ async function handleClearCookiesAndCacheClick(event, button, { openAlert, getRe
 
         const clearFrontendCache = window.SillyBunnyClearFrontendCache;
         if (typeof clearFrontendCache !== 'function') {
-            throw new Error('Cache clear helper is not available yet. Reload the page and try again.');
+            throw new StatedError('Cache clear helper is not available yet. Reload the page and try again.');
         }
 
         const didClear = await clearFrontendCache({ skipConfirmation: true });
@@ -420,8 +421,7 @@ async function handleClearCookiesAndCacheClick(event, button, { openAlert, getRe
         console.info(`[Cache] Expired ${clearedCookieCount} browser cookies and queued ${serverCookieResult?.expirationAttempts ?? 0} server cookie expirations before reload`);
         window.setTimeout(() => window.location.reload(), 1000);
     } catch (error) {
-        console.error('Failed to clear cookies and cache', error);
-        globalThis.toastr?.error?.(String(error?.message || error), 'Clear failed');
+        reportFailure(t`Your cookies and cache could not be cleared`, error);
         resetClearCookiesButton(button);
     }
 }

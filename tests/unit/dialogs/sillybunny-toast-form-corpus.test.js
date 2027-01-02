@@ -52,7 +52,7 @@ const CORE_OPTIONS = {
 };
 
 /** One line of text is 8px per character, so 68 characters are exactly 34em at 16px. */
-const measureByText = element => ({ width: element.textContent.length * 8, em: 16 });
+const measureByText = element => ({ width: [...element.children].filter(part => !part.hidden).map(part => part.textContent).join('').length * 8, em: 16 });
 const TOAST_LIMIT_CHARACTERS = 68;
 
 let toastr;
@@ -84,6 +84,12 @@ function recordToastrCalls() {
 const row = (name, run, form, reason, check) => ({ name, run, form, reason, check });
 
 const text = element => element.querySelector('.toast-message')?.textContent;
+/** A routine message with a title and a text is a toast that shows its text alone, and extensions still read the title. */
+const titleHidden = element => {
+    const title = element.querySelector('.toast-title, .my-title');
+    expect(title.textContent.trim()).not.toBe('');
+    expect(title.hidden).toBe(true);
+};
 const noMarkup = element => expect(element.querySelector('.toast-message > *')).toBeNull();
 
 const rows = [
@@ -131,26 +137,35 @@ const rows = [
     row('message: only spaces', () => toastr.info('   '), 'toast', 'fits'),
 
     // Title types
-    row('title: a string', () => toastr.info('Saved', 'Done'), 'notification', 'title'),
+    row('title: a string', () => toastr.info('Saved', 'Done'), 'toast', 'fits', titleHidden),
+    row('title: a string, on an error', () => toastr.error('Not saved', 'Failed'), 'notification', 'title', element => {
+        expect(element.querySelector('.toast-title').hidden).toBe(false);
+    }),
+    row('title: a string, on a message that does not fit', () => toastr.info('x'.repeat(TOAST_LIMIT_CHARACTERS + 1), 'Done'), 'notification', 'width', element => {
+        expect(element.querySelector('.toast-title').hidden).toBe(false);
+    }),
+    row('title: a string, on a message with a button', () => toastr.success('Imported <button>Show</button>', 'Done', { escapeHtml: false }), 'notification', 'title'),
     row('title: an HTMLElement with text', () => {
         const title = document.createElement('span');
         title.textContent = 'Done';
         return toastr.info('Saved', title, { escapeHtml: false });
-    }, 'notification', 'title'),
-    row('title: a jQuery object with text', () => toastr.info('Saved', $('<span>Done</span>'), { escapeHtml: false }), 'notification', 'title'),
+    }, 'toast', 'fits', titleHidden),
+    row('title: a jQuery object with text', () => toastr.info('Saved', $('<span>Done</span>'), { escapeHtml: false }), 'toast', 'fits', titleHidden),
     row('title: an element with no text', () => toastr.info('Saved', $('<i class="fa-solid fa-check"></i>'), { escapeHtml: false }), 'toast', 'fits'),
-    row('title: escaped markup counts as its text', () => toastr.info('Saved', '<b>Done</b>'), 'notification', 'title'),
+    row('title: escaped markup counts as its text', () => toastr.info('Saved', '<b>Done</b>'), 'toast', 'fits', titleHidden),
     row('title: an empty string with options (InjectManager index.js:569)', () => toastr.error('Name already used', '', { timeOut: 3000 }), 'toast', 'fits'),
     row('title: undefined with options (MemoryBooks index.js:12983)', () => toastr.warning('Request failed', undefined, { timeOut: 10000, extendedTimeOut: 1000 }), 'toast', 'fits'),
     row('title: null', () => toastr.info('Saved', null), 'toast', 'fits'),
     row('title: only spaces', () => toastr.info('Saved', '  '), 'toast', 'fits'),
-    row('title: no message, only a title (Objective index.js:79)', () => toastr.info(undefined, 'Please wait...'), 'notification', 'title'),
+    row('title: no message, only a title (Objective index.js:79)', () => toastr.info(undefined, 'Please wait...'), 'toast', 'fits', element => {
+        expect(element.querySelector('.toast-title').hidden).toBe(false);
+    }),
     row('title: only the name of the extension, with a short message (MemoryBooks index.js:1117)', () => toastr.error('Enter a character name and select a Memory Book.', 'STMemoryBooks'), 'notification', 'title'),
     row('title: a debug prefix and a label, with a shared options object (RVC index.js:157)', () => {
         const toastOptions = { timeOut: 10000, extendedTimeOut: 20000, preventDuplicates: true };
         return toastr.error('Bad Request', '[RVC] RVC Voice Conversion Failed', toastOptions);
     }, 'notification', 'title'),
-    row('title: a headline (Prome-VN-Extension modules/slash-commands.js:43)', () => toastr.success('Letterbox mode is now set to bars mode.', 'Letterbox Mode Status'), 'notification', 'title'),
+    row('title: a headline (Prome-VN-Extension modules/slash-commands.js:43)', () => toastr.success('Letterbox mode is now set to bars mode.', 'Letterbox Mode Status'), 'toast', 'fits', titleHidden),
     row('title: a dynamic message with the name of the extension (WebLLM src/index.js:313)', () => toastr.error(`Failed to load model: ${new Error('Out of memory').message}`, 'WebLLM'), 'notification', 'title'),
 
     // Options
@@ -189,8 +204,8 @@ const rows = [
         expect(element.classList.contains('mine')).toBe(true);
     }),
     row('options: custom title and message classes are the ones that are read', () => toastr.info('<div>One</div><div>Two</div>', undefined, { messageClass: 'my-message', titleClass: 'my-title', escapeHtml: false }), 'notification', 'blocks'),
-    row('options: a custom title class is the one that is read for the title', () => toastr.info('Saved', 'Done', { titleClass: 'my-title' }), 'notification', 'title', element => {
-        expect(element.querySelector('.my-title')).not.toBeNull();
+    row('options: a custom title class is the one that is read for the title', () => toastr.info('Saved', 'Done', { titleClass: 'my-title' }), 'toast', 'fits', element => {
+        titleHidden(element);
         expect(element.querySelector('.toast-title')).toBeNull();
     }),
     row('options: a position, a container and a target on the call (SmartNotify modules/appearance.js:59)', () => toastr.info('Saved', undefined, { positionClass: 'toast-bottom-left', containerId: 'other-container', target: 'body', timeOut: 3000, extendedTimeOut: 1000 }), 'toast', 'fits'),
@@ -308,11 +323,11 @@ const rows = [
         notifyNoServerKey({ server: '192.168.1.20:8000', isDeleted: false, previousKey: 'Cloud key', onUse: jest.fn() }, { toast: toastr });
     }, 'notification', 'title', element => {
         expect(element.querySelectorAll('.toast-message button.menu_button')).toHaveLength(1);
-        expect(element.querySelector('.toast-title').textContent).toBe('192.168.1.20:8000');
+        expect(element.querySelector('.toast-title').textContent).toBe('No API key was sent to 192.168.1.20:8000');
     }),
-    row('markup: draft recovery with Restore and Discard (sillybunny-editor/chrome.js:539)', () => showDraftRecoveryToast({ ts: 1700000000000 }, { restore: jest.fn(), discard: jest.fn() }), 'notification', 'buttons', element => {
+    row('markup: draft recovery with Restore and Discard (sillybunny-editor/chrome.js:539)', () => showDraftRecoveryToast('Nova <b>', { ts: 1700000000000 }, { restore: jest.fn(), discard: jest.fn() }), 'notification', 'title', element => {
         expect(element.querySelectorAll('.toast-message button.menu_button')).toHaveLength(2);
-        expect(element.querySelector('.toast-title')).toBeNull();
+        expect(element.querySelector('.toast-title').textContent).toBe('You have unsaved changes to “Nova <b>”');
     }),
 ];
 
@@ -342,8 +357,8 @@ describe('every input pattern gets one form and nothing throws', () => {
         let outcome;
         expect(() => {
             run();
-            const { $toast, effective } = calls.at(-1);
-            outcome = { element: $toast[0], result: classifyToast($toast[0], effective, { measure: measureByText }) };
+            const { kind, $toast, effective } = calls.at(-1);
+            outcome = { element: $toast[0], result: classifyToast($toast[0], effective, { type: kind, measure: measureByText }) };
         }).not.toThrow();
 
         expect(outcome.result).toEqual({ form, reason });
@@ -364,17 +379,18 @@ describe('every input pattern gets one form and nothing throws', () => {
     });
 });
 
-describe('the kind of the toast does not change the form', () => {
+describe('the kind of the toast changes only the form of a titled message', () => {
     const messages = [
-        ['an untitled plain message', ['Settings saved'], 'toast'],
-        ['a titled message', ['Settings saved', 'Done'], 'notification'],
-        ['a message of two lines', ['One<br>Two', undefined, { escapeHtml: false }], 'notification'],
+        ['an untitled plain message', ['Settings saved'], () => 'toast'],
+        ['a titled message', ['Settings saved', 'Done'], kind => (kind === 'info' || kind === 'success' ? 'toast' : 'notification')],
+        ['a titled message that stays', ['Settings saved', 'Done', { timeOut: 0 }], () => 'notification'],
+        ['a message of two lines', ['One<br>Two', undefined, { escapeHtml: false }], () => 'notification'],
     ];
 
     test.each(KINDS.flatMap(kind => messages.map(([name, args, form]) => [kind, name, args, form])))('%s: %s', (kind, name, args, form) => {
         toastr[kind](...args);
         const { $toast, effective } = calls.at(-1);
-        expect(classifyToast($toast[0], effective, { measure: measureByText }).form).toBe(form);
+        expect(classifyToast($toast[0], effective, { type: kind, measure: measureByText }).form).toBe(form(kind));
     });
 
     test('a kind chosen by name, as `toastr[type](message, title)` does', () => {

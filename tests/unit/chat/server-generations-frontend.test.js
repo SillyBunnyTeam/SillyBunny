@@ -21,7 +21,6 @@ function fakeEditor(mesId, value) {
 const script = {
     characters: [{ avatar: 'Seraphina.png', chat: 'Seraphina - chat' }],
     chat: [],
-    Generate: jest.fn(async () => {}),
     reloadCurrentChat: jest.fn(async () => scriptEvents.emit(CHAT_CHANGED)),
     isGenerating: jest.fn(() => false),
     messageEdit: jest.fn(async (mesId) => {
@@ -33,9 +32,12 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
     characters: script.characters,
     chat: script.chat,
     cleanUpMessage: ({ getMessage }) => getMessage,
-    event_types: { CHAT_CHANGED, MESSAGE_RECEIVED: 'message_received', CHARACTER_MESSAGE_RENDERED: 'character_message_rendered' },
-    eventSource: { on: (name, handler) => scriptEvents.on(name, handler), emit: jest.fn(async () => {}) },
-    Generate: script.Generate,
+    deleteLastMessage: jest.fn(),
+    Generate: jest.fn(),
+    online_status: 'Valid',
+    setSendButtonState: jest.fn(),
+    event_types: { CHAT_CHANGED, APP_READY: 'app_ready', CHAT_DELETED: 'chat_deleted', CHAT_RENAMED: 'chat_renamed', GROUP_CHAT_DELETED: 'group_chat_deleted', MESSAGE_DELETED: 'message_deleted', MESSAGE_SENT: 'message_sent', MESSAGE_SWIPED: 'message_swiped', MESSAGE_RECEIVED: 'message_received', CHARACTER_MESSAGE_RENDERED: 'character_message_rendered' },
+    eventSource: { on: (name, handler) => scriptEvents.on(name, handler), once: (name, handler) => scriptEvents.once(name, handler), emit: jest.fn(async () => {}) },
     getCurrentChatId: () => 'Seraphina - chat',
     getGeneratingApi: () => 'openai',
     getGeneratingModel: () => 'gpt-test',
@@ -44,13 +46,13 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
     isGenerating: script.isGenerating,
     main_api: 'openai',
     messageEdit: script.messageEdit,
+    openCharacterChat: jest.fn(),
+    selectCharacterById: jest.fn(),
     name2: 'Seraphina',
     reloadCurrentChat: script.reloadCurrentChat,
     saveChatConditional: jest.fn(async () => true),
     setEditedMessageId: script.setEditedMessageId,
-    setSendButtonState: jest.fn(),
     swipe: jest.fn(),
-    swipeState: 'none',
     this_chid: 0,
     updateMessageBlock: jest.fn(async () => {}),
     updateMessageTokenAccounting: jest.fn(async () => ({})),
@@ -58,10 +60,21 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
 await jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => ({
     getGroupRoundRemaining: () => [],
     group_generation_id: null,
+    groups: [],
+    openGroupById: jest.fn(),
+    openGroupChat: jest.fn(),
+    findGroupSpeakers: avatars => avatars,
     resumeGroupRound: jest.fn(async () => {}),
     selected_group: null,
 }));
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
+const raiseNotice = jest.fn();
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-request-errors.js', () => ({ describeFailedReply: jest.fn(), followNotificationStore: jest.fn(), hasNotice: () => false, raiseNotice, settleNotices: jest.fn(), withdrawNotice: jest.fn(), withdrawNotices: jest.fn() }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-connection-notices.js', () => ({ notifyNotConnected: jest.fn() }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/navigation.js', () => ({ confirmActiveEditorLeave: async () => true }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-temporary-chat.js', () => ({ leaveTemporaryChat: async () => true }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-toast-motion.js', () => ({ notificationStore: {} }));
+await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({ trimSpaces: text => text.trim() }));
 await jest.unstable_mockModule('../../../public/scripts/openai.js', () => ({ getCurrentReasoningEffort: () => null }));
 await jest.unstable_mockModule('../../../public/scripts/reasoning.js', () => ({
     parseAutoReasoningFromString: () => null,
@@ -70,6 +83,8 @@ await jest.unstable_mockModule('../../../public/scripts/reasoning.js', () => ({
 
 const resumable = {
     activeIds: [],
+    /** @type {string[]} */
+    leftReplies: [],
     /** @type {(() => void)|null} */
     onActiveChange: null,
     /** @type {((plan: any) => void)|null} */
@@ -86,7 +101,11 @@ await jest.unstable_mockModule('../../../public/scripts/resumable-generation.js'
         return () => undefined;
     },
     pageId: PAGE_ID,
+    getLeftReplies: () => resumable.leftReplies,
+    forgetLeftReply: (id) => { resumable.leftReplies = resumable.leftReplies.filter(reply => reply.id !== id); },
 }));
+const showServerNotification = jest.fn();
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-server-notifications.js', () => ({ showServerNotification }));
 
 class FakeEventSource {
     /** @type {FakeEventSource[]} */
@@ -127,21 +146,14 @@ globalThis.document = {
     getElementById: (id) => (id === 'curEditTextarea' ? dom.editor : null),
 };
 globalThis.EventSource = FakeEventSource;
-const toast = {
-    append: () => toast,
-    text: jest.fn(() => toast),
-    on: (name, handler) => {
-        if (name === 'click') toast.onClick = handler;
-        return toast;
-    },
-    onClick: null,
-};
+const toast = { append: () => toast, text: () => toast, on: (_event, listener) => { toast.press = () => listener({ stopPropagation() {} }); return toast; } };
 globalThis.$ = () => toast;
 globalThis.toastr = { info: jest.fn(() => ({})), warning: jest.fn(() => ({})), error: jest.fn(() => ({})), clear: jest.fn() };
 globalThis.fetch = jest.fn(async () => new Response(null, { status: 204 }));
 
 const { createGenerationCommitPlan, initServerGenerations } = await import('../../../public/scripts/server-generations.js');
-const { getMessageIdentity } = await import('../../../public/scripts/generation-commit-plan.js');
+const { isTokenForThisPage } = await import('../../../public/scripts/csrf-token-refresh.js');
+isTokenForThisPage({ handle: 'alice' });
 const temporaryChat = await import('../../../public/scripts/sillybunny-temporary-chat-state.js');
 initServerGenerations();
 
@@ -173,7 +185,6 @@ beforeEach(async () => {
     setVisibility('visible');
     resumable.activeIds = [];
     dom.editor = null;
-    toast.onClick = null;
     script.chat.length = 0;
     script.isGenerating.mockReturnValue(false);
     scriptEvents.emit(CHAT_CHANGED);
@@ -221,7 +232,7 @@ describe('server-generations event stream', () => {
         resumable.activeIds = ['a'.repeat(32)];
         resumable.onActiveChange();
         expect(FakeEventSource.open).toHaveLength(1);
-        expect(FakeEventSource.open[0].url).toContain(`page=${PAGE_ID}`);
+        expect(FakeEventSource.open[0].url).toContain(`page=${PAGE_ID}&account=alice`);
 
         resumable.activeIds = [];
         resumable.onActiveChange();
@@ -243,6 +254,19 @@ describe('server-generations event stream', () => {
         await settle();
         expect(script.reloadCurrentChat).toHaveBeenCalledTimes(1);
         expect(acknowledged()).toEqual([id]);
+    });
+
+    test('stops the reply that is being written now, also when another one was first', async () => {
+        const reply = (id, state) => ({ id, state, page: 'another-page' });
+        FakeEventSource.open[0].push([reply('first', 'running')]);
+        await settle();
+        FakeEventSource.open[0].push([reply('first', 'running'), reply('second', 'running')]);
+        FakeEventSource.open[0].push([reply('second', 'running')]);
+        await settle();
+        globalThis.fetch.mockClear();
+        toast.press();
+        const cancelled = globalThis.fetch.mock.calls.filter(([url]) => String(url).includes('cancel')).map(([, { body }]) => JSON.parse(body).id);
+        expect(cancelled).toEqual(['second']);
     });
 
     test('reloads the chat this page reads its own reply from once the server kept that reply', async () => {
@@ -287,129 +311,13 @@ describe('server-generations event stream', () => {
 
         resumable.activeIds = [lost.id];
         FakeEventSource.open[0].push([lost, failed]);
-        expect(globalThis.toastr.warning).not.toHaveBeenCalled();
+        expect(raiseNotice).not.toHaveBeenCalled();
         expect(acknowledged()).toEqual([failed.id]);
 
         resumable.activeIds = [];
         FakeEventSource.open[0].push([lost]);
-        expect(globalThis.toastr.warning).toHaveBeenCalledTimes(1);
+        expect(raiseNotice).toHaveBeenCalledTimes(1);
         expect(acknowledged()).toEqual([failed.id, lost.id]);
-    });
-
-    test('keeps the message about a lost reply while its chat is loaded again, and ends it with its chat', async () => {
-        const message = [{ isConnected: true }];
-        globalThis.toastr.warning.mockReturnValueOnce(message);
-        FakeEventSource.open[0].push([{ id: 'a4'.repeat(16), state: 'lost', kind: 'append', page: 'page-b', index: 0, anchor: null, started: '' }]);
-        scriptEvents.emit(CHAT_CHANGED);
-        await settle();
-        expect(globalThis.toastr.clear).not.toHaveBeenCalled();
-
-        script.characters[0].chat = 'Seraphina - another chat';
-        try {
-            scriptEvents.emit(CHAT_CHANGED);
-            await settle();
-        } finally {
-            script.characters[0].chat = 'Seraphina - chat';
-        }
-        expect(globalThis.toastr.clear.mock.calls).toEqual([[message, { force: true }]]);
-    });
-
-    test('offers a lost reply again only where that adds to the chat, and says that the chat changed only when it did', () => {
-        const said = (send_date, fields) => ({ name: 'Seraphina', is_user: false, send_date, mes: send_date, extra: {}, ...fields });
-        const started = '2026-12-29T10:00:00.000Z';
-        const push = (id, item) => {
-            toast.text.mockClear();
-            FakeEventSource.open[0].push([{ id: id.repeat(16), state: 'lost', page: 'page-b', started, ...item }]);
-            const texts = toast.text.mock.calls.map(([text]) => text);
-            return { link: texts.includes('Regenerate'), changed: texts.some(text => text.includes('The chat has changed since')) };
-        };
-        script.chat.push(said('one'));
-        const anchor = getMessageIdentity(script.chat[0]);
-
-        expect(push('b1', { kind: 'append', index: 1, anchor })).toEqual({ link: true, changed: false });
-        expect(push('b2', { kind: 'continue', index: 0, target: anchor })).toEqual({ link: true, changed: false });
-
-        script.chat.push(said('unfinished', { gen_started: started }));
-        expect(push('b3', { kind: 'append', index: 1, anchor })).toEqual({ link: false, changed: false });
-
-        // The open page holds gen_started as a Date until the chat is saved and loaded again.
-        script.chat[1] = said('unfinished', { gen_started: new Date(started) });
-        expect(push('b3b', { kind: 'append', index: 1, anchor })).toEqual({ link: false, changed: false });
-
-        script.chat[1] = said('two');
-        expect(push('b4', { kind: 'append', index: 1, anchor })).toEqual({ link: false, changed: true });
-        expect(push('b5', { kind: 'continue', index: 0, target: anchor })).toEqual({ link: false, changed: true });
-    });
-
-    test('tells about a lost reply when the unfinished message has a gen_started outside the range of a Date', () => {
-        const said = (send_date, fields) => ({ name: 'Seraphina', is_user: false, send_date, mes: send_date, extra: {}, ...fields });
-        script.chat.push(said('one'));
-        script.chat.push(said('unfinished', { gen_started: 1e20 }));
-        toast.text.mockClear();
-        FakeEventSource.open[0].push([{
-            id: 'b6'.repeat(16),
-            state: 'lost',
-            page: 'page-b',
-            started: '2026-12-29T10:00:00.000Z',
-            kind: 'append',
-            index: 1,
-            anchor: getMessageIdentity(script.chat[0]),
-        }]);
-        expect(toast.text.mock.calls.flat()).toContain('The server restarted while a reply for this chat was being written, so the reply was lost. The chat has changed since, so it cannot be regenerated in place.');
-    });
-
-    test('keeps the message about a lost reply while a reply runs, and clears it only when its Regenerate starts', () => {
-        const said = (send_date) => ({ name: 'Seraphina', is_user: false, send_date, mes: send_date, extra: {} });
-        script.chat.push({ name: 'Test User', is_user: true, send_date: 'sent one', mes: 'one', extra: {} }, said('two'));
-        const message = {};
-        globalThis.toastr.warning.mockReturnValueOnce(message);
-        FakeEventSource.open[0].push([{ id: 'd1'.repeat(16), state: 'lost', kind: 'append', page: 'page-b', started: '', index: 2, anchor: getMessageIdentity(script.chat[1]) }]);
-
-        script.isGenerating.mockReturnValue(true);
-        toast.onClick({ stopPropagation: () => {} });
-        expect(script.Generate).not.toHaveBeenCalled();
-        expect(globalThis.toastr.clear).not.toHaveBeenCalled();
-        expect(globalThis.toastr.warning).toHaveBeenLastCalledWith('Wait for the current reply to finish, then regenerate');
-
-        script.isGenerating.mockReturnValue(false);
-        toast.onClick({ stopPropagation: () => {} });
-        expect(script.Generate).toHaveBeenCalledWith('normal', { suppressUserMessage: true });
-        expect(globalThis.toastr.clear.mock.calls).toEqual([[message, { force: true }]]);
-    });
-
-    test('refuses a lost reply while an edit of the message it would change is open, and keeps its message', () => {
-        const said = (is_user, send_date) => ({ name: is_user ? 'Test User' : 'Seraphina', is_user, send_date, mes: send_date, extra: {} });
-        script.chat.push(said(true, 'one'), said(false, 'two'));
-        const message = {};
-        globalThis.toastr.warning.mockReturnValueOnce(message);
-        FakeEventSource.open[0].push([{ id: 'd2'.repeat(16), state: 'lost', kind: 'continue', page: 'page-b', started: '', index: 1, target: getMessageIdentity(script.chat[1]) }]);
-        dom.editor = fakeEditor(1, 'edited text');
-
-        toast.onClick({ stopPropagation: () => {} });
-        expect(script.Generate).not.toHaveBeenCalled();
-        expect(globalThis.toastr.clear).not.toHaveBeenCalled();
-        expect(globalThis.toastr.warning).toHaveBeenLastCalledWith('Finish the edit before starting a generation.', 'You cannot continue the message you are editing.');
-
-        FakeEventSource.open[0].push([{ id: 'd3'.repeat(16), state: 'lost', kind: 'append', page: 'page-b', started: '', index: 2, anchor: getMessageIdentity(script.chat[1]) }]);
-        toast.onClick({ stopPropagation: () => {} });
-        expect(script.Generate).not.toHaveBeenCalled();
-        expect(globalThis.toastr.warning).toHaveBeenLastCalledWith('Finish the edit before starting a generation.', 'You cannot regenerate the message you are editing.');
-    });
-
-    test('replaces the message about a lost reply when the chat changed after it was shown', () => {
-        const said = (send_date) => ({ name: 'Seraphina', is_user: false, send_date, mes: send_date, extra: {} });
-        script.chat.push(said('one'));
-        const first = {};
-        globalThis.toastr.warning.mockReturnValueOnce(first);
-        FakeEventSource.open[0].push([{ id: 'd4'.repeat(16), state: 'lost', kind: 'append', page: 'page-b', started: '', index: 1, anchor: getMessageIdentity(script.chat[0]) }]);
-        script.chat[0] = said('changed');
-        toast.text.mockClear();
-
-        toast.onClick({ stopPropagation: () => {} });
-        expect(script.Generate).not.toHaveBeenCalled();
-        expect(globalThis.toastr.clear.mock.calls).toEqual([[first, { force: true }]]);
-        expect(toast.text.mock.calls.flat()).toContain('The server restarted while a reply for this chat was being written, so the reply was lost. The chat has changed since, so it cannot be regenerated in place.');
-        expect(globalThis.toastr.warning).toHaveBeenCalledTimes(2);
     });
 
     test('reopens a message edit that the reload for a server-written reply closed', async () => {
@@ -447,5 +355,97 @@ describe('server-generations event stream', () => {
         expect(script.reloadCurrentChat).toHaveBeenCalledTimes(1);
         expect(script.setEditedMessageId).toHaveBeenCalledWith(undefined);
         expect(script.messageEdit).not.toHaveBeenCalled();
+        expect(raiseNotice).toHaveBeenCalledTimes(1);
+        expect(raiseNotice.mock.calls[0][1]).toMatchObject({
+            title: 'Your message edit in “Seraphina - chat” was closed',
+            text: 'A new reply replaced the message before your edit was saved',
+            critical: true,
+            button: { label: 'Show Text' },
+        });
+    });
+
+    test('says nothing of a closed edit in which nothing was changed', async () => {
+        script.chat.push({ name: 'Seraphina', is_user: false, send_date: '2026-10-03T09:00:00.000Z', mes: 'The forest', extra: {} });
+        dom.editor = fakeEditor(0, 'The forest');
+        script.reloadCurrentChat.mockImplementationOnce(async () => {
+            dom.editor = null;
+            script.chat[0] = { ...script.chat[0], send_date: '2026-10-03T10:00:30.000Z', mes: 'The forest stirs.' };
+            scriptEvents.emit(CHAT_CHANGED);
+        });
+
+        FakeEventSource.open[0].push([{ id: 'a4'.repeat(16), state: 'committed', kind: 'continue', page: 'page-b' }]);
+        await settle();
+
+        expect(script.reloadCurrentChat).toHaveBeenCalledTimes(1);
+        expect(raiseNotice).not.toHaveBeenCalled();
+    });
+});
+
+describe('a reply that the page before this one left to the server', () => {
+    const answers = [];
+    const asked = () => globalThis.fetch.mock.calls.filter(([url]) => url.endsWith('/outcome')).map(([, init]) => JSON.parse(init.body).id);
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        answers.length = 0;
+        showServerNotification.mockClear();
+        globalThis.fetch.mockClear();
+        globalThis.fetch.mockImplementation(async (url) => {
+            const answer = url.endsWith('/outcome') ? answers.shift() : new Response(null, { status: 204 });
+            if (answer instanceof Error) throw answer;
+            return answer;
+        });
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        globalThis.fetch.mockImplementation(async () => new Response(null, { status: 204 }));
+    });
+
+    /** Starts the app again, as a reload does. The listeners of the first start stay, so the ready event runs once here. */
+    async function start(ids) {
+        scriptEvents.removeAllListeners('app_ready');
+        const { initServerGenerations: init } = await import('../../../public/scripts/server-generations.js');
+        init();
+        resumable.leftReplies = ids.map(id => ({ id, until: Date.now() + 60 * 60_000 }));
+        scriptEvents.emit('app_ready');
+    }
+
+    test('shows its banner when it is done, and the page then stops asking', async () => {
+        const notification = { id: 'n1', kind: 'reply-ready', values: {} };
+        answers.push(Response.json({ isRunning: true, notification: null }), new Error('offline'), new Response(null, { status: 502 }), Response.json({ isRunning: false, notification }));
+        await start(['left-reply']);
+        await jest.advanceTimersByTimeAsync(60_000);
+
+        expect(asked()).toEqual(Array(4).fill('left-reply'));
+        expect(resumable.leftReplies).toEqual([]);
+        expect(showServerNotification.mock.calls).toEqual([[notification, { banner: true }]]);
+    });
+
+    test('is still there for the next reload while it runs, and while the account is signed out', async () => {
+        answers.push(Response.json({ isRunning: true, notification: null }), new Response(null, { status: 403 }));
+        await start(['left-reply']);
+        await jest.advanceTimersByTimeAsync(11_000);
+
+        expect(asked()).toHaveLength(2);
+        expect(resumable.leftReplies).toHaveLength(1);
+    });
+
+    test.each([
+        ['was written into a chat that is open', () => Response.json({ isRunning: false, notification: null })],
+        ['is not known to the server any more', () => new Response(null, { status: 404 })],
+    ])('shows nothing when it %s', async (_name, answer) => {
+        answers.push(answer());
+        await start(['left-reply']);
+        await jest.advanceTimersByTimeAsync(60_000);
+
+        expect(asked()).toHaveLength(1);
+        expect(showServerNotification).not.toHaveBeenCalled();
+    });
+
+    test('is asked about by nobody when the page left none', async () => {
+        await start([]);
+        await jest.advanceTimersByTimeAsync(60_000);
+        expect(asked()).toEqual([]);
     });
 });

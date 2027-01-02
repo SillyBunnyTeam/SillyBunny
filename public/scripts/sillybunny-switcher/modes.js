@@ -3,18 +3,14 @@
 import { t } from '../i18n.js';
 import { getPersonaActiveAppendixIds, getPersonaAppendixList, setPersonaAppendicesActive, user_avatar } from '../personas.js';
 import { conversationState } from '../sillybunny-conversation/state.js';
+import { reportFailure } from '../sillybunny-request-errors.js';
 
 async function editNotes() {
     const { openPersonaEditor } = await import('../sillybunny-persona-editor.js');
     await openPersonaEditor({ avatarId: user_avatar, section: 'notes' });
 }
 
-function reportFailure(error) {
-    console.error('[SillyBunny] Could not open the Scenario Notes:', error);
-    globalThis.toastr?.error(error?.message ?? String(error));
-}
-
-const edit = () => { editNotes().catch(reportFailure); };
+const edit = () => { editNotes().catch(error => reportFailure(t`Your Scenario Notes could not be opened`, error)); };
 
 function getRoleplayMode() {
     return {

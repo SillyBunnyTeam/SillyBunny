@@ -1,4 +1,5 @@
 import { initAccessibility } from './a11y.js';
+import { announceSignIn } from './csrf-token-refresh.js'; // SillyBunny: an open tab of the account saves what it holds at once.
 // SillyBunny: the art loads apart from the form, so a failed load or a throw in it cannot stop a login.
 import('./sillybunny-login-art.js')
     .then(({ mountLoginArt }) => mountLoginArt(document.getElementById('loginArt')))
@@ -156,6 +157,7 @@ async function performLogin(handle, password) {
 
         if (data.handle) {
             console.log(`Successfully logged in as ${handle}!`);
+            announceSignIn(); // SillyBunny: before the app loads here, so that it reads what the other tabs save now.
             redirectToHome();
         }
     } catch (error) {

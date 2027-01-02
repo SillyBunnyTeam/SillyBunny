@@ -120,7 +120,7 @@ describe('createAutoStash with real git', () => {
 
     test('counts the stash only when git saved an entry', async () => {
         expect(await autoStash.push(checkout.git, 'nothing to save')).toBe(false);
-        expect(autoStash.wasStashed()).toBe(false);
+        expect(autoStash.getOutcome().stashed).toBe(false);
         expect(await autoStash.popOnce('after update')).toBeNull();
 
         write(checkout.work, 'a.txt', 'older stash of the user\n');
@@ -128,7 +128,7 @@ describe('createAutoStash with real git', () => {
         const [userStash] = stashShas(checkout.work);
 
         expect(await autoStash.push(checkout.git, 'nothing new to save')).toBe(false);
-        expect(autoStash.wasStashed()).toBe(false);
+        expect(autoStash.getOutcome().stashed).toBe(false);
         expect(await autoStash.popOnce('after update')).toBeNull();
         expect(stashShas(checkout.work)).toEqual([userStash]);
     });
@@ -144,7 +144,7 @@ describe('createAutoStash with real git', () => {
         mergeUpstream(checkout.work);
 
         expect(await autoStash.popOnce('after update')).toBeNull();
-        expect(autoStash.getWarning()).toBeNull();
+        expect(autoStash.getOutcome().stashPopWarning).toBeNull();
         expect(read(checkout.work, 'a.txt')).toBe('base\nlocal edit\n');
         expect(read(checkout.work, 'notes/u.txt')).toBe('untracked\n');
         expect(read(checkout.work, 'c.txt')).toBe('upstream\n');
@@ -224,7 +224,7 @@ describe('createAutoStash with real git', () => {
 
         await expect(stash.push(git, 'SillyBunny auto-stash before update')).rejects.toThrow('cannot remove a locked file');
 
-        expect(stash.wasStashed()).toBe(true);
+        expect(stash.getOutcome().stashed).toBe(true);
         expect(stashShas(checkout.work)).toHaveLength(1);
         expect(await stash.popOnce('after the stash failed')).toBeNull();
         expect(read(checkout.work, 'a.txt')).toBe('base\nlocal edit\n');
@@ -248,7 +248,7 @@ describe('createAutoStash with real git', () => {
 
         await expect(stash.push(git, 'SillyBunny auto-stash before update')).rejects.toThrow('index is locked');
 
-        expect(stash.wasStashed()).toBe(false);
+        expect(stash.getOutcome().stashed).toBe(false);
         expect(await stash.popOnce('after the stash failed')).toBeNull();
     });
 });
@@ -333,7 +333,7 @@ describe('createAutoStash when the restore conflicts', () => {
         const warning = await autoStash.popOnce('after update');
 
         expect(warning).toBe(`Auto-stashed changes could not be restored after update: git stash apply stopped with a conflict. Your changes remain in git stash as ${sha}. Applying it conflicts with the new version.`);
-        expect(autoStash.getWarning()).toBe(warning);
+        expect(autoStash.getOutcome().stashPopWarning).toBe(warning);
         expect(() => autoStash.assertSafeToRestart()).not.toThrow();
 
         // The entry still holds every change, tracked and untracked.
@@ -659,7 +659,7 @@ describe('createAutoStash when the restore conflicts', () => {
 
         // The drop hit the other process's entry, which is now stored again; this entry stays, and the tree holds its changes.
         expect(warning).toContain(`stash entry ${ownSha} was not removed: git stash changed while it was being removed, so it was left in place`);
-        expect(autoStash.wasRestored()).toBe(true);
+        expect(autoStash.getOutcome().stashRestored).toBe(true);
         expect(read(checkout.work, 'a.txt')).toBe('base\nlocal edit\n');
         expect(stashShas(checkout.work)).toHaveLength(2);
         expect(stashShas(checkout.work)).toContain(ownSha);
@@ -685,7 +685,7 @@ describe('createAutoStash when the restore conflicts', () => {
         expect(warning).toContain('Tracked files still differ from HEAD after the rollback: src/boot.js');
         expect(warning).toContain(sha);
         expect(() => autoStash.assertSafeToRestart()).toThrow('Tracked files still differ from HEAD');
-        expect(autoStash.wasRestored()).toBe(false);
+        expect(autoStash.getOutcome().stashRestored).toBe(false);
     });
 
     test('blocks the restart when a conflicted path that HEAD lacks is not a regular file', async () => {

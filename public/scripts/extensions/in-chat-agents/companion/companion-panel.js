@@ -5,9 +5,12 @@ import { eventSource, event_types } from '../../../events.js';
 import { t } from '../../../i18n.js';
 import { Popup, POPUP_RESULT, POPUP_TYPE } from '../../../popup.js';
 import { confirmVerb } from '../../../sillybunny-delete-confirm.js';
+import { describeOpenChat, openRoleplayChat } from '../../../server-generations.js';
+import { isTemporaryChat } from '../../../sillybunny-temporary-chat-state.js';
 import { openActionMenu } from '../../../sillybunny-action-menu.js';
 import { attachSortableKeys, reorderMenuItems } from '../../../sillybunny-editor/reorder-menu.js';
 import { registerSidePanel } from '../../../sillybunny-editor/side-panel.js';
+import { raiseNotice, withdrawNotice, withdrawNotices } from '../../../sillybunny-request-errors.js';
 import { createStatusPage, spinnerMarkup } from '../../../sillybunny-editor/status-page.js';
 import { accountStorage } from '../../../util/AccountStorage.js';
 import { escapeHtml } from '../../../utils.js';
@@ -886,12 +889,57 @@ export function updateCompanionPanelHandleVisibility() {
     }
 }
 
+const companionNoticeOf = (chatKey, agentId) => `companion-note:${chatKey}:${agentId}`;
+
+/** The panel shows why a companion could not write its note. While it is closed nothing does, so a notification names the companion. */
+function reportCompanionResult({ messageIndex, agentId } = {}) {
+    const { key, name: chatName, chat: target } = describeOpenChat();
+    const result = getCompanionResults(chat[messageIndex])[agentId];
+    if (!result) {
+        return;
+    }
+    const notice = companionNoticeOf(key, agentId);
+    if (result.status !== 'error') {
+        if (result.status === 'done') {
+            withdrawNotice(notice);
+        }
+        return;
+    }
+    if (panelOpen) {
+        return;
+    }
+    const name = result.agentName || agentId;
+    raiseNotice(notice, {
+        type: 'warning',
+        title: t`${name} could not write its note`,
+        text: t`Please check the companion panel in “${chatName}” for details`,
+        chat: target,
+        from: { extension: 'in-chat-agents' },
+        // A temporary chat cannot be opened again.
+        ...(!isTemporaryChat() && { onclick: createCompanionAction({ target }).run, action: { name: 'open-companion-panel', values: { target } } }),
+    });
+}
+
+/** What the notice of a companion does, also after a load of the page. Another chat can be open by then. @param {{ target: import('../../../server-generations.js').ChatTarget }} values */
+export function createCompanionAction({ target }) {
+    return {
+        async run() {
+            if (await openRoleplayChat(target)) {
+                await openCompanionPanel();
+            }
+        },
+    };
+}
+
 export function openCompanionPanel() {
     if (isConversationModeActive()) {
         closeCompanionPanel();
         updateCompanionPanelHandleVisibility();
         return;
     }
+
+    const openChatNotices = companionNoticeOf(describeOpenChat().key, '');
+    withdrawNotices((_notice, key) => key.startsWith(openChatNotices));
 
     panelOpen = true;
     panelOpenedAt = Date.now();
@@ -1205,7 +1253,7 @@ async function handlePanelAction(event) {
             await sendCompanionResultToLorebook(result.content);
         } catch (error) {
             console.error('[InChatAgents] Could not send companion note to lorebook:', error);
-            toastr.error('Could not send entries to the lorebook.');
+            toastr.error('Could not send entries to the lorebook');
         } finally {
             button.prop('disabled', false);
         }
@@ -1229,7 +1277,7 @@ async function handlePanelAction(event) {
         if (messageElement) {
             scrollChatMessageIntoView(messageElement);
         } else {
-            toastr.info('That message is above the rendered window. Scroll up in the chat to load it.');
+            toastr.info(t`Scroll up in the chat to load that message`);
         }
         return;
     }
@@ -1375,6 +1423,7 @@ export function initCompanionPanel() {
         closeCompanionPanel();
     });
 
+    eventSource.on(COMPANION_RESULTS_UPDATED_EVENT, reportCompanionResult);
     eventSource.on(COMPANION_RESULTS_UPDATED_EVENT, () => {
         if (panelOpen) {
             renderPanel();

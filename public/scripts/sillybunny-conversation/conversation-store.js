@@ -147,7 +147,7 @@ export function addConversationReminder(avatar, groupId, delayText, memoText, { 
     conversationData.patchConversation(view.id, { reminders: [...view.reminders, reminder] });
 
     const triggerLabel = new Date(triggerAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    toastr.info(`Reminder scheduled: "${reminder.text}" at ${triggerLabel}`, '', SAFE_TOAST_OPTIONS);
+    toastr.info(`Reminder scheduled: “${reminder.text}” at ${triggerLabel}`, '', SAFE_TOAST_OPTIONS);
     return reminder;
 }
 

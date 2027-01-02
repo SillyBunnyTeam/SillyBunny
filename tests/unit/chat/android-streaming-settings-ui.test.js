@@ -6,7 +6,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ANDROID_STREAMING_SETTING_DEFAULTS } from '../../../public/scripts/mobile-streaming.js';
 import { splitUserSettingsContent } from '../../../public/scripts/sillybunny-settings-content.js';
+import { installBroadcastChannel } from '../../support/util/broadcast-channel.js';
 import { importPowerUserModule } from '../../support/util/power-user-harness.js';
+
+installBroadcastChannel();
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const indexHtml = readFileSync(path.join(repoRoot, 'public', 'index.html'), 'utf8');

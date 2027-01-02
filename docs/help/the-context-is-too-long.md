@@ -6,8 +6,8 @@ Each model can only read a limited number of tokens at once. This limit is its *
 
 ## Possible Causes
 
-- **Mandatory prompts exceed the context size.** Your preset, character, and persona need more room than the context size that you set.
-- **Pre-generation intercepts exceed the context size.** Your agents add too much text.
+- **Prompts exceed the context size.** Your preset, character, and persona need more room than the context size that you set.
+- **Agents exceed prompt length.** Your agents add too much text.
 - The service refuses the request, because you set a context size that your model can't handle.
 
 ## Troubleshooting Steps

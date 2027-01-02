@@ -127,13 +127,18 @@ export async function startCharacterRouter(prefix, { requestTimeoutMs } = {}) {
             return this.upload('/api/characters/import', bytes, `upload.${fileType}`, { file_type: fileType, user_name: 'Tester', ...fields });
         },
 
+        /** The headers of the last answer to `postJson()`. @type {Headers|null} */
+        lastHeaders: null,
+
         async postJson(resource, body) {
-            return readAnswer(await fetch(`${baseUrl}${resource}`, {
+            const response = await fetch(`${baseUrl}${resource}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(body),
                 signal: getDeadline(),
-            }));
+            });
+            this.lastHeaders = response.headers;
+            return readAnswer(response);
         },
     };
 }

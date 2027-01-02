@@ -68,6 +68,12 @@
 - **Why:** The built frontend serves hashed `/frontend-assets/<path>-<12hex>` files. A raw-URL route misses them or the spec passes vacuously, and Terser mangles unexported identifiers.
 - **Guard:** none: a spec with a raw route passes on the unbuilt tree.
 
+## A route that holds a module until the test says so
+
+- **Rule:** Release a held module for every request of it, also a later one: each handler waits for one promise per file. Do not keep the handler of one request in a map by file name.
+- **Why:** WebKit asks again for a module that is still loading when another file imports it, and waits for both answers. The request that nobody releases looks like a page that never loads, in WebKit only.
+- **Guard:** none: a test that fails for this reason fails in every WebKit run
+
 ## Service workers hide requests from `page.route()`
 
 - **Rule:** Leave service workers blocked: `tests/playwright.config.js` sets `serviceWorkers: 'block'` for every config that spreads it. A context that a spec makes with `browser.newContext()` states it itself, and a spec that tests the worker states `test.use({ serviceWorkers: 'allow' })`.

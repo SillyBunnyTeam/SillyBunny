@@ -164,7 +164,7 @@ function readFit() {
     const data = document.documentElement.dataset;
     return {
         labels: data.sbTopbarLabels === 'off' ? 'off' : 'on',
-        title: data.sbTopbarTitle === 'hidden' ? 'hidden' : 'shown',
+        title: data.sbTopbarTitle === 'icon' ? 'icon' : 'text',
         overflow: data.sbTopbarOverflow === 'true',
     };
 }
@@ -182,6 +182,8 @@ async function sweepWidths(page, widths, height) {
     const verdicts = [];
     for (const width of widths) {
         await page.setViewportSize({ width, height });
+        // On a busy machine the page can still have its old width here, and a verdict for that width can be sound too.
+        await page.waitForFunction(expected => window.innerWidth === expected, width);
         await settleFit(page);
         await expectSoundBar(page, `at ${width}px`);
         verdicts.push({ width, ...await page.evaluate(readFit) });
@@ -189,23 +191,23 @@ async function sweepWidths(page, widths, height) {
     return verdicts;
 }
 
-// The steps from the narrowest bar to the widest: Quick Access in the menu, icons without the title,
+// The steps from the narrowest bar to the widest: Quick Access in the menu, icons with a bell for the title,
 // icons with the title, labels with the title. (The title shortens by its ellipsis within each.)
-const FIT_STEPS = ['overflow', 'icons, no title', 'icons, title', 'labels, title'];
+const FIT_STEPS = ['overflow', 'icons, bell', 'icons, title', 'labels, title'];
 
 function stepOf(verdict) {
     if (verdict.overflow) {
-        return verdict.title === 'hidden' ? 0 : -1;
+        return verdict.title === 'icon' ? 0 : -1;
     }
     if (verdict.labels === 'off') {
-        return verdict.title === 'hidden' ? 1 : 2;
+        return verdict.title === 'icon' ? 1 : 2;
     }
-    return verdict.title === 'hidden' ? -1 : 3;
+    return verdict.title === 'icon' ? -1 : 3;
 }
 
 function describeVerdicts(verdicts) {
     // Verdicts run from the narrowest width up. A bar has no state outside the four steps (no labels
-    // without the title, no menu with the title), and each step only ever goes further as it narrows.
+    // beside a bell, no menu with the title), and each step only ever goes further as it narrows.
     const steps = verdicts.map(stepOf);
     expect(verdicts.filter((verdict, index) => steps[index] < 0).map(verdict => verdict.width), 'widths in no step').toEqual([]);
     expect(verdicts.filter((verdict, index) => index > 0 && steps[index] < steps[index - 1]).map(verdict => verdict.width), 'widths that go back a step as the bar narrows').toEqual([]);
@@ -238,7 +240,7 @@ inEngines(() => {
                 await sweepWidths(page, [1440, 1100, 900], 900);
                 await page.setViewportSize({ width: 1440, height: 900 });
                 await expectSoundBar(page, 'at 1440px');
-                await expect.poll(() => page.evaluate(readFit), { message: 'the fit after the window widens again' }).toEqual({ labels: iconsOnly ? 'off' : 'on', title: 'shown', overflow: false });
+                await expect.poll(() => page.evaluate(readFit), { message: 'the fit after the window widens again' }).toEqual({ labels: iconsOnly ? 'off' : 'on', title: 'text', overflow: false });
             });
         }
 
@@ -696,12 +698,13 @@ inEngines(() => {
             });
         }
 
-        test('hides the title when too little of it would show, at the narrowest phone', async ({ page }) => {
+        test('shows a bell when too little of the title would show, at the narrowest phone', async ({ page }) => {
             await bootBar(page, { longTitle: true });
             await page.setViewportSize({ width: 320, height: 568 });
             await expectSoundBar(page, 'at 320px');
-            const title = await page.evaluate(() => ({ shown: document.getElementById('sb-topbar-title').getClientRects().length > 0, width: document.getElementById('sb-topbar-title').clientWidth }));
-            expect(!title.shown || title.width >= 30).toBe(true);
+            expect((await page.evaluate(readFit)).title).toBe('icon');
+            const bell = await page.locator('#sb-topbar-title').boundingBox();
+            expect([bell.width, bell.height]).toEqual([44, 44]);
         });
     });
 });

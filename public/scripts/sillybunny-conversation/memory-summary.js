@@ -8,17 +8,20 @@ import {
 import {
     getActiveConversationChat,
     getConversationGroupIdForAvatar,
+    getConversationChatName,
     getConversationPersonaId,
     getConversationRecord,
     getConversationKey,
     getCurrentCharAvatar,
     parsePositiveInt,
 } from './context.js';
+import { t } from '../i18n.js';
+import { noteAutomaticSummary, showRunningWork } from '../sillybunny-request-errors.js';
 import { conversationData } from './conversation-data-browser.js';
 import { generateConversationRaw } from './generation.js';
 import { getConversationMessagesRevision } from './message-identity-utils.js';
 import { isPendingServerReply } from './pending-reply.js';
-import { getCharacterForAvatar, getConversationParticipants, getParticipantNamesForDisplay } from './media.js';
+import { getCharacterForAvatar, getConversationDisplayName, getConversationParticipants, getParticipantNamesForDisplay } from './media.js';
 import { getConversationPersonaName } from './personas.js';
 import { formatConversationTranscript } from './prompt.js';
 import {
@@ -63,7 +66,7 @@ export async function updateConversationMemorySummary(avatar = getCurrentCharAva
     const messages = Array.isArray(chat?.messages) ? chat.messages.filter(message => hasConversationMessageContent(message) && message.role !== 'system' && !isPendingServerReply(message)) : [];
     if (!messages.length || (!force && messages.length < MEMORY_SUMMARY_MIN_MESSAGES)) {
         if (notify) {
-            toastr.info(`Memory appears after at least ${MEMORY_SUMMARY_MIN_MESSAGES} messages, or when there is enough chat to summarize`);
+            toastr.info(t`There are no messages to summarize yet`);
         }
         return false;
     }
@@ -75,7 +78,16 @@ export async function updateConversationMemorySummary(avatar = getCurrentCharAva
     }
     const sourceRevision = getConversationMessagesRevision(messages);
 
+    const name = getConversationChatName(conversationRecord?.id, chat?.id);
     memorySummaryBusyAvatars.add(memoryKey);
+    if (notify) {
+        showRunningWork(`conversation-memory:${memoryKey}`, {
+            title: getConversationDisplayName(avatar, undefined, { groupId, personaId }),
+            text: t`Refreshing the current conversation’s memory…`,
+            from: conversationRecord?.id && groupId ? { conversation: conversationRecord.id, avatar } : { avatar },
+            hasRing: true,
+        });
+    }
     try {
         const previousSummary = getConversationMemorySummary(avatar, { chatId, groupId, personaId });
         const prompt = [
@@ -102,18 +114,25 @@ export async function updateConversationMemorySummary(avatar = getCurrentCharAva
                 return false;
             }
             saveConversationMemorySummary(avatar, response.trim(), messages.length, { chatId, groupId, personaId });
+            noteAutomaticSummary(memoryKey, name, true);
             if (notify) {
                 toastr.success('Conversation memory refreshed');
             }
             return true;
         }
+        if (!notify) {
+            noteAutomaticSummary(memoryKey, name, false, { conversation: conversationRecord?.id });
+        }
     } catch (error) {
         console.warn('Conversation Mode: memory summary update failed', error);
         if (notify) {
-            toastr.warning('Conversation memory refresh failed. Check console for details.');
+            toastr.warning(t`Check the connection, then refresh the memory again`, t`Conversation memory could not be refreshed`);
+        } else {
+            noteAutomaticSummary(memoryKey, name, false, { conversation: conversationRecord?.id });
         }
     } finally {
         memorySummaryBusyAvatars.delete(memoryKey);
+        showRunningWork(`conversation-memory:${memoryKey}`, null);
     }
 
     return false;

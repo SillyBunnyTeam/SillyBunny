@@ -1,4 +1,5 @@
 import { t, translate } from '../../../i18n.js';
+import { reportFailure } from '../../../sillybunny-request-errors.js';
 import { getCurrentUserHandle } from '../../../user.js';
 import {
     createRow,
@@ -15,7 +16,7 @@ import { createToggleRow } from '../../../sillybunny-editor/toggle-row.js';
 import { LAYOUT_MOBILE_QUERY } from '../../../sillybunny-editor/breakpoints.js';
 import { createSelectRow, createProfileRow } from '../../../sillybunny-editor/select-row.js';
 import { createChipEntry } from '../../../sillybunny-editor/chip-entry.js';
-import { mountEditorChrome, createDirtyMark, createTokenReadout, createSummaryRow, attachToLabelRow, showDraftRecoveryToast } from '../../../sillybunny-editor/chrome.js';
+import { mountEditorChrome, createDirtyMark, createTokenReadout, createSummaryRow, attachToLabelRow, dismissDraftRecoveryToast, showDraftRecoveryToast } from '../../../sillybunny-editor/chrome.js';
 import { getTokenCountAsync } from '../../../tokenizers.js';
 import { confirmEditorLeave } from '../../../sillybunny-editor/navigation.js';
 import { confirmDestructiveAction } from '../../../sillybunny-delete-confirm.js';
@@ -25,7 +26,7 @@ import { createAgentEditorState, getAgentEditorVisibility } from './agent-editor
 import { createAgentEditorDialogs } from './agent-editor-dialogs.js';
 import { createSegmentedControl, setSegmentedControlValue } from '../../../sillybunny-segmented-control.js';
 import { createAgentEditorProperties } from './agent-editor-properties.js';
-import { agentDestructiveActionCopy, agentSaveErrorCopy, companionLabels } from './agent-labels.js';
+import { agentDestructiveActionCopy, agentFailure, agentSaveErrorCopy, companionLabels, pageFailure } from './agent-labels.js';
 import { focusAutoTarget } from '../../../sillybunny-editor/touch-focus.js';
 import { getVisibleViewportRect, subscribeViewport } from '../../../viewport-coordinator.js';
 
@@ -249,21 +250,21 @@ export function mountAgentDetail({
             g,
         );
     };
-    const action = (g, label, icon, onActivate) => {
+    const action = (g, label, icon, failure, onActivate) => {
         const view = createButtonRow({
             label,
             icon,
             field: `${g.section.dataset.sbSection}-${g.group.childElementCount}`,
             onActivate: () => {
-                void run(onActivate);
+                void run(failure, onActivate);
             },
         });
         g.group.append(view.row);
     };
-    const headerAction = (g, label, icon, onActivate) => {
+    const headerAction = (g, label, icon, failure, onActivate) => {
         const control = button(label, icon);
         control.addEventListener('click', () => {
-            void run(onActivate);
+            void run(failure, onActivate);
         });
         headerActions(g).append(control);
     };
@@ -276,11 +277,12 @@ export function mountAgentDetail({
         }
         return actions;
     }
-    const run = async operation => {
+    /** @param {string} title What the user reads when it fails. */
+    const run = async (title, operation) => {
         try {
             return await operation();
         } catch (error) {
-            if (!destroyed) globalThis.toastr?.error(error.message);
+            if (!destroyed) reportFailure(title, error);
         }
     };
     const fields = () => controller.getState().fields;
@@ -325,8 +327,8 @@ export function mountAgentDetail({
     text(prompt, 'modelOverride', t`Model Override`);
     const promptView = area(prompt, 'prompt', t`Prompt`, true);
     // Full-context generation preview stays distinct from the header's local text preview.
-    const previewPromptInContext = () => run(() => helpers.preview(fields()));
-    const refinePrompt = () => run(async () => {
+    const previewPromptInContext = () => run(agentFailure('preview-prompt'), () => helpers.preview(fields()));
+    const refinePrompt = () => run(pageFailure(t`Refine`), async () => {
         const value = await helpers.refine(fields());
         if (value != null && !destroyed) update('prompt', value);
     });
@@ -389,7 +391,7 @@ export function mountAgentDetail({
     choice(output, 'companion.format', t`Format`, companionCopy.format);
     spin(output, 'companion.maxTokens', t`Max Tokens`);
     const order = spin(output, 'injection.order', t`Order`);
-    headerAction(output, t`AI Maker…`, 'wand-magic-sparkles', async () => apply(await helpers.maker(fields())));
+    headerAction(output, t`AI Maker…`, 'wand-magic-sparkles', t`Your companion could not be created`, async () => apply(await helpers.maker(fields())));
     const context = group('companion-context', t`Companion · Context`, 'file-lines');
     spin(context, 'companion.contextMessages', t`Context Messages`);
     spin(context, 'companion.minContextTokens', t`Min Context Tokens`);
@@ -411,7 +413,7 @@ export function mountAgentDetail({
     const feedback = group('companion-feedback', t`Companion · Feedback`, 'comment-dots');
     toggle(feedback, 'companion.feedback.enabled', companionCopy.feedback);
     spin(feedback, 'companion.feedback.depth', t`Feedback Depth`);
-    action(feedback, t`Preview Feedback`, 'file-lines', () => helpers.feedback(fields()));
+    action(feedback, t`Preview Feedback`, 'file-lines', agentFailure('preview-feedback'), () => helpers.feedback(fields()));
     const coordination = group('companion-coordination', t`Companion · Coordination`, 'diagram-project');
     const companions = path => adapter.editor.companions(initial.id, path === 'companion.batchAgentIds', read(initial, path));
     toggle(coordination, 'companion.batch', companionCopy.batch);
@@ -451,6 +453,7 @@ export function mountAgentDetail({
         tracker,
         t`Generate Kit…`,
         'wand-magic-sparkles',
+        t`Your tracker kit could not be generated`,
         async () => apply(await helpers.tracker(fields(), controller.getState().trackerBuilder)),
     );
     const before = group('before', t`Before Reply`, 'right-to-bracket');
@@ -503,11 +506,12 @@ export function mountAgentDetail({
         if (index == null) scripts.push(script); else scripts[index] = script;
         update('regexScripts', scripts);
     };
-    action(regex, t`Add Regex Script`, 'plus', () => editRegex(null));
+    action(regex, t`Add Regex Script`, 'plus', t`The regex script could not be edited`, () => editRegex(null));
     if (entry?.template?.regexScripts?.length) action(
         regex,
         t`Load Bundled Regex`,
         'download',
+        t`The bundled regex scripts could not be loaded`,
         () => update('regexScripts', entry.template.regexScripts),
     );
     const conditions = group('conditions', t`Conditions`, 'filter');
@@ -590,7 +594,7 @@ export function mountAgentDetail({
                                     label: t`Edit…`,
                                     icon: 'fa-solid fa-pen',
                                     onSelect: () => {
-                                        void run(() => editRegex(index));
+                                        void run(t`The regex script could not be edited`, () => editRegex(index));
                                     },
                                 },
                                 ...[-1, 1].filter(direction => scripts[index + direction]).map(direction => ({
@@ -703,7 +707,7 @@ export function mountAgentDetail({
         scheduleTokens(state.fields.prompt);
         onStateChange(state);
     }
-    const savedAction = actionName => controller.requestLeave({
+    const savedAction = actionName => run(agentFailure(actionName, fields().name), () => controller.requestLeave({
         reason: actionName,
         proceed: async () => {
             if (controller.getState().mode === 'create') return;
@@ -714,10 +718,11 @@ export function mountAgentDetail({
             await adapter.perform(saved, actionName);
             if (destructive) {
                 controller.discard();
-                await requestClose();
+                // The change is saved by now.
+                await run(pageFailure(t`Agents`), requestClose);
             }
         },
-    });
+    }));
     chrome = mountEditorChrome({
         root,
         header,
@@ -777,14 +782,14 @@ export function mountAgentDetail({
                             label: t`Duplicate`,
                             icon: 'fa-solid fa-clone',
                             onSelect: () => {
-                                void run(() => savedAction('duplicate'));
+                                void savedAction('duplicate');
                             },
                         },
                         {
                             label: t`Export…`,
                             icon: 'fa-solid fa-file-export',
                             onSelect: () => {
-                                void run(() => savedAction('export'));
+                                void savedAction('export');
                             },
                         },
                     ],
@@ -797,7 +802,7 @@ export function mountAgentDetail({
                                 danger: true,
                                 icon: 'fa-solid fa-rotate-left',
                                 onSelect: () => {
-                                    void run(() => savedAction('restore-default'));
+                                    void savedAction('restore-default');
                                 },
                             },
                         ] : []),
@@ -806,7 +811,7 @@ export function mountAgentDetail({
                             danger: true,
                             icon: 'fa-solid fa-trash',
                             onSelect: () => {
-                                void run(() => savedAction('delete'));
+                                void savedAction('delete');
                             },
                         },
                     ],
@@ -859,15 +864,17 @@ export function mountAgentDetail({
     });
     render(controller.getState());
     setPreview(false);
-    if (recovery) showDraftRecoveryToast(recovery.stored, recovery.actions);
+    if (recovery) showDraftRecoveryToast(initial.name || t`New Agent`, recovery.stored, recovery.actions, id);
     return {
         ...controller,
         root,
         save: saveChanges,
         focus: () => focusAutoTarget(title, { fallback: root.querySelector('button:not(:disabled)') ?? root }),
-        maker: () => run(async () => apply(await helpers.maker(fields()))),
+        maker: () => run(t`Your companion could not be created`, async () => apply(await helpers.maker(fields()))),
         destroy() {
             destroyed = true;
+            // The offer to discard the stored draft would act on the newer one that this editor leaves behind.
+            dismissDraftRecoveryToast(id);
             clearTimeout(tokenTimer);
             tokenRequest++;
             cancelAnimationFrame(textareaViewportFrame);

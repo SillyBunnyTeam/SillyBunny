@@ -222,7 +222,9 @@ async function createReconnectHarness() {
                 customEndpointParametersOptions: jest.fn(() => ({})),
             },
             'scripts/sillybunny-request-errors.js': {
-                createFailedResponseError: jest.fn(async () => new Error('Request failed')),
+                raiseNotice: jest.fn(),
+                withdrawNotice: jest.fn(),
+                createFailedResponseError: jest.fn(() => new Error('Request failed')),
                 showRequestError: jest.fn(),
                 getFailureStatus: jest.fn(() => 500),
             },

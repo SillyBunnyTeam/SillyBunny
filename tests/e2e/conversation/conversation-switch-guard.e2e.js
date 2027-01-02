@@ -187,13 +187,13 @@ test.describe('a switch to another conversation', () => {
             // One task: the selection has changed, and no frame has been drawn yet. Everything is imported first, because an import may yield to a frame.
             const state = await page.evaluate(async ({ kind, seraphina, tewi }) => {
                 const { conversationState } = await import('/scripts/sillybunny-conversation/state.js');
-                const { openConversationFromNotification } = await import('/scripts/sillybunny-conversation/notifications.js');
+                const { selectConversation } = await import('/scripts/sillybunny-conversation/lazy-parts.js');
                 const { openConversationWorkspaceForAvatar } = await import('/scripts/sillybunny-conversation.js');
                 const row = [...document.querySelectorAll('.sb-conversation-list-item')].find(item => /Tewi/.test(item.textContent));
                 if (kind === 'row') {
                     row.click();
                 } else if (kind === 'notification') {
-                    void openConversationFromNotification(tewi);
+                    void selectConversation(tewi);
                 } else {
                     void openConversationWorkspaceForAvatar(tewi, { showToast: false });
                 }

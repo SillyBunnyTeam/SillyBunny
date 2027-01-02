@@ -1,3 +1,5 @@
+import { t } from '../../../i18n.js';
+import { reportFailure } from '../../../sillybunny-request-errors.js';
 import { createEntryRow, createTextAreaField } from '../../../sillybunny-editor/rows.js';
 import { conversationData, getGroupAvatarUrl, requireView } from '../access.js';
 import { createAvatar, createTiledAvatar } from '../avatars.js';
@@ -42,7 +44,7 @@ function createEditableAvatar({ view, name, getStaged, onChoose, onRemove }) {
         try {
             onChoose(await toAvatarDataUrl(file));
         } catch (error) {
-            globalThis.toastr?.error?.(error.message);
+            reportFailure(t`“${file.name}” could not be used as the group picture`, error);
         }
         draw();
     });

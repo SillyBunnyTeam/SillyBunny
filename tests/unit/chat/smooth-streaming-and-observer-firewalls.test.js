@@ -1168,7 +1168,7 @@ describe('SmoothEventSourceStream, Incremental Block Streaming, and Closed Reaso
                 document: domWindow.document,
                 window: domWindow,
                 console: { warn: jest.fn() },
-                getCurrentEntityId: () => 'char-1',
+                getMediaOwner: () => 'char-1',
                 accountStorage: { getItem: () => 'shown', setItem: () => {} },
                 toastr: { warning: jest.fn(), clear: jest.fn() },
                 t: (strings, ...vals) => strings.reduce((acc, s, i) => acc + s + (vals[i] ?? ''), ''),
@@ -2078,6 +2078,14 @@ describe('SmoothEventSourceStream, Incremental Block Streaming, and Closed Reaso
             display.updateContent('Answer 21');
             expect(rafCallbacks).toHaveLength(0);
             expect(timers.filter(t => !t.cleared && t.ms >= 56)).toHaveLength(1);
+
+            // A stopped display leaves after its delay, and without one it stays.
+            const stopped = new StreamingDisplay().show({ label: 'Generating...' }).markStopped();
+            const leaving = new StreamingDisplay().show({ label: 'Generating...' }).markStopped({ delay: 3000 });
+            const leave = timers.filter(({ ms }) => ms === 3000);
+            expect(leave).toHaveLength(1);
+            leave[0].cb();
+            expect([stopped.isStopped, leaving.isStopped]).toEqual([true, false]);
 
             // Calling complete() flushes pending content immediately without waiting for timer
             display.complete({ label: 'Done', delay: null });

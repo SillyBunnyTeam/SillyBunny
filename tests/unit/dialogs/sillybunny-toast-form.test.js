@@ -94,8 +94,6 @@ describe('names', () => {
         expect(form.NOTIFICATION_FORM_CLASS).toBe('sb-form-notification');
         expect(form.TOAST_OVERLAY_ID).toBe('sb-toast-overlay');
         expect(form.TOAST_MAX_WIDTH_EM).toBe(34);
-        expect(form.NOTIFICATION_MAX_SHOWN).toBe(3);
-        expect(form.NOTIFICATION_TIMEOUT).toBe(4000);
     });
 });
 
@@ -126,6 +124,63 @@ describe('rule 1: title', () => {
 
     test('decides without a measurement', () => {
         expect(classified('Saved', 'Done', undefined, { measure: measureNothing }).result.reason).toBe('title');
+    });
+});
+
+describe('a routine message', () => {
+    const leaves = { timeOut: 5000 };
+    const classifyAs = (type, message, title, override) => {
+        const { element } = classified(message, title, { ...leaves, ...override });
+        const result = form.classifyToast(element, { ...toastr.options, ...leaves, ...override }, {
+            type,
+            measure: toast => ({ width: [...toast.children].filter(part => !part.hidden).map(part => part.textContent).join('').length * 8, em: 16 }),
+        });
+        return { result, title: element.querySelector('.toast-title') };
+    };
+
+    test.each(['info', 'success'])('an %s message with a title is a toast that shows its text alone', (type) => {
+        const { result, title } = classifyAs(type, 'The chat was saved', 'Chat saved');
+        expect(result).toEqual({ form: 'toast', reason: 'fits' });
+        expect(title.hidden).toBe(true);
+    });
+
+    test('its title does not count for the width, and shows again when the text alone is too long', () => {
+        const long = 'x'.repeat(60);
+        expect(classifyAs('info', long, long).result.form).toBe('toast');
+        const { result, title } = classifyAs('info', 'x'.repeat(69), 'Chat saved');
+        expect(result).toEqual({ form: 'notification', reason: 'width' });
+        expect(title.hidden).toBe(false);
+    });
+
+    test('its title shows when there is no text', () => {
+        const { result, title } = classifyAs('success', '', 'Chat saved');
+        expect(result.form).toBe('toast');
+        expect(title.hidden).toBe(false);
+    });
+
+    test.each([
+        ['an error', 'error', 'Not saved', {}],
+        ['a warning', 'warning', 'Not saved', {}],
+        ['a message that stays', 'info', 'Working', { timeOut: 0 }],
+        ['a message with a button', 'info', 'Saved <button>Show</button>', { escapeHtml: false }],
+        ['a message with a click action', 'info', 'Saved', { onclick: () => {} }],
+    ])('%s with a title is not routine', (name, type, message, override) => {
+        const { result, title } = classifyAs(type, message, 'Title', override);
+        expect(result).toEqual({ form: 'notification', reason: 'title' });
+        expect(title.hidden).toBe(false);
+    });
+
+    test('a link is part of the text, not an action', () => {
+        expect(classifyAs('info', 'Saved to <a href="#">the book</a>', 'Saved', { escapeHtml: false }).result.form).toBe('toast');
+    });
+
+    test('its title shows when the measure fails', () => {
+        const { element } = classified('Saved', 'Done', leaves);
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const result = form.classifyToast(element, { ...toastr.options, ...leaves }, { type: 'info', measure: measureNothing });
+        warn.mockRestore();
+        expect(result.form).toBe('notification');
+        expect(element.querySelector('.toast-title').hidden).toBe(false);
     });
 });
 
@@ -758,3 +813,40 @@ describe('the button markers', () => {
     });
 });
 
+describe('isHiddenByClass', () => {
+    const card = (className) => {
+        const element = document.createElement('div');
+        element.className = className;
+        element.style.display = 'none';
+        document.body.append(element);
+        return element;
+    };
+
+    afterEach(() => {
+        jest.useRealTimers();
+        document.body.replaceChildren();
+        document.getElementById('hides')?.remove();
+    });
+
+    test('reads the style once for the messages of a burst, and again after it', () => {
+        jest.useFakeTimers();
+        document.head.insertAdjacentHTML('beforeend', '<style id="hides">.displayNone { display: none !important; }</style>');
+        const reads = jest.spyOn(window, 'getComputedStyle');
+        const seen = Array.from({ length: 5 }, () => [form.isHiddenByClass(card('toast displayNone')), form.isHiddenByClass(card('toast'))]);
+        expect(seen).toEqual(new Array(5).fill([true, false]));
+        expect(reads).toHaveBeenCalledTimes(2);
+
+        document.getElementById('hides').remove();
+        jest.advanceTimersByTime(1000);
+        expect(form.isHiddenByClass(card('toast displayNone'))).toBe(false);
+        expect(reads).toHaveBeenCalledTimes(3);
+        reads.mockRestore();
+    });
+
+    test('leaves the inline value as it was', () => {
+        const element = card('toast inline');
+        element.style.setProperty('display', 'none', 'important');
+        form.isHiddenByClass(element);
+        expect([element.style.getPropertyValue('display'), element.style.getPropertyPriority('display')]).toEqual(['none', 'important']);
+    });
+});

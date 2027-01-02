@@ -1,5 +1,6 @@
 import { power_user } from './power-user.js';
 import { t } from './i18n.js';
+import { reportFailure } from './sillybunny-request-errors.js';
 import { openActionMenu } from './sillybunny-action-menu.js';
 import { createEntityRow, entityKey, entityRowMotionKey, limitTagChips, releaseTagChips } from './sillybunny-editor/entity-row.js';
 import { createListHeader, foldHeaderControl } from './sillybunny-editor/list-header.js';
@@ -97,11 +98,15 @@ function icon(name) {
     return element;
 }
 
-function run(action) {
-    Promise.resolve().then(action).catch(error => globalThis.toastr?.error(error?.message ?? String(error)));
+/** @param {string} title What the user reads when it fails. */
+function run(title, action) {
+    Promise.resolve().then(action).catch(error => reportFailure(title, error));
 }
 
-function actionButton(label, glyph, action, { menu = false } = {}) {
+const describeListFailure = view => (view === 'groups' ? t`The group list could not be updated` : t`The character list could not be updated`);
+
+/** @param {string} options.failure What the user reads when it fails. */
+function actionButton(label, glyph, action, { menu = false, failure }) {
     const button = node('button', 'ds-entity-row__button');
     button.type = 'button';
     if (menu) button.setAttribute('aria-haspopup', 'menu');
@@ -111,7 +116,7 @@ function actionButton(label, glyph, action, { menu = false } = {}) {
     button.addEventListener('click', event => {
         event.preventDefault();
         event.stopPropagation();
-        run(() => action(button));
+        run(failure, () => action(button));
     });
     // The upstream Enter handler walks past native buttons to their compat row.
     button.addEventListener('keydown', event => {
@@ -421,13 +426,14 @@ function createRowEntry(entry, actionHandlers) {
     // SillyBunny: the row is built bare with its action buttons. updateRow builds the presentation once, because
     // a new row has no stored presentation signature, so building it here as well would do the work twice.
     let row;
+    const failure = describeListFailure(entry.kind === 'group' ? 'groups' : 'characters');
     const factory = createEntityRow({
         key: entry.key,
         label: entry.label,
         activation: 'activate',
         suffix: [
-            actionButton(t`Edit`, 'pen', () => actionHandlers.edit(rowEntry(row))),
-            actionButton(t`Actions for ${entry.label}`, 'ellipsis-vertical', trigger => actionHandlers.menu(trigger, rowEntry(row)), { menu: true }),
+            actionButton(t`Edit`, 'pen', () => actionHandlers.edit(rowEntry(row)), { failure }),
+            actionButton(t`Actions for ${entry.label}`, 'ellipsis-vertical', trigger => actionHandlers.menu(trigger, rowEntry(row)), { failure, menu: true }),
         ],
     });
     ({ row } = factory);
@@ -503,10 +509,6 @@ function modelEntityKey(entity) {
     if (entity.type === 'group') return entityKey('group', entity.item?.id ?? entity.id);
     if (entity.type === 'character') return entityKey('character', (entity.item ?? entity).avatar);
     return null;
-}
-
-function makeMenuItem(label, glyph, onSelect, options = {}) {
-    return { label, icon: `fa-solid fa-${glyph}`, onSelect: () => run(onSelect), ...options };
 }
 
 const ICON_STYLE_CLASSES = new Set(['fa-solid', 'fa-regular', 'fa-brands', 'fas', 'far', 'fab']);
@@ -722,7 +724,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
                 closeTagPicker();
                 cancelActivation();
             }
-            run(() => overlay.notifySharedSelectionState(active ? 'select' : 'browse'));
+            run(describeListFailure(state.view), () => overlay.notifySharedSelectionState(active ? 'select' : 'browse'));
         }
         selection?.decorate();
         for (const row of rowsContainer.querySelectorAll('.ds-entity-row')) {
@@ -1050,6 +1052,21 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         return new Map(entries);
     }
 
+    function makeMenuItem(label, glyph, onSelect, { failure = describeListFailure(state.view), ...options } = {}) {
+        return { label, icon: `fa-solid fa-${glyph}`, onSelect: () => run(failure, onSelect), ...options };
+    }
+
+    function describeBulkFailure(action) {
+        switch (action) {
+            case 'favorite': return t`Your favorites could not be updated`;
+            case 'tag': return t`The tag editor could not be opened`;
+            case 'duplicate': return t`Not all selected characters could be duplicated`;
+            case 'persona': return t`Not all selected characters could be converted to personas`;
+            case 'delete': return state.view === 'groups' ? t`Not all selected groups could be deleted` : t`Not all selected characters could be deleted`;
+            default: throw new Error(`No text for a failed bulk action: ${action}`);
+        }
+    }
+
     async function bulkAction(action) {
         if (bulkBusy) return;
         const idsByKey = selectionIdsByKey();
@@ -1083,22 +1100,23 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             const folderId = getFolderId(state.view, key);
             return folderId && folders.some(folder => folder.id === folderId) ? folderId : null;
         };
+        const failure = state.view === 'groups' ? t`The selected groups could not be moved` : t`The selected characters could not be moved`;
         const items = [
             makeMenuItem(t`No Folder`, 'folder', () => {
                 setFolder(state.view, keys, null);
                 selection.exit();
-            }, { kind: 'radio', checked: keys.every(key => currentFolder(key) === null) }),
+            }, { failure, kind: 'radio', checked: keys.every(key => currentFolder(key) === null) }),
             ...folders.map(folder => makeMenuItem(folder.name, 'folder', () => {
                 setFolder(state.view, keys, folder.id);
                 selection.exit();
-            }, { kind: 'radio', checked: keys.every(key => currentFolder(key) === folder.id) })),
+            }, { failure, kind: 'radio', checked: keys.every(key => currentFolder(key) === folder.id) })),
         ];
         menu(trigger, t`Move to Folder`, [{ items }]);
     }
 
     function createSelection() {
         const action = (id, label, glyph, danger = false) => ({
-            id, label, icon: `fa-solid fa-${glyph}`, danger, onActivate: () => run(() => bulkAction(id)),
+            id, label, icon: `fa-solid fa-${glyph}`, danger, onActivate: () => run(describeBulkFailure(id), () => bulkAction(id)),
         });
         const folderAction = {
             id: 'folder', label: t`Move to Folder`, icon: 'fa-solid fa-folder',
@@ -1133,7 +1151,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             onChange: decorateSelection,
             onExit: () => {
                 decorateSelection();
-                if (!switchingView) run(refresh);
+                if (!switchingView) run(describeListFailure(state.view), refresh);
             },
         });
     }
@@ -1192,7 +1210,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
 
     function openRowCountMenu(trigger) {
         const { view } = state;
-        const items = createRowCountItems(batchSizeOf(view), count => run(() => dataModules.state.setListPageSize(view, count)));
+        const items = createRowCountItems(batchSizeOf(view), count => run(describeListFailure(view), () => dataModules.state.setListPageSize(view, count)));
         menu(trigger, t`Rows Shown`, [{ title: t`Rows Shown`, items }]);
     }
 
@@ -1229,8 +1247,8 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         ] });
         sections.push({ items: [makeMenuItem(t`Rows Shown…`, 'list-ol', () => openRowCountMenu(trigger))] });
         sections.push({ items: [makeMenuItem(t`Manage Folders`, 'folder', () => globalThis.SillyBunnyFolderManager?.open?.(state.view)
-            ?? import('./sillybunny-folder-manager.js').then(module => module.openFolderManager(state.view)))] });
-        sections.push({ items: [makeMenuItem(t`Import`, 'file-import', () => globalThis.SillyBunnyShell?.openTab?.('characters', 'import'))] });
+            ?? import('./sillybunny-folder-manager.js').then(module => module.openFolderManager(state.view)), { failure: t`Manage Folders could not be opened` })] });
+        sections.push({ items: [makeMenuItem(t`Import`, 'file-import', () => globalThis.SillyBunnyShell?.openTab?.('characters', 'import'), { failure: t`The character import page could not be opened` })] });
         menu(trigger, state.view === 'groups' ? t`Groups` : t`Characters`, sections);
     }
 
@@ -1274,13 +1292,13 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         const favorite = entry.favorite;
         const favoriteItem = makeMenuItem(t`Favorites`, 'star', () => entry.kind === 'group'
             ? groupAction(entry, 'favorite')
-            : characterAction(entry, 'favorite'), { kind: 'check', checked: favorite });
+            : characterAction(entry, 'favorite'), { failure: t`Your favorites could not be updated`, kind: 'check', checked: favorite });
         const actionItems = entry.kind === 'group'
-            ? [makeMenuItem(t`Delete`, 'trash', () => groupAction(entry, 'delete'), { danger: true })]
+            ? [makeMenuItem(t`Delete`, 'trash', () => groupAction(entry, 'delete'), { failure: t`“${entry.label}” could not be deleted`, danger: true })]
             : [
-                makeMenuItem(t`Duplicate`, 'copy', () => characterAction(entry, 'duplicate')),
-                makeMenuItem(t`Convert to Persona`, 'user', () => characterAction(entry, 'persona')),
-                makeMenuItem(t`Delete`, 'trash', () => characterAction(entry, 'delete'), { danger: true }),
+                makeMenuItem(t`Duplicate`, 'copy', () => characterAction(entry, 'duplicate'), { failure: t`“${entry.label}” could not be duplicated` }),
+                makeMenuItem(t`Convert to Persona`, 'user', () => characterAction(entry, 'persona'), { failure: t`“${entry.label}” could not be converted to a persona` }),
+                makeMenuItem(t`Delete`, 'trash', () => characterAction(entry, 'delete'), { failure: t`“${entry.label}” could not be deleted`, danger: true }),
             ];
         menu(trigger, entry.label, [...(select ? [{ items: [select] }] : []), { items: [favoriteItem] }, { items: actionItems }], how);
     }
@@ -1687,7 +1705,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
                     // Keep the upstream selection guards, but own completion instead of its mobile-only delegated close.
                     event.preventDefault();
                     event.stopPropagation();
-                    run(() => activateChat(row, entry));
+                    run(t`The chat with “${entry.label}” could not be opened`, () => activateChat(row, entry));
                     return true;
                 }
                 if (event instanceof KeyboardEvent) {
@@ -1748,7 +1766,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         const activeEvents = [event_types.CHAT_CHANGED, event_types.CHAT_LOADED, event_types.GROUP_UPDATED].filter(Boolean);
         activeEvents.forEach(event => eventSource.on(event, syncActiveRows));
         unsubscribeFolders = subscribeFolders(({ scope }) => {
-            if (!scope || scope === state.view) run(refresh);
+            if (!scope || scope === state.view) run(describeListFailure(state.view), refresh);
         });
         if (extensionSlot) {
             observeExtensionItems();

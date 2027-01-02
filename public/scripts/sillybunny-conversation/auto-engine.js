@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import { chat, is_send_press } from '../../script.js';
 import { pageId } from '../resumable-generation.js';
 import { isTemporaryChat } from '../sillybunny-temporary-chat-state.js';
@@ -33,6 +34,7 @@ import {
     getGroupAsideKey,
 } from './conversation-list.js';
 import { isCharacterMentionedInText } from './members.js';
+import { reportMissedReminder } from './notifications.js';
 import { getConversationPersonaName, getUserStatus } from './personas.js';
 import { claimReminderAttempt, getReminderState, getReminderToken, isReminderDue, markReminderDelivered, MAX_REMINDER_ATTEMPTS, settleFailedReminderAttempt } from './reminders.js';
 import { createAutomaticReplyPlan, createAutomaticSlotToken } from './reply-commit-plan.js';
@@ -99,7 +101,7 @@ async function maybeGenerateSpontaneousImage(settings, avatar = getCurrentCharAv
         'a spontaneous selfie in the current conversation',
         avatar,
     );
-    const imageUrl = await generateConversationImage(prompt, settings.image_gen_negative || '', { avatar, character });
+    const imageUrl = await generateConversationImage(prompt, settings.image_gen_negative || '', { avatar, character, chatId, groupId, personaId });
     if (imageUrl && validateTarget()) {
         markImageGenerated(avatar, Date.now(), { chatId, groupId, personaId });
         await appendConversationMessage('Snapped something for you.', {
@@ -264,7 +266,7 @@ export async function sendAutomaticMessage({ origin, anchorAvatar, speaker, grou
                 return 'committed';
             }
         }
-        reportConversationGenerationError(origin === 'reminder' ? 'reminder' : origin === 'auto_chat' ? 'character-to-character chat' : 'auto-message', error, { level: 'warning', toast: origin !== 'auto_chat' });
+        reportConversationGenerationError(origin, error, origin === 'auto_chat' ? {} : { title: t`${speaker.name}’s message could not be written`, type: 'warning' });
         return 'failed';
     } finally {
         conversationState.autoWorkerBusy = false;
@@ -601,7 +603,7 @@ export async function triggerGroupAside(character, options = {}) {
             }
         }
     } catch (err) {
-        reportConversationGenerationError('group aside message', err, { toast: false });
+        reportConversationGenerationError('group aside message', err);
     } finally {
         groupAsideBusyKeys.delete(key);
     }
@@ -654,7 +656,7 @@ export async function triggerRoleplayAside(options = {}) {
             return Boolean(postedText);
         }
     } catch (err) {
-        reportConversationGenerationError('roleplay side message', err, { toast: false });
+        reportConversationGenerationError('roleplay side message', err);
     }
     return false;
 }
@@ -665,6 +667,7 @@ function giveUpExhaustedReminders(now) {
         for (const reminder of view.reminders) {
             if (getReminderState(reminder) === 'scheduled' && (reminder.attempts ?? 0) >= MAX_REMINDER_ATTEMPTS && now >= (reminder.retryAfter ?? 0)) {
                 conversationData.patchReminder(view.id, reminder.id, { skippedAt: now });
+                reportMissedReminder(view, reminder);
             }
         }
     }
@@ -722,7 +725,11 @@ export async function checkConversationReminders(now) {
         if (outcome === 'failed') {
             const current = stored();
             if (current) {
-                conversationData.patchReminder(view.id, reminder.id, settleFailedReminderAttempt(current, Date.now()));
+                const change = settleFailedReminderAttempt(current, Date.now());
+                conversationData.patchReminder(view.id, reminder.id, change);
+                if (change.skippedAt) {
+                    reportMissedReminder(view, reminder);
+                }
             }
             return false;
         }

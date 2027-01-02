@@ -8,6 +8,7 @@ const { pub, mockEnv, makeConversation } = harness;
 await harness.mockHost();
 await harness.mockBrowserData();
 const { postCharacterReply } = await harness.mockGeneration();
+await jest.unstable_mockModule(pub('scripts/sillybunny-connection-notices.js'), () => ({ notifyNotConnected: jest.fn() }));
 await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/timers.js'), () => ({
     clearConversationTimeouts: jest.fn(() => { mockEnv.scheduledTimeouts.length = 0; }),
     setConversationTimeout: jest.fn(fn => {

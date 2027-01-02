@@ -420,7 +420,7 @@ describe('the rows of Presets', () => {
         expect(control('sb-config-claude-extended-ttl').checked).toBe(false);
         expect(control('sb-config-gemini-thought-signatures').checked).toBe(true);
         expect(notify).toHaveBeenCalledTimes(1);
-        expect(notify).toHaveBeenCalledWith('config.yaml is read-only', 'Server config');
+        expect(notify).toHaveBeenCalledWith('Your request options could not be saved', expect.objectContaining({ name: 'StatedError', message: 'config.yaml is read-only' }));
         expect(requests.filter(call => call.url === SAVE)).toHaveLength(1);
         controller.destroy();
     });
@@ -484,7 +484,7 @@ describe('the rows of Presets', () => {
         await controller.refresh();
         expect(document.getElementById('sb-openai-prompt-caching')).toBeNull();
         expect(notify).toHaveBeenCalledTimes(1);
-        expect(notify).toHaveBeenCalledWith('Failed to read config.yaml', 'Server config');
+        expect(notify).toHaveBeenCalledWith('Request options could not be loaded', expect.objectContaining({ name: 'StatedError', message: 'Failed to read config.yaml' }));
         warn.mockRestore();
         controller.destroy();
     });

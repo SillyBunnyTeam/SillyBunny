@@ -2,8 +2,10 @@
 /* global globalThis */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 
-import { createExtensionScriptLoadError, formatExtensionLoadError } from '../../../public/scripts/extension-load-errors.js';
 import { importExtensionsModule } from '../../support/util/extensions-module-harness.js';
+
+await jest.unstable_mockModule('../../../public/scripts/util/AccountStorage.js', () => ({ accountStorage: { getItem: () => null, setItem: () => {} } }));
+const { createExtensionScriptLoadError, formatExtensionLoadError } = await import('../../../public/scripts/extension-load-errors.js');
 
 afterEach(() => {
     jest.restoreAllMocks();

@@ -20,6 +20,7 @@ import {
 } from '../script.js';
 import { groups, selected_group } from './group-chats.js';
 import { t } from './i18n.js';
+import { fetchSave } from './csrf-token-refresh.js'; // SillyBunny: see savePreset().
 // SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
 import { importOrReport } from './deferred-module.js';
 import { instruct_presets } from './instruct-mode.js';
@@ -929,11 +930,12 @@ class PresetManager {
 
         const preset = settings ?? this.getPresetSettings(name);
 
-        const response = await fetch('/api/presets/save', {
+        // SillyBunny: the save waits for the sign-in when the account was signed out.
+        const response = await fetchSave('/api/presets/save', () => ({
             method: 'POST',
             headers: getRequestHeaders(),
             body: JSON.stringify({ preset, name, apiId: this.apiId }),
-        });
+        }));
 
         if (!response.ok) {
             toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Preset could not be saved`);

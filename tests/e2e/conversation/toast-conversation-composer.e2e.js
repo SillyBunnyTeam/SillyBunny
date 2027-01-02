@@ -10,7 +10,7 @@ import { inEngines } from '../../support/engines.js';
  * composer of the Roleplay style (toast-composer-cover.e2e.js).
  */
 
-const STAY = { timeOut: 0, extendedTimeOut: 0 };
+const STAY = { timeOut: 0, extendedTimeOut: 0, stays: true };
 const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
 
 const aboveComposer = (box, composer) => expect(box.bottom, 'the message ends above the top of the composer').toBeLessThanOrEqual(composer.top + 1);

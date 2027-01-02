@@ -15,13 +15,14 @@ import { openActionMenu, closeActionMenu, isActionMenuOpen } from '../../../sill
 import { getTokenCountAsync, getTokenizerModel } from '../../../tokenizers.js';
 import { accountStorage } from '../../../util/AccountStorage.js';
 import { t, translate } from '../../../i18n.js';
+import { reportFailure } from '../../../sillybunny-request-errors.js';
 import { reorderMenuItems } from '../../../sillybunny-editor/reorder-menu.js';
 import { agentMovePosition, buildAgentListModel, buildAgentTemplatePickerModel, getAgentRowMenuItems, moveAgentWithinSubheading, getAgentSelectionKeys, getAgentSelectionKey } from './agent-list-model.js';
 import { mountAgentSettings } from './settings-page.js';
 import { mountCompanionsPage } from './companions-page.js';
 import { mountAgentGroups } from './groups-page.js';
 import { mountAgentDetail } from './agent-editor.js';
-import { agentDestructiveActionCopy } from './agent-labels.js';
+import { agentDestructiveActionCopy, agentFailure, bulkAgentFailure, pageFailure } from './agent-labels.js';
 
 const ONLY_ON_KEY = 'ica--agent-list-only-on';
 // SillyBunny: the rows are shared entity rows. Their sheet is a panel sheet, which the idle activation skips and which only a panel that needs it loads.
@@ -215,7 +216,16 @@ export function mountAgentsPanel(column) {
         clearOnEscape: false,
     });
     const input = searchEntry.input;
-    const run = operation => Promise.resolve().then(operation).catch(error => globalThis.toastr?.error(error.message));
+    /** @param {string} title What the user reads when it fails. */
+    const run = (title, operation) => Promise.resolve().then(operation).catch(error => reportFailure(title, error));
+    /** Draws the list after a change that is saved, so that a failure of the drawing does not read as one of the change. */
+    const redraw = () => {
+        try {
+            refresh();
+        } catch (error) {
+            console.error('[InChatAgents] The list of agents could not be drawn:', error);
+        }
+    };
     const refreshSoon = () => {
         if (destroyed) return;
         if (!controller.isVisible()) {
@@ -242,16 +252,16 @@ export function mountAgentsPanel(column) {
     };
     const header = createListHeader({
         title: t`Agents`, actions: [
-            { id: 'stop', label: t`Stop`, icon: 'stop', onActivate: () => run(() => adapter.stop()) },
+            { id: 'stop', label: t`Stop`, icon: 'stop', onActivate: () => run(t`The agents could not be stopped`, () => adapter.stop()) },
             { id: 'search', label: t`Search Agents`, icon: 'magnifying-glass', toggle: true, onActivate: () => search.toggle() },
             {
                 id: 'add', label: t`Add Agent`, icon: 'plus', menu: true, onActivate: trigger => showMenu(trigger, [{
                     items: [
-                        { label: t`New Agent`, icon: 'fa-solid fa-plus', onSelect: () => run(() => adapter.openEditor()) },
-                        { label: t`New Companion`, icon: 'fa-solid fa-user-plus', onSelect: () => run(() => adapter.newCompanion(false)) },
+                        { label: t`New Agent`, icon: 'fa-solid fa-plus', onSelect: () => run(pageFailure(t`New Agent`), () => adapter.openEditor()) },
+                        { label: t`New Companion`, icon: 'fa-solid fa-user-plus', onSelect: () => run(pageFailure(t`New Companion`), () => adapter.newCompanion(false)) },
                         { label: t`New Agent From Template…`, icon: 'fa-solid fa-folder-open', onSelect: () => openTemplates(false) },
                         { label: t`New Companion From Template…`, icon: 'fa-solid fa-folder-open', onSelect: () => openTemplates(true) },
-                        { label: t`AI Maker…`, icon: 'fa-solid fa-wand-magic-sparkles', onSelect: () => run(() => adapter.newCompanion(true)) },
+                        { label: t`AI Maker…`, icon: 'fa-solid fa-wand-magic-sparkles', onSelect: () => run(pageFailure(t`AI Maker`), () => adapter.newCompanion(true)) },
                         { label: t`Import…`, icon: 'fa-solid fa-file-import', onSelect: () => adapter.importFile.click() },
                     ],
                 }], t`Add Agent`),
@@ -264,16 +274,16 @@ export function mountAgentsPanel(column) {
                     showMenu(trigger, [{
                         items: [
                             ...foldedHeaderItems(filterButton, trigger, openFilterMenu),
-                            { label: t`Settings`, icon: 'fa-solid fa-gear', onSelect: () => run(() => openPage('settings')) },
-                            { label: t`Companions Overview`, icon: 'fa-solid fa-comments', onSelect: () => run(openCompanionsOverview) },
-                            { label: t`Agent Groups`, icon: 'fa-solid fa-layer-group', onSelect: () => run(() => openPage('groups')) },
+                            { label: t`Settings`, icon: 'fa-solid fa-gear', onSelect: () => run(pageFailure(t`Settings`), () => openPage('settings')) },
+                            { label: t`Companions Overview`, icon: 'fa-solid fa-comments', onSelect: () => run(pageFailure(t`Companions Overview`), openCompanionsOverview) },
+                            { label: t`Agent Groups`, icon: 'fa-solid fa-layer-group', onSelect: () => run(pageFailure(t`Agent Groups`), () => openPage('groups')) },
                         ],
                     }, {
                         items: [
                             { label: t`Select`, icon: 'fa-solid fa-list-check', onSelect: () => selection.enter(null, trigger) },
-                            ...(count ? [{ label: t`Update All (${count})…`, icon: 'fa-solid fa-arrows-rotate', onSelect: () => run(adapter.updateAll) }] : []),
-                            { label: t`Fix Trackers`, icon: 'fa-solid fa-screwdriver-wrench', disabled: state.running || state.fixRunning, onSelect: () => run(adapter.fixTrackers) },
-                            { label: t`Convert Trackers to Companions…`, icon: 'fa-solid fa-right-left', onSelect: () => run(adapter.convertTrackers) },
+                            ...(count ? [{ label: t`Update All (${count})…`, icon: 'fa-solid fa-arrows-rotate', onSelect: () => run(t`Not all agents could be updated`, adapter.updateAll) }] : []),
+                            { label: t`Fix Trackers`, icon: 'fa-solid fa-screwdriver-wrench', disabled: state.running || state.fixRunning, onSelect: () => run(t`Fix Trackers could not finish`, adapter.fixTrackers) },
+                            { label: t`Convert Trackers to Companions…`, icon: 'fa-solid fa-right-left', onSelect: () => run(bulkAgentFailure('convert-companion'), adapter.convertTrackers) },
                             { label: t`Export All…`, icon: 'fa-solid fa-file-export', onSelect: adapter.exportAll },
                         ],
                     }], t`Agents Menu`);
@@ -281,15 +291,14 @@ export function mountAgentsPanel(column) {
             },
         ],
     });
-    const globalSwitch = switchControl(t`Agents On`, false, checked => run(async () => {
-        await adapter.setGlobalEnabled(checked); refresh();
-    }));
+    const setGlobalEnabled = enabled => run(agentFailure(enabled ? 'on' : 'off', t`Agents`), async () => {
+        await adapter.setGlobalEnabled(enabled); redraw();
+    });
+    const globalSwitch = switchControl(t`Agents On`, false, setGlobalEnabled);
     const globalTarget = switchTarget(globalSwitch);
     header.element.insertBefore(globalTarget, header.button('stop'));
     const banner = createBanner({
-        title: t`Agents are off`, actionLabel: t`Turn On`, onActivate: () => run(async () => {
-            await adapter.setGlobalEnabled(true); refresh();
-        }),
+        title: t`Agents are off`, actionLabel: t`Turn On`, onActivate: () => setGlobalEnabled(true),
     });
     function filterSections() {
         return [{
@@ -354,7 +363,10 @@ export function mountAgentsPanel(column) {
                 value: item.id, label: item.label, group: item.group,
                 subtitle: item.added ? (item.description ? t`Added · ${item.description}` : t`Added`) : item.description,
             })),
-            onSelect: id => run(() => adapter.openEditor(items.find(item => item.id === id).entry)),
+            onSelect: (id) => {
+                const { entry, label } = items.find(item => item.id === id);
+                return run(agentFailure('open', label), () => adapter.openEditor(entry));
+            },
             onClose: () => header.button('add').setAttribute('aria-haspopup', 'menu'),
         });
     }
@@ -380,17 +392,19 @@ export function mountAgentsPanel(column) {
             more.append(element('i', 'fa-solid fa-ellipsis-vertical'));
             more.addEventListener('click', () => showMenu(more, [{
                 items: [
-                    { label: t`Run on Companion Outputs`, icon: 'fa-solid fa-share-nodes', onSelect: () => run(() => bulkAction('companion-outputs')) },
-                    { label: t`Role: System`, icon: 'fa-solid fa-gear', onSelect: () => run(() => bulkAction('role-system')) },
-                    { label: t`Role: User`, icon: 'fa-solid fa-user', onSelect: () => run(() => bulkAction('role-user')) },
-                    { label: t`Convert to Companion`, icon: 'fa-solid fa-right-left', onSelect: () => run(() => bulkAction('convert-companion')) },
-                    { label: t`Save as Group…`, icon: 'fa-solid fa-layer-group', onSelect: () => run(() => bulkAction('group')) },
+                    { label: t`Run on Companion Outputs`, icon: 'fa-solid fa-share-nodes', onSelect: () => runBulk('companion-outputs') },
+                    { label: t`Role: System`, icon: 'fa-solid fa-gear', onSelect: () => runBulk('role-system') },
+                    { label: t`Role: User`, icon: 'fa-solid fa-user', onSelect: () => runBulk('role-user') },
+                    { label: t`Convert to Companion`, icon: 'fa-solid fa-right-left', onSelect: () => runBulk('convert-companion') },
+                    { label: t`Save as Group…`, icon: 'fa-solid fa-layer-group', onSelect: () => runBulk('group') },
                 ],
             }], t`Selection Menu`));
             actionBar.append(more);
         }
         more.disabled = bulkBusy || selection.count === 0;
     }
+
+    const runBulk = action => run(bulkAgentFailure(action), () => bulkAction(action));
 
     async function bulkAction(action) {
         if (bulkBusy || !selection.count) return;
@@ -409,7 +423,7 @@ export function mountAgentsPanel(column) {
             else await adapter.bulk(keys, action);
         } finally {
             bulkBusy = false;
-            refresh();
+            redraw();
             selection.decorate({ prune: action === 'delete' });
             updateSelectionActions();
         }
@@ -430,10 +444,10 @@ export function mountAgentsPanel(column) {
         refresh();
         try {
             await operation(entry);
-            refresh();
+            redraw();
             if (!pageController?.root?.contains(document.activeElement)) focusRow(key, focusedSwitch ? 'input[role="switch"]' : '');
         } finally {
-            busyKeys.delete(entry.key); refresh();
+            busyKeys.delete(entry.key); redraw();
         }
     }
 
@@ -441,15 +455,15 @@ export function mountAgentsPanel(column) {
         const result = moveAgentWithinSubheading(model, { key, ...values });
         if (!result) return null;
         await adapter.reorder(result.orderedKeys.map(key => key.slice(6)));
-        refresh();
+        redraw();
         return result;
     }
 
-    async function move(key, values) {
+    const move = (key, values) => run(t`The new agent order could not be saved`, async () => {
         const focusedGrip = document.activeElement?.matches('.ica-agent-grip');
         const result = await reorder(key, values);
         if (result) focusRow(result.focusKey, focusedGrip ? '.ica-agent-grip' : '');
-    }
+    });
 
     function moveItems(current) {
         const position = agentMovePosition(model, current.key);
@@ -458,7 +472,7 @@ export function mountAgentsPanel(column) {
             ...position,
             name: current.entry.agent.name,
             move: async to => Boolean(await reorder(current.key, { direction: to > position.index ? 1 : -1 })),
-            onError: error => globalThis.toastr?.error(error.message),
+            onError: error => reportFailure(t`The new agent order could not be saved`, error),
             focus: () => body.querySelector(`[data-sb-list-key="${CSS.escape(current.key)}"]`),
         });
     }
@@ -469,7 +483,7 @@ export function mountAgentsPanel(column) {
         const sections = [...(select ? [{ items: [select] }] : []), ...['organise', 'run', 'manage', 'destructive'].map(section => ({
             items: [
                 ...getAgentRowMenuItems(current.entry, { model, rowKey: current.key }).filter(item => item.section === section && !item.id.startsWith('move-')).map(item => ({
-                    label: menuLabel(item), icon: `fa-solid fa-${ROW_MENU_GLYPHS[item.id]}`, danger: item.danger, onSelect: () => run(async () => {
+                    label: menuLabel(item), icon: `fa-solid fa-${ROW_MENU_GLYPHS[item.id]}`, danger: item.danger, onSelect: () => run(agentFailure(item.id, current.entry.agent.name), async () => {
                         if (item.danger && !await confirmDestructiveAction(agentDestructiveActionCopy(item.id))) return;
                         await mutate(row, entry => adapter.perform(entry, item.id));
                     }),
@@ -481,7 +495,7 @@ export function mountAgentsPanel(column) {
     }
 
     function makeRow(value) {
-        const control = switchControl(t`Turn On Agent`, value.enabled, checked => run(() => mutate(entity.row, entry => adapter.setEnabled(entry, checked))));
+        const control = switchControl(t`Turn On Agent`, value.enabled, checked => run(agentFailure(checked ? 'on' : 'off', rowEntry(entity.row).entry.agent.name), () => mutate(entity.row, entry => adapter.setEnabled(entry, checked))));
         const more = element('button', 'ds-entity-row__button menu_button');
         more.type = 'button';
         more.title = t`Agent Menu`;
@@ -513,7 +527,7 @@ export function mountAgentsPanel(column) {
                 if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
                 event.preventDefault();
                 event.stopPropagation();
-                run(() => move(rowEntry(entity.row).key, { direction: event.key === 'ArrowUp' ? -1 : 1 }));
+                void move(rowEntry(entity.row).key, { direction: event.key === 'ArrowUp' ? -1 : 1 });
             });
         }
         return entity.row;
@@ -608,7 +622,7 @@ export function mountAgentsPanel(column) {
                 if (section.key !== 'pinned') cached.sortable = bindSortable(cached.box, {
                     handle: '.ica-agent-grip', items: '> .ica-agent-row[data-saved="true"]', disabled: model.filtered || selection?.isActive,
                     touch: () => matchMedia('(pointer: coarse)').matches,
-                    update: (_event, ui) => run(() => move(ui.item[0].dataset.sbListKey, { orderedKeys: [...cached.box.children].filter(row => row.dataset.saved === 'true').map(row => row.dataset.sbListKey) })),
+                    update: (_event, ui) => void move(ui.item[0].dataset.sbListKey, { orderedKeys: [...cached.box.children].filter(row => row.dataset.saved === 'true').map(row => row.dataset.sbListKey) }),
                 });
             }
         }
@@ -631,7 +645,7 @@ export function mountAgentsPanel(column) {
                 title: model.savedCount ? t`No Results Found` : t`No Agents`, compact: true,
                 description: model.savedCount ? t`Try a different search` : undefined,
                 actions: model.savedCount ? [] : [
-                    { label: t`New Agent`, primary: true, onActivate: () => run(() => adapter.openEditor()) },
+                    { label: t`New Agent`, primary: true, onActivate: () => run(pageFailure(t`New Agent`), () => adapter.openEditor()) },
                     { label: t`New Agent From Template…`, onActivate: () => openTemplates(false) },
                 ],
             }).element;
@@ -665,7 +679,7 @@ export function mountAgentsPanel(column) {
         renderDetail: (host, key) => {
             pageController?.destroy();
             returnFocusKey = key;
-            const onClose = () => run(backToOrigin);
+            const onClose = leavePage;
             if (key === 'settings') pageController = mountAgentSettings({ host, services: adapter.settings, onClose, preparePopup });
             else if (key === 'groups') pageController = mountAgentGroups({ host, services: adapter.groups, onClose, preparePopup });
             else if (key === 'companions') pageController = mountCompanionsPage({ host, services: adapter.companions, onClose, preparePopup });
@@ -703,10 +717,10 @@ export function mountAgentsPanel(column) {
         canEnter: () => !bulkBusy && !shell.isOpen, iconOnlyAtNarrow: true,
         openRowMenu: (row, how) => openRowMenu(row, how.trigger, how),
         actions: [
-            { id: 'on', label: t`Turn On`, icon: 'fa-solid fa-toggle-on', onActivate: () => run(() => bulkAction('on')) },
-            { id: 'off', label: t`Turn Off`, icon: 'fa-solid fa-toggle-off', onActivate: () => run(() => bulkAction('off')) },
-            { id: 'properties', label: t`Edit Properties…`, icon: 'fa-solid fa-sliders', onActivate: () => run(() => bulkAction('properties')) },
-            { id: 'delete', label: t`Delete…`, icon: 'fa-solid fa-trash', danger: true, onActivate: () => run(() => bulkAction('delete')) },
+            { id: 'on', label: t`Turn On`, icon: 'fa-solid fa-toggle-on', onActivate: () => runBulk('on') },
+            { id: 'off', label: t`Turn Off`, icon: 'fa-solid fa-toggle-off', onActivate: () => runBulk('off') },
+            { id: 'properties', label: t`Edit Properties…`, icon: 'fa-solid fa-sliders', onActivate: () => runBulk('properties') },
+            { id: 'delete', label: t`Delete…`, icon: 'fa-solid fa-trash', danger: true, onActivate: () => runBulk('delete') },
         ],
         onChange: () => {
             updateSelectionActions(); refreshSoon();
@@ -717,7 +731,7 @@ export function mountAgentsPanel(column) {
     });
     const unbindRows = bindListKeyboard(body, {
         rowSelector: '.ica-agent-row', keySourceSelector: '.ica-agent-grip',
-        onOpen: row => run(() => mutate(row, entry => adapter.openEditor(entry))), onMove: (row, direction) => run(() => move(rowEntry(row).key, { direction })),
+        onOpen: row => run(agentFailure('open', rowEntry(row).entry.agent.name), () => mutate(row, entry => adapter.openEditor(entry))), onMove: (row, direction) => void move(rowEntry(row).key, { direction }),
     });
     const detailSession = {
         isOpen: () => shell.isOpen,
@@ -733,10 +747,12 @@ export function mountAgentsPanel(column) {
         },
         fallback: () => shell.deselectItem(),
     });
+    /** Back from a page is the way to the list, or to the page that it was opened from. */
+    const leavePage = () => run(pageFailure(t`Agents`), backToOrigin);
     const unregisterNavigation = registerEditorNavigation({
         session: detailSession,
         isActive: () => !destroyed && !shell.root.hidden && !shell.root.closest('[hidden], [aria-hidden="true"]'),
-        close: () => run(backToOrigin), escape: false,
+        close: leavePage, escape: false,
         guardSelector: '[data-sb-settings-tab]:not([data-sb-settings-tab="agents"]), #sb-settings-close, [data-sb-drawer-close]',
     });
     shell.root.addEventListener('keydown', event => {
@@ -748,7 +764,7 @@ export function mountAgentsPanel(column) {
             event.target.blur();
             shell.detail.tabIndex = -1;
             shell.detail.focus({ preventScroll: true });
-        } else run(backToOrigin);
+        } else void leavePage();
     });
     list.append(header.element, selectionHeader, searchField, banner.element, body, actionBar);
     shell.sidebar.append(list);
@@ -854,6 +870,7 @@ export function getAgentsPanelSearchEntries(tabState) {
                 if (!await controller.openPage('settings')) return;
                 controller.focusControl(field.id);
             },
+            failure: pageFailure(t`Settings`),
         };
     });
 }

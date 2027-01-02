@@ -898,7 +898,7 @@ async function handleCompanionAction(event) {
             await sendCompanionResultToLorebook(result?.content);
         } catch (error) {
             console.error('[InChatAgents] Could not send companion note to lorebook:', error);
-            toastr.error('Could not send entries to the lorebook.');
+            toastr.error('Could not send entries to the lorebook');
         } finally {
             button.prop('disabled', false);
         }

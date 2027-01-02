@@ -36,7 +36,7 @@
 
 - **Rule:** Gate generation busy state with one active token cleared on `GENERATION_ENDED`, `GENERATION_STOPPED`, `GROUP_WRAPPER_FINISHED` and `params?.signal`'s `abort` event (plus `isGenerating()` fallback), ignoring dry runs and auxiliary starts instead of using a refcount.
 - **Why:** `isGenerating()` is `false` during interceptors, aborted generations emit no end event, and nested starts emit only one end event.
-- **Guard:** partial: `tests/unit/connections/connection-profile-kept-notices.test.js` covers the notice helper only; other callers can still read `isGenerating()` or add counters.
+- **Guard:** partial: `tests/unit/connections/connection-profile-kept-notices.test.js` and `tests/unit/dialogs/sillybunny-running-work-sources.test.js` cover their own helper; other callers can still read `isGenerating()` or `body[data-generating]`, which an agent clears.
 
 ## A typed command runs inside a send
 

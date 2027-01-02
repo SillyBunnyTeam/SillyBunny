@@ -15,7 +15,7 @@ We suggest backing up your data first, just to be safe. Please note that only an
 3. Select **Update & Restart**.
 4. Please wait for the server to start again, then reload the page.
 
-> **Note:** The launcher also looks for updates each time you start SillyBunny with `./start.sh`, so you may never need to use these buttons.
+> **Note:** The launcher also looks for updates each time you start SillyBunny with `./start.sh`, so you may never need to use these buttons. While SillyBunny runs, it also checks for updates once per day and sends you a notification whenever there's a new update. If you'd rather not be informed about new updates, turn off **Check for updates daily**.
 
 ## Troubleshooting
 

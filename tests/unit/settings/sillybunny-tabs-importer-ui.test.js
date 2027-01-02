@@ -6,6 +6,7 @@
 import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { EventEmitter } from 'node:events';
+import * as csrfTokenRefresh from '../../../public/scripts/csrf-token-refresh.js';
 
 const mockEventSource = new EventEmitter();
 const mockIsAdmin = jest.fn(() => true);
@@ -22,6 +23,7 @@ await jest.unstable_mockModule('../../../public/scripts/user.js', () => ({
     isAdmin: mockIsAdmin,
 }));
 await jest.unstable_mockModule('../../../public/scripts/csrf-token-refresh.js', () => ({
+    ...csrfTokenRefresh,
     fetchWithCsrfRetry: mockFetchWithCsrfRetry,
 }));
 await jest.unstable_mockModule('../../../public/script.js', () => ({
@@ -220,7 +222,7 @@ describe('sillybunny-tabs/importer-ui', () => {
         await flushTicks();
         expect(mockOpenAlert).not.toHaveBeenCalled();
         expect(mockFocusAutoTarget).toHaveBeenCalledWith(built.pathInput);
-        expect(globalThis.toastr.warning).toHaveBeenCalledWith('Paste a SillyTavern folder path first', 'Import SillyTavern');
+        expect(globalThis.toastr.warning).toHaveBeenCalledWith('Paste the path to your SillyTavern folder first');
         expect(setServerAdminMessage).toHaveBeenLastCalledWith(
             built.note,
             'Paste the path to your SillyTavern folder or user data folder first.',
@@ -229,7 +231,7 @@ describe('sillybunny-tabs/importer-ui', () => {
 
         built.syncButton.click();
         await flushTicks();
-        expect(globalThis.toastr.warning).toHaveBeenCalledWith('Paste a SillyTavern folder path first', 'Sync Extensions');
+        expect(globalThis.toastr.warning).toHaveBeenCalledTimes(2);
     });
 
     test('runs folder import on Enter confirmation and surfaces server errors without leaving busy state stuck', async () => {
@@ -250,7 +252,7 @@ describe('sillybunny-tabs/importer-ui', () => {
         await flushTicks();
 
         expect(consoleError).toHaveBeenCalled();
-        expect(globalThis.toastr.error).toHaveBeenCalledWith('Folder not found', 'Import SillyTavern');
+        expect(globalThis.toastr.error).toHaveBeenCalledWith('Folder not found', 'Your SillyTavern data could not be imported', { escapeHtml: true });
         expect(built.note.dataset.tone).toBe('danger');
         expect(built.folderButton.disabled).toBe(false);
         expect(built.pathInput.disabled).toBe(false);
@@ -313,7 +315,7 @@ describe('sillybunny-tabs/importer-ui', () => {
         expect(built.reportList.textContent).toContain('manifest invalid · JS missing: main.js · git metadata skipped');
         expect(built.reportList.textContent).toContain('Manifest missing optional icon');
         expect(built.reportList.textContent).toContain('Permission denied');
-        expect(globalThis.toastr.error).toHaveBeenCalledWith('Synced with issues', 'Sync Extensions');
+        expect(globalThis.toastr.error).toHaveBeenCalledWith('2 synced, 1 failed. Check the sync report, then reload the page', 'Some extensions could not be synced');
         expect(groupCollapsed).toHaveBeenCalledTimes(1);
         expect(table).toHaveBeenCalledTimes(1);
         expect(groupEnd).toHaveBeenCalledTimes(1);
@@ -416,7 +418,7 @@ describe('sillybunny-tabs/importer-ui', () => {
             await flushTicks();
 
             expect(mockOpenAlert).not.toHaveBeenCalled();
-            expect(globalThis.toastr.error.mock.calls).toEqual(message ? [[message, 'Import SillyTavern']] : []);
+            expect(globalThis.toastr.error.mock.calls).toEqual(message ? [[message, 'The SillyTavern folder could not be opened', { escapeHtml: true }]] : []);
             expect(built.folderButton.disabled).toBe(false);
         });
 
@@ -471,7 +473,7 @@ describe('sillybunny-tabs/importer-ui', () => {
         built.zipFileInput.dispatchEvent(new Event('change', { bubbles: true }));
         await flushTicks();
         expect(consoleError).toHaveBeenCalled();
-        expect(globalThis.toastr.error).toHaveBeenCalledWith('Zip corrupt', 'Import SillyTavern');
+        expect(globalThis.toastr.error).toHaveBeenCalledWith('Zip corrupt', 'Your backup ZIP could not be imported', { escapeHtml: true });
         expect(built.zipButton.disabled).toBe(false);
     });
 

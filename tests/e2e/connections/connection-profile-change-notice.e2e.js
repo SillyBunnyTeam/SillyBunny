@@ -245,17 +245,19 @@ async function runProfileCommand(page, args, name) {
     }, { args, name });
 }
 
+const summaryTitle = name => `Switched to “${name}”`;
+
 /**
  * Waits for the one summary of a switch to a profile.
  * @param {import('@playwright/test').Page} page
- * @param {string} name Profile name shown as the title
+ * @param {string} name Profile that the title names
  * @param {number} [timeout] How long the summary may take to appear
  */
 async function expectSummaryFor(page, name, timeout = SUMMARY_TIMEOUT_MS) {
     const summary = summaryOf(page);
     await expect(summary.locator('.toast-title', { hasText: name })).toHaveCount(1, { timeout });
     await expect(summary).toHaveCount(1);
-    await expect(summary.locator('.toast-title')).toHaveText(name);
+    await expect(summary.locator('.toast-title')).toHaveText(summaryTitle(name));
 }
 
 /** Removes every toast at once, so the next assertion only sees what comes after. */
@@ -1241,7 +1243,7 @@ test('a regex-preset profile reports after the chat reload', async ({ page }) =>
     await selectProfile(page, 'CC_REGEX');
     const summary = summaryOf(page);
     await expect(summary).toHaveCount(1, { timeout: 9000 });
-    await expect(summary.locator('.toast-title')).toHaveText('CC_REGEX');
+    await expect(summary.locator('.toast-title')).toHaveText(summaryTitle('CC_REGEX'));
     await expect(summary.locator('li')).toContainText(['Regex Presets: SB Regex A → SB Regex B']);
     await expect.poll(() => readChatChangedTime(page)).toEqual(expect.any(Number));
     const times = await stopRecordingSwitchTimes(page);
@@ -1259,7 +1261,7 @@ test('a regex-preset profile with no chat open reports and reloads nothing', asy
     await selectProfile(page, 'CC_REGEX');
     const summary = summaryOf(page);
     await expect(summary).toHaveCount(1, { timeout: 9000 });
-    await expect(summary.locator('.toast-title')).toHaveText('CC_REGEX');
+    await expect(summary.locator('.toast-title')).toHaveText(summaryTitle('CC_REGEX'));
     await expect(summary.locator('li')).toContainText(['Regex Presets: SB Regex A → SB Regex B']);
     // Without the guard in the Regex preset apply, the reload of the neutral chat dispatches CHAT_CHANGED before the report.
     const times = await stopRecordingSwitchTimes(page);
@@ -1311,8 +1313,8 @@ test('rapid A then B shows one toast for B', async ({ page }) => {
     await expect(summary.locator('li', { hasText: 'Verbosity' })).toHaveText('Verbosity: Auto → High');
     await page.clock.runFor(SILENT_WAIT_MS);
     await expect(summary).toHaveCount(1);
-    await expect(summary.locator('.toast-title')).toHaveText('CC_B');
-    expect(await readSummaryTitles(page)).toEqual(['CC_B']);
+    await expect(summary.locator('.toast-title')).toHaveText(summaryTitle('CC_B'));
+    expect(await readSummaryTitles(page)).toEqual([summaryTitle('CC_B')]);
 });
 
 test('a CC switch with a dirty editor draft does not throw', async ({ page }) => {
@@ -1357,7 +1359,7 @@ test('names render literally in the toast', async ({ page }) => {
     await selectProfile(page, '<b>x</b>');
     const summary = summaryOf(page);
     await expect(summary).toHaveCount(1, { timeout: SUMMARY_TIMEOUT_MS });
-    await expect(summary.locator('.toast-title')).toHaveText('<b>x</b>');
+    await expect(summary.locator('.toast-title')).toHaveText(summaryTitle('<b>x</b>'));
     await expect(summary.locator('b')).toHaveCount(0);
     await expect(summary.locator('li', { hasText: 'Start Reply With' })).toHaveText('Start Reply With: <Empty> → <u>y</u>');
     await expect(summary.locator('li u')).toHaveCount(0);
@@ -1480,7 +1482,7 @@ test('a same-id regex reapply with a slow save reports an order-only scoped chan
 });
 
 // Unsaved values kept across a Reload (Undo) and across a script's `/profile` round trip (Restore).
-const RESTORE_BODY = 'A script switched profiles and replaced your unsaved changes';
+const RESTORE_BODY = 'A script switched to another connection profile';
 // Longer than the quiet time of the Restore notification (5 s) plus the apply and the events that restart it.
 const RESTORE_NOTICE_TIMEOUT_MS = 20000;
 const liveEffort = page => page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.reasoning_effort);
@@ -1697,7 +1699,7 @@ for (const viewport of [{ width: 1440, height: 900 }, MOBILE_VIEWPORT]) {
 
         const notice = restoreNotice(page);
         await expect(notice).toBeVisible({ timeout: RESTORE_NOTICE_TIMEOUT_MS });
-        await expect(notice.locator('.toast-title')).toHaveText('CC_A');
+        await expect(notice.locator('.toast-title')).toHaveText('Your changes to “CC_A” were replaced');
         await expect(notice.getByRole('button', { name: 'Restore' })).toBeVisible();
         await expect(notice.locator('[data-sb-copy-placeholder]')).toHaveCount(0);
 

@@ -286,7 +286,7 @@ export async function loadExpressionsModule(options = {}) {
         maybeGenerateExpressionSpriteSheet: jest.fn(async () => null),
         stopExpressionSpriteGeneration: jest.fn(),
         syncExpressionsAgentProfile: jest.fn(async () => {}),
-        cleanupExpressionAgentSpinner: jest.fn(),
+        withSpriteWork: (expression, options, task) => task(() => {}),
     }));
 
     const expressionsModule = await import(pub('scripts/extensions/expressions/index.js'));

@@ -23,6 +23,9 @@ import { DEFAULT_USER } from '../constants.js';
 import { invalidateUserBearerSessions } from '../middleware/sessionAuth.js';
 // SillyBunny: purge conversation index previews when an admin purges a user's data folder.
 import { conversationIndex } from '../conversation-index.js';
+// SillyBunny: a deleted account leaves no notifications behind.
+import { forgetAccountNotifications } from '../sillybunny-notifications.js';
+import { forgetAutomaticBackups } from '../sillybunny-backup-health.js';
 // SillyBunny: the handle limit leaves room for the settings backup name that the handle is part of.
 import { getSettingsBackupFilePrefix } from './settings.js';
 import { generateTimestamp } from '../util.js';
@@ -226,6 +229,9 @@ router.post('/create', requireAdminMiddleware, async (request, response) => {
         };
 
         await storage.setItem(toKey(handle), newUser);
+        // SillyBunny: work of a deleted account with this handle can end after the deletion and leave a notification.
+        forgetAccountNotifications(handle);
+        forgetAutomaticBackups(handle);
 
         // SillyBunny: an account whose folder was never made would answer 409 to a second create, so it is removed again.
         try {
@@ -277,6 +283,9 @@ router.post('/delete', requireAdminMiddleware, async (request, response) => {
 
         await storage.removeItem(toKey(request.body.handle));
         invalidateUserBearerSessions(user.handle);
+        // SillyBunny: a new account can take the handle, and it must not see the notifications of the old one.
+        forgetAccountNotifications(user.handle);
+        forgetAutomaticBackups(user.handle);
 
         if (request.body.purge) {
             const directories = getUserDirectories(request.body.handle);

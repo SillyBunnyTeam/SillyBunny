@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { createEntryRow, createSpinRow, createSwitchRow } from './sillybunny-editor/rows.js';
+import { createAnswerError, reportFailure } from './sillybunny-request-errors.js';
 
 /**
  * Backend ▸ Presets: the `config.yaml` settings that the server reads for each Chat Completion request. A change saves at
@@ -12,7 +13,6 @@ import { createEntryRow, createSpinRow, createSwitchRow } from './sillybunny-edi
 
 const GET_ENDPOINT = '/api/server-admin/config/chat-completions/get';
 const SAVE_ENDPOINT = '/api/server-admin/config/chat-completions/save';
-const TOAST_TITLE = 'Server config';
 const GROUP_ID = 'sb-openai-prompt-caching';
 
 const SETTING_KEYS = Object.freeze({
@@ -223,9 +223,7 @@ async function post(endpoint, body, { fetch: send, getHeaders }) {
         data = { message: text };
     }
     if (!response.ok) {
-        const error = /** @type {Error & {status?: number}} */ (new Error(data?.error || data?.message || text || `Request failed with status ${response.status}`));
-        error.status = response.status;
-        throw error;
+        throw createAnswerError(response.status, data);
     }
     return data;
 }
@@ -247,7 +245,7 @@ function directChild(body, selector) {
  * @param {() => void} [options.onPlacementChange]  Called after the rows were placed or taken out, so the page can update its groups and its search index.
  * @param {typeof fetch} [options.fetch]
  * @param {() => Promise<Record<string, string>>} [options.getHeaders]
- * @param {(message: string, title: string) => void} [options.notify]
+ * @param {(title: string, error: unknown) => void} [options.notify]
  * @param {() => string} [options.getSource]  The chosen Chat Completion source.
  * @param {() => boolean} [options.isShown]  Whether the Presets page is on screen. The first read waits for it, so that a search which builds the page reaches no admin route.
  * @param {() => Promise<boolean>} [options.isAdmin]  Whether the user may read the server config. The routes are for admins only, and the server logs every request that it refuses.
@@ -259,7 +257,7 @@ export function createServerRequestSettings({
     onPlacementChange = () => {},
     fetch: fetchImpl = (...args) => globalThis.fetch(...args),
     getHeaders = async () => (await import('../script.js')).getRequestHeaders(),
-    notify = (message, title) => globalThis.toastr?.error(message, title),
+    notify = reportFailure,
     getSource = () => /** @type {HTMLSelectElement|null} */ (document.getElementById('chat_completion_source'))?.value ?? '',
     isAdmin = async () => (await import('./user.js')).isAdmin(),
     isShown = () => {
@@ -368,7 +366,7 @@ export function createServerRequestSettings({
         },
         onFailed(error) {
             render();
-            notify(error.message, TOAST_TITLE);
+            notify(t`Your request options could not be saved`, error);
         },
     });
 
@@ -479,10 +477,9 @@ export function createServerRequestSettings({
             if (unplace()) onPlacementChange();
             // A user who is not an admin is refused, which is how the server says that these settings are not theirs.
             if (/** @type {any} */ (error)?.status !== 403) {
-                console.warn('[SillyBunny] Could not read the server config for Chat Completions:', error);
                 if (!state.readFailureShown) {
                     state.readFailureShown = true;
-                    notify(/** @type {Error} */ (error).message, TOAST_TITLE);
+                    notify(t`Request options could not be loaded`, error);
                 }
             }
         } finally {

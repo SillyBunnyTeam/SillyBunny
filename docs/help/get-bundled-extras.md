@@ -19,5 +19,5 @@ If you change your mind, select **Remove**. For a preset, select **Apply** to st
 
 ## Troubleshooting
 
-- If you see **Failed to apply action. Try again, or check the Extensions panel.**, open **Customize ▸ Extensions ▸ Manage extensions**, then look for an error there.
+- If you see **Try again, or check Extensions**, open **Customize ▸ Extensions ▸ Manage extensions**, then look for an error there.
 - Before you install Group Chat Overhaul, be mindful to turn off Group Greetings, Group Utilities, and Group SendAs. Otherwise, you'll get every control twice.

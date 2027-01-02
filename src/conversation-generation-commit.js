@@ -58,12 +58,18 @@ function findRefusal(messages, fields) {
     }
 
     const byId = new Map(messages.map(message => [message?.id, message]));
-    if (fields.triggers.some(stamp => !byId.has(stamp.id) || getRevisionHash(byId.get(stamp.id)) !== stamp.rev)) {
+    if (fields.triggers.some(stamp => !byId.has(stamp.id))) {
+        return 'trigger-deleted';
+    }
+    if (fields.triggers.some(stamp => getRevisionHash(byId.get(stamp.id)) !== stamp.rev)) {
         return 'trigger-changed';
     }
 
     const target = fields.target ? byId.get(fields.target.id) : null;
-    if (fields.target && (!target || getRevisionHash(target) !== fields.target.rev || isUserMessage(target) || isSystemMessage(target))) {
+    if (fields.target && !target) {
+        return 'target-deleted';
+    }
+    if (fields.target && (getRevisionHash(target) !== fields.target.rev || isUserMessage(target) || isSystemMessage(target))) {
         return 'target-changed';
     }
 

@@ -34,6 +34,7 @@ export function createWorld(jest) {
             ensureConversationChatLoaded: jest.fn(),
             reloadConversationChat: jest.fn(),
             generateConversationImage: jest.fn(),
+            reportMissedReminder: jest.fn(),
             appendConversationMessage: jest.fn(),
             reportConversationGenerationError: jest.fn(),
         },
@@ -221,6 +222,7 @@ export async function installAutoEngineMocks(jest, world) {
         getCharacterForAvatar: avatar => world.cards.get(avatar) ?? null,
     }));
     await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/message-writer.js', () => ({ appendConversationMessage: spies.appendConversationMessage }));
+    await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/notifications.js', () => ({ reportMissedReminder: spies.reportMissedReminder }));
     await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/conversation-list.js', () => ({
         buildGroupChatContext: () => '',
         getConversationRailItems: () => world.railItems,

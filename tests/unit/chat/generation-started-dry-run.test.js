@@ -32,6 +32,8 @@ const LISTENERS = {
     'scripts/macros/definitions/state-macros.js': { kind: 'tested', file: 'tests/unit/chat/generation-started-dry-run.test.js', title: 'names the type of a real start, and not the type of a dry run after it' },
     'scripts/extensions/connection-manager/profile-kept-notices.js': { kind: 'tested', file: 'tests/unit/connections/connection-profile-kept-notices.test.js', title: 'a dry run and an auxiliary generation are not counted' },
     'scripts/sillybunny-message-actions.js': { kind: 'listed', reason: 'closes the action menu unless the third argument is true' },
+    'scripts/sillybunny-running-work.js': { kind: 'first' },
+    'scripts/sillybunny-tabs.js': { kind: 'listed', reason: 'showReplyAsWork() returns when isDryRun is true, before any state' },
     'scripts/extensions/tts/index.js': { kind: 'listed', reason: 'onGenerationStarted() returns when isDryRun is true, before any state' },
     'scripts/extensions/in-chat-agents/agent-runner.js': { kind: 'listed', reason: 'onGenerationStarted() returns when dryRun is true, after it clears the swipe navigation flag' },
     'scripts/extensions/guided-generations/index.js': { kind: 'listed', reason: 'refreshes the Flush Guides button from the stored guides, which a dry run does not change' },

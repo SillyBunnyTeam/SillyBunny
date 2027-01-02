@@ -1,4 +1,5 @@
 import { t } from '../i18n.js';
+import { reportFailure } from '../sillybunny-request-errors.js';
 import { openPicker } from './picker.js';
 import { createSelectRow } from './select-row.js';
 
@@ -115,7 +116,7 @@ export function attachTagFilterMenu(controls, { title = t`Show Tag List` } = {})
                 onSelect: id => liveTag(id)?.click(),
             });
         } catch (error) {
-            globalThis.toastr?.error(error?.message ?? String(error));
+            reportFailure(t`The tag list could not be opened`, error);
         } finally {
             loading = false;
         }

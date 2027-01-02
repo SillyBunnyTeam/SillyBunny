@@ -491,9 +491,9 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | File | `public/script.js` [`toastr.options`: `timeOut` and `extendedTimeOut` 5000, fades of 300ms; `toastr.subscribe` handler holds a toast while pressed on touch and restarts its timer when focus leaves, through toastr's own hover handlers]; `public/style.css` [unused toast tokens and per-type fills deleted; the `#toast-container` toast rule keeps only `opacity`, `filter` and `font-size`] |
 | Area | Toasts. |
 | Divergence reason | SillyBunny's toasts follow libadwaita: a 5 second hold, 300ms motion, and a fill and ink from the theme, so upstream's per-type colours go. A toast also holds while it is pressed on touch and restarts its timer when focus leaves, which toastr alone does not do. |
-| Target seam | Toast rules in `public/css/sillybunny-theme.css`, keyed on `#toast-container > .sb-form-notification` and `#sb-toast-overlay > .sb-form-toast`; behaviour in `public/scripts/sillybunny-toast-motion.js`, `sillybunny-toast-notification.js`, `sillybunny-toast-placement.js` and `sillybunny-toast-form.js`. |
+| Target seam | Toast rules in `public/css/sillybunny-theme.css`, keyed on `#toast-container > .sb-form-notification` and `#sb-toast-overlay > .sb-form-toast`; behaviour in `public/scripts/sillybunny-toast-motion.js`, `sillybunny-toast-notification.js`, `sillybunny-toast-placement.js` and `sillybunny-toast-form.js`. `public/scripts/sillybunny-notification-centre.js` shows the notifications whose banner is over. |
 | Adapter shape | Marked option values and handler lines in `script.js`, and one marked rule in `style.css`. The upstream rules for `#toast-container` in `style.css` and `public/css/popup.css` stay. `sillybunny-theme.css` overrides a focused Dismiss (upstream dims it to 70% on `:focus`) and an anchor with no href (upstream gives it the link colour). |
-| Protecting tests | `tests/e2e/dialogs/toast-surface.e2e.js` (surfaces); `tests/e2e/dialogs/toast-notification-layout.e2e.js`; `tests/e2e/dialogs/toast-form-layout.e2e.js`; `tests/e2e/dialogs/toast-composer-cover.e2e.js`; `tests/e2e/dialogs/toast-over-dialog.e2e.js`; `tests/unit/dialogs/sillybunny-toast-notification.test.js`; `tests/unit/dialogs/sillybunny-toast-placement.test.js`; `tests/unit/dialogs/toast-sheet-css.test.js`; `tests/e2e/connections/request-errors.e2e.js`. |
+| Protecting tests | `tests/e2e/dialogs/toast-surface.e2e.js` (surfaces); `tests/e2e/dialogs/toast-notification-layout.e2e.js`; `tests/e2e/dialogs/toast-form-layout.e2e.js`; `tests/unit/dialogs/sillybunny-toast-notification.test.js`; `tests/unit/dialogs/sillybunny-toast-placement.test.js`; `tests/unit/dialogs/toast-sheet-css.test.js`; `tests/e2e/connections/request-errors.e2e.js`; `tests/unit/dialogs/sillybunny-notification-queue.test.js`; `tests/unit/dialogs/sillybunny-notification-store.test.js`; `tests/e2e/dialogs/notification-centre.e2e.js`. |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | In `script.js`, restore upstream's `toastr.options` timings (250ms fades, `timeOut` 4000, `extendedTimeOut` 10000) and delete the `holdToast` and `releaseToast` lines in the `toastr.subscribe` handler. Restore upstream's toast tokens and per-type fills in `style.css`. Toasts then lose the theme fill unless `sillybunny-theme.css` stays. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
@@ -503,15 +503,105 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [click-away handler of the drawers: `#sb-toast-overlay` in the targets that do not close a drawer]; `public/scripts/popup.js` [`fixToastrForDialogs()` also calls `placeToastContainers()`; the class of a container it makes or moves back to the body is `getNotificationPosition()`]; `public/scripts/power-user.js` [`applyToastrPosition()` also calls `setNotificationPosition()`]; `public/scripts/a11y.js` [toast `role="status"` rule matches every child of `#toast-container` and `#sb-toast-overlay` except the `.sb-toast-measure` clone]; `public/index.html` [cache keys of `sillybunny-theme.css` and `sillybunny-tabs.css` only] |
+| File | `public/script.js` [click-away handler of the drawers: `#sb-toast-overlay` in the targets that do not close a drawer]; `public/scripts/popup.js` [`fixToastrForDialogs()` also calls `placeToastContainers()`; the class of a container it makes or moves back to the body is `getNotificationPosition()`; a container that is in the body already is not moved]; `public/scripts/power-user.js` [`applyToastrPosition()` also calls `setNotificationPosition()`]; `public/scripts/a11y.js` [toast `role="status"` rule matches every child of `#toast-container` and `#sb-toast-overlay` except the `.sb-toast-measure` clone]; `public/index.html` [cache keys of `sillybunny-theme.css` and `sillybunny-tabs.css` only] |
 | Area | Toasts and in-app notifications. |
 | Divergence reason | SillyBunny shows a toast in its own container, `#sb-toast-overlay`, and a structured message as an in-app notification in toastr's `#toast-container`. The overlay must follow the open dialog, a toast needs its accessible role, and the notification position must come from the setting, not from `toastr.options.positionClass`. |
 | Target seam | `placeToastContainers()`, `setNotificationPosition()` and `getNotificationPosition()` in `public/scripts/sillybunny-toast-motion.js`; the classification in `public/scripts/sillybunny-toast-form.js`. |
-| Adapter shape | One import and one call each in `popup.js` and `power-user.js`, two uses of `getNotificationPosition()` in `popup.js`, one selector in `a11y.js`, and one entry in the target list of `script.js`, each marked `SillyBunny:`. |
+| Adapter shape | One import and one call each in `popup.js` and `power-user.js`, two uses of `getNotificationPosition()` and one condition in `popup.js`, one selector in `a11y.js`, and one entry in the target list of `script.js`, each marked `SillyBunny:`. |
 | Protecting tests | `tests/unit/dialogs/sillybunny-toast-queue.test.js` (overlay, dialogs, positions); `tests/e2e/dialogs/toast-over-dialog.e2e.js` (overlay above every dialog kind); `tests/unit/dialogs/sillybunny-toast-queue-fallback.test.js`; `tests/e2e/dialogs/toast-forms.e2e.js`; `tests/e2e/dialogs/toast-queue.e2e.js`; `tests/e2e/dialogs/toast-surface.e2e.js`; `tests/e2e/dialogs/toast-notification-layout.e2e.js`; `tests/unit/dialogs/toast-sheet-css.test.js`; `tests/unit/settings/focus-contrast-css.test.js`; `tests/e2e/dialogs/dialogs-accessibility.e2e.js`. |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | In `popup.js`, remove the `sillybunny-toast-motion.js` import and the `placeToastContainers()` call; put `toastr.options.positionClass` back where `getNotificationPosition()` is. In `power-user.js`, remove the import and the `setNotificationPosition()` call. In `a11y.js`, restore the selector `#toast-container .toast`. In `script.js`, remove the `#sb-toast-overlay` target. Remove the overlay from `sillybunny-toast-motion.js` in the same change. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Owner | The toast and notification forms work. |
+
+### `public/scripts/power-user.js`, `public/scripts/tool-calling.js`, `public/scripts/tags.js`, `public/scripts/slash-commands.js` and `public/scripts/extensions/shared.js` - what a message is about
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/power-user.js` [reload request of the Experimental Macro Engine]; `public/scripts/tool-calling.js` [`showToolCallError()`]; `public/scripts/tags.js` [warnings of `onTagRestoreFileSelect()`]; `public/scripts/slash-commands.js` [execution and parser errors in `executeSlashCommandsOnChatInput()` and `executeSlashCommandsWithOptions()`]; `public/scripts/extensions/shared.js` [the WebLLM extension notice in `isWebLlmSupported()`] |
+| Area | Messages with a click action that the app raises again. |
+| Divergence reason | The notification centre keeps a message with an action, and a repeat of it is an entry of its own, because its words do not say what the action is about. A script that fails on every message would fill the list. |
+| Target seam | The option `about` of a `toastr` call, read in `public/scripts/sillybunny-toast-notification.js` (`docs/DIALOGS.md` § The Notification Centre). |
+| Adapter shape | One option for each call, marked `SillyBunny:`. The key holds the details that the click shows, so two different errors stay two. The reload request calls `reloadSafely()`, which asks first about work that is not saved. |
+| Protecting tests | `tests/e2e/dialogs/notification-centre.e2e.js` (`a failure of the app that offers its details…`); `tests/unit/settings/macro-engine-reload.test.js`. |
+| Validation | 2026-12-29: root and tests lint; the spec above; unit suite. |
+| Rollback path | Remove the `about` lines, and restore `window.location.reload()` for the reload request. |
+| Last reviewed | 2026-12-30, notification centre, phase 4 |
+| Owner | The toast and notification forms work. |
+
+### `public/script.js`, `public/scripts/user.js`, `public/scripts/chats.js`, `public/scripts/personas.js`, `public/scripts/power-user.js`, `public/scripts/slash-commands.js`, `public/scripts/tags.js`, `public/scripts/tool-calling.js`, `public/scripts/extensions.js`, `public/scripts/extensions/shared.js`, `public/scripts/extensions/regex/index.js`, `public/scripts/extensions/expressions/index.js` and `public/scripts/extensions/vectors/index.js` - what a load of the page leaves of a message
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`getClientVersion()`; `firstLoadInit()`: the start-up error; `promptSettingsConflictReload()`; `createOrEditCharacter()`: a refused save]; `public/scripts/user.js` [`extendUserSession()`; `deleteUser()`]; `public/scripts/chats.js` [the external media warning]; `public/scripts/personas.js` [the message of a temporary persona]; `public/scripts/power-user.js` [reload request of the Experimental Macro Engine]; `public/scripts/slash-commands.js` [`keptDetailsOf()` and its three calls; `askSelectedCharacter()`]; `public/scripts/tags.js` [`onTagRestoreFileSelect()`]; `public/scripts/tool-calling.js` [`showToolCallError()`]; `public/scripts/extensions.js` [`showExtensionsDetails()` is exported; `checkForExtensionUpdates()`]; `public/scripts/extensions/shared.js` [`openWebLlmInstaller()`]; `public/scripts/extensions/regex/index.js` [`notifyReloadCurrentChat()`]; `public/scripts/extensions/expressions/index.js` [`onClickGenerateMissingSprites()`]; `public/scripts/extensions/vectors/index.js` [`onVectorizeAllClick()`, the files job] |
+| Area | Notification centre: the list after a reload. |
+| Divergence reason | The notification centre keeps its entries through a load of the page, in the browser's storage, until the server starts again. A function cannot be stored, and a message such as "reload the page" is over after a load. |
+| Target seam | The option `kept` of a `toastr` call (`docs/DIALOGS.md` § The Notification Centre); `public/scripts/sillybunny-notification-storage.js`; `ACTIONS` in `public/scripts/sillybunny-notification-kept.js`; `followServerRun()` in `public/scripts/csrf-token-refresh.js`. |
+| Adapter shape | One option for each call, marked `SillyBunny:`: `kept: false`, or the name and the values of what its click does. `getClientVersion()` passes the server's `serverBootId` on, and the session ping passes `X-Server-Run` on, for a page that is open while the server starts again. Deleting an account takes its entries out of this browser. |
+| Protecting tests | `tests/unit/dialogs/sillybunny-kept-notifications.test.js`; `tests/unit/dialogs/sillybunny-notification-kept.test.js` (the callers); `tests/unit/server/sillybunny-page-headers.test.js`; `tests/e2e/dialogs/notification-reload.e2e.js`. |
+| Validation | 2026-12-30: root and tests lint, server types, full unit suite, related e2e specs, real restarts under Bun and Node.js. |
+| Rollback path | Remove the `kept` options, `keptDetailsOf()`, the calls of `noteServerRun()` and `forgetNotificationsOf()`, and the two modules of the seam. The list then lasts as long as the page. |
+| Last reviewed | 2026-12-30, notification centre, phase 5 |
+| Owner | The toast and notification forms work. |
+
+### `public/script.js`, `public/scripts/custom-request.js`, `public/scripts/data-maid.js`, `public/scripts/group-chats.js`, `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/personas.js`, `public/scripts/world-info.js`, `public/scripts/slash-commands.js`, `public/scripts/BulkEditOverlay.js`, `public/scripts/extensions/connection-manager/index.js`, `public/scripts/extensions/quick-reply/index.js`, `public/scripts/extensions/tts/index.js` and `public/scripts/extensions/stable-diffusion/index.js` - what a failed action says
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`autoNameChats()` and its helpers; `createOrEditCharacter()`; `importCharacter()`; `runCharacterImport()`; `deleteCharacter()`; `duplicateCharacter()`; the thrown provider errors of `Generate()`]; `public/scripts/custom-request.js` [`throw` of a provider error, twice]; `public/scripts/data-maid.js` [opening Clean-Up]; `public/scripts/group-chats.js` [`runGroupEditorAction()` and its callers]; `public/scripts/openai.js` [`tryParseStreamingError()`]; `public/scripts/textgen-settings.js` [`tryParseStreamingError()`]; `public/scripts/personas.js` [`uploadUserAvatar()`; `deletePersona()`; `duplicatePersona()`]; `public/scripts/world-info.js` [`showCreatedWorldInfo()`; the three save errors]; `public/scripts/slash-commands.js` [`duplicateCharacterCallback()`: a copy that is not in the list]; `public/scripts/BulkEditOverlay.js` [three calls of `getCharacters()`]; `public/scripts/extensions/connection-manager/index.js` [`saveError()`; the failed load]; `public/scripts/extensions/quick-reply/index.js` [the failed start]; `public/scripts/extensions/tts/index.js` [`reportNarrationFailure()` and its two calls; the provider that did not load]; `public/scripts/extensions/stable-diffusion/index.js` [`loadModels()`] |
+| Area | Messages about actions that failed. |
+| Divergence reason | Upstream shows the text of the error, such as "Failed to fetch", and does not name the action. SillyBunny names it and says what the user can do. A failed redraw after a save must not read as a failed save. |
+| Target seam | `reportFailure()`, `describeFailure()`, `runAfterSave()`, `StatedError`, `createAnswerError()` and `createFailedResponseError()` in `public/scripts/sillybunny-request-errors.js`. |
+| Adapter shape | Each catch calls `reportFailure(title, error)` in place of `toastr.error(String(error))`. Words that a server or provider sent are thrown through `createAnswerError()`, `createFailedResponseError()` or `StatedError`, because any other message counts as technical and goes to the console only. A redraw that follows a save runs in `runAfterSave()`. The three save errors of `world-info.js` pass their error to `noteUnsavedLorebook()`, which names the server connection when the server could not be reached, and the entries otherwise. The rest of upstream's own messages stay as they are. |
+| Protecting tests | `tests/unit/connections/sillybunny-request-failures.test.js`; `tests/unit/ci/raw-error-messages.test.js` (SillyBunny's own files); `tests/unit/data/account-action-notices.test.js`; `tests/unit/lists/sillybunny-group-list-adapters.test.js`; `tests/unit/data/character-import-operation.test.js`; `tests/unit/editors/world-info-save.test.js` (the save errors). |
+| Validation | 2027-01-02: root and tests lint; full unit suite. |
+| Rollback path | Put `toastr.error(String(error))` back in each catch, and throw a plain `Error` again. |
+| Last reviewed | 2027-01-02, notification centre, phase 13 |
+| Owner | The toast and notification forms work. |
+
+### `public/scripts/backgrounds.js`, `public/scripts/chats.js`, `public/scripts/extensions.js`, `public/scripts/openai.js`, `public/scripts/power-user.js`, `public/scripts/slash-commands.js`, `public/scripts/textgen-models.js`, `public/scripts/textgen-settings.js`, `public/scripts/extensions/connection-manager/index.js`, `public/scripts/extensions/gallery/index.js`, `public/scripts/extensions/memory/index.js`, `public/scripts/extensions/regex/index.js`, `public/scripts/extensions/stable-diffusion/index.js` and `public/scripts/extensions/vectors/index.js` - messages with SillyBunny's words or form
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/backgrounds.js` [the video upload]; `public/scripts/chats.js` [`allowExternalMedia()`; `getMediaOwner()` and its two callers; the blocked media message; the empty Data Bank download]; `public/scripts/extensions.js` [the toast of an installation; `autoUpdateExtensions()`]; `public/scripts/openai.js` [the moderation message]; `public/scripts/power-user.js` [the imported theme]; `public/scripts/slash-commands.js` [`/sysgen`; the unknown Vertex AI region]; `public/scripts/textgen-models.js` [`DOWNLOAD_NOTICE`]; `public/scripts/textgen-settings.js` [the changed context size]; `public/scripts/extensions/connection-manager/index.js` [the included settings]; `public/scripts/extensions/gallery/index.js` [the first opening]; `public/scripts/extensions/memory/index.js` [`skipReasons`; no messages to summarize]; `public/scripts/extensions/regex/index.js` [`notifyReloadCurrentChat()`]; `public/scripts/extensions/stable-diffusion/index.js` [the Anlas balance; `onModelChange()`; `updateExtrasRemoteModel()`]; `public/scripts/extensions/vectors/index.js` [the stopped Vectorize All] |
+| Area | Texts of toasts and notifications. |
+| Divergence reason | A toast shows its text without its title, so upstream's "Please wait..." or a theme's bare name says nothing. A message that the user has to act on is a warning here, because the notification centre keeps warnings and drops plain information. |
+| Target seam | `public/scripts/sillybunny-blocked-media.js`; `public/scripts/sillybunny-toast-form.js` (which form a message takes); `ACTIONS` in `public/scripts/sillybunny-notification-kept.js`. |
+| Adapter shape | Calls of `toastr` with title and text exchanged, another type or other words, each marked `SillyBunny:`. Upstream's keys stay where its words stay. `chats.js` exports `allowExternalMedia()` for the button Allow, and imports the message on first use. `onModelChange()` reports a loaded model only when the two update functions answer true, and reports a change that failed on the Extras server, also when its request did not arrive. `updateExtrasRemoteModel()` sends the JSON `Content-Type`, without which that server refuses every change. `skipReasons` in the memory extension holds why a run did not start. `getMediaOwner()` gives a message of Conversation mode the media rule of its own character. |
+| Protecting tests | `tests/unit/extensions/job-kept-notices.test.js`; `tests/unit/extensions/regex-preset-reload-guard.test.js`; `tests/unit/chat/sillybunny-blocked-media.test.js`; `tests/unit/dialogs/sillybunny-notification-kept.test.js`; `tests/unit/connections/image-model-selection.test.js` (the Extras server). |
+| Validation | 2027-01-02: root and tests lint; full unit suite. |
+| Rollback path | Take upstream's calls back, and delete `public/scripts/sillybunny-blocked-media.js` with its action `allow-media`. On a sync, the header in `updateExtrasRemoteModel()` can go when SillyTavern sends it itself. |
+| Last reviewed | 2027-01-02, notification centre, phase 13 |
+| Owner | The toast and notification forms work. |
+
+### `public/scripts/action-loader.js`, `public/scripts/action-loader-slashcommands.js`, `public/scripts/slash-commands.js`, `public/scripts/backgrounds.js`, `public/scripts/extensions.js`, `public/scripts/power-user.js`, `public/scripts/extensions/expressions/index.js`, `public/scripts/extensions/memory/index.js`, `public/scripts/extensions/stable-diffusion/index.js`, `public/scripts/extensions/translate/index.js`, `public/scripts/extensions/vectors/index.js`, `public/scripts/scrapers.js` and `public/scripts/textgen-models.js` - what runs, and how far it is
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/action-loader.js` [`canDismiss`, `from` and `update()` of `ActionLoaderHandle`; `#createToast()`]; `public/scripts/action-loader-slashcommands.js` [`/loader-show`]; `public/scripts/slash-commands.js` [`echoCallback()`]; `public/scripts/backgrounds.js` [`convertFileIfVideo()`]; `public/scripts/extensions.js` [`autoUpdateExtensions()`]; `public/scripts/power-user.js` [the Custom CSS wand]; `public/scripts/extensions/expressions/index.js` [removing, cleaning, splitting and generating sprites; `generateOneExpressionSprite()` and the automatic sprite; the stop before the upload in `generateAndUploadExpressionSprite()`]; `public/scripts/extensions/memory/index.js` [`forceSummarizeChat()`]; `public/scripts/extensions/stable-diffusion/index.js` [`generateMediaSwipe()`; `sendGenerationRequest()`; `generatePrompt()`; `generateMultimodalPrompt()`; `onModelChange()`; `isVideoModel()` and its calls]; `public/scripts/extensions/translate/index.js` [`onTranslateInputMessageClick()`; `onTranslateChatClick()`]; `public/scripts/extensions/vectors/index.js` [`syncVectorizingWork()` and its calls in `onVectorizeAllClick()`]; `public/scripts/scrapers.js` [`runDataBankScraper()`; `showWork()` in four scrapers]; `public/scripts/textgen-models.js` [`downloadOllamaModel()`; `downloadTabbyModel()`] |
+| Area | Info messages with a `timeOut` of 0, which stand for running work. |
+| Divergence reason | The notification centre keeps such a card until its caller ends it, on every path. A covering loader and a lasting `/echo` are no work, and a script can forget its loader. Three titles said "Please wait", and Vectorize All showed its progress on its settings page only. |
+| Target seam | The options `stays`, `canDismiss` and `from` of a `toastr` call, `data-sb-progress` on its card (`docs/DIALOGS.md` § The Notification Centre), and `syncWork()` in `public/scripts/sillybunny-running-work.js`. |
+| Adapter shape | One option or one line for each call, marked `SillyBunny:`. The title and the text of the three messages change places. Two lines of `expressions/index.js` move above the message, and `loaderHandle.hide()` is the first line of its `finally`. `update()` changes the text and the share of a loader, for Quick Image Gen. The messages of Translate, the Data Bank, the model downloads and Image Generation's prompt, caption and remote model were timed; they have a `timeOut` of 0 now and go in a `finally`. One sprite runs inside `withSpriteWork()` of `expressions-agent.js`, which took the place of a spinner on the sprite, and its Stop has one message. A stopped picture of a Conversation says nothing in `sendGenerationRequest()`, because the Conversation does. The loader's Stop is a button with the word, so `public/css/loader.css` has no rules for its icon. |
+| Protecting tests | `tests/unit/dialogs/sillybunny-running-work.test.js`; `tests/unit/dialogs/notification-sources.test.js`; `tests/unit/extensions/job-kept-notices.test.js`; `tests/e2e/extensions/image-work.e2e.js` (`update()`, one message for Stop); `tests/e2e/extensions/extension-work.e2e.js` (`work that a message stands for`); `tests/unit/extensions/work-messages.test.js`. |
+| Validation | 2027-01-01: root and tests lint; unit suite; the image spec with a stand-in server. No run with a real image server. |
+| Rollback path | Remove the options, the lines and `syncVectorizingWork()`, and restore the order of the moved lines and texts. |
+| Last reviewed | 2027-01-01, notification centre, phase 10 |
+| Owner | The toast and notification forms work. |
+
+### `public/scripts/extensions/caption/index.js`, `public/scripts/extensions/vectors/index.js` and `public/scripts/extensions/assets/index.js` - a caption, the files of a run and a failed download
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/caption/index.js` [`withCaptionWork()`; its calls in `doCaptionRequest()` and `captionMultimodal()`]; `public/scripts/extensions/vectors/index.js` [`trackFiles()` around three loops; `showFileProgress()` and its calls in `vectorizeFile()`]; `public/scripts/extensions/assets/index.js` [`reportFailedDownload()` and its two calls] |
+| Area | Work and a failure that showed nothing, or one message for each file. |
+| Divergence reason | A caption showed an hourglass in the closed extensions menu only. Vector Storage raised a message for each file, and did not say how many there are. An asset that could not be downloaded left a line in the console, and its button looked as before. |
+| Target seam | `showRunningWork()` and `withRunningWork()` in `public/scripts/sillybunny-request-errors.js`, which load `sillybunny-running-work.js` with the first work. |
+| Adapter shape | The row of a caption stands for the request, and not for the question about the prompt before it. `trackFiles()` is a generator around the files of a loop, so the row also goes after an error or a `return`. The row comes with the first file that is not ready, because most runs before a reply find nothing to do. The ring shows only when the user pressed Vectorize All. |
+| Protecting tests | `tests/e2e/extensions/extension-work.e2e.js` (`work and failures that had no row and no message`); `tests/unit/extensions/work-messages.test.js` (`the files that Vector Storage prepares`). |
+| Validation | 2027-01-01: root and tests lint; unit suite; the browser spec with answers of the test. No run with a real captioning or embedding model. |
+| Rollback path | Take the two wrappers away and restore the message in `vectorizeFile()`. |
+| Last reviewed | 2027-01-01, notification centre, phase 10 |
 | Owner | The toast and notification forms work. |
 
 ### `public/scripts/power-user.js` and `public/index.html` - Toasts position setting
@@ -527,6 +617,141 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | In `power-user.js`, remove the import, the `toast_position` default and the three calls. In `index.html`, remove the Toasts row and restore the earlier Notifications subtitle. `sillybunny-toast-position.js` can stay; nothing else imports it. A saved `toast_position` is ignored once nothing reads it. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Owner | The toast and notification forms work. |
+
+### `public/script.js` and `public/scripts/group-chats.js` - a chat that is not saved
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`saveChatImmediately()`: a save, the refusal and the general failure; the `beforeunload` handler; the end of `flushPendingChatSavesForNavigation()`]; `public/scripts/group-chats.js` [`saveGroupChatImmediately()`: a save, no answer, and a refused save] |
+| Area | Failed saves of a Roleplay chat. |
+| Divergence reason | Upstream's message asks for a reload, which loses the messages that are not saved yet, and a group says nothing when the server does not answer. SillyBunny's message stays on screen until that chat file is saved, and leaving the page or the chat asks first. |
+| Target seam | `reportUnsavedChat()`, `reportSavedChat()` and `leaveChat()` in `public/scripts/chat-save-guard.js`; `raiseNotice()` and `isWorkHeld()` in `public/scripts/sillybunny-request-errors.js`. |
+| Adapter shape | Each save builds a `saveTarget` (owner and file). Each `toastr.error()` about a failed save is one marked `reportUnsavedChat(saveTarget)` call, with `{ wouldShrink: true }` where the server answers `destructive`. A flag keeps the `catch` from reporting that refusal again. A save that worked calls `reportSavedChat(saveTarget)`, also for a branch or a checkpoint. The group save catches a request without an answer, reports it and throws it on. `beforeunload` also asks while `isWorkHeld()`. `flushPendingChatSavesForNavigation()` ends in `leaveChat()`, which saves an unsaved chat once more, then asks. `reloadSafely()` passes `{ asks: false }`, because it asks itself. |
+| Protecting tests | `tests/unit/chat/unsaved-chat-notice.test.js`; `tests/unit/chat/unsaved-group-chat-notice.test.js`; `tests/e2e/dialogs/notification-events.e2e.js` (the message leaves after a save, and Reload asks). Leaving a chat: the last group of the first file. |
+| Validation | 2026-12-30: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Restore upstream's `toastr.error()` calls, with their texts in the locale files. Remove the `saveTarget` lines, the `.catch()` of the group request, the `isWorkHeld()` condition, the functions of the seam and their tests. |
+| Last reviewed | 2026-12-30, notification centre, phase 4. |
+| Owner | The toast and notification forms work. |
+
+### `public/script.js` and `public/scripts/personas.js` - what `saveSettings()` answers after a failure
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`saveSettings()` with `onFailureShown`; `saveSettingsInner()`]; `public/scripts/personas.js` [`savePersonaSettingsNow()` with `onFailureShown`; the message of a restore that skipped a part] |
+| Area | Failed saves of the settings and of personas. |
+| Divergence reason | A persona is saved with the settings, whose failure already has a message. The persona editor must know that the user has been told, so that one failure does not raise two. A restore that skipped a part is a warning, which the notification centre keeps. |
+| Target seam | The save of the persona editor in `public/scripts/sillybunny-persona-detail.js`. |
+| Adapter shape | `saveSettingsInner()` answers `null` for a failure that has been shown. `saveSettings()` turns it into upstream's `false` and calls `onFailureShown`. `savePersonaSettingsNow()` passes that callback on and still answers true or false. The restore uses `toastr.warning()`. |
+| Protecting tests | `tests/unit/settings/settings-save-queue.test.js`; `tests/unit/editors/sillybunny-persona-detail.test.js`; `tests/unit/data/account-action-notices.test.js` (the restore). |
+| Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Return `false` for each failure in `saveSettingsInner()`, remove `onFailureShown` from both functions and restore `toastr.success()`. The persona editor then shows its message beside that of the settings. |
+| Last reviewed | 2026-12-29, notification centre, phase 3. |
+| Owner | The toast and notification forms work. |
+
+### `public/script.js` and `public/scripts/utils.js` - the reason of a refused import
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [`importCharacter()`]; `public/scripts/utils.js` [`importFromExternalUrl()`] |
+| Area | Imports of a character file and from a link. |
+| Divergence reason | Upstream blames the file for each refusal, also when the disk is full, and shows a failed import from a link as information, which the notification centre does not keep. |
+| Target seam | none: permanent hook (each is the message of an upstream request). |
+| Adapter shape | The character import shows the reason in the server's answer. An answer that starts with `<` is a page of a proxy, and its status text shows instead. The import from a link uses `toastr.error()`. |
+| Protecting tests | `tests/unit/data/account-action-notices.test.js` (`an import that the server refuses`); `tests/e2e/dialogs/notification-events.e2e.js`. |
+| Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Restore upstream's text in `importCharacter()` and `toastr.info()` in `importFromExternalUrl()`. |
+| Last reviewed | 2026-12-29, notification centre, phase 3. |
+| Owner | The toast and notification forms work. |
+
+### `public/script.js` - a Continue that added nothing
+
+| Field | Value |
+| --- | --- |
+| File | `public/script.js` [handler of `#option_continue`] |
+| Area | Continue from the composer menu. |
+| Divergence reason | A model can end a Continue without a word. The reply then looks as if nothing had run, and upstream says nothing. |
+| Target seam | `runContinue()` in `public/scripts/sillybunny-request-errors.js`. |
+| Adapter shape | The handler runs `Generate('continue')` through `runContinue()`, which compares the last message before and after. A slash command, and the automatic Continue with its `generationOptions`, call `Generate()` directly. |
+| Protecting tests | `tests/unit/dialogs/page-notices.test.js` (`a Continue that the user pressed`); `tests/unit/chat/auto-continue-gates.test.js`. |
+| Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Call `Generate('continue', buildOrFillAdditionalArgs())` directly, and remove `runContinue()` with its tests. |
+| Last reviewed | 2026-12-29, notification centre, phase 3. |
+| Owner | The toast and notification forms work. |
+
+### `public/scripts/openai.js` - messages about prompts, presets and a replaced model
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/openai.js` [`prepareOpenAIMessages()`: prompts and agents that are too long; `getStatusOpen()`: the model list; `saveOpenAIPreset()`; `onPresetImportFileChange()`] |
+| Area | Chat Completion messages that stay in the notification centre. |
+| Divergence reason | Upstream's toasts do not say that no reply is coming or which preset failed, also show when tokens are only counted, and miss a server that does not answer. Nothing says that a list without the chosen model selected another one. |
+| Target seam | `raiseNotice()` and `withdrawNotice()` in `public/scripts/sillybunny-request-errors.js`; `reportReplacedModel()`, `reportUnsavedPreset()` and `reportSavedPreset()` in `public/scripts/sillybunny-model-options.js`. |
+| Adapter shape | `prepareOpenAIMessages()` makes `isUserReply` and one key for each preset at its start. Two marked `raiseNotice()` calls take the place of `toastr.error()`, and `withdrawNotice()` runs where a prompt fits, all behind `isUserReply`. Both preset requests turn a missing answer into a failure and call `reportUnsavedPreset()` or `reportSavedPreset()`. The status check compares the model before and after its list is filled. |
+| Protecting tests | `tests/unit/connections/openai-kept-notices.test.js`. |
+| Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Restore upstream's three `toastr.error()` calls, and remove `isUserReply`, the two keys, both `.catch(() => null)`, the calls of the seam and the two imports. |
+| Last reviewed | 2026-12-29, notification centre, phase 3. |
+| Owner | The toast and notification forms work. |
+
+### `public/scripts/extensions.js` - messages about failed, updated and outdated extensions
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions.js` [`activateExtensions()` collects the names that did not load; `updateExtension()`; `switchExtensionBranch()`; `checkForExtensionUpdates()`] |
+| Area | Extension messages that stay in the notification centre. |
+| Divergence reason | Upstream marks a failed extension only on the Manage Extensions button, and its messages about a reload or an available update leave after a few seconds, during the start, with nothing to press. A failed update without an answer says nothing. |
+| Target seam | `reportFailedExtensions()` and `raiseReloadNotice()` in `public/scripts/extension-load-errors.js`; `reloadSafely()` in `public/scripts/sillybunny-safe-reload.js`; `raiseNotice()` in `public/scripts/sillybunny-request-errors.js`. |
+| Adapter shape | `failedExtensionNames` is filled beside each load error and reported once at the end of the activation. `raiseReloadNotice()` gives an update and a branch switch a Reload button. The list of available updates opens the extension list on a click. An update that the user started reports a failed request, and a quiet one does not. |
+| Protecting tests | `tests/unit/extensions/extension-kept-notices.test.js`; `tests/unit/extensions/extension-load-errors.test.js`; `tests/unit/dialogs/safe-reload.test.js`. |
+| Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Restore upstream's `toastr` calls, and remove `failedExtensionNames`, the calls of the seam and the marked imports. |
+| Last reviewed | 2026-12-29, notification centre, phase 3. |
+| Owner | The toast and notification forms work. |
+
+### `public/scripts/user.js` - messages about a backup and settings snapshots
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/user.js` [`backupUserData()`; `restoreSnapshot()`; `makeSnapshot()`] |
+| Area | Backup export and settings snapshots. |
+| Divergence reason | Upstream reads each error answer as JSON, but the server sends plain text for most failures, so the page shows nothing. A failed export of several minutes was a short toast. Cancel in the restore dialog counted as an error. |
+| Target seam | `raiseNotice()` and `withdrawNotice()` in `public/scripts/sillybunny-request-errors.js`. |
+| Adapter shape | Each function writes the server's reason to the console and raises one message with one text in its `catch`. The backup, the new snapshot and the restore have one key each, which a success withdraws. The restore returns on Cancel. |
+| Protecting tests | `tests/unit/data/account-action-notices.test.js`; `tests/e2e/data/backup-export-failure.e2e.js`; `tests/e2e/dialogs/notification-events.e2e.js`. |
+| Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Restore upstream's `toastr.error()` calls beside the `response.json()` reads, and remove the three keys and the import. |
+| Last reviewed | 2026-12-29, notification centre, phase 3. |
+| Owner | The toast and notification forms work. |
+
+### The Summarize, Vector Storage and Character Expressions extensions - the end of a long job
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/memory/index.js` [`forceSummarizeChat()`, `summarizeChat()` and its three sources, `onChatEvent()`]; `public/scripts/extensions/vectors/index.js` [`onVectorizeAllClick()`, `synchronizeChat()`, the files job]; `public/scripts/extensions/expressions/index.js` [`onClickGenerateMissingSprites()`, `onClickExpressionUploadPackButton()`] |
+| Area | Results of long extension jobs in the notification centre. |
+| Divergence reason | A failed summary left its progress message for good, a vectorization that stopped looked like one that ended, a second press ended the progress of the first run, and a sprite pack without images said nothing. The result of a job of several minutes left after a few seconds. |
+| Target seam | `raiseNotice()` and `noteAutomaticSummary()` in `public/scripts/sillybunny-request-errors.js`; `openExtensionSettings()` in `public/scripts/sillybunny-home/shell-targets.js`; `describeOpenChat()` in `public/scripts/server-generations.js`. |
+| Adapter shape | The sources of a summary return it, throw `EmptySummaryError` on an empty one, and return `null` after Stop or another chat and `undefined` when nothing was done, which `forceSummarizeChat()` reports. That throws a failed request on. `synchronizeChat()` answers `undefined`, not `-1`, when another process blocks it or its chat is no longer open. Results of the vectors and sprites jobs open the extension's settings on a click. `isVectorizingAll` keeps a second press from starting. Each job reads the key and the name of its chat before it starts. A pack of 0 images is a warning. |
+| Protecting tests | `tests/unit/extensions/job-kept-notices.test.js`; `tests/unit/conversation/conversation-mode-scoped-profile.test.js` (Conversation mode's summaries). |
+| Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Restore upstream's `toastr` calls, the `-1` of a blocked `synchronizeChat()`, and the warnings with an empty `return` in the three sources of a summary, and remove `isVectorizingAll` and the marked imports. |
+| Last reviewed | 2026-12-30, notification centre, phase 4. |
+| Owner | The toast and notification forms work. |
+
+### `public/scripts/chats.js` and `public/scripts/extensions/shared.js` - warnings without a `timeOut` of 0
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/chats.js` [the external media warning]; `public/scripts/extensions/shared.js` [the WebGPU and WebLLM warnings] |
+| Area | Warnings that upstream keeps on screen. |
+| Divergence reason | In SillyBunny, an error or a warning with a `timeOut` of 0 is critical and holds back the banners behind it. These three lose no work, so they leave the screen and stay in the notification centre. |
+| Target seam | The timing rule in `public/scripts/sillybunny-toast-motion.js`. |
+| Adapter shape | The three `toastr.warning()` calls have no `timeOut` and no `extendedTimeOut`. Their other options and texts are upstream's. |
+| Protecting tests | `tests/unit/dialogs/kept-warnings.test.js` (no call outside `public/script.js` has a `timeOut` of 0 of its own). |
+| Validation | 2026-12-29: root and tests lint, frontend budgets, full unit suite; related e2e specs. |
+| Rollback path | Put `timeOut: 0` and, in `shared.js`, `extendedTimeOut: 0` back into the three calls. |
+| Last reviewed | 2026-12-29, notification centre, phase 3. |
 | Owner | The toast and notification forms work. |
 
 ### Confirm response labels
@@ -773,7 +998,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/chats.js` [Creator Notes CSS scope, external media]; `public/scripts/power-user.js` [AI Custom CSS]; `public/script.js` [`promptForMessageScreenshotRange`]; `public/scripts/extensions.js` [extension install, branch switch]; `public/scripts/user.js` [account forms, reset and delete confirmations]. Templates are unchanged. |
+| File | `public/scripts/chats.js` [Creator Notes CSS scope, external media]; `public/scripts/power-user.js` [AI Custom CSS; its progress message is cleared by its own element]; `public/script.js` [`promptForMessageScreenshotRange`]; `public/scripts/extensions.js` [extension install, branch switch]; `public/scripts/user.js` [account forms, reset and delete confirmations]. Templates are unchanged. |
 | Area | Creator Notes CSS, external media, AI Custom CSS, screenshot range, extension install, account forms. |
 | Divergence reason | Upstream builds these forms as popups with raw radios and inputs. SillyBunny adopts the same controls into shared rows, so they fit phones and scroll in one body while keeping their IDs, values and native events. |
 | Target seam | `public/scripts/sillybunny-editor/adapters/misc-dialogs.js` (`creatorStylesPreferenceOptions`, `externalMediaOptions`, `customCssAiOptions`, `messageScreenshotOptions`, `installExtensionOptions`, `switchBranchOptions`, `accountFormOptions`). |
@@ -953,11 +1178,11 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`Generate()`; `StreamingProcessor.onStartStreaming`, `finalizeIntermediaryMessage`, `finalizeStoppedMessage`; `pagehide` and `beforeunload` handlers; `generateRaw()`, `generateRawData()` `commit` option; `updateChatRecords()`/`trySaveChat()`]; `public/scripts/group-chats.js` [`generateGroupWrapper`, `getGroupRoundRemaining`, `resumeGroupRound`]; `public/scripts/reasoning.js` [`parseAutoReasoningFromString`]; `src/endpoints/chats.js` [`trySaveChat` `integrity` option] |
+| File | `public/script.js` [`Generate()`; `StreamingProcessor.onStartStreaming`, `finalizeIntermediaryMessage`, `finalizeStoppedMessage`; `pagehide` and `beforeunload` handlers; `generateRaw()`, `generateRawData()` `commit` option; `updateChatRecords()`/`trySaveChat()`]; `public/scripts/group-chats.js` [`generateGroupWrapper`, `getGroupRoundRemaining`, `findGroupSpeakers`, `resumeGroupRound`]; `public/scripts/reasoning.js` [`parseAutoReasoningFromString`]; `src/endpoints/chats.js` [`trySaveChat` `integrity` option] |
 | Area | Generation lifecycle and chat persistence. |
 | Divergence reason | The server finishes a chat reply when the page that asked for it goes away, because phones freeze and close background tabs. `Generate()` sends a commit plan, marks its streaming message, and skips its own save when the server kept its copy. Stop and hand-off run on `pagehide`. A group reply carries the rest of its round. The server saves with the same locking, integrity and backup handling. |
 | Target seam | `public/scripts/server-generations.js`; `public/scripts/resumable-generation.js`; `public/scripts/generation-commit-plan.js`; `src/generation-commit.js`; conversation replies: `public/scripts/conversation-commit-plan.js`, `src/conversation-generation-commit.js`, and `reply-commit-plan.js`, `reply-steps.js`, `reply-finalizer.js`, `reply-finalizer-browser.js`, `rounds.js`, `round-resume.js`, `round-resume-browser.js`, `reply-events.js`, `reply-events-browser.js` in `public/scripts/sillybunny-conversation/`. |
-| Adapter shape | `Generate()` calls `registerGenerationCommitPlan()` before each committable request and awaits `settleGenerationCommit()` before saving; on `committed` it unblocks and calls `reloadServerCommittedReply()` instead of saving. `onStartStreaming()` sets `extra[GENERATION_PLACEHOLDER_KEY]`; the two finalize methods delete it. `pagehide` stops the stream unless the page enters the back/forward cache; `beforeunload` no longer stops it. `generateGroupWrapper()` records `groupRoundRemaining`; `getGroupRoundRemaining()` reads it and `resumeGroupRound()` runs it. `parseAutoReasoningFromString()` exposes the live reasoning parse. `generateRaw()` and `generateRawData()` take `commit: { plan, state }`: `generateRawData()` registers `commit.plan` on its abort signal before the request and sets `commit.state` from `settleGenerationCommit()`. Only `generateConversationRaw()` passes it. `updateChatRecords()` saves through `trySaveChat()` with its `integrity` option. |
+| Adapter shape | `Generate()` calls `registerGenerationCommitPlan()` before each committable request and awaits `settleGenerationCommit()` before saving; on `committed` it unblocks and calls `reloadServerCommittedReply()` instead of saving. `onStartStreaming()` sets `extra[GENERATION_PLACEHOLDER_KEY]`; the two finalize methods delete it. `pagehide` stops the stream unless the page enters the back/forward cache; `beforeunload` no longer stops it. `generateGroupWrapper()` records `groupRoundRemaining`; `getGroupRoundRemaining()` reads it and `resumeGroupRound()` runs it. `parseAutoReasoningFromString()` exposes the live reasoning parse. `generateRaw()` and `generateRawData()` take `commit: { plan, state, onSent }`: `generateRawData()` registers `plan` and `onSent` on its abort signal and sets `state` from `settleGenerationCommit()`. Only `generateConversationRaw()` passes it. `updateChatRecords()` saves through `trySaveChat()` with its `integrity` option. |
 | Protecting tests | `tests/unit/chat/story-mode-request-controls.test.js`; `tests/unit/chat/resumable-generation-frontend.test.js`; `tests/unit/chat/server-generations-frontend.test.js`; `tests/unit/chat/server-generation-commit.test.js`; `tests/e2e/chat/server-generation-commit.e2e.js`; `tests/unit/extensions/pathfinder-streaming-origin.test.js`; `tests/unit/chat/chat-render-lifecycle-message-rendering.test.js`; `tests/unit/conversation/conversation-reply-script-seam.test.js` (`generateRaw` seam); `tests/unit/conversation/sillybunny-conversation-core-generation-regressions.test.js`; `tests/e2e/conversation/conversation-server-replies.e2e.js`. |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | Remove the `registerGenerationCommitPlan()` and `settleGenerationCommit()` calls, the `GENERATION_PLACEHOLDER_KEY` lines and the `pagehide` handler; put `streamingProcessor.onStopStreaming()` back in `beforeunload`. The server then never writes replies. `getGroupRoundRemaining()`, `resumeGroupRound()` and `parseAutoReasoningFromString()` go with `server-generations.js` and `generation-commit.js`; `updateChatRecords()` stays while conversation storage does. Conversation seam only: remove the `commit` option of `generateRaw()` and `generateRawData()` with its two calls; a reply through `generateRaw()` then loses its commit when the page closes. |
@@ -2008,7 +2233,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Divergence reason | Conversation Mode narrates DM messages through the existing TTS extension. Pollinations speech must use the provider's literal audio endpoint, not the chat-completions wrapper, so the speech matches the requested text. |
 | Target seam | `public/scripts/sillybunny-conversation/tts.js` (Conversation integration); the existing TTS provider modules for backend specifics. |
 | Adapter shape | `narrateTtsMessage()` and the provider-load helpers stay in the extension module. Pollinations request-shape changes stay minimal. `src/endpoints/speech.js` stays a thin relay to the provider audio endpoint. |
-| Protecting tests | `tests/unit/conversation/conversation-mode-scoped-profile.test.js`, `tests/unit/conversation/sillybunny-conversation-notification-routing.test.js` (Conversation narration paths) |
+| Protecting tests | `tests/unit/conversation/conversation-mode-scoped-profile.test.js`, `tests/unit/conversation/sillybunny-conversation-notices.test.js` (Conversation narration paths) |
 | Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
 | Rollback path | Revert the Conversation TTS bridge export and the Pollinations endpoint changes independently. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
@@ -2993,7 +3218,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/css/login.css` [self-contained tokens under `body.login`, copied from the Libadwaita and Libadwaita Light themes, `prefers-color-scheme` picks the tone; Alert-tier dialog, illustration slot, user grid, fields, buttons, hover, coarse-pointer, reduced-motion and forced-colours rules; sky tokens `--sb-login-sky-top` and `--sb-login-sky-bottom` per tone; slot `linear-gradient`, `contain: size`, `align-items: flex-start`; banner height `min(30dvh, 10.5rem)`; `--sb-focus-ring` at 80% of Accent; `#loginArt[data-sb-art-fit='smooth'] .sbPixelArt`; column block with the 48rem dialog, `minmax(0, 17rem)` column, 24rem slot and centred form]; `public/login.html` [`#loginArt` slot, a decorative placeholder registered as `login-both`, hidden from assistive technology; Login and Send as `menu_button_primary`; `#errorMessage` with `role="alert"`, present and empty; stylesheet keys, see the "stylesheet cache keys" entry]; `public/scripts/login.js` [each `.userSelect` card, and `#loginButton`, `#sendRecovery` and `#cancelRecovery`, `role="button"`, `tabindex="0"`, Enter and Space run its click handler (`makeKeyboardButton()`), the card named by its visible text, avatars `alt=""`; dynamic `import()` of `sillybunny-login-art.js` with a `catch`, and `mountLoginArt()` on `#loginArt`; for `performLogin()`, see the "CSRF token of another account" entry]; `public/scripts/a11y.js` [no list roles on `#userList` and its cards, which overwrote the button role] |
+| File | `public/css/login.css` [self-contained tokens under `body.login`, copied from the Libadwaita and Libadwaita Light themes, `prefers-color-scheme` picks the tone; Alert-tier dialog, illustration slot, user grid, fields, buttons, hover, coarse-pointer, reduced-motion and forced-colours rules; sky tokens `--sb-login-sky-top` and `--sb-login-sky-bottom` per tone; slot `linear-gradient`, `contain: size`, `align-items: flex-start`; banner height `min(30dvh, 10.5rem)`; `--sb-focus-ring` at 80% of Accent; `#loginArt[data-sb-art-fit='smooth'] .sbPixelArt`; column block with the 48rem dialog, `minmax(0, 17rem)` column, 24rem slot and centred form]; `public/login.html` [`#loginArt` slot, a decorative placeholder registered as `login-both`, hidden from assistive technology; Login and Send as `menu_button_primary`; `#errorMessage` with `role="alert"`, present and empty; stylesheet keys, see the "stylesheet cache keys" entry]; `public/scripts/login.js` [each `.userSelect` card, and `#loginButton`, `#sendRecovery` and `#cancelRecovery`, `role="button"`, `tabindex="0"`, Enter and Space run its click handler (`makeKeyboardButton()`), the card named by its visible text, avatars `alt=""`; dynamic `import()` of `sillybunny-login-art.js` with a `catch`, and `mountLoginArt()` on `#loginArt`; for `performLogin()`, see the "an account that was signed out" entry]; `public/scripts/a11y.js` [no list roles on `#userList` and its cards, which overwrote the button role] |
 | Area | The login page. |
 | Divergence reason | The login page follows the Libadwaita design in the system colour scheme and shows the mascot picture beside or above the form. Each account card is a button that Tab, Enter and Space operate, and a failed login is announced. Upstream's page does none of this. |
 | Target seam | `login.css`'s own tokens (the page loads `style.css`, not `sillybunny-theme.css`); `createArtPlaceholder()` and the `login-{column,banner}-{day,night}` rows of `PIXEL_ART` in `public/scripts/sillybunny-home/art-sources.js`; `public/scripts/sillybunny-login-art.js`, taking `createPixelFigure`, `sizePixelFigure`, `largestStepThatFits` and `watchPixelScale` from `public/scripts/sillybunny-home/pixel-art.js`. |
@@ -3483,6 +3708,21 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Move `#option_delete_mes` back in `index.html` and drop its separator. Remove the composer menu row rules in `style.css`, `composerControlSelectors` in `a11y.js`, the `right-start` Popper options and the `#sd_dropdown` rules of Stable Diffusion, and the `fa-hashtag` icon of Token Counter. |
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | UI overhaul integrator. |
+
+### `public/scripts/extensions/tts/index.js` and `public/scripts/extensions/tts/system.js` - a narration as running work
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/tts/index.js` [`syncNarrationWork()`, `toggleNarration()`; the calls in `updateUiAudioPlayState()`, `resetTtsPlayback()`, `moduleWorker()` and `processTtsQueue()`; `playAudioData()`; `startSound()`; `completeCurrentAudioJob()`; `onNarrateOneMessage()`; the cancelled end of `tts()`; `text` of an audio job; `paragraphText` of a segment job and the check after `getVoice()` in `processTtsQueue()`]; `public/scripts/extensions/tts/system.js` [the `modifier` in `generateTts()`] |
+| Area | What a narration shows while it plays. |
+| Divergence reason | A narration goes on behind any page and can only be stopped from the wand menu. The notification centre shows who speaks, with Pause and Stop. A sound that cannot be played or that the browser refuses never ended, which held the queue and the card. |
+| Target seam | `syncNarration()` in `public/scripts/sillybunny-running-work.js`, loaded with the first narration. |
+| Adapter shape | One function reads the state of the player and describes it. `audioPaused`, which SillyTavern reads and never sets, holds the pause, also of a sound that still loads, and ends with the last job. The `onerror` of the player and a refused `play()` end the job as `ended` does. The queue describes the state before it waits for a voice, and no narration means no Stop sign on a message. |
+| Protecting tests | `tests/unit/conversation/tts-conversation-integration.test.js` (`a narration is running work…`, `the row of a narration`); `tests/e2e/extensions/extension-work.e2e.js` (`a narration`). |
+| Validation | 2027-01-01: root and tests lint; unit suite; `tests/e2e/extensions/extension-work.e2e.js` with a fake voice. No narration with a real voice. |
+| Rollback path | Remove the three functions, their calls, `narrationWork`, `text`, the segment's `paragraphText`, `onerror` and the marked `audioPaused` lines. |
+| Last reviewed | 2027-01-01, notification centre, phase 10. |
+| Owner | The toast and notification forms work. |
 
 ### `public/scripts/extensions/tts/index.js` - the `tts` body class on load
 
@@ -4714,19 +4954,19 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-14, `fix/browser-reliability-security-and-races`. |
 | Owner | UI shell and prompt-manager integrator. |
 
-### `public/scripts/extensions/connection-manager/index.js` - profile switch, reload, delete, and genstream race hardening
+### `public/scripts/extensions/connection-manager/index.js` and `public/scripts/streaming-display.js` - profile switch, reload, delete, and genstream race hardening
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/connection-manager/index.js` [`deleteConnectionProfile()`; `deleteButton`; `generateStreamCallback()`; `profiles` `change`; `reloadButton`; `/profile` `<None>`] |
+| File | `public/scripts/extensions/connection-manager/index.js` [`deleteConnectionProfile()`; `deleteButton`; `generateStreamCallback()`; `profiles` `change`; `reloadButton`; `/profile` `<None>`]; `public/scripts/streaming-display.js` [the `delay` of `markStopped()`] |
 | Area | Connection Manager profile switching, Reload cancellation, delete events, and `/profile-genstream` fallback. |
-| Divergence reason | Async scripted keep-reads made `/profile <None>` resolve before `CONNECTION_PROFILE_LOADED`, Reload lacked sequence cancellation checks, the delete handler emitted `CONNECTION_PROFILE_LOADED(NONE)` on cancel or unrelated deletes, and `/profile-genstream` fallback dropped `signal` and `onStop`. |
+| Divergence reason | Async scripted keep-reads made `/profile <None>` resolve before `CONNECTION_PROFILE_LOADED`, Reload lacked sequence cancellation checks, the delete handler emitted `CONNECTION_PROFILE_LOADED(NONE)` on cancel or unrelated deletes, `/profile-genstream` fallback dropped `signal` and `onStop`, and its stopped display never left. |
 | Target seam | `public/scripts/extensions/connection-manager/profile-dirty-state.js`; `public/scripts/extensions/connection-manager/sillybunny-dialogs.js`; `public/scripts/utils.js`. |
-| Adapter shape | Inline `// SillyBunny:` guards await `CONNECTION_PROFILE_LOADED` in `/profile <None>`, check `applySequence !== profileApplySequence` in `reloadButton` and `<None>` change handling, return `{ deleted, clearedSelected }` from the delete helper so events emit only when the active profile was removed, forward `signal` to the `/profile-genstream` fallback request and `onStop` to the display of its result. Inside upstream's apply queue (#6101), `selectProfile()` reads the selection before it queues, Reload reads its Undo values before it is queued, and `untilProfileAbort()` ends a superseded apply's wait on its command. |
-| Protecting tests | `tests/unit/connections/connection-manager-dialog-cleanup.test.js`; `tests/unit/connections/connection-manager-profile-races.test.js`; `tests/unit/connections/connection-profile-kept-values-apply.test.js`; `tests/unit/connections/connection-profile-dirty-state-reads.test.js`; `tests/unit/connections/connection-profile-change-notice-reporting.test.js`; `tests/unit/connections/connection-manager-dialogs.test.js`; `tests/unit/connections/connection-manager-profile-save.test.js`; `tests/unit/server/startup-module-graph.test.js`. |
-| Validation | 2026-12-22: root and tests lint; `unit/connections/`; `tests/e2e/connections/` in parts. |
+| Adapter shape | Inline `// SillyBunny:` guards await `CONNECTION_PROFILE_LOADED` in `/profile <None>`, check `applySequence !== profileApplySequence` in `reloadButton` and `<None>` change handling, return `{ deleted, clearedSelected }` from the delete helper so events emit only when the active profile was removed, forward `signal` to the `/profile-genstream` fallback request, whose display has its Stop from the start. A stopped display leaves after `delay`, as a finished one. Inside upstream's apply queue (#6101), `selectProfile()` reads the selection before it queues, Reload reads its Undo values before it is queued, and `untilProfileAbort()` ends a superseded apply's wait on its command. |
+| Protecting tests | `tests/unit/connections/connection-manager-dialog-cleanup.test.js`; `tests/unit/connections/connection-manager-profile-races.test.js`; `tests/unit/connections/connection-profile-kept-values-apply.test.js`; `tests/unit/connections/connection-profile-dirty-state-reads.test.js`; `tests/unit/connections/connection-profile-change-notice-reporting.test.js`; `tests/unit/connections/connection-manager-dialogs.test.js`; `tests/unit/connections/connection-manager-profile-save.test.js`; `tests/unit/server/startup-module-graph.test.js`; `tests/e2e/extensions/extension-work.e2e.js` (the genstream panel). |
+| Validation | 2027-01-01: root and tests lint; `unit/connections/`; `tests/e2e/extensions/extension-work.e2e.js`. |
 | Rollback path | Revert the marked `// SillyBunny:` blocks in `public/scripts/extensions/connection-manager/index.js`. No saved profile format changes. |
-| Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync |
+| Last reviewed | 2027-01-01, notification centre, phase 10 |
 | Owner | Built-in extensions and UI overhaul integrator. |
 
 ### `public/scripts/extensions/connection-manager/index.js` and `public/scripts/openai.js` - active key and endpoint profile in a profile rollback
@@ -4984,21 +5224,6 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Server security maintainer. |
 
-### `src/server-main.js`, `src/users.js`, `public/script.js`, `public/scripts/login.js`, `public/scripts/world-info.js` and `public/scripts/group-chats.js` - CSRF token of another account
-
-| Field | Value |
-| --- | --- |
-| File | `src/server-main.js` [`handle` in the answer of `/csrf-token`]; `src/users.js` [`setSessionUser()`]; `public/script.js` [`refreshCsrfToken()`; `saveChatImmediately()`; `saveSettingsInner()`; imports]; `public/scripts/login.js` [`performLogin()`; `sendRecoveryPart1()`; `sendRecoveryPart2()`]; `public/scripts/world-info.js` [`_save()`; import]; `public/scripts/group-chats.js` [`_save()`] |
-| Area | Accounts: another account signs in while a page of the first one is open. |
-| Divergence reason | The tabs of a browser share one session. In SillyBunny a CSRF token is good for one account, and an open page writes only to the account that it was loaded for. |
-| Target seam | `isTokenForThisPage()` and `fetchWithCsrfRetry()` in `public/scripts/csrf-token-refresh.js`. |
-| Adapter shape | `setSessionUser()` drops the CSRF token when the handle of the session changes. `/csrf-token` names the signed-in handle while CSRF protection is on. `refreshCsrfToken()` asks `isTokenForThisPage()` about the prefetched and the fetched answer, and keeps the old token when it says no, so the server refuses the saves. The login and recovery requests fetch a token before they post, because a sign-in in another tab has ended the one that the login page loaded. A recovery request that cannot read its token shows the error on the form. The chat, settings, lorebook and group saves retry once through `fetchWithCsrfRetry()`, so a tab that signs back in to its own account saves again. |
-| Protecting tests | `tests/unit/server/user-sessions.test.js` (`setSessionUser`); `tests/unit/server/csrf-token-refresh.test.js` (the account of a token); `tests/unit/server/login-page.test.js` (the recovery token); `tests/unit/chat/save-csrf-retry.test.js` (the chat save retries); `tests/unit/chat/story-mode-persistence-group.test.js` (the group save retries); `tests/unit/settings/settings-save-queue.test.js` (the settings save retries); `tests/e2e/server/account-switch.e2e.js` (two accounts and an old tab with real saves; two login tabs). |
-| Validation | 2026-12-30: lint, server types, focused unit suites, `account-switch` and `lost-reply-message` e2e specs. |
-| Rollback path | Remove the marked lines, `isTokenForThisPage()` and the listed tests together, because each part relies on the others. Restore the removed `applyCsrfTokenHeaders(res);` entry in `tests/support/fixtures/upstream-marker-baseline.json`. |
-| Last reviewed | 2026-12-30, account isolation fix |
-| Owner | Server security maintainer. |
-
 ### `src/additional-headers.js`, `src/endpoints/tokenizers.js`, `src/prompt-converters.js`, `src/endpoints/extensions.js`, `src/endpoints/volcengine.js`, `src/endpoints/vectors.js`, `src/endpoints/image-metadata.js`, `src/endpoints/thumbnails.js`, and `src/server-main.js` - server input guards, explicit response types, safe redirects, and static log format strings
 
 | Field | Value |
@@ -5153,15 +5378,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/regex/index.js` [`reloadChatIfOpen()`; its six uses in place of `reloadCurrentChat()`: delete a script, allow embedded scripts, delete every script of a type, reorder, and the scoped and preset toggles] |
+| File | `public/scripts/extensions/regex/index.js` [`reloadChatIfOpen()`; its six uses in place of `reloadCurrentChat()`: delete a script, allow embedded scripts, delete every script of a type, reorder, and the scoped and preset toggles; `notifyReloadCurrentChat()`: the click on its message] |
 | Area | Regex extension: redrawing the chat after a script change. |
-| Divergence reason | Upstream reloads the chat after these changes even when none is open, which refetches the whole character list and redraws the neutral screen for nothing. Upstream guards only `applyPreset`. |
+| Divergence reason | Upstream reloads the chat after these changes even when none is open, which refetches the whole character list and redraws the neutral screen for nothing. Upstream guards only `applyPreset`. The message about a preset with scripts stays in the notification centre, and a late click must not reload another chat. |
 | Target seam | None: one local helper in the file. |
-| Adapter shape | `reloadChatIfOpen()` calls `reloadCurrentChat()` only when `getCurrentChatId()` returns a chat. The call sites that already check for an open chat stay as they are. |
+| Adapter shape | `reloadChatIfOpen()` calls `reloadCurrentChat()` only when `getCurrentChatId()` returns a chat. The call sites that already check for an open chat stay as they are. `notifyReloadCurrentChat()` keeps the preset, the character or group and the chat of its message. Its click reloads only while all are the same, and offers the reload again while a reply is written. |
 | Protecting tests | `tests/unit/extensions/regex-preset-reload-guard.test.js`. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Replace each `reloadChatIfOpen()` call with `reloadCurrentChat()` and delete the helper and the `SillyBunny:` comments of its calls. No saved data changes. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Validation | 2026-12-29: root and tests lint, full unit suite. |
+| Rollback path | Replace each `reloadChatIfOpen()` call with `reloadCurrentChat()`, delete the helper and the `SillyBunny:` comments of its calls, and give `notifyReloadCurrentChat()` upstream's `onclick`. No saved data changes. |
+| Last reviewed | 2026-12-29, notification centre, phase 3. |
 | Owner | UI overhaul integrator. |
 
 ### `public/script.js`, `public/scripts/openai.js`, `public/scripts/textgen-settings.js`, `public/scripts/kai-settings.js`, `public/scripts/nai-settings.js`, `public/scripts/horde.js`, `public/scripts/custom-request.js`, `src/util.js`, `src/endpoints/backends/chat-completions.js`, `src/endpoints/backends/text-completions.js`, `src/endpoints/anthropic.js`, and `src/endpoints/google.js` - provider request errors
@@ -6034,6 +6259,66 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Rollback path | Restore upstream's fallback to `#character_sort_order option[data-field="search"]` when `forceSearch` is falsy, and pass `false` in `library.js`. No user data changes. |
 | Last reviewed | 2026-12-27, PR #1245 review fixes |
 | Owner | UI shell and quick switcher integrator. |
+
+### `src/server-main.js`, `src/server-startup.js`, `src/users.js`, `src/plugin-loader.js`, `src/endpoints/chats.js`, `src/endpoints/settings.js`, `src/endpoints/users-admin.js`, `src/endpoints/users-private.js` and `public/scripts/user.js` - server notification list
+
+| Field | Value |
+| --- | --- |
+| File | `src/server-main.js` [ping route]; `src/server-startup.js` [mount]; `src/users.js` [`migrateUserData()`, `countFilesLeft()`, `createBackupArchive()`]; `src/plugin-loader.js` [`loadPlugins()`, `loadFromDirectory()`, `loadFromPackage()`]; `src/endpoints/chats.js` [`backupChat()`, recovery snapshot in `trySaveChat()`, `loadChatOf()`]; `src/endpoints/settings.js` [`tryBackupUserSettings()`]; `src/endpoints/users-admin.js` [create, delete]; `src/endpoints/users-private.js` [backup]; `public/scripts/user.js` [ping] |
+| Area | Notification centre: events that happen on the server. |
+| Divergence reason | Upstream writes failed backups, plugins and migrations to the server console only. SillyBunny keeps a small list for each account in memory, and the session ping carries its unseen number. |
+| Target seam | `src/sillybunny-notifications.js`; `src/sillybunny-backup-health.js`; `createLeftOutCounter()` in `src/user-backup-files.js`; `src/endpoints/sillybunny-notifications.js`; `src/middleware/sillybunny-page-headers.js`; `public/scripts/sillybunny-server-notifications.js`. |
+| Adapter shape | `server-main.js` puts `addUnseenNotifications` on the ping, which also names the start of the server, and `server-startup.js` mounts the router. `users.js` raises `migration-incomplete` with the files that `countFilesLeft()` finds outside their new place. `createLeftOutCounter()` counts what a backup lacks while the archive is made, and `onIncomplete` runs after the archive ended. The loader's functions return false for a plugin that failed and null for a folder without one. Each automatic backup, and each load that has to write a recovery copy (`loadChatOf()`), reports success and failure through `reportAutomaticBackup()`; one failed settings backup does not stop the next account's. Deleting an account forgets its list and the state of its backups, and so does creating one, because work of the deleted account can end later. The backup route raises `backup-incomplete` for the account that asked. `user.js` pings without accounts too, once when the app is ready, and passes the number to the function that `notificationStore.expectUnloaded()` gave it before the request. |
+| Protecting tests | `tests/unit/server/sillybunny-notifications.test.js`; `tests/unit/data/automatic-backup-notification.test.js`; `tests/unit/server/users-folder-guards.test.js`, `tests/unit/server/prebuilt-lib-and-backup-zip.test.js` and `tests/unit/data/users-backup-restore-names.test.js` (incomplete backup); `tests/unit/server/users-admin-routes.test.js` (create, delete); `tests/unit/extensions/plugin-loader.test.js`; `tests/unit/data/user-data-migrations.test.js`; `tests/unit/dialogs/sillybunny-server-notifications.test.js`; `tests/e2e/dialogs/server-notifications.e2e.js`. |
+| Validation | 2026-12-29: unit suite, lint, server types, `notification-centre`, `server-notifications`, `signed-out-account` and `server-generation-commit` e2e specs, starts under Bun and Node.js. |
+| Rollback path | Remove the marked calls, the mount, the middleware on the ping and the seam modules. Restore upstream's return values in the plugin loader. Nothing is stored on disk. |
+| Last reviewed | 2026-12-29, notification centre, server messages |
+| Owner | Notification centre integrator. |
+
+### `src/endpoints/chats.js`, `src/endpoints/characters.js`, `src/endpoints/avatars.js`, `public/script.js`, `public/scripts/group-chats.js` and `public/scripts/personas.js` - facts in answer headers
+
+| Field | Value |
+| --- | --- |
+| File | `src/endpoints/chats.js` [`sendChatLoadResponse()`, `/group/info`]; `src/endpoints/characters.js` [rename, delete]; `src/endpoints/avatars.js` [delete]; `public/script.js` [`getChat()`, `reloadCurrentChat()`, `renamePastChats()`, `getChatsFromFiles()`, `loadChatForAutoLabel()`, `renameCharacter()`, `deleteCharacter()`]; `public/scripts/group-chats.js` [`loadGroupChat()`, `groupChatExists()`, `getGroupPastChats()`]; `public/scripts/personas.js` [`deletePersona()`] |
+| Area | Notifications about a recovered chat and about conversations that a rename or deletion missed. |
+| Divergence reason | The page must learn that a chat came from its recovery copy, or that conversations kept an old name or were not deleted. A header leaves the bodies that upstream code and extensions read as they are. |
+| Target seam | `src/middleware/sillybunny-page-headers.js`; `noteServerAnswer()` in `public/scripts/sillybunny-request-errors.js`; `public/scripts/sillybunny-server-notifications.js`. |
+| Adapter shape | `chats.js` sets `X-Chat-Recovered` on the answer of each route that can restore a chat. A restored chat says so once, so every reader in the page passes its answer on, also one that only lists or checks chats. The rename and the two delete routes pass the result of the conversation clean-up to `setFailedConversations()`. In the page, each of these requests hands its answer to `noteServerAnswer(response, subject)` right after its success check, before a check for a load that is out of date. The subject is the chat, character or persona; `getChatName()` finds the name for the message. |
+| Protecting tests | `tests/unit/chat/chat-recovery-endpoints.test.js` (once, character and group); `tests/unit/conversation/conversation-cleanup-routes.test.js` (rename, delete); `tests/unit/connections/sillybunny-request-errors.test.js` (`noteServerAnswer`); `tests/unit/dialogs/sillybunny-server-notifications.test.js` (words). |
+| Validation | 2026-12-29: unit suite, lint, server types, `notification-centre`, `server-notifications`, `signed-out-account` and `server-generation-commit` e2e specs, starts under Bun and Node.js. |
+| Rollback path | Remove the marked calls on both sides and the header helpers. The routes answer as before. |
+| Last reviewed | 2026-12-29, notification centre, server messages |
+| Owner | Notification centre integrator. |
+
+### `src/server-main.js`, `src/users.js`, `public/script.js`, `public/scripts/group-chats.js`, `public/scripts/openai.js`, `public/scripts/preset-manager.js`, `public/scripts/user.js`, `public/scripts/login.js`, `public/scripts/world-info.js` and `public/scripts/extensions/quick-reply/src/QuickReplySet.js` - an account that was signed out
+
+| Field | Value |
+| --- | --- |
+| File | `src/server-main.js` [`markSignedOut` before the CSRF check, `/csrf-token`]; `src/users.js` [`setUserDataMiddleware()`, stale account version; `setSessionUser()`]; `public/script.js` [`firstLoadInit()`, `refreshCsrfToken()`, chat save, settings save, `renamePastChats()`, `createOrEditCharacter()`]; `public/scripts/group-chats.js` [`saveGroupChatImmediately()`, `_save()`, `renameGroupMember()`]; `public/scripts/login.js` [`csrf-token-refresh.js` import, `performLogin()`, `sendRecoveryPart1()`, `sendRecoveryPart2()`]; `public/scripts/openai.js` [`saveOpenAIPreset()`, `onPresetImportFileChange()`]; `public/scripts/preset-manager.js` [`savePreset()`]; `public/scripts/user.js` [`extendUserSession()`]; `public/scripts/world-info.js` [`_save()`]; `public/scripts/extensions/quick-reply/src/QuickReplySet.js` [`performSave()`] |
+| Area | Accounts: a session that ends, or changes its account, while the page is open. |
+| Divergence reason | The server refuses an ended session and a stale CSRF token with the same 403, and the page blamed the connection and lost its saves. Upstream also keeps the token when another account signs in, so an old tab went on saving into that account. |
+| Target seam | `src/middleware/sillybunny-page-headers.js`; `noteRefusedSave()` in `public/scripts/sillybunny-request-errors.js`; `isChatHeldForSignIn()` in `public/scripts/chat-save-guard.js`; `isTokenForThisPage()`, `announceSignIn()` and `fetchSave()` in `public/scripts/csrf-token-refresh.js`; `public/scripts/sillybunny-signed-out.js`. |
+| Adapter shape | `server-main.js` mounts `markSignedOut` between `setUserDataMiddleware` and the CSRF protection; it adds `X-Signed-Out` to answers other than GET without an account. `setUserDataMiddleware()` sets the header on its own 403. `setSessionUser()` gives the session a new CSRF token when its account changes; the answer to the sign-in carries it, because tabs that each fetch one overwrite each other's cookie. `/csrf-token` names the account and, with accounts on, the time of its creation. `refreshCsrfToken()` takes a token only for the account of the first one, and gives null otherwise. A chat, a group chat and the settings go out once more with a new token (`fetchWithCsrfRetry()`), then ask `isChatHeldForSignIn()` or `noteRefusedSave()` why the save was refused; `sillybunny-signed-out.js` saves them after the sign-in. The other saves go through `fetchSave()`, which waits for the sign-in and keeps their order. `login.js` takes a new token right before a sign-in or a recovery request, because a sign-in in another tab ends the one of an open login page. After a sign-in `login.js` and the start of the app call `announceSignIn()`, so the waiting saves of other tabs go at once and not over what the user changes next. |
+| Protecting tests | `tests/unit/server/sillybunny-notifications.test.js` (the mark); `tests/unit/dialogs/sillybunny-signed-out.test.js` (one message, sign-in here and in another tab, another account); `tests/unit/server/csrf-token-refresh.test.js`; `tests/unit/server/login-page.test.js` (the recovery token); `tests/unit/server/user-sessions.test.js` (`setSessionUser()`); `tests/unit/chat/save-csrf-retry.test.js` (one more try); `tests/unit/chat/unsaved-chat-notice.test.js` (one message for all chats); `tests/unit/dialogs/safe-reload.test.js`; `tests/e2e/dialogs/signed-out-account.e2e.js` (two accounts and an old tab, real saves; no save over a later change; two login pages). |
+| Validation | 2026-12-30: unit suite, lint, server types, `notification-centre`, `server-notifications`, `signed-out-account` and `server-generation-commit` e2e specs, starts under Bun and Node.js. |
+| Rollback path | Remove the middleware, the header in `setUserDataMiddleware()`, the marked calls, `fetchSave()` and `sillybunny-signed-out.js`. Keep the change in `setSessionUser()`: without it an old tab writes into another account. |
+| Last reviewed | 2026-12-30, notification centre, phase 4 |
+| Owner | Notification centre integrator. |
+
+### `src/users.js` - security risks for the Server page
+
+| Field | Value |
+| --- | --- |
+| File | `src/users.js` [`getSecurityRisks()`] |
+| Area | Server settings: notes on protections that are off. |
+| Divergence reason | Upstream warns of an open network, missing CSRF protection and accounts without a password in the server console only. |
+| Target seam | `src/endpoints/server-admin.js` (`/security-risks`); `refreshSecurityNotes()` in `public/scripts/sillybunny-server-tools.js`. |
+| Adapter shape | One exported function beside `verifySecuritySettings()`. It reads the same command-line values and account records, and changes nothing. It stays in this file because the accounts setting is private to it. |
+| Protecting tests | `tests/unit/server/security-risks.test.js` (accounts); `tests/unit/server/server-admin-routes.test.js` (no accounts, administrators only); `tests/unit/server/sillybunny-server-tools-branch-switch.test.js` (the notes). |
+| Validation | 2026-12-29: unit suite, lint, server types, `notification-centre`, `server-notifications`, `signed-out-account` and `server-generation-commit` e2e specs, starts under Bun and Node.js. |
+| Rollback path | Remove the function, the route and the notes. The console warnings stay. |
+| Last reviewed | 2026-12-29, notification centre, server messages |
+| Owner | Notification centre integrator. |
 
 ## Review Checklist
 - Does the upstream-origin file contain only adapter wiring and concise comments?

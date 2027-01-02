@@ -30,7 +30,7 @@ const EVENTS = {
     PRESET_CHANGED: 'preset_changed',
     OAI_PRESET_CHANGED_AFTER: 'oai_preset_changed_after',
 };
-const BODY = 'A script switched profiles and replaced your unsaved changes';
+const BODY = 'A script switched to another connection profile';
 
 let notices;
 let keptValues;
@@ -347,7 +347,7 @@ describe('the Restore notification', () => {
         expect(toasts).toHaveLength(1);
         const toast = lastToast();
         expect(toast.kind).toBe('info');
-        expect(toast.title.textContent).toBe('One');
+        expect(toast.title.textContent).toBe('Your changes to “One” were replaced');
         expect(toast.message.textContent).toContain(BODY);
         expect(toast.message.querySelector('button').textContent).toBe('Restore');
         expect(toast.message.querySelector('[data-sb-copy-placeholder]')).toBeNull();
@@ -371,7 +371,7 @@ describe('the Restore notification', () => {
         await leaveWithUnsavedValues();
         await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
         expect(lastToast().title.querySelector('img')).toBeNull();
-        expect(lastToast().title.textContent).toBe('<img src=x onerror=alert(1)>');
+        expect(lastToast().title.textContent).toBe('Your changes to “<img src=x onerror=alert(1)>” were replaced');
     });
 
     test('never shows while a script switches back inside the quiet time', async () => {
@@ -520,7 +520,7 @@ describe('the Restore notification', () => {
         await keptValues.keepValuesOnScriptedLeave('p1', 'p1');
         await jest.advanceTimersByTimeAsync(notices.RESTORE_QUIET_MS);
         expect(toasts).toHaveLength(1);
-        expect(lastToast().title.textContent).toBe('One');
+        expect(lastToast().title.textContent).toBe('Your changes to “One” were replaced');
     });
 
     test.each([

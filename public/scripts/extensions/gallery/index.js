@@ -349,7 +349,7 @@ async function showCharGallery(deleteModeState = false, { focus = false } = {}) 
             'js',
         );
         firstTime = false;
-        toastr.info(t`Images can also be found in the folder \`user/images\``, 'Drag and drop images onto the gallery to upload them', { timeOut: 6000 });
+        toastr.info(t`Drag and drop images onto the gallery to upload them`, t`Images can also be found in the folder \`user/images\``, { timeOut: 6000 }); // SillyBunny: a toast shows its text alone, so that says what nothing else does.
     }
 
     try {

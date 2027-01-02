@@ -13,11 +13,11 @@ import {
 import { resolveConversationName } from './conversation-list-model.js';
 import { parseAvatarList } from './members.js';
 import { getExtensionCapability } from './extension-capabilities.js';
+import { reportImageProgress, withImageWork } from './character-work.js';
 import { formatPromptText } from './shared-helpers.js';
-import { scheduleTimelineRender } from './render-scheduler.js';
 import { getCharacterStatus } from './schedule.js';
 import { getSettings } from './settings-store.js';
-import { conversationState } from './state.js';
+import { imageWorks } from './state.js';
 import { getConversationMessages } from './conversation-store.js';
 
 export { getCharacterForAvatar };
@@ -26,13 +26,30 @@ function isAbortError(error, signal) {
     return signal?.aborted || error?.name === 'AbortError';
 }
 
-export async function generateConversationImage(prompt, negative = '', { avatar = '', character = null, notify = false } = {}) {
+/**
+ * @param {string} prompt
+ * @param {string} [negative]
+ * @param {object} [options]
+ * @param {string} [options.avatar]
+ * @param {object} [options.character]
+ * @param {boolean} [options.notify] The user asked for the picture, so they hear why there is none.
+ * @param {import('./character-work.js').ImageWork|null} [options.work] The work that the picture is a part of. Without it the picture is the work, for
+ *     the conversation that `anchorAvatar`, `chatId`, `groupId` and `personaId` name.
+ */
+export async function generateConversationImage(prompt, negative = '', { avatar = '', character = null, notify = false, work = null, ...address } = {}) {
     const runAvatar = String(avatar || character?.avatar || '').trim();
     if (!runAvatar && !character) {
         return null;
     }
+    if (!work) {
+        const name = (character || getCharacterForAvatar(runAvatar))?.name;
+        return withImageWork({ avatar: runAvatar, name, isAsked: notify, ...address }, own => generateConversationImage(prompt, negative, { avatar, character, notify, work: own }));
+    }
 
-    if (conversationState.imageGenerationActive) {
+    if (work.signal.aborted) {
+        return null;
+    }
+    if ([...imageWorks].some(other => other !== work && other.isDrawing)) {
         if (notify) {
             globalThis.toastr?.warning?.('Image generation is already running');
         }
@@ -52,27 +69,25 @@ export async function generateConversationImage(prompt, negative = '', { avatar 
         avatar: runAvatar,
         character: character || getCharacterForAvatar(runAvatar),
     };
-    const controller = new AbortController();
-    conversationState.imageGenerationActive = true;
-    conversationState.imageGenerationAbortController = controller;
-    scheduleTimelineRender();
+    const { signal } = work;
+    work.isDrawing = true;
     try {
         await generator.ensureReady?.();
-        if (controller.signal.aborted) {
-            throw controller.signal.reason || new DOMException('Aborted', 'AbortError');
-        }
+        signal.throwIfAborted();
 
         const entry = await generator.generateScopedImage(prompt, negative, {
             ...runContext,
-            signal: controller.signal,
+            signal,
+            onProgress: progress => reportImageProgress(work, progress),
         });
 
-        if (!entry?.url && notify) {
+        // Image Generation has said itself why there is none.
+        if (!entry?.url && notify && !useImageGeneration) {
             globalThis.toastr?.warning?.(`${generatorName} did not return an image`);
         }
         return entry?.url ?? null;
     } catch (error) {
-        if (!isAbortError(error, controller.signal)) {
+        if (!isAbortError(error, signal)) {
             console.warn('Conversation Mode: image generation failed', error);
             if (notify) {
                 globalThis.toastr?.warning?.(`${generatorName} failed: ${error?.message || 'check Image Gen settings'}`);
@@ -80,11 +95,8 @@ export async function generateConversationImage(prompt, negative = '', { avatar 
         }
         return null;
     } finally {
-        if (conversationState.imageGenerationAbortController === controller) {
-            conversationState.imageGenerationActive = false;
-            conversationState.imageGenerationAbortController = null;
-            scheduleTimelineRender();
-        }
+        work.isDrawing = false;
+        reportImageProgress(work);
     }
 }
 

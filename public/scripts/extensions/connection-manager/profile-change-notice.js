@@ -4,7 +4,7 @@
 
 import { amount_gen, event_types, eventSource, main_api, max_context, online_status } from '../../../script.js';
 import { extension_settings } from '../../extensions.js';
-import { translate } from '../../i18n.js';
+import { t, translate } from '../../i18n.js';
 import { kai_settings } from '../../kai-settings.js';
 import { nai_settings } from '../../nai-settings.js';
 import { oai_settings, settingsToUpdate } from '../../openai.js';
@@ -477,7 +477,7 @@ function showProfileSwitchToast(profileName, lines) {
     if (previousSummary) {
         toastr.clear(previousSummary, { force: true });
     }
-    const titleNode = document.createTextNode(profileName);
+    const titleNode = document.createTextNode(t`Switched to “${profileName}”`);
     const listNode = document.createElement('ul');
     listNode.className = 'sb-profile-switch-summary';
     listNode.append(...lines.map(buildProfileSwitchItem));

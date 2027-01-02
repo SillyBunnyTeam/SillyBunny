@@ -1,4 +1,5 @@
 import { getRequestHeaders, saveSettingsDebounced } from '../../../script.js';
+import { fetchSave } from '../../csrf-token-refresh.js';
 import { extension_settings, getContext } from '../../extensions.js';
 import { uuidv4 } from '../../utils.js';
 import { isSelectedProfileDirtyLast, isSelectedProfileDirtyNow } from '../connection-manager/profile-dirty-read.js';
@@ -1770,11 +1771,11 @@ export async function saveAgent(agent, { update = null } = {}) {
         const next = update ? update(structuredClone(getAgentById(id))) : snapshot;
         if (!next) return null;
         const normalizedAgent = update ? normalizeAgent(next) : next;
-        const response = await fetch('/api/in-chat-agents/save', {
+        const response = await fetchSave('/api/in-chat-agents/save', () => ({
             method: 'POST',
             headers: getRequestHeaders(),
             body: JSON.stringify(normalizedAgent),
-        });
+        }));
 
         if (!response.ok) {
             throw new Error('Failed to save agent');
@@ -2037,11 +2038,11 @@ export async function saveGroup(group) {
         customGroups.push(normalizedGroup);
     }
 
-    const response = await fetch('/api/in-chat-agents/groups/save', {
+    const response = await fetchSave('/api/in-chat-agents/groups/save', () => ({
         method: 'POST',
         headers: getRequestHeaders(),
         body: JSON.stringify(normalizedGroup),
-    });
+    }));
 
     if (!response.ok) {
         throw new Error('Failed to save group');

@@ -15,7 +15,7 @@ export function onIncomingMessage(listener) {
     return () => incomingMessageListeners.delete(listener);
 }
 
-export async function appendConversationMessage(messageText, { name = getCurrentCharName(), role = 'character', extra = {}, chatId = '', groupId = undefined, personaId = getConversationPersonaId(), id = '' } = {}, avatar = getCurrentCharAvatar()) {
+export async function appendConversationMessage(messageText, { name = getCurrentCharName(), role = 'character', extra = {}, chatId = '', groupId = undefined, personaId = getConversationPersonaId(), id = '', signal = null } = {}, avatar = getCurrentCharAvatar()) {
     if (!avatar) {
         return null;
     }
@@ -23,7 +23,7 @@ export async function appendConversationMessage(messageText, { name = getCurrent
     const resolvedGroupId = groupId !== undefined ? groupId : getConversationGroupIdForAvatar(avatar);
     // The chat may be one that the page has not opened, such as a reply or a reminder for a conversation in the list.
     const address = await ensureConversationChatLoaded(avatar, { chatId, groupId: resolvedGroupId, personaId });
-    if (!address) {
+    if (!address || signal?.aborted) {
         return null;
     }
     const message = appendConversationChatMessage(avatar, {

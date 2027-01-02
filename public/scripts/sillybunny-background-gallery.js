@@ -118,7 +118,7 @@ function enqueue(task) {
 
 function reportFailure(error) {
     console.error('[Backgrounds] A folder change failed:', error);
-    globalThis.toastr?.error(String(error?.message ?? error));
+    globalThis.toastr?.error(t`Check the server connection, then try again`, t`Your background folders could not be changed`);
     // The server's index is the truth: show it again.
     return hooks.reload();
 }
@@ -776,7 +776,7 @@ async function deleteSelected(keys) {
         if (!await confirmDestructiveAction({ text, confirmLabel: t`Delete` })) return;
         const { failed } = await hooks.deleteBackgrounds(keys);
         selection.exit();
-        if (failed.length) globalThis.toastr?.error(failed.join(', '), t`Delete failed`);
+        if (failed.length) globalThis.toastr?.error(failed.join(', '), failed.length === 1 ? t`1 background could not be deleted` : t`${failed.length} backgrounds could not be deleted`);
     } finally {
         bulkBusy = false;
     }

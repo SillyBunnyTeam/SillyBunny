@@ -16,8 +16,9 @@ Keyboard shortcuts let you move around SillyBunny and control your chat without 
 | Search | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
 | Switch Mode | <kbd>Ctrl</kbd>+<kbd>M</kbd> |
 | Quick Switcher | <kbd>Ctrl</kbd>+<kbd>J</kbd> |
+| Notifications | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> |
 
-Please note that these keys don't work while you type in a text field, so that they can't interrupt your writing. <kbd>Ctrl</kbd>+<kbd>M</kbd> and <kbd>Ctrl</kbd>+<kbd>J</kbd> are the only exceptions.
+Please note that these keys don't work while you type in a text field, so that they can't interrupt your writing. <kbd>Ctrl</kbd>+<kbd>M</kbd>, <kbd>Ctrl</kbd>+<kbd>J</kbd>, and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> are the only exceptions.
 
 ## Chat
 

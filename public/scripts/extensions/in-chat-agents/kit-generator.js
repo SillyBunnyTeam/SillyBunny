@@ -653,11 +653,11 @@ export async function refinePromptWithAI(currentPrompt, category, phase, connect
 
     const userText = `Here is my current prompt:\n---\n${currentPrompt}\n---\nCategory: ${category}\nPhase: ${phase}\n\nRequest: ${instruction}`;
 
-    toastr.info('Refining prompt…', '', { timeOut: 0, extendedTimeOut: 0 });
+    const progress = toastr.info('Refining prompt…', '', { timeOut: 0, extendedTimeOut: 0 });
 
     try {
         const refined = await refineLLMCall(systemPrompt, userText, connectionProfile);
-        toastr.clear();
+        toastr.clear(progress);
         if (!isCurrent()) return null;
 
         if (!refined || !refined.trim()) {
@@ -687,7 +687,7 @@ export async function refinePromptWithAI(currentPrompt, category, phase, connect
         }
         return null;
     } catch (e) {
-        toastr.clear();
+        toastr.clear(progress);
         toastr.error('Refinement failed: ' + e.message);
         return null;
     }

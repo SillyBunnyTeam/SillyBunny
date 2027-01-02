@@ -67,3 +67,11 @@ export function openShellTarget(target, shell = globalThis.SillyBunnyShell) {
     }
     return open(shell);
 }
+
+/**
+ * Opens the settings of one extension on the Extensions page.
+ * @param {string} selector An element of these settings.
+ */
+export function openExtensionSettings(selector) {
+    return globalThis.SillyBunnyShell?.revealSetting('right', 'extensions', selector);
+}

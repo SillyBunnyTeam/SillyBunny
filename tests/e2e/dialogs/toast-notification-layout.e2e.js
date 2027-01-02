@@ -7,7 +7,7 @@ import { NOTIFICATION_FORM_SELECTOR, TOAST_FORM_SELECTOR } from '../../support/h
 import { bootApp } from '../../support/app/boot.js';
 
 const FIXTURE = fileURLToPath(new URL('../../support/fixtures/toast-forms-fixture.js', import.meta.url));
-const STAY = { timeOut: 0, extendedTimeOut: 0 };
+const STAY = { timeOut: 0, extendedTimeOut: 0, stays: true };
 const HTML = { ...STAY, escapeHtml: false };
 const EASE_OUT_QUAD = 'cubic-bezier(0.25, 0.46, 0.45, 0.94)';
 const EASE_OUT_BACK = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
@@ -247,9 +247,11 @@ test.describe('a message whose toastClass is not toast', () => {
                     // eslint-disable-next-line no-new-func
                     const lookOf = new Function(`return (${source})`)();
                     const result = {};
+                    // With a timeOut of 0 an error is no toast, and with another one a short info message is no notification.
+                    const timeOut = heading ? 0 : 90_000;
                     for (const toastClass of ['toast', 'foo']) {
                         window.toastr.clear();
-                        const element = window.toastr[toastKind]('A short message', heading, { timeOut: 0, extendedTimeOut: 0, toastClass, tapToDismiss: false })[0];
+                        const element = window.toastr[toastKind]('A short message', heading, { timeOut, extendedTimeOut: timeOut, toastClass, tapToDismiss: false })[0];
                         await new Promise(resolve => setTimeout(resolve, 450));
                         result[toastClass] = { look: lookOf(element), isForm: element.matches(formSelector), hasToastClass: element.classList.contains('toast') };
                     }
@@ -304,22 +306,27 @@ test.describe('Dismiss', () => {
         expect(look.colour, 'in the ink of the card').toBe(look.ink);
     });
 
-    test('dismisses on a click, and for /echo awaitDismissal without a timeout an error stays until it does', async ({ page }) => {
-        const result = await page.evaluate(async () => {
+    test('dismisses on a click, and /echo awaitDismissal goes on then for a critical error, and with the banner for an ordinary one', async ({ page }) => {
+        const run = command => page.evaluate(async (text) => {
             const { executeSlashCommandsWithOptions } = await import('/scripts/slash-commands.js');
-            let resolved = false;
-            const pending = executeSlashCommandsWithOptions('/echo severity=error title=Failed awaitDismissal=true A message that waits', { handleParserErrors: false }).then(() => {
-                resolved = true;
+            window.__echoResolved = false;
+            window.__echoPending = executeSlashCommandsWithOptions(text, { handleParserErrors: false }).then(() => {
+                window.__echoResolved = true;
             });
-            window.__echoPending = pending;
-            await new Promise(resolve => setTimeout(resolve, 5600));
-            return { stillThere: document.querySelectorAll('#toast-container > .sb-form-notification').length, resolved };
-        });
-        expect(result.stillThere, 'an error without a timeout stays past 5 seconds').toBe(1);
-        expect(result.resolved).toBe(false);
+        }, command);
+        const resolved = () => page.evaluate(() => window.__echoResolved);
+
+        await run('/echo severity=error title=Failed timeout=0 awaitDismissal=true A message that waits');
+        await expect(notificationBoxes(page)).toBeVisible();
+        await page.waitForTimeout(5000);
+        expect(await resolved(), 'a critical error waits for the user').toBe(false);
         await notificationBoxes(page).getByRole('button', { name: 'Dismiss', exact: true }).click();
-        await page.evaluate(() => window.__echoPending);
-        await expect(notificationBoxes(page)).toHaveCount(0, { timeout: 3000 });
+        await expect.poll(resolved).toBe(true);
+        await expect(notificationBoxes(page)).toHaveCount(0);
+
+        await run('/echo severity=error title=Failed awaitDismissal=true A message that passes');
+        await expect(notificationBoxes(page)).toBeVisible();
+        await expect.poll(resolved, { message: 'the script does not wait for the notification centre', timeout: 8000 }).toBe(true);
     });
 });
 
@@ -327,7 +334,7 @@ test.describe('a click on the card', () => {
     test('runs onclick and dismisses, and without onclick or tapToDismiss: false does nothing', async ({ page }) => {
         await page.evaluate(() => {
             window.__clicks = 0;
-            window.toastr.info('With a click action', 'Action', { timeOut: 0, extendedTimeOut: 0, onclick: () => { window.__clicks += 1; } });
+            window.toastr.info('With a click action', 'Action', { timeOut: 0, extendedTimeOut: 0, stays: true, onclick: () => { window.__clicks += 1; } });
         });
         const withAction = notificationBoxes(page).filter({ hasText: 'Action' });
         await settled(page);
@@ -335,7 +342,7 @@ test.describe('a click on the card', () => {
         await expect(withAction).toHaveCount(0, { timeout: 3000 });
         expect(await page.evaluate(() => window.__clicks)).toBe(1);
 
-        await page.evaluate(() => window.toastr.info('Does not close', 'Inert', { timeOut: 0, extendedTimeOut: 0, tapToDismiss: false }));
+        await page.evaluate(() => window.toastr.info('Does not close', 'Inert', { timeOut: 0, extendedTimeOut: 0, stays: true, tapToDismiss: false }));
         const inert = notificationBoxes(page).filter({ hasText: 'Inert' });
         await settled(page);
         await inert.locator('.toast-message').click();
@@ -347,7 +354,7 @@ test.describe('a click on the card', () => {
     test('with tapToDismiss: false and an onclick, runs it and dismisses', async ({ page }) => {
         await page.evaluate(() => {
             window.__clicks = 0;
-            window.toastr.info('Open it', 'Open', { timeOut: 0, extendedTimeOut: 0, tapToDismiss: false, onclick: () => { window.__clicks += 1; } });
+            window.toastr.info('Open it', 'Open', { timeOut: 0, extendedTimeOut: 0, stays: true, tapToDismiss: false, onclick: () => { window.__clicks += 1; } });
         });
         const card = notificationBoxes(page).filter({ hasText: 'Open' });
         await settled(page);
@@ -358,7 +365,7 @@ test.describe('a click on the card', () => {
 
     test('shows the tap hint only where a click dismisses, and the pointer cursor with it', async ({ page }) => {
         await show(page, 'info', 'Dismisses', 'Plain');
-        await page.evaluate(() => window.toastr.info('Stays', 'Stays', { timeOut: 0, extendedTimeOut: 0, tapToDismiss: false }));
+        await page.evaluate(() => window.toastr.info('Stays', 'Stays', { timeOut: 0, extendedTimeOut: 0, stays: true, tapToDismiss: false }));
         const hints = await page.evaluate(() => [...document.querySelectorAll('#toast-container > .sb-form-notification')].map(node => ({
             text: node.querySelector('.toast-title').textContent,
             title: node.getAttribute('title'),
@@ -417,7 +424,7 @@ test.describe('a click on the card', () => {
     test('two clicks from a script run onclick once, and a single click still runs it once and dismisses', async ({ page }) => {
         await page.evaluate(() => {
             window.__clicks = 0;
-            window.toastr.info('Quick', 'Quick', { timeOut: 0, extendedTimeOut: 0, onclick: () => { window.__clicks += 1; } });
+            window.toastr.info('Quick', 'Quick', { timeOut: 0, extendedTimeOut: 0, stays: true, onclick: () => { window.__clicks += 1; } });
         });
         const card = notificationBoxes(page).filter({ hasText: 'Quick' });
         await settled(page);
@@ -531,25 +538,37 @@ test.describe('the button row', () => {
                 body.append(button);
             }
             window.jQuery(body).on('click', 'button', function () { window.__calls.push(`delegated-${this.id}`); });
-            window.toastr.error(body, 'Handlers', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false });
+            window.toastr.error(body, 'Handlers', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false, tapToDismiss: false });
         });
         const card = notificationBoxes(page).filter({ hasText: 'Handlers' });
         await settled(page);
         await card.locator('#h-first').click();
         await card.locator('#h-second').click();
         expect(await page.evaluate(() => window.__calls)).toEqual(['direct-first', 'delegated-h-first', 'direct-second', 'delegated-h-second']);
-        await expect(card, 'a press on a button is not a click on the card').toBeVisible();
+        await expect(card, 'a message whose caller set tapToDismiss to false keeps its buttons working in place').toBeVisible();
+    });
+
+    test('a button ends its message once its handler has run', async ({ page }) => {
+        await page.evaluate(() => {
+            window.__calls = [];
+            const $toast = window.toastr.error('<div>Could not save <button type="button" id="h-retry">Retry</button></div>', 'Retry it', { timeOut: 0, extendedTimeOut: 0, escapeHtml: false });
+            $toast.find('#h-retry').on('click', () => window.__calls.push('retry'));
+        });
+        await settled(page);
+        await page.locator('#h-retry').click();
+        await expect(notificationBoxes(page).filter({ hasText: 'Retry it' })).toHaveCount(0);
+        expect(await page.evaluate(() => window.__calls)).toEqual(['retry']);
     });
 
     test('a bundled call site: the draft recovery message keeps its two buttons working, and a wrapper that holds only the row adds no gap', async ({ page }) => {
         const result = await page.evaluate(async () => {
             const { showDraftRecoveryToast } = await import('/scripts/sillybunny-editor/chrome.js');
             const calls = [];
-            showDraftRecoveryToast({ ts: Date.now() - 5 * 60 * 1000 }, { restore: () => calls.push('restore'), discard: () => calls.push('discard') });
+            showDraftRecoveryToast('Nova', { ts: Date.now() - 5 * 60 * 1000 }, { restore: () => calls.push('restore'), discard: () => calls.push('discard') });
             window.__draftCalls = calls;
         });
         expect(result).toBeUndefined();
-        const card = notificationBoxes(page).filter({ hasText: 'Unsaved changes' });
+        const card = notificationBoxes(page).filter({ hasText: 'You have unsaved changes to “Nova”' });
         await settled(page);
         const gap = await card.evaluate((node) => {
             const wrapper = node.querySelector('.sb-draft-toast__actions');
@@ -620,6 +639,13 @@ test.describe('on a coarse pointer', () => {
             expect(hit.visibleHeight, 'the fill and the ring stay 32px (34px for Dismiss)').toBeGreaterThanOrEqual(32);
         }
         expect(await card.locator('#t1').evaluate(node => node.getBoundingClientRect().height), 'the target is at least 44px').toBeGreaterThanOrEqual(44);
+
+        await card.locator('#t2').evaluate(node => node.remove());
+        const [before, after] = await card.evaluate((node) => {
+            const [outer, inner] = [node, node.querySelector('#t1')].map(element => element.getBoundingClientRect());
+            return [inner.left - outer.left, outer.right - inner.right];
+        });
+        expect(Math.abs(before - after), 'a lone button has the same space at both ends').toBeLessThanOrEqual(1);
     });
 });
 
@@ -700,7 +726,7 @@ test.describe('text that flows around Dismiss', () => {
 
     test('keeps a short line on one row at 390px: the draft recovery text is no longer wrapped early', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.evaluate(htmlOptions => window.toastr.info('<div>Unsaved changes were made 5 minutes ago</div>', 'Draft', htmlOptions), HTML);
+        await page.evaluate(htmlOptions => window.toastr.info('<div>Changes were made 5 minutes ago</div>', 'Draft', htmlOptions), HTML);
         await settled(page);
         const flow = await flowOf(notificationBoxes(page).filter({ hasText: 'Draft' }));
         expect(flow.body, 'one line').toHaveLength(1);
@@ -813,7 +839,7 @@ test.describe('the motion', () => {
     test('is a fade of at most 200ms under reduced motion, in and out', async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         const entering = await page.evaluate(() => {
-            const element = window.toastr.info('Fading', 'Fade', { timeOut: 0, extendedTimeOut: 0 })[0];
+            const element = window.toastr.info('Fading', 'Fade', { timeOut: 0, extendedTimeOut: 0, stays: true })[0];
             return element.getAnimations().map(animation => ({
                 keyframes: animation.effect.getKeyframes().map(({ opacity, transform }) => ({ opacity, transform })),
                 duration: animation.effect.getTiming().duration,
@@ -867,19 +893,21 @@ test.describe('the motion', () => {
         expect(afterGoing.moving, 'the one behind it closes the gap').toBe(1);
     });
 
-    test('three show at once, a fourth waits and shows when one is dismissed, newest nearest the edge', async ({ page }) => {
+    test('one shows at a time, two wait, and a fourth goes straight into the list', async ({ page }) => {
+        const queue = () => page.evaluate(async () => {
+            const { getNotificationQueue, notificationStore } = await import('/scripts/sillybunny-toast-motion.js');
+            const titles = nodes => nodes.map(node => node.querySelector('.toast-title').textContent);
+            const { shown, waiting } = getNotificationQueue();
+            return { shown: titles(shown), waiting: titles(waiting), listed: titles(notificationStore.entries.map(({ entry }) => entry.element)) };
+        });
         await page.evaluate(() => {
-            for (const name of ['One', 'Two', 'Three', 'Four']) window.toastr.info(`${name} text`, name, { timeOut: 60000, extendedTimeOut: 60000 });
+            for (const name of ['One', 'Two', 'Three', 'Four']) window.toastr.error(`${name} text`, name, { timeOut: 60000 });
         });
         await settled(page);
-        const onScreen = () => page.evaluate(() => [...document.querySelectorAll('#toast-container > .sb-form-notification')]
-            .filter(node => node.style.display !== 'none' && !node.classList.contains('sb-toast-leaving'))
-            .map(node => ({ title: node.querySelector('.toast-title').textContent, top: node.getBoundingClientRect().top })));
-        const before = await onScreen();
-        expect(before.map(entry => entry.title), 'three on screen, the newest first at a top position').toEqual(['Three', 'Two', 'One']);
-        expect(before.map(entry => entry.top)).toEqual([...before.map(entry => entry.top)].sort((a, b) => a - b));
-        await notificationBoxes(page).filter({ hasText: 'Three text' }).getByRole('button', { name: 'Dismiss', exact: true }).click();
-        await expect.poll(async () => (await onScreen()).map(entry => entry.title), { message: 'the fourth shows when one is dismissed' }).toEqual(['Four', 'Two', 'One']);
+        expect(await queue()).toEqual({ shown: ['One'], waiting: ['Two', 'Three'], listed: ['Four'] });
+        await expect(notificationBoxes(page).filter({ visible: true })).toHaveCount(1);
+        await notificationBoxes(page).filter({ hasText: 'One text' }).getByRole('button', { name: 'Dismiss', exact: true }).click();
+        await expect.poll(queue, { message: 'the next one shows when the banner has gone' }).toEqual({ shown: ['Two'], waiting: ['Three'], listed: ['Four'] });
     });
 });
 
@@ -947,6 +975,9 @@ test.describe('the edge a notification comes out of', () => {
     test('at a bottom position is clipped at its bottom edge, which is the top of the composer, so the card is not drawn over it', async ({ page }) => {
         await selectSampleCharacter(page);
         await expect(page.locator('#form_sheld')).toBeVisible();
+        // Opening a chat finishes a step of Getting Started, whose banner has the one place.
+        await page.evaluate(() => window.toastr.clear());
+        await expect(notificationBoxes(page)).toHaveCount(0);
         await setPosition(page, 'toast-bottom-center');
         const result = await midEnter(page, 'bottom');
         expect(result.crosses).toBe(true);

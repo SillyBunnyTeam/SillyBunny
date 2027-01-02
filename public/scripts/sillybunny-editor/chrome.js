@@ -532,23 +532,28 @@ let recoveryToastOwner = null;
 /**
  * The draft-recovery toast both editors show when a session opens over a
  * stored backup that differs from the saved entity.
+ * @param {string} name What has the unsaved changes.
  * @param {{ ts: number }} draft
- * @param {{ restore: () => void, discard: () => void }} actions
+ * @param {{ restore: () => void|boolean|Promise<boolean>, discard: () => void }} actions A promise of `restore` answers false when the user
+ *     keeps what is in the editor, and the offer then stays.
  * @param {string|null} [owner] Entity-scoped owner for selective dismissal.
  */
-export function showDraftRecoveryToast(draft, actions, owner = null) {
+export function showDraftRecoveryToast(name, draft, actions, owner = null) {
     if (recoveryToast) toastr.clear(recoveryToast, { force: true });
 
     const when = typeof moment !== 'undefined' ? moment(draft.ts).fromNow() : new Date(draft.ts).toLocaleTimeString();
-    const body = `<div>${t`Unsaved changes were made ${when}`}</div>
+    const title = document.createElement('span');
+    title.textContent = t`You have unsaved changes to “${name}”`;
+    const body = `<div>${t`Changes were made ${when}`}</div>
         <div class="sb-draft-toast__actions">
             <button type="button" id="sb_draft_restore_btn" class="menu_button">${t`Restore`}</button>
             <button type="button" id="sb_draft_discard_btn" class="menu_button">${t`Discard`}</button>
         </div>`;
 
-    const toast = toastr.info(body, '', {
+    const toast = toastr.info(body, title, {
         timeOut: 0,
         extendedTimeOut: 0,
+        stays: true,
         closeButton: true,
         escapeHtml: false,
         onHidden: () => {
@@ -564,8 +569,15 @@ export function showDraftRecoveryToast(draft, actions, owner = null) {
     recoveryToastOwner = owner;
 
     const dismiss = () => toastr.clear(toast, { force: true });
-    toast.find('#sb_draft_restore_btn').on('click', () => {
-        actions.restore();
+    let isAsking = false;
+    toast.find('#sb_draft_restore_btn').on('click', async () => {
+        if (isAsking) return;
+        const answer = actions.restore();
+        if (answer instanceof Promise) {
+            isAsking = true;
+            const isRestored = await answer.finally(() => { isAsking = false; });
+            if (!isRestored) return;
+        }
         dismiss();
     });
     toast.find('#sb_draft_discard_btn').on('click', () => {

@@ -13,6 +13,7 @@ import { commonEnumProviders } from '../../slash-commands/SlashCommandCommonEnum
 import { callGenericPopup, Popup, POPUP_TYPE } from '../../popup.js';
 import { debounce_timeout, MEDIA_DISPLAY, MEDIA_SOURCE, MEDIA_TYPE, SCROLL_BEHAVIOR } from '../../constants.js';
 import { t } from '../../i18n.js';
+import { withRunningWork } from '../../sillybunny-request-errors.js'; // SillyBunny: an image that gets its caption has a row in the notification centre.
 export { MODULE_NAME };
 
 const MODULE_NAME = 'caption';
@@ -227,6 +228,13 @@ async function sendCaptionedMessage(caption, image, mimeType) {
     setTimeout(() => context.scrollOnMediaLoad(), debounce_timeout.short);
 }
 
+let captionCount = 0;
+
+// SillyBunny: see doCaptionRequest().
+function withCaptionWork(request) {
+    return withRunningWork(`caption:${captionCount += 1}`, { title: t`Image caption`, text: t`Writing a caption…`, from: { extension: MODULE_NAME }, hasRing: true }, request);
+}
+
 /**
  * Generates a caption for an image using a selected source.
  * @param {string} base64Img Base64 encoded image without the data:image/...;base64, prefix
@@ -236,12 +244,13 @@ async function sendCaptionedMessage(caption, image, mimeType) {
  */
 async function doCaptionRequest(base64Img, fileData, externalPrompt) {
     switch (extension_settings.caption.source) {
+        // SillyBunny: the row stands for the request, and not for the question about the prompt before it.
         case 'local':
-            return await captionLocal(base64Img);
+            return await withCaptionWork(() => captionLocal(base64Img));
         case 'extras':
-            return await captionExtras(base64Img);
+            return await withCaptionWork(() => captionExtras(base64Img));
         case 'horde':
-            return await captionHorde(base64Img);
+            return await withCaptionWork(() => captionHorde(base64Img));
         case 'multimodal':
             return await captionMultimodal(fileData, externalPrompt);
         default:
@@ -338,7 +347,7 @@ async function captionMultimodal(base64Img, externalPrompt) {
 
     prompt = substituteParams(prompt);
 
-    const caption = await getMultimodalCaption(base64Img, prompt);
+    const caption = await withCaptionWork(() => getMultimodalCaption(base64Img, prompt)); // SillyBunny: see doCaptionRequest().
     return { caption };
 }
 

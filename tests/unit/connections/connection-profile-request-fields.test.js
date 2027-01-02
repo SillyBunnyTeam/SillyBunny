@@ -6,6 +6,7 @@ const mockProxies = [];
 const mockEndpointProfiles = [];
 
 await jest.unstable_mockModule('../../../public/script.js', () => ({
+    settingsReady: true,
     CONNECT_API_MAP: {
         'koboldcpp-chat': { selected: 'openai', source: 'koboldcpp' },
         nanogpt: { selected: 'openai', source: 'nanogpt' },

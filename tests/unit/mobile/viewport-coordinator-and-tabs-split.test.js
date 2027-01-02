@@ -18,6 +18,7 @@ import {
     subscribeMobileViewportSync,
 } from '../../../public/scripts/mobile-shell-lifecycle/index.js';
 import { subscribeMovingUIViewport } from '../../../public/scripts/moving-ui-viewport.js';
+import { loadDeclarations } from '../../support/util/load-declarations.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const readRepoFile = (...segments) => readFileSync(path.join(repoRoot, ...segments), 'utf8').replace(/\r\n/g, '\n');
@@ -350,11 +351,12 @@ describe('sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
 
     /** Compiles the named shell functions together with the lazy-load error helpers, against stubbed collaborators. */
     function compileShell(names, globals) {
-        const sources = ['reportLazyModuleFailure', 'loadControllerOrReport', ...names].map(extractShellFunction);
+        const sources = ['loadControllerOrReport', ...names].map(extractShellFunction);
         const toastr = { error: jest.fn() };
         const errors = [];
-        const sandbox = { toastr, console: { error: (...args) => errors.push(args) }, String, sbReportedLazyFailures: new WeakSet(), ...globals };
-        const functions = vm.runInNewContext(`${sources.join('\n')}\n({ ${names.join(', ')} })`, sandbox);
+        const sandbox = vm.createContext({ toastr, console: { error: (...args) => errors.push(args) }, t: strings => strings[0], String, ...globals });
+        loadDeclarations(sandbox, 'scripts/deferred-module.js', ['reportedImportFailures', 'reportImportFailure']);
+        const functions = vm.runInContext(`${sources.join('\n')}\n({ ${names.join(', ')} })`, sandbox);
         return { functions, toastr, errors };
     }
     const subModules = [
@@ -510,8 +512,7 @@ describe('sillybunny-tabs.js Modular Split & Lazy Sub-Modules', () => {
 
         function expectReported({ toastr, errors }) {
             expect(toastr.error).toHaveBeenCalledTimes(1);
-            expect(toastr.error.mock.calls[0][0]).toBe('Failed to fetch dynamically imported module');
-            expect(toastr.error.mock.calls[0][2]).toEqual({ preventDuplicates: true });
+            expect(toastr.error).toHaveBeenCalledWith('Check the server connection, then reload the page', 'A part of SillyBunny could not be loaded', { preventDuplicates: true });
             expect(errors).toHaveLength(1);
         }
 

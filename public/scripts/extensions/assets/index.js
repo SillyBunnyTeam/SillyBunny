@@ -85,6 +85,7 @@ function createAssetButton(asset, assetType, index) {
         const result = await installAsset(asset.url, assetType, asset.id);
         setIconBusy(label[0], false);
         if (!result) {
+            reportFailedDownload(assetType, asset.name || asset.id); // SillyBunny: the button alone did not say it.
             this.classList.remove('asset-download-button-loading');
             label.addClass('fa-download');
             element.on('click', assetInstall);
@@ -414,6 +415,12 @@ async function installAsset(url, assetType, filename) {
     }
 }
 
+// SillyBunny: an extension that cannot be installed says so itself.
+function reportFailedDownload(assetType, name) {
+    if (assetType === 'extension') return;
+    toastr.error(t`Check the server connection, then try again`, t`“${name}” could not be downloaded`, { escapeHtml: true });
+}
+
 /**
  * Deletes the asset by sending a request to the server to delete it. If it's an extension, it uses the existing deleteExtension function.
  * @param {string} assetType Type of the asset, e.g. 'extension', 'character', 'ambient', 'bgm', 'blip'
@@ -492,6 +499,8 @@ async function openCharacterBrowser(forceDefault) {
             if (result) {
                 downloadButton.hide();
                 checkMark.show();
+            } else {
+                reportFailedDownload('character', character.name); // SillyBunny: the button alone did not say it.
             }
         });
 

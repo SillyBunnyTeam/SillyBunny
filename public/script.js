@@ -48,7 +48,7 @@ import { avoidsAutoTextFocus, createFieldFocusWatch, focusForTyping, isCoarseTou
 // SillyBunny: mobile inline message edit framing, composer hiding, and Android Back dismissal.
 import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from './scripts/sillybunny-mobile-message-edit.js';
 // SillyBunny: enqueueChatSave bounds each queued chat save by upstream's hard timeout.
-import { enqueueChatSave, getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason } from './scripts/chat-save-guard.js';
+import { enqueueChatSave, getDebouncedChatSaveAbortReason, getQueuedChatSaveAbortReason, isChatHeldForSignIn, leaveChat, reportSavedChat, reportUnsavedChat } from './scripts/chat-save-guard.js';
 import {
     commitChatStaging,
     fetchChatRaw,
@@ -274,9 +274,9 @@ import {
 } from './scripts/tags.js';
 // SillyBunny: migrate the opt-in legacy tag folders after both settings stores load.
 import { convertLegacyTagFolders } from './scripts/sillybunny-folders.js';
-import { fetchWithCsrfRetry, isTokenForThisPage } from './scripts/csrf-token-refresh.js'; // SillyBunny: a page takes no token of another account; a refused save retries once after refreshCsrfToken() adopts a token for this page.
+import { announceSignIn, fetchSave, fetchWithCsrfRetry, isTokenForThisPage, noteServerRun } from './scripts/csrf-token-refresh.js'; // SillyBunny: a page takes no token of another account, and a save waits for its own.
 import { seedQuickImageGenFirstRun, showFirstRunWelcome } from './scripts/sillybunny-first-run-defaults.js'; // SillyBunny: first-run extension defaults and the first-run Welcome dialog.
-import { extractProviderMessage, getThrownResponseFailure, showRequestError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: failed generation requests say what went wrong and what to do.
+import { createAnswerError, createFailedResponseError, describeFailure, extractProviderMessage, getThrownResponseFailure, isWorkHeld, noteRefusedSave, noteServerAnswer, noteSignedOut, reportFailure, runAfterSave, runContinue, showRequestError, StatedError } from './scripts/sillybunny-request-errors.js'; // SillyBunny: a failed action or request says what went wrong and what to do.
 import { checkOpenRouterAuth, initSecrets, readSecretState } from './scripts/secrets.js';
 import { markdownExclusionExt } from './scripts/showdown-exclusion.js';
 import { markdownUnderscoreExt } from './scripts/showdown-underscore.js';
@@ -405,7 +405,7 @@ import {
 import { formatMobileStreamingPreview, getStreamingUpdateInterval, isAndroidStreamingPlatform, shouldReduceStreamingDomWork, shouldUsePlainTextStreamingPreview } from './scripts/mobile-streaming.js';
 import { fetchResumable, registerGenerationCommitPlan, settleGenerationCommit } from './scripts/resumable-generation.js';
 import { GENERATION_PLACEHOLDER_KEY, getMessageIdentity } from './scripts/generation-commit-plan.js';
-import { createGenerationCommitPlan, initServerGenerations, reloadServerCommittedReply } from './scripts/server-generations.js';
+import { createGenerationCommitPlan, describeOpenChat, initServerGenerations, reloadServerCommittedReply } from './scripts/server-generations.js';
 import { applyGenerationRequestControls, isGenerationLengthFinish, limitGenerationProse, warnsOnGenerationLengthFinish } from './scripts/generation-request-controls.js';
 // SillyBunny: generations with a temporary response length can overlap, so each one keeps its own override.
 import { createResponseLengthOverrides } from './scripts/generation-response-length-overrides.js';
@@ -907,6 +907,7 @@ async function getClientVersion() {
             ? prefetchedResponse
             : await fetch('/version');
         const data = await response.json();
+        noteServerRun(data.serverBootId); // SillyBunny: the notifications of this browser last until the server is started again.
         CLIENT_VERSION = data.agent;
         currentVersion = data.pkgVersion;
         displayVersion = SILLYBUNNY_UI_VERSION;
@@ -1082,8 +1083,7 @@ export function getRequestHeaders({ omitContentType = false } = {}) {
 
 /**
  * Refreshes the CSRF token used by fetch and jQuery requests.
- * @returns {Promise<string>} The refreshed CSRF token, or the token from before while another account is signed in.
- * SillyBunny: a page takes no token of another account, so its saves are refused until its own account is signed in again.
+ * @returns {Promise<string|null>} The refreshed CSRF token. SillyBunny: null, and the old token stays, when the account of this page is not signed in.
  */
 export async function refreshCsrfToken() {
     if (!csrfTokenRefreshPromise) {
@@ -1116,10 +1116,12 @@ export async function refreshCsrfToken() {
             }
 
             const tokenData = await tokenResponse.json();
-            // SillyBunny: this page writes only to the account that it was loaded for. Without its token the server refuses the saves.
-            if (isTokenForThisPage(tokenData)) {
-                token = tokenData.token;
+            // SillyBunny: this page writes only to the account that it was loaded for.
+            if (!isTokenForThisPage(tokenData)) {
+                noteSignedOut();
+                return null;
             }
+            token = tokenData.token;
             return token;
         })().finally(() => {
             csrfTokenRefreshPromise = null;
@@ -1442,6 +1444,7 @@ async function firstLoadInit() {
         // SillyBunny: kick off /version alongside /csrf-token before authenticated startup fetches begin.
         const clientVersionPromise = getClientVersion();
         await refreshCsrfToken();
+        announceSignIn(); // SillyBunny: the server can sign an account in without the login page.
         restoreBootFetch = beginBootApiPrefetch();
 
         registerPromptManagerMigration();
@@ -1550,7 +1553,7 @@ async function firstLoadInit() {
         window.addEventListener('pagehide', rememberBootSurface);
     } catch (error) {
         console.error('Application initialization failed.', error);
-        toastr.error(t`SillyBunny couldn't finish starting. Please refresh the page.`, t`Startup error`, { timeOut: 0, extendedTimeOut: 0, preventDuplicates: true }); // SillyBunny: capitalisation by DESIGN.md
+        toastr.error(t`SillyBunny could not finish starting. Please refresh the page`, t`Startup error`, { timeOut: 0, extendedTimeOut: 0, preventDuplicates: true, kept: false }); // SillyBunny: capitalisation by DESIGN.md. `kept: false`: a load of the page ends it.
         throw error;
     } finally {
         restoreBootFetch?.();
@@ -3962,12 +3965,19 @@ export async function reloadCurrentChatUnsafe() {
     }
 
     let staging = null;
+    // SillyBunny: the server says when it restored the chat from its recovery copy.
+    const fetchImpl = async (...request) => {
+        const response = await fetch(...request);
+        noteServerAnswer(response, { chat: targetGroup ? { group: String(targetGroup) } : { avatar: characters[targetChid]?.avatar }, file: String(targetChatId) });
+        return response;
+    };
 
     try {
         if (targetGroup) {
             staging = await fetchGroupChatRaw({
                 chatId: targetChatId,
                 headers: getRequestHeaders(),
+                fetchImpl,
             });
         } else if (targetChid !== undefined) {
             const character = characters[targetChid];
@@ -3985,6 +3995,7 @@ export async function reloadCurrentChatUnsafe() {
                 fileName: fileName,
                 avatarUrl: character.avatar,
                 headers: getRequestHeaders(),
+                fetchImpl,
             });
         } else {
             // Neutral chat: no fetch needed, but re-validate after async getCharacters()
@@ -7722,7 +7733,8 @@ export function createRawPrompt(prompt, api, instructOverride, quietToLoud, syst
  * @prop {JsonSchema} [jsonSchema] JSON schema to use for the structured generation. Usually requires a special instruction.
  * @prop {AbortSignal} [signal] Optional signal to abort the request.
  * @prop {'main'|'auxiliary'|'none'} [cacheScope] Prompt cache lane for local backends.
- * @prop {{ plan: object|null, state: string|null }|null} [commit] SillyBunny: the commit plan of a conversation reply, and where the server's answer to the claim is put.
+ * @prop {{ plan: object|null, state: string|null, onSent?: () => void }|null} [commit]
+ * SillyBunny: the commit plan of a conversation reply, where the server's answer to the claim is put, and what to call when the request has left.
  */
 
 /**
@@ -7851,7 +7863,7 @@ export async function generateRawData({ prompt = '', api = null, instructOverrid
         let data = {};
 
         // SillyBunny: a conversation reply registers its commit plan on the signal that reaches fetchResumable()
-        registerGenerationCommitPlan(abortController.signal, commit?.plan ?? null);
+        registerGenerationCommitPlan(abortController.signal, commit?.plan ?? null, commit?.onSent);
         if (api === 'koboldhorde') {
             data = await generateHorde(prompt.toString(), generateData, abortController.signal, false);
         } else if (api === 'openai') {
@@ -7882,7 +7894,7 @@ export async function generateRawData({ prompt = '', api = null, instructOverrid
         // other frontend paths do not return data if calling the backend fails,
         // they throw things instead
         if (data.error) {
-            throw new Error(data.response);
+            throw createFailedResponseError({ body: data }); // SillyBunny: says that the words are the provider's.
         }
 
         if (jsonSchema) {
@@ -9831,7 +9843,7 @@ export async function Generate(type, { automatic_trigger, force_name2, quiet_pro
                 if (errorMessage) {
                     toastr.error(errorMessage, t`API Error`, { preventDuplicates: true });
                 }
-                throw new Error(errorMessage || data?.response);
+                throw createFailedResponseError({ body: data }); // SillyBunny: says that the words are the provider's.
             }
 
             if (jsonSchema) {
@@ -10607,7 +10619,7 @@ export async function duplicateCharacter({ avatar = null, silent = false } = {})
     toastr.success(t`Character Duplicated`);
     const data = await response.json();
     await eventSource.emit(event_types.CHARACTER_DUPLICATED, { oldAvatar: targetAvatar, newAvatar: data.path });
-    await getCharacters();
+    await runAfterSave(t`The character list could not be updated`, getCharacters); // SillyBunny: the copy is there by now.
 
     return data.path;
 }
@@ -12015,6 +12027,7 @@ export async function renameCharacter(name = null, { silent = false, renameChats
         if (response.ok) {
             const data = await response.json();
             const newAvatar = data.avatar;
+            noteServerAnswer(response, { id: newAvatar, name: newValue }); // SillyBunny: the server says when conversations kept the old name.
 
             const oldName = getCharaFilename(null, { manualAvatarKey: oldAvatar });
             const newName = getCharaFilename(null, { manualAvatarKey: newAvatar });
@@ -12122,6 +12135,7 @@ async function renamePastChats(oldAvatar, newAvatar, newName) {
             });
 
             if (getChatResponse.ok) {
+                noteServerAnswer(getChatResponse, { chat: { avatar: newAvatar }, file: fileNameWithoutExtension }); // SillyBunny: the server says when it restored the chat from its recovery copy.
                 const currentChat = await getChatResponse.json();
 
                 for (const message of currentChat) {
@@ -12136,7 +12150,8 @@ async function renamePastChats(oldAvatar, newAvatar, newName) {
 
                 await eventSource.emit(event_types.CHARACTER_RENAMED_IN_PAST_CHAT, currentChat, oldAvatar, newAvatar);
 
-                const saveChatRequest = await compressRequest({
+                // SillyBunny: the save waits for the sign-in when the account was signed out.
+                const saveChatResponse = await fetchSave('/api/chats/save', () => compressRequest({
                     method: 'POST',
                     headers: getRequestHeaders(),
                     body: JSON.stringify({
@@ -12146,8 +12161,7 @@ async function renamePastChats(oldAvatar, newAvatar, newName) {
                         avatar_url: newAvatar,
                     }),
                     cache: 'no-cache',
-                });
-                const saveChatResponse = await fetch('/api/chats/save', saveChatRequest);
+                })); // SillyBunny: see above.
 
                 if (!saveChatResponse.ok) {
                     throw new Error('Could not save chat');
@@ -12223,7 +12237,7 @@ async function waitForQueuedChatSaves() {
     }
 }
 
-export async function flushPendingChatSavesForNavigation({ staying = false } = {}) {
+export async function flushPendingChatSavesForNavigation({ staying = false, asks = true } = {}) {
     // SillyBunny: nothing is flushed for a temporary chat, because nothing is saved. Leaving it asks first when the user wrote in it.
     if (isTemporaryChat()) {
         if (staying) {
@@ -12250,7 +12264,8 @@ export async function flushPendingChatSavesForNavigation({ staying = false } = {
     // SillyBunny: let queued saves land instead of refusing to navigate while one is in flight.
     await waitForQueuedChatSaves();
     await waitForQueuedGroupChatSaves();
-    return true;
+    // SillyBunny: a chat that could not be saved exists only in this page, so leaving it asks first.
+    return staying || getCurrentChatId() === undefined || await leaveChat(describeOpenChat().chat, { save: () => flushPendingChatSaves({ silent: true }), asks });
 }
 
 /**
@@ -12451,6 +12466,9 @@ async function saveChatImmediately(...args) {
     const resolvedCharacterName = characterName || fallbackCharacter.name;
     const resolvedAvatarUrl = avatarUrl || fallbackCharacter.avatar;
     const integrityKey = getQueuedChatIntegrityKey(resolvedAvatarUrl, fileName);
+    // SillyBunny: a failure is about this file, which can be a branch or a checkpoint and not the open chat, and it is reported once.
+    const saveTarget = { chat: { avatar: resolvedAvatarUrl }, file: fileName };
+    let isRefusalReported = false;
 
     // SillyBunny: a temporary chat with a character is never written. Save as New Chat leaves the temporary state before it saves.
     if (isTemporaryChat()) {
@@ -12504,8 +12522,9 @@ async function saveChatImmediately(...args) {
             }),
             signal,
         });
-        // SillyBunny: a save that another account's sign-in refused tries again with the token of this page, so a tab that is back in its account saves again.
+        // SillyBunny: a save with an old token of this account goes out again with the new one. An account that was signed out has one message for all its chats.
         const result = await fetchWithCsrfRetry('/api/chats/save', buildSaveChatRequest, { refreshCsrfToken });
+        isRefusalReported = await isChatHeldForSignIn(saveTarget, result);
         // SillyBunny: once the queue abandons this save, a newer save may already hold a newer integrity slug.
         if (signal?.aborted) throw signal.reason;
 
@@ -12514,6 +12533,7 @@ async function saveChatImmediately(...args) {
             recordSuccessfulServerContact();
             const responseData = await result.json().catch(() => ({}));
             if (signal?.aborted) throw signal.reason;
+            reportSavedChat(saveTarget); // SillyBunny: ends the message of an earlier failure.
             rememberQueuedChatIntegrity(integrityKey, responseData?.integrity);
             if (isActiveChatSave && typeof responseData?.integrity === 'string' && responseData.integrity) {
                 chat_metadata.integrity = responseData.integrity;
@@ -12529,8 +12549,9 @@ async function saveChatImmediately(...args) {
 
         if (errorData?.error === 'destructive') {
             console.error(`Chat save refused as destructive (${errorData?.reason}). The file on disk was left unchanged.`);
-            // SillyBunny: capitalisation by DESIGN.md
-            toastr.error(t`This save would have wiped messages, so the chat file was left unchanged. Reload the page to resync.`, t`Chat not saved`);
+            // SillyBunny: this message stays until the user dismisses it or a save works, because every later save is refused too.
+            reportUnsavedChat(saveTarget, { wouldShrink: true });
+            isRefusalReported = true;
             if (throwOnError) {
                 throw new Error('destructive');
             }
@@ -12573,7 +12594,8 @@ async function saveChatImmediately(...args) {
         return await saveChatImmediately({ chatName, withMetadata, metadataSnapshot: metadata, mesId, force: true, chatData, throwOnError, deferBackup, deferSequenceId, allowShrink, activeChatName, characterName, avatarUrl, wasGroupChat, scheduledGeneration, scheduledCharacterId, scheduledGroupId, scheduledChatId, newChat, isLoadOutdated, signal });
     } catch (error) {
         console.error(error);
-        toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Chat could not be saved`);
+        // SillyBunny: this message stays until a save works and asks for no reload, which would lose the newest messages.
+        if (!isRefusalReported) reportUnsavedChat(saveTarget);
         if (throwOnError) {
             throw error;
         }
@@ -12958,6 +12980,7 @@ export async function getChat({ allowMissingPersisted = false, switchMenu = true
         if (!response.ok) {
             throw new Error('Chat could not be loaded');
         }
+        noteServerAnswer(response, { chat: { avatar: characters[characterId].avatar }, file: resolvedChat.chatName }); // SillyBunny: the server says when it restored the chat from its recovery copy.
 
         data = await response.json();
     } catch (error) {
@@ -13495,7 +13518,7 @@ async function promptSettingsConflictReload() {
     }
 
     if (settingsConflictPromptDismissed) {
-        toastr.warning(t`Settings saves are blocked until you reload SillyBunny`, t`Settings save blocked`, { preventDuplicates: true }); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
+        toastr.warning(t`Settings saves are blocked until you reload SillyBunny`, t`Settings save blocked`, { preventDuplicates: true, kept: false }); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md. `kept: false`: a load of the page ends it.
         return;
     }
 
@@ -13517,7 +13540,7 @@ async function promptSettingsConflictReload() {
         }
 
         settingsConflictPromptDismissed = true;
-        toastr.warning(t`Settings saves are blocked until you reload SillyBunny`, t`Settings save blocked`, { preventDuplicates: true }); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
+        toastr.warning(t`Settings saves are blocked until you reload SillyBunny`, t`Settings save blocked`, { preventDuplicates: true, kept: false }); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md. `kept: false`: a load of the page ends it.
     } finally {
         settingsConflictPromptOpen = false;
     }
@@ -13681,14 +13704,17 @@ export async function getSettings() {
 }
 
 //MARK: saveSettings()
-export async function saveSettings(loopCounter = 0, { returnResult = false } = {}) {
+export async function saveSettings(loopCounter = 0, { returnResult = false, onFailureShown } = {}) {
     const saveTask = settingsSaveQueue.then(() => saveSettingsInner(loopCounter));
     settingsSaveQueue = saveTask.catch(() => {});
     const saved = await saveTask;
+    // SillyBunny: a caller with a message of its own can leave it out when the user has been told of the failure.
+    if (saved === null) onFailureShown?.();
     // SillyBunny: acknowledgement is opt-in; extensions rely on the default undefined result.
-    return returnResult ? saved : undefined;
+    return returnResult ? saved === true : undefined;
 }
 
+// SillyBunny: true for a save, false for one that did not run, and null for one that failed and that the user has been told of.
 async function saveSettingsInner(loopCounter = 0) {
     if (deferSettingsSaveForCustomConnection()) return false;
     if (!settingsReady) {
@@ -13699,7 +13725,7 @@ async function saveSettingsInner(loopCounter = 0) {
 
     if (settingsConflictReloadRequired) {
         await promptSettingsConflictReload();
-        return false;
+        return null;
     }
 
     const MAX_RETRIES = 3;
@@ -13769,8 +13795,9 @@ async function saveSettingsInner(loopCounter = 0) {
             body,
             cache: 'no-cache',
         });
-        // SillyBunny: a save that another account's sign-in refused tries again with the token of this page, so a tab that is back in its account saves again.
+        // SillyBunny: a save with an old token of this account goes out again with the new one. An account that was signed out is told so, once.
         const result = await fetchWithCsrfRetry('/api/settings/save', buildSaveSettingsRequest, { refreshCsrfToken });
+        if (await noteRefusedSave(result)) return null;
 
         if (result.status === 409) {
             const conflict = await result.json().catch(() => ({}));
@@ -13778,7 +13805,7 @@ async function saveSettingsInner(loopCounter = 0) {
             settingsConflictReloadRequired = true;
             settingsConflictPromptDismissed = false;
             await promptSettingsConflictReload();
-            return false;
+            return null;
         }
 
         if (!result.ok) {
@@ -13808,7 +13835,7 @@ async function saveSettingsInner(loopCounter = 0) {
     } catch (error) {
         console.error('Error saving settings:', error);
         toastr.error(t`Check the server connection and reload the page to prevent data loss.`, t`Settings could not be saved`);
-        return false;
+        return null;
     }
 }
 
@@ -14538,7 +14565,7 @@ async function downloadMessageScreenshot(startId, endId) {
         toastr.success(copied ? `${successText} ${t`Copied!`}` : successText, t`Screenshot ready`);
     } catch (error) {
         console.error('Failed to create message screenshot', error);
-        toastr.error(t`Couldn't create the screenshot. Check the browser console for details.`, t`Screenshot failed`); // SillyBunny: capitalisation by DESIGN.md
+        toastr.error(t`Could not create the screenshot. Check the browser console for details`, t`Screenshot failed`); // SillyBunny: capitalisation by DESIGN.md
     }
 }
 
@@ -15127,6 +15154,7 @@ export async function getChatsFromFiles(data, isGroupChat) {
             if (!chatResponse.ok) {
                 return;
             }
+            noteServerAnswer(chatResponse, { chat: isGroupChat ? { group: String(selected_group) } : { avatar: characters[context.characterId].avatar }, file: file_name.replace('.jsonl', '') }); // SillyBunny: as in getChat().
 
             const currentChat = await chatResponse.json();
             if (!isGroupChat) {
@@ -15401,6 +15429,7 @@ async function loadChatForAutoLabel(fileName, { isGroupChat, groupId, characterI
     if (!response.ok) {
         throw new Error('Could not load chat for labeling.');
     }
+    noteServerAnswer(response, { chat: isGroupChat ? { group: String(groupId) } : { avatar: characters[characterId]?.avatar }, file: fileName }); // SillyBunny: as in getChat().
 
     return await response.json();
 }
@@ -15408,7 +15437,7 @@ async function loadChatForAutoLabel(fileName, { isGroupChat, groupId, characterI
 async function generateChatAutoLabel(fileName, chatData, displayName, signal) {
     const transcript = buildChatLabelTranscript(chatData);
     if (!transcript) {
-        throw new Error('This chat does not have enough message text to label.');
+        throw new StatedError(t`This chat does not have enough message text to label`);
     }
 
     const prompt = [
@@ -15469,7 +15498,7 @@ ${transcript}`,
         throw generationError;
     }
 
-    throw new Error('The model did not return a usable chat label.');
+    throw new StatedError(t`The model did not return a usable chat label`);
 }
 
 async function buildAutoLabeledChatFileName(label, { displayName, isGroupChat, existingNames, oldFileName } = {}) {
@@ -15585,7 +15614,7 @@ export async function autoLabelCurrentChat() {
         if (result.status === 'renamed') {
             // SillyBunny: capitalisation by DESIGN.md
             toastr.success(t`Chat renamed to ${result.newFileName}`, t`Auto-label chat`);
-            await displayPastChats([result.newFileName]);
+            await displayPastChats([result.newFileName]).catch(error => console.error('Could not show the renamed chat:', error)); // SillyBunny: the chat has its name by now.
             endChatHistoryTool(t`Renamed current chat to ${result.newFileName}.`);
             return;
         }
@@ -15597,9 +15626,7 @@ export async function autoLabelCurrentChat() {
             return;
         }
 
-        console.error('Could not auto-label current chat:', error);
-        // SillyBunny: capitalisation by DESIGN.md
-        toastr.error(String(error?.message || error), t`Auto-label chat`);
+        reportFailure(t`Your chat could not be named`, error);
         endChatHistoryTool(t`Could not auto-label the current chat.`);
     }
 }
@@ -15609,9 +15636,7 @@ async function autoLabelDatedChats() {
     try {
         allChats = await searchPastChats('');
     } catch (error) {
-        console.error('Could not load chats for auto-labeling:', error);
-        // SillyBunny: capitalisation by DESIGN.md
-        toastr.error(String(error?.message || error), t`Auto-label chat`);
+        reportFailure(t`Your chats could not be loaded`, error);
         return;
     }
 
@@ -15676,10 +15701,10 @@ async function autoLabelDatedChats() {
             }
         }
 
-        await displayPastChats(renamed.slice(-1));
+        await displayPastChats(renamed.slice(-1)).catch(error => console.error('Could not show the renamed chats:', error)); // SillyBunny: the chats have their names by now.
         const message = `${t`Auto-labeled`} ${renamed.length}/${dirtyChats.length} ${t`chat(s).`}${skipped ? ` ${skipped} ${t`skipped.`}` : ''}`;
-        // SillyBunny: capitalisation by DESIGN.md
-        toastr.success(message, t`Auto-label chat`);
+        // SillyBunny: capitalisation by DESIGN.md. Chats without a name are a reason to look, which the notification centre keeps.
+        toastr[skipped ? 'warning' : 'success'](message, t`Auto-label chat`);
         endChatHistoryTool(message);
     } catch (error) {
         if (isChatHistoryToolAbort(error)) {
@@ -15688,9 +15713,7 @@ async function autoLabelDatedChats() {
             return;
         }
 
-        console.error('Could not auto-label dated chats:', error);
-        // SillyBunny: capitalisation by DESIGN.md
-        toastr.error(String(error?.message || error), t`Auto-label chat`);
+        reportFailure(t`SillyBunny could not finish naming your chats`, error);
         endChatHistoryTool(t`Could not finish auto-labeling chats.`);
     }
 }
@@ -17337,6 +17360,7 @@ export async function createOrEditCharacter(e, saveReceipt) {
             toastr.error(t`Failed to create character`);
         }
     } else {
+        let isSaved = false; // SillyBunny: what fails after the save is no failure of it.
         try {
             let url = '/api/characters/edit';
 
@@ -17359,24 +17383,26 @@ export async function createOrEditCharacter(e, saveReceipt) {
                 );
 
                 if (confirmation !== POPUP_RESULT.AFFIRMATIVE) {
-                    toastr.warning(t`Character save cancelled to protect existing definitions. Reload the page before editing this character again.`, t`Character save blocked`); // SillyBunny: capitalisation by DESIGN.md
+                    toastr.warning(t`Character save cancelled to protect existing definitions. Reload the page before editing this character again.`, t`Character save blocked`, { kept: false }); // SillyBunny: capitalisation by DESIGN.md. `kept: false`: a load of the page ends it.
                     return;
                 }
 
                 formData.set('allow_empty_definition_save', 'true');
             }
 
-            const fetchResult = await fetch(url, {
+            // SillyBunny: the save waits for the sign-in when the account was signed out.
+            const fetchResult = await fetchSave(url, () => ({
                 method: 'POST',
-                headers: headers,
+                headers: getRequestHeaders({ omitContentType: true }),
                 body: formData,
                 cache: 'no-cache',
-            });
+            }));
 
             if (!fetchResult.ok) {
-                throw new Error(await fetchResult.text() || 'Fetch result is not ok');
+                throw createAnswerError(fetchResult.status, await fetchResult.text()); // SillyBunny: says which words are the server's.
             }
 
+            isSaved = true;
             await getOneCharacter(formData.get('avatar_url'));
             favsToHotswap(); // Update fav state
 
@@ -17411,11 +17437,8 @@ export async function createOrEditCharacter(e, saveReceipt) {
                 await saveChatConditional();
             }
         } catch (error) {
-            console.log(error);
-            const message = error instanceof Error && error.message
-                ? error.message
-                : t`Something went wrong while saving the character, or the image file provided was in an invalid format. Double check that the image is not a webp.`;
-            toastr.error(message);
+            // SillyBunny: names the character, and says what the user can do in place of the browser's words.
+            reportFailure(isSaved ? t`The character list could not be updated` : t`Your character “${String(formData.get('ch_name') ?? '')}” could not be saved`, error);
         }
     }
 }
@@ -18020,7 +18043,10 @@ export async function runCharacterImport({ files = [], urls = [], data = new Map
     const results = [];
     const avatars = [];
     const mimeTypes = ['application/json', 'image/png', 'application/yaml', 'application/x-yaml', 'text/yaml', 'text/x-yaml'];
-    const failed = (name, error, kind = 'character') => ({ kind, id: null, name, ok: false, error: String(error?.message ?? error) });
+    const failed = (name, error, kind = 'character') => {
+        console.error(`Could not import ${name}:`, error);
+        return { kind, id: null, name, ok: false, error: typeof error === 'string' ? error : describeFailure(error) };
+    };
 
     async function importFile(file, preservedName, gate) {
         const extension = file.name.split('.').pop().toLowerCase();
@@ -18032,7 +18058,7 @@ export async function runCharacterImport({ files = [], urls = [], data = new Map
         }
         try {
             const avatar = await importCharacter(file, { preserveFileName: preservedName, throwOnError: true });
-            if (!avatar) throw new Error(t`Could not import character`);
+            if (!avatar) throw new StatedError(t`Could not import character`);
             avatars.push(avatar);
             results.push({ kind: 'character', id: avatar, name: avatar.replace(/\.png$/i, ''), ok: true, error: null });
         } catch (error) {
@@ -18049,7 +18075,7 @@ export async function runCharacterImport({ files = [], urls = [], data = new Map
             const response = await fetch(isValidUrl(url) ? '/api/content/importURL' : '/api/content/importUUID', {
                 method: 'POST', headers: getRequestHeaders(), body: JSON.stringify({ url }),
             });
-            if (!response.ok) throw new Error(await response.text() || response.statusText || `HTTP ${response.status}`);
+            if (!response.ok) throw createAnswerError(response.status, await response.text());
             kind = response.headers.get('X-Custom-Content-Type');
             const disposition = response.headers.get('Content-Disposition') || '';
             const match = disposition.match(/filename\*=(?:UTF-8'')?([^;]+)|filename="?([^";]+)"?/i);
@@ -18061,10 +18087,10 @@ export async function runCharacterImport({ files = [], urls = [], data = new Map
                 await importFile(file, '', 'drop');
                 continue;
             }
-            if (kind !== 'lorebook') throw new Error(t`Unknown content type`);
+            if (kind !== 'lorebook') throw new StatedError(t`Unknown content type`);
             // SillyBunny: the transport owns its result; unrelated WI updates cannot satisfy this import.
             const imported = await importWorldInfo(file, { returnResult: true });
-            if (!imported.ok) throw new Error(imported.error);
+            if (!imported.ok) throw new StatedError(imported.error);
             results.push({ kind, id: imported.name, name: imported.name, ok: true, error: null });
         } catch (error) {
             if (policy === 'select-last' && error.name === 'CharacterImportPreconditionError') throw error;
@@ -18127,7 +18153,7 @@ async function importCharacter(file, { preserveFileName = '', importTags = false
     if (is_group_generating || is_send_press) {
         toastr.error(t`Cannot import characters while generating. Stop the request and try again.`, t`Import aborted`);
         // SillyBunny: identify precondition failures independently of transport errors.
-        const error = new Error('Cannot import character while generating');
+        const error = new StatedError('Cannot import character while generating');
         error.name = 'CharacterImportPreconditionError';
         throw error;
     }
@@ -18162,14 +18188,14 @@ async function importCharacter(file, { preserveFileName = '', importTags = false
             const message = await result.text();
             let detail;
             try { detail = JSON.parse(message).error; } catch { /* Error responses may be plain text. */ }
-            throw new Error(String(detail || message || result.statusText));
+            throw createAnswerError(result.status, detail || message);
         }
 
         const data = await result.json();
 
         if (data.error) {
             // SillyBunny: expose the original server message, not a presentation prefix.
-            throw new Error(String(data.error));
+            throw new StatedError(String(data.error));
         }
 
         if (data.file_name !== undefined) {
@@ -18194,8 +18220,8 @@ async function importCharacter(file, { preserveFileName = '', importTags = false
             return avatarFileName;
         }
     } catch (error) {
-        console.error('Error importing character', error);
-        toastr.error(t`The file is likely invalid or corrupted.`, t`Could not import character`);
+        // SillyBunny: the server names the reason, such as a full disk, which is not always the file.
+        reportFailure(t`Could not import character`, error);
         // SillyBunny: legacy callers still swallow failures; the operation returns a failed item.
         if (throwOnError) throw error;
     }
@@ -18558,6 +18584,7 @@ export async function deleteCharacter(characterKey, { deleteChats = true } = {})
             toastr.error(`${response.status} ${response.statusText}`, t`Failed to delete character`);
             continue;
         }
+        noteServerAnswer(response, { id: character.avatar, name: character.name }); // SillyBunny: the server says when conversations are still there.
 
         accountStorage.removeItem(`AlertWI_${character.avatar}`);
         accountStorage.removeItem(`AlertRegex_${character.avatar}`);
@@ -18579,7 +18606,7 @@ export async function deleteCharacter(characterKey, { deleteChats = true } = {})
         deleted = true;
     }
 
-    await removeCharacterFromUI();
+    await runAfterSave(t`The character list could not be updated`, removeCharacterFromUI); // SillyBunny: the character is gone by now.
     return deleted;
 }
 
@@ -19475,7 +19502,10 @@ jQuery(async function () {
 
             if (is_send_press == false || fromSlashCommand) {
                 is_send_press = true;
-                Generate('continue', buildOrFillAdditionalArgs());
+                // SillyBunny: only a Continue that the user pressed says that the model added nothing. The automatic one brings its options.
+                const generate = () => Generate('continue', buildOrFillAdditionalArgs());
+                if (fromSlashCommand || customData?.generationOptions) generate();
+                else runContinue(chat, generate);
             }
         } else if (id == 'option_delete_mes') {
             setTimeout(() => openMessageDelete(fromSlashCommand, deleteToolCalls), animation_duration);
@@ -20565,7 +20595,7 @@ jQuery(async function () {
     await firstLoadInit();
 
     window.addEventListener('beforeunload', (e) => {
-        if (isChatSaving || hasPendingChatSave() || this_edit_mes_id >= 0) {
+        if (isChatSaving || hasPendingChatSave() || this_edit_mes_id >= 0 || isWorkHeld()) { // SillyBunny: also for work that only a notification still holds, such as a chat that could not be saved.
             e.preventDefault();
             e.returnValue = true;
         }

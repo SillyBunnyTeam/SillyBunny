@@ -6,9 +6,14 @@ const compressRequest = jest.fn(async init => init);
 const requests = [];
 const answers = new Map();
 
+const noteServerAnswer = jest.fn();
 await jest.unstable_mockModule('../../../public/script.js', () => ({ getRequestHeaders: () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': 'token' }) }));
 await jest.unstable_mockModule('../../../public/scripts/request-compression.js', () => ({ compressRequest }));
 await jest.unstable_mockModule('../../../public/scripts/utils.js', () => ({ download }));
+const canSendAgain = jest.fn(async () => null);
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-signed-out.js', () => ({ canSendAgain }));
+const { hasHeldSaves } = await import('../../../public/scripts/csrf-token-refresh.js');
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-request-errors.js', () => ({ noteServerAnswer }));
 
 const { conversationData, downloadConversationChat, fetchJson, installConversationDataHooks, reloadPageOnce } = await import('../../../public/scripts/sillybunny-conversation/conversation-data-browser.js');
 
@@ -97,6 +102,27 @@ describe('the download of a chat', () => {
         await expect(downloadConversationChat({ conversationId: 'conv_1_direct01', chatId: 'gone' })).rejects.toMatchObject({ code: 'not_found', status: 404 });
 
         expect(download).not.toHaveBeenCalled();
+    });
+});
+
+describe('what an answer says beside its body', () => {
+    test('is looked at with the conversation and the chat that the request was about', async () => {
+        respond('/chat/get', { headers: { 'x-chat-recovered': 'true' } });
+        noteServerAnswer.mockClear();
+        await fetchJson('/chat/get', { id: 'conv_1_direct01', chatId: 'main' });
+        expect(noteServerAnswer.mock.calls).toEqual([[expect.objectContaining({ status: 200 }), { conversationId: 'conv_1_direct01', chatId: 'main' }]]);
+    });
+
+    test.each([['/chat/save', true], ['/folders/update', true], ['/chat/get', false], ['/list', false], ['/migration/status', false]])('%s that waits for a sign-in holds work of the user: %s', async (path, holdsWork) => {
+        let isHeld = null;
+        canSendAgain.mockImplementationOnce(async () => {
+            isHeld = hasHeldSaves();
+            return null;
+        });
+        respond(path, { status: 403 });
+        await fetchJson(path, {});
+        expect(isHeld).toBe(holdsWork);
+        expect(hasHeldSaves()).toBe(false);
     });
 });
 

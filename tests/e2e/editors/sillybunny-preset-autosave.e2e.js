@@ -254,7 +254,7 @@ test('editing a bundled preset forks it once and keeps saving the copy', async (
     await nudgeTemperature(page);
     await expectSaves(page, saves, 1);
     expect(saves[0]).toMatchObject({ apiId: 'openai', name: 'Default (copy)' });
-    await expect(toastWithText(page, 'Bundled presets are read-only. Your changes were saved to "Default (copy)".').first()).toBeAttached();
+    await expect(toastWithText(page, 'Bundled presets are read-only. Your changes were saved to “Default (copy)”').first()).toBeAttached();
     await expect(page.locator('#settings_preset_openai option:checked')).toHaveText('Default (copy)');
     expect(await page.evaluate(async () => (await import('/scripts/openai.js')).oai_settings.preset_settings_openai)).toBe('Default (copy)');
 

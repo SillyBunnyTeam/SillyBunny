@@ -251,7 +251,6 @@ export function createConversationHarness() {
             extractCharacterReplyCommands: jest.fn(v => ({ text: v, selfieRequests: [] })),
             generateSelfieFromContext: jest.fn(),
             getCharacterReplyCommandMetadata: () => null,
-            getConversationErrorDetail: err => String(err?.message || err || ''),
             getConversationReplySpeakers: () => [],
             normalizeConversationOutputText: v => String(v || ''),
             splitMemberChatroomMessages: () => [],

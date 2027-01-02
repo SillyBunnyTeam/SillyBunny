@@ -154,7 +154,6 @@ export const SEND_QUEUE_BATCH_MS = 900;
 // conversation reply starts generating. Five seconds gives users room to send a
 // few quick follow-up messages before the character starts replying.
 export const SEND_QUEUE_COALESCE_MS = 5000;
-export const CONVERSATION_ERROR_DETAIL_MAX_LENGTH = 180;
 export const STATUS_NOTICE_COOLDOWN_MS = 30 * 60 * 1000;
 export const CONVERSATION_ATTACHMENT_MAX_FILES = 4;
 export const CONVERSATION_ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;

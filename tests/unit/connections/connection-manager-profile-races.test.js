@@ -243,13 +243,14 @@ describe('connection-manager/index.js: profile races, fallback signal, and escap
 
     test('/profile-genstream fallback forwards abort signal and onStop handler', async () => {
         const displayShows = [];
+        const displayHide = jest.fn();
         const displayMarkStopped = jest.fn();
         const sendCalls = [];
         const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
         class SpyStreamingDisplay {
             show(opts) { displayShows.push(opts); }
-            hide() {}
+            hide() { displayHide(); }
             updateReasoning() {}
             updateContent() {}
             complete() {}
@@ -261,6 +262,9 @@ describe('connection-manager/index.js: profile races, fallback signal, and escap
             if (opts.stream) {
                 return Promise.reject(new Error('stream unsupported'));
             }
+            // The retry has its display, with a Stop, while it runs.
+            expect(displayShows).toHaveLength(2);
+            expect(displayHide).not.toHaveBeenCalled();
             return Promise.resolve({ content: 'Fallback answer', reasoning: '' });
         });
 
@@ -303,8 +307,21 @@ describe('connection-manager/index.js: profile races, fallback signal, and escap
         }));
         const stoppedResult = await addedCommands.get('profile-genstream').callback({ stop: 'true' }, 'Hello again');
         expect(stoppedResult).toBe('');
-        expect(displayMarkStopped).toHaveBeenCalledTimes(1);
+        // It leaves after the time that a finished one has.
+        expect(displayMarkStopped.mock.calls).toEqual([[{ label: 'Generating... [Stopped]', delay: 3000 }]]);
         expect(mocks.toastr.error).not.toHaveBeenCalled();
+
+        sendRequest.mockImplementationOnce((_id, _msgs, _max, opts) => new Promise((_resolve, reject) => {
+            opts.signal.addEventListener('abort', () => reject(new Error('Aborted')));
+            void displayShows.at(-1).onStop();
+        }));
+        await addedCommands.get('profile-genstream').callback({ stop: 'true', delay: 'infinite' }, 'Hello once more');
+        expect(displayMarkStopped).toHaveBeenLastCalledWith({ label: 'Generating... [Stopped]', delay: null });
+
+        sendRequest.mockImplementation(() => Promise.reject(new Error('no server')));
+        await addedCommands.get('profile-genstream').callback({}, 'Hello');
+        expect(displayHide).toHaveBeenCalledTimes(1);
+        expect(mocks.toastr.error).toHaveBeenCalledTimes(1);
     });
 
     describe('the rollback of an apply', () => {
@@ -342,7 +359,7 @@ describe('connection-manager/index.js: profile races, fallback signal, and escap
             expect(order).toContain('note:secret-id');
             expect(order.slice(keys)).toEqual(['keys', 'api:openai', 'endpoint']);
             expect(mocks.openai.connectChatCompletion).toHaveBeenCalledTimes(1);
-            expect(mocks.toastr.error).toHaveBeenCalledWith('Could not apply profile setting model.', 'Could not load connection profile');
+            expect(mocks.toastr.error).toHaveBeenCalledWith('Could not apply profile setting model.', 'Could not load connection profile', { escapeHtml: true });
         });
 
         test('an overtaken apply whose key stays changed leaves the connection off and says so', async () => {

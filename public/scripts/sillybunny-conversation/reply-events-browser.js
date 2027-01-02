@@ -6,58 +6,95 @@
 import { event_types, eventSource } from '../events.js';
 import { getActiveGenerationIds, onActiveGenerationsChange, onServerOwnedReplyMissing, pageId } from '../resumable-generation.js';
 import { queueForcedConversationReply } from './send-queue.js';
+import { hashCommitText } from '../generation-commit-plan.js';
+import { t } from '../i18n.js';
+import { online_status } from '../../script.js';
+import { notifyNotConnected } from '../sillybunny-connection-notices.js';
+import { describeFailedReply, hasNotice, raiseNotice, withdrawNotice } from '../sillybunny-request-errors.js';
 import { SAFE_TOAST_OPTIONS } from './constants.js';
+import { getConversationChatName } from './context.js';
 import { conversationData } from './conversation-data-browser.js';
 import { getCharacterForAvatar } from './media.js';
+import { getConversationMessageRevision } from './message-identity-utils.js';
+import { hasConversationChat, isListLoaded, openConversationById } from './notifications.js';
 import { isPendingServerReply } from './pending-reply.js';
 import { acknowledgeGenerations, finalizePendingReplies, wasReplyLanded } from './reply-finalizer-browser.js';
 import { createReplyEvents } from './reply-events.js';
 import { hasAnyConversationModeUsage } from './settings-store.js';
+import { conversationState, sendQueue } from './state.js';
 
 /**
  * Queues the forced reply that a lost reply is asked for again with.
  * @param {{ conversationId: string, chatId: string }} address
- * @param {{ remaining: string[], started: number }|null} round For a group, the lost member and the members that were to follow it.
+ * @param {{ round?: { remaining: string[], started: number }|null, tail?: string }} [options] `round`: for a group, the lost member and the members that were to follow it.
+ * @returns {boolean} Whether it is queued.
  */
-export function regenerateLostReply(address, round) {
+export function regenerateLostReply(address, options) {
     const view = conversationData.get(address.conversationId);
     if (!view) {
-        return;
+        return false;
     }
     const anchor = view.characters.find(avatar => getCharacterForAvatar(avatar)) ?? view.characters[0] ?? '';
-    queueForcedConversationReply(anchor, { chatId: address.chatId, groupId: view.kind === 'group' ? view.id : '', personaId: view.personaId, round });
+    return queueForcedConversationReply(anchor, { chatId: address.chatId, groupId: view.kind === 'group' ? view.id : '', personaId: view.personaId, ...options });
+}
+
+/** Where a chat ends now, with the text of its last message. A chat that is not loaded has not changed on this page. */
+const describeEnd = address => hashCommitText(getConversationMessageRevision(conversationData.chat(address)?.messages.at(-1)));
+
+/** What `events.regenerate()` reads of a lost reply. */
+const RETRY_FIELDS = ['id', 'conversation', 'chat', 'member', 'round', 'triggers', 'token'];
+
+/**
+ * The message goes once its chat has moved on, was edited at its end or is gone. It stays through a press that cannot act.
+ * @param {{ item: Record<string, any>, point?: string|null, regenerate: (() => Promise<boolean>)|null }} notice
+ */
+export function showLostReplyNotice({ item, point, regenerate }) {
+    const name = getConversationChatName(item.conversation, item.chat);
+    const key = `lost-reply:${item.id}`;
+    const address = { conversationId: item.conversation, chatId: item.chat };
+    const values = { item: Object.fromEntries(RETRY_FIELDS.map(field => [field, item[field]])), point, end: describeEnd(address) };
+    const { run, holds } = createLostReplyAction(values, key, regenerate);
+    raiseNotice(key, {
+        type: 'warning',
+        title: t`Reply in “${name}” was lost`,
+        text: t`The server restarted before the reply was finished`,
+        from: { conversation: item.conversation },
+        ...(regenerate && { button: { label: t`Regenerate`, run }, staysAfterButton: true, action: { name: 'regenerate-conversation-reply', values } }),
+        holds: () => (regenerate ? holds() : hasConversationChat(address)),
+    });
 }
 
 /**
- * @param {{ item: Record<string, any>, regenerate: (() => void)|null }} notice
+ * What the notice of a lost reply does, also after a load of the page.
+ * @param {{ item: Record<string, any>, point?: string|null, end: string }} values `end` is where the chat ended when the reply was lost.
+ * @param {string} key
+ * @param {(() => Promise<boolean>)|null} [regenerate]
  */
-export function showLostReplyNotice({ regenerate }) {
-    const content = document.createElement('div');
-    const text = document.createElement('div');
-    text.textContent = 'The server restarted before the reply was finished.';
-    content.append(text);
-    /** @type {any} */
-    let toast = null;
-    if (regenerate) {
-        const link = document.createElement('a');
-        link.setAttribute('href', '#');
-        link.textContent = 'Regenerate';
-        link.addEventListener('click', (event) => {
-            event.stopPropagation();
-            event.preventDefault();
-            if (toast) {
-                // toastr keeps a toast that holds the focused element, and the link that was just clicked has the focus.
-                globalThis.toastr.clear(toast, { force: true });
+export function createLostReplyAction({ item, point, end }, key, regenerate = () => events.regenerate(item, point)) {
+    const address = { conversationId: item.conversation, chatId: item.chat };
+    return {
+        async run() {
+            if (conversationState.conversationReplyBusy || sendQueue.length) {
+                globalThis.toastr?.warning?.(t`Wait for the current reply to finish, then regenerate`);
+            } else if (online_status === 'no_connection') {
+                notifyNotConnected();
+            } else if (await openConversationById(address.conversationId, { chatId: address.chatId }) && hasNotice(key)) {
+                await regenerate?.();
+                withdrawNotice(key);
             }
-            regenerate();
-        });
-        content.append(link);
-    }
-    toast = globalThis.toastr?.warning?.(content, 'Reply lost', { escapeHtml: false, timeOut: 0, extendedTimeOut: 0, closeButton: true, tapToDismiss: !regenerate });
+        },
+        holds: () => !isListLoaded() || (hasConversationChat(address) && (!conversationData.chat(address) || describeEnd(address) === end)),
+    };
 }
 
-export function showFailedReplyNotice() {
-    globalThis.toastr?.error?.('The model did not return a reply.', 'Reply failed', { ...SAFE_TOAST_OPTIONS });
+export function showFailedReplyNotice(item) {
+    const title = t`Reply in “${getConversationChatName(item.conversation, item.chat)}” was not added`;
+    const options = { ...SAFE_TOAST_OPTIONS, about: `failed-reply:${item.conversation}:${item.chat}`, from: { conversation: item.conversation } };
+    if (['trigger-changed', 'target-changed'].includes(item.reason)) {
+        globalThis.toastr?.warning?.(t`The chat changed in the meantime`, title, options);
+    } else {
+        globalThis.toastr?.error?.(describeFailedReply(item.reason), title, options);
+    }
 }
 
 const events = createReplyEvents({

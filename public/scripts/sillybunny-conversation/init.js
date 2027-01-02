@@ -26,7 +26,7 @@ import {
     selectConversation,
     startConversationWorker,
 } from './lazy-parts.js';
-import { getActiveConversationKey, updateConversationNotificationIndicators, updateModeToggleUnread } from './notifications.js';
+import { getActiveConversationKey, installConversationDataNotices, updateConversationNotificationIndicators, updateModeToggleUnread } from './notifications.js';
 import { scheduleConversationListRender, scheduleInterfaceRefresh } from './render-scheduler.js';
 import { hasAnyConversationModeUsage } from './settings-store.js';
 import { conversationState, sendQueue, setExternalConversationGenerationActive } from './state.js';
@@ -209,4 +209,5 @@ installConversationDataHooks({
     refreshOn: [event_types.CHARACTER_DELETED, event_types.CHARACTER_RENAMED, event_types.PERSONA_DELETED],
     getModeObject: () => extension_settings[CONVERSATION_STORE_KEY],
 });
+installConversationDataNotices();
 eventSource.on(event_types.APP_READY, init);

@@ -1,0 +1,1037 @@
+/* The notification centre (FEATURE-DESIGN-RULES: Notification Centre): GNOME Shell's date menu with SillyBunny's tokens. It loads with
+   the first open. An entry is the live card of an in-app notification, whose banner is drawn in the toast rules of the theme
+   sheet, so the parts that both have (the icon, the text, the button row) have the same metrics here. */
+
+.sb-notification-centre {
+    /* Shell's card on its popover: the ink at 15% on the dark tone, a white card with the Card Shadow on the light one. */
+    --sb-entry-fill: color-mix(in srgb, var(--SmartThemeBodyColor) 15%, var(--sb-layer-dialog));
+    --sb-entry-shadow: 0 0 #0000;
+    /* Shell's second column has cards a step darker than the messages (`%card` at 7%, `.message` 5% above it). */
+    --sb-side-fill: color-mix(in srgb, var(--SmartThemeBodyColor) 9%, var(--sb-layer-dialog));
+    --sb-side-dim: color-mix(in srgb, var(--SmartThemeBodyColor) 74%, transparent);
+    --sb-notification-centre-width: min(29em, 100vw - 16px);
+    /* Shell's `.datemenu-popover`. The corner of an entry runs parallel to the panel's, so it is computed from these two. */
+    --sb-notification-centre-radius: 30px;
+    --sb-notification-centre-inset: 12px;
+    position: fixed;
+    top: var(--sb-notification-centre-top, 60px);
+    /* Under the middle of the title, 8px from the sides of the window at least. */
+    left: clamp(8px, var(--sb-notification-centre-middle, 50vw) - var(--sb-notification-centre-width) / 2, 100vw - 8px - var(--sb-notification-centre-width));
+    left: round(clamp(8px, var(--sb-notification-centre-middle, 50vw) - var(--sb-notification-centre-width) / 2, 100vw - 8px - var(--sb-notification-centre-width)), 1px);
+    z-index: calc(var(--sb-z-modal-content) + 1);
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    inline-size: var(--sb-notification-centre-width);
+    max-block-size: calc(100dvh - var(--sb-notification-centre-top, 60px) - 8px - var(--sb-safe-area-bottom, 0px));
+    border-radius: var(--sb-notification-centre-radius);
+    background: var(--sb-layer-dialog);
+    color: var(--SmartThemeBodyColor);
+    box-shadow: var(--sb-shadow-popover);
+    font-size: calc(var(--mainFontSize) * 0.95);
+    text-shadow: none;
+    transform-origin: 50% 0;
+}
+
+:root[data-sb-surface-tone='light'] .sb-notification-centre {
+    --sb-entry-fill: var(--sb-layer-view);
+    --sb-entry-shadow: var(--sb-shadow-card);
+    --sb-side-fill: var(--sb-layer-view);
+}
+
+.sb-notification-centre[hidden] {
+    display: none;
+}
+
+/* The panel takes the focus when a pointer opens it, and nothing in it has been chosen yet. */
+.sb-notification-centre:focus-visible {
+    outline: none;
+}
+
+/* No banner shows while the list is open. A progress message has no entry, so it is back when the list closes. */
+:root[data-sb-notification-centre-open] #toast-container {
+    visibility: hidden;
+}
+
+.sb-notification-centre__content {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-block-size: 0;
+    /* What scrolls to the top stays inside the corners of the panel. The clip is on this box, because a column does not clip its own
+       scrollbar. The handle can stand below this box, so its lower corners are not the panel's. */
+    overflow: clip;
+    border-start-start-radius: var(--sb-notification-centre-radius);
+    border-start-end-radius: var(--sb-notification-centre-radius);
+}
+
+.sb-notification-centre__main,
+.sb-notification-centre__column {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    min-block-size: 0;
+}
+
+.sb-notification-centre__view,
+.sb-notification-side {
+    min-block-size: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+}
+
+.sb-notification-centre__view {
+    flex: 0 1 auto;
+}
+
+/* The corner of the panel would cut the end of a scrollbar, so the track starts below the corner. Only the WebKit pseudo-elements can do
+   that, and an engine ignores them while the standard properties are set. With them, a scrollbar that takes no room would take some, so it
+   keeps its own form. The track has no fill, because its square end would show. */
+.sb-notification-centre__view,
+.sb-notification-side {
+    scrollbar-color: var(--sb-scrollbar-thumb) transparent;
+}
+
+@supports selector(::-webkit-scrollbar) {
+    .sb-notification-centre[data-sb-classic-scrollbars] :is(.sb-notification-centre__view, .sb-notification-side) {
+        scrollbar-width: auto;
+        scrollbar-color: auto;
+    }
+
+    .sb-notification-centre[data-sb-classic-scrollbars] :is(.sb-notification-centre__view, .sb-notification-side)::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    .sb-notification-centre[data-sb-classic-scrollbars] .sb-notification-centre__view::-webkit-scrollbar-track,
+    .sb-notification-centre[data-sb-classic-scrollbars][data-place='columns'] .sb-notification-side::-webkit-scrollbar-track {
+        margin-block-start: var(--sb-notification-centre-radius);
+    }
+}
+
+/* Two columns, as the date menu: one surface, and a line between them (_message-list.scss, `.message-list`). The list keeps the 29em of
+   Shell's. */
+.sb-notification-centre[data-place='columns'] {
+    --sb-notification-centre-width: min(52em, 100vw - 16px);
+}
+
+.sb-notification-centre[data-place='columns'] > .sb-notification-centre__content {
+    display: grid;
+    grid-template-columns: minmax(0, 29fr) minmax(0, 23fr);
+    grid-template-rows: minmax(0, 1fr);
+}
+
+.sb-notification-centre[data-place='columns'] .sb-notification-centre__column {
+    border-inline-start: 1px solid var(--sb-shell-border);
+}
+
+.sb-notification-centre[data-place='columns'] .sb-notification-side {
+    flex: 1 1 auto;
+}
+
+/* The same cards below the list, which gives way first. */
+.sb-notification-centre[data-place='stack'] .sb-notification-centre__main {
+    flex: 0 1000 auto;
+}
+
+.sb-notification-centre[data-place='stack'][data-empty] .sb-notification-centre__main {
+    flex-shrink: 1;
+}
+
+.sb-notification-centre[data-place='stack'] .sb-notification-centre__column {
+    flex: 0 1 auto;
+}
+
+.sb-notification-centre[data-place='stack'] .sb-notification-side {
+    gap: 6px;
+}
+
+/* The line is not on the part that fades at its edges, or it would fade too. */
+.sb-notification-centre[data-place='stack'] .sb-notification-centre__column:has(> .sb-notification-side:not([hidden])) {
+    border-block-start: 1px solid var(--sb-shell-border);
+}
+
+#sb-notification-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    /* The bottom holds the shadow of the last entry, which the view would cut. */
+    padding: var(--sb-notification-centre-inset) var(--sb-notification-centre-inset) 6px;
+}
+
+/* What is going on now: the card of the open chat, and the card of the running work with a row for each task. */
+.sb-notification-side {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-sizing: border-box;
+    padding: 12px 12px 6px;
+    container: sb-notification-side / inline-size;
+}
+
+.sb-notification-side__card {
+    flex: none;
+    border-radius: var(--sb-radius-card);
+    background: var(--sb-side-fill);
+    box-shadow: var(--sb-entry-shadow);
+    line-height: 1.3;
+}
+
+.sb-notification-centre :is(.sb-notification-side, .sb-notification-side *)[hidden] {
+    display: none;
+}
+
+/* The open chat has the place of Shell's calendar: the part that always says something. */
+.sb-notification-chat {
+    display: flex;
+    align-items: center;
+    padding-inline-end: 6px;
+    transition: background-color var(--sb-transition-fast);
+}
+
+.sb-notification-chat.interactable {
+    padding-inline-end: 12px;
+    cursor: pointer;
+}
+
+.sb-notification-centre .sb-notification-chat__main {
+    -webkit-appearance: none;
+    appearance: none;
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 12px;
+    border: 0;
+    border-radius: var(--sb-radius-card);
+    background: none;
+    box-shadow: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-shadow: none;
+}
+
+.sb-notification-centre button.sb-notification-chat__main {
+    cursor: pointer;
+}
+
+.sb-notification-chat__main > .sb-notification-picture {
+    margin: 0;
+}
+
+.sb-notification-chat__text {
+    display: grid;
+    flex: 1 1 0;
+    gap: 3px;
+    min-inline-size: 0;
+}
+
+.sb-notification-chat .sb-running-task__title {
+    font-weight: 700;
+}
+
+.sb-notification-chat__state {
+    display: grid;
+    min-inline-size: 0;
+    color: var(--sb-side-dim);
+    font-size: var(--sb-type-caption);
+    font-weight: 400;
+}
+
+.sb-notification-chat__state > span,
+.sb-running-task__state > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sb-notification-chat__arrow {
+    flex: none;
+    margin-inline-start: 6px;
+    font-size: 12px;
+    opacity: 0.74;
+}
+
+.sb-notification-chat:not(.interactable) > .sb-notification-chat__arrow {
+    display: none;
+}
+
+.sb-notification-chat__arrow:dir(rtl) {
+    scale: -1 1;
+}
+
+/* Its low form: below the list, where each line costs an entry, and in a narrow column. What is wrong stands alone beside its button. */
+.sb-notification-centre[data-place='stack'] .sb-notification-chat__main {
+    padding: 6px;
+}
+
+.sb-notification-centre[data-place='stack'] .sb-notification-chat__state {
+    display: flex;
+}
+
+.sb-notification-centre[data-place='stack'] .sb-notification-chat[data-offline] .sb-notification-chat__state > span:first-child {
+    display: none;
+}
+
+.sb-notification-centre[data-place='stack'] .sb-notification-chat:not([data-offline]) .sb-notification-chat__state > span + span:not([hidden])::before {
+    content: '·';
+    margin-inline: 3px;
+}
+
+.sb-notification-centre[data-place='stack'] .sb-notification-chat .sb-notification-picture {
+    inline-size: 32px;
+    block-size: 32px;
+    font-size: 14px;
+}
+
+@container sb-notification-side (max-width: 300px) {
+    .sb-notification-centre .sb-notification-chat__main {
+        gap: 9px;
+        padding: 6px;
+    }
+
+    .sb-notification-chat .sb-notification-picture {
+        inline-size: 32px;
+        block-size: 32px;
+        font-size: 14px;
+    }
+
+    .sb-notification-chat[data-offline] .sb-notification-chat__state > span:first-child {
+        display: none;
+    }
+}
+
+/* The running work: a dimmed heading, as Shell's events have, and a row for each task. */
+.sb-running-work__heading {
+    margin: 0;
+    font-size: inherit;
+    line-height: inherit;
+}
+
+.sb-notification-centre .sb-running-work__head {
+    -webkit-appearance: none;
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-block-size: 0;
+    margin: 0;
+    padding: 12px 12px 0;
+    border: 0;
+    border-radius: var(--sb-radius-card);
+    background: none;
+    box-shadow: none;
+    color: var(--sb-side-dim);
+    font: inherit;
+    font-weight: 700;
+    text-align: start;
+    text-shadow: none;
+    opacity: 1;
+    cursor: default;
+    transition: background-color var(--sb-transition-fast);
+}
+
+div.sb-running-work__head > :not(:first-child) {
+    display: none;
+}
+
+/* Below the list, a heading that folds its rows. */
+.sb-notification-centre button.sb-running-work__head {
+    min-block-size: 44px;
+    padding-block: 0;
+    cursor: pointer;
+}
+
+.sb-running-work__count {
+    margin-inline-end: auto;
+    font-variant-numeric: tabular-nums;
+}
+
+.sb-running-work__head > i {
+    margin-inline: 3px;
+    font-size: 12px;
+    transition: rotate var(--sb-transition-fast);
+}
+
+.sb-running-work__head[aria-expanded='true'] > i {
+    rotate: 180deg;
+}
+
+.sb-running-work__sign {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: 16px;
+    block-size: 16px;
+    color: var(--SmartThemeBodyColor);
+    font-size: 13px;
+    line-height: 1;
+}
+
+/* The ring of the title, which is Nautilus' (nautilus-progress-paintable.c). */
+.sb-running-work__ring {
+    inline-size: 14px;
+    block-size: 14px;
+    border-radius: var(--sb-radius-pill);
+    background: conic-gradient(currentColor var(--sb-work-share, 0%), color-mix(in srgb, currentColor 35%, transparent) 0);
+    -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+    mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+}
+
+/* Shell's "No Events" (`.event-placeholder`). */
+.sb-running-work__idle {
+    padding: 6px 12px 12px;
+    color: var(--sb-side-dim);
+}
+
+.sb-running-work__rows {
+    display: flex;
+    flex-direction: column;
+    padding: 3px 6px 6px;
+}
+
+/* Nautilus' operation: the name, the bar over the whole width, the details, and the buttons beside all three
+   (nautilus-progress-info-widget.blp). */
+.sb-running-task {
+    display: grid;
+    /* The label of a caller's button can be longer than the title, which keeps its part of the row. */
+    grid-template-columns: minmax(0, 1fr) fit-content(60%);
+    align-items: center;
+    flex: none;
+    box-sizing: border-box;
+    padding: 6px 0 6px 6px;
+    border-radius: var(--sb-radius-control);
+    cursor: default;
+    transition: background-color var(--sb-transition-fast);
+}
+
+.sb-running-task.interactable {
+    cursor: pointer;
+}
+
+.sb-running-task__text {
+    display: grid;
+    gap: 3px;
+    min-inline-size: 0;
+    padding-inline-end: 6px;
+}
+
+/* A long name has two lines. */
+.sb-running-task__title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+.sb-running-task__state {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-inline-size: 0;
+    color: var(--sb-side-dim);
+    font-size: var(--sb-type-caption);
+    font-variant-numeric: tabular-nums;
+}
+
+.sb-running-task__state > .sb-spinner {
+    flex: none;
+}
+
+.sb-running-task__bar {
+    overflow: hidden;
+    block-size: 8px;
+    margin-block: 3px;
+    border-radius: var(--sb-radius-pill);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 15%, transparent);
+}
+
+.sb-running-task__bar > span {
+    display: block;
+    block-size: 100%;
+    border-radius: inherit;
+    background: var(--sb-accent);
+    transform-origin: 0 50%;
+    transition: scale var(--sb-transition-fast);
+}
+
+.sb-running-task__bar:dir(rtl) > span {
+    transform-origin: 100% 50%;
+}
+
+.sb-running-task__controls {
+    display: flex;
+    align-items: center;
+    min-inline-size: 0;
+}
+
+.sb-notification-centre .sb-running-task__controls > .sb-running-task__button:not(:has(> i)) {
+    flex: 0 1 auto;
+    line-height: 1.2;
+    white-space: normal;
+    text-wrap: balance;
+}
+
+/* Flat buttons, as those of a list row. */
+.sb-notification-centre .sb-running-task__button {
+    -webkit-appearance: none;
+    appearance: none;
+    display: grid;
+    place-items: center;
+    flex: none;
+    box-sizing: border-box;
+    min-inline-size: 32px;
+    min-block-size: 32px;
+    margin: 0;
+    padding: 3px 9px;
+    border: 0;
+    border-radius: var(--sb-radius-pill);
+    background: transparent;
+    box-shadow: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    line-height: 1;
+    text-shadow: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--sb-transition-fast);
+}
+
+.sb-notification-centre .sb-running-task__button:has(> i) {
+    padding: 0;
+    font-size: 13px;
+}
+
+.sb-running-task__button > i {
+    pointer-events: none;
+}
+
+@media (hover: hover) {
+    .sb-notification-centre :is(.sb-running-task__button, button.sb-running-work__head):hover,
+    .sb-running-task.interactable:hover:not(:has(button:hover)) {
+        background: var(--sb-flat-hover-bg);
+    }
+
+    .sb-notification-chat.interactable:hover:not(:has(.sb-running-task__button:hover)) {
+        background: color-mix(in srgb, var(--SmartThemeBodyColor) 6%, var(--sb-side-fill));
+    }
+}
+
+.sb-notification-centre :is(.sb-running-task__button, button.sb-running-work__head):active,
+.sb-running-task.interactable:active:not(:has(button:active)) {
+    background: var(--sb-flat-active-bg);
+}
+
+.sb-notification-chat.interactable:active:not(:has(.sb-running-task__button:active)) {
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 12%, var(--sb-side-fill));
+}
+
+.sb-running-task:focus {
+    outline: none;
+}
+
+.sb-notification-centre :is(.sb-running-task, .sb-running-task__button, .sb-notification-chat__main, .sb-running-work__head):focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+@media (pointer: coarse) {
+    .sb-notification-centre .sb-running-task__button {
+        min-inline-size: 44px;
+        min-block-size: 44px;
+    }
+}
+
+.sb-notification-centre__empty {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    min-block-size: 0;
+    padding: 36px 12px 24px;
+    overflow: hidden;
+    color: var(--sb-muted-fg);
+    font-size: var(--sb-type-headline);
+    font-weight: 700;
+    line-height: 1.18;
+}
+
+.sb-notification-centre__empty > i {
+    font-size: 96px;
+    line-height: 1;
+    opacity: 0.5;
+}
+
+.sb-notification-centre:not([data-empty]) .sb-notification-centre__empty,
+.sb-notification-centre[data-empty] .sb-notification-centre__view {
+    display: none;
+}
+
+.sb-notification-centre__foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    min-block-size: 52px;
+    padding: 6px 12px 12px;
+    font-weight: 700;
+}
+
+/* Clear stands below the list and Do Not Disturb below the second column, on one line, so both feet are as high as the switch with its
+   target. */
+.sb-notification-centre[data-place='columns'] .sb-notification-centre__foot {
+    min-block-size: max(52px, var(--sb-density-floor) + 18px);
+}
+
+.sb-notification-centre[data-place='columns'] .sb-notification-centre__main > .sb-notification-centre__foot {
+    margin-block-start: auto;
+}
+
+.sb-notification-centre[data-place='columns'][data-empty] .sb-notification-centre__main > .sb-notification-centre__foot,
+.sb-notification-centre[data-place='stack'] .sb-notification-centre__column > .sb-notification-centre__foot {
+    display: none;
+}
+
+.sb-notification-centre[data-place='columns'] .sb-notification-centre__switch {
+    flex: 1 1 auto;
+    justify-content: space-between;
+    padding-inline-start: 12px;
+}
+
+/* At the end of its foot, also while Clear is hidden. */
+.sb-notification-centre__switch {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-inline-start: auto;
+    min-block-size: var(--sb-density-floor);
+    cursor: pointer;
+}
+
+.sb-notification-centre__clear {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    min-block-size: 34px;
+    margin: 0;
+    padding: 3px 24px;
+    border: 0;
+    border-radius: var(--sb-radius-pill);
+    background: var(--sb-raised-bg);
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color var(--sb-transition-fast);
+}
+
+.sb-notification-centre__clear[hidden] {
+    display: none;
+}
+
+@media (hover: hover) {
+    .sb-notification-centre__clear:hover {
+        background: var(--sb-raised-hover-bg);
+    }
+}
+
+.sb-notification-centre__clear:active {
+    background: var(--sb-raised-active-bg);
+}
+
+.sb-notification-centre__clear:focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+@media (pointer: coarse) {
+    .sb-notification-centre__clear::after {
+        content: '';
+        position: absolute;
+        inset: -5px 0;
+    }
+}
+
+.sb-notification-centre__handle.sb-dialog__handle {
+    display: none;
+}
+
+/* The mobile layout: a panel under the bar with room below it for a tap that closes it, and a handle at the edge that a swipe
+   up pushes away. A low window has no room for that. */
+@media screen and (max-width: 768px), (max-height: 360px) {
+    .sb-notification-centre {
+        max-block-size: min(100dvh - var(--sb-notification-centre-top, 60px) - 8px - var(--sb-safe-area-bottom, 0px), max(60dvh, 320px));
+    }
+
+    .sb-notification-centre[data-place='stack'] {
+        --sb-notification-centre-width: min(34em, 100vw - 16px);
+    }
+
+    .sb-notification-centre__foot,
+    .sb-notification-centre__handle {
+        -webkit-user-select: none;
+        user-select: none;
+        touch-action: none;
+    }
+
+    .sb-notification-centre__foot {
+        padding-block-end: 0;
+    }
+
+    .sb-notification-centre__handle.sb-dialog__handle {
+        display: grid;
+        flex: none;
+        place-content: center;
+        inline-size: 80px;
+        block-size: 20px;
+        margin: 0 auto 3px;
+        cursor: grab;
+    }
+
+    .sb-notification-centre__handle.sb-dialog__handle::before {
+        content: '';
+        inline-size: 54px;
+        block-size: 6px;
+        border-radius: var(--sb-radius-pill);
+        background: color-mix(in srgb, currentColor 25%, transparent);
+    }
+}
+
+/* An entry */
+
+#sb-notification-list > .sb-form-notification {
+    --sb-n-line: calc(var(--mainFontSize) * 0.95 * 1.3);
+    --sb-n-start: 6px;
+    --sb-n-end: 6px;
+    --sb-n-space: 4px;
+    position: relative;
+    display: flow-root;
+    box-sizing: border-box;
+    flex: none;
+    inline-size: 100%;
+    margin: 0;
+    padding: 12px 6px;
+    border: 0;
+    border-radius: calc(var(--sb-notification-centre-radius) - var(--sb-notification-centre-inset));
+    background: var(--sb-entry-fill);
+    color: inherit;
+    box-shadow: var(--sb-entry-shadow);
+    font-size: calc(var(--mainFontSize) * 0.95);
+    line-height: var(--sb-n-line);
+    text-align: start;
+    opacity: 1;
+    cursor: default;
+    animation: none;
+    /* A finger scrolls the list up and down, and what goes sideways is the script's (sillybunny-notification-swipe.js). */
+    touch-action: pan-y pinch-zoom;
+}
+
+/* toastr's own rule is for its container. */
+#sb-notification-list > .sb-form-notification.rtl {
+    direction: rtl;
+}
+
+#sb-notification-list > .sb-form-notification.sb-notification-later {
+    display: none;
+}
+
+#sb-notification-list > .sb-form-notification * {
+    box-sizing: border-box;
+}
+
+#sb-notification-list > .sb-form-notification > .toast-progress {
+    display: none;
+}
+
+#sb-notification-list > .sb-form-notification.interactable {
+    cursor: pointer;
+}
+
+#sb-notification-list > .sb-form-notification:focus {
+    outline: none;
+}
+
+#sb-notification-list > .sb-form-notification:focus-visible {
+    box-shadow: var(--sb-focus-ring-inset), var(--sb-entry-shadow);
+}
+
+#sb-notification-list > :is(.sb-notification-pictured, [data-sb-picture]) {
+    --sb-n-start: 60px;
+}
+
+#sb-notification-list > .toast-success { --sb-toast-src: var(--sb-color-success); --sb-toast-glyph: '\f058'; }
+#sb-notification-list > .toast-error { --sb-toast-src: var(--sb-color-danger); --sb-toast-glyph: '\f06a'; }
+#sb-notification-list > .toast-warning { --sb-toast-src: var(--sb-color-warning); --sb-toast-glyph: '\f071'; }
+
+/* A message that does not say who or what it is about has the glyph of its status there. */
+#sb-notification-list i.sb-notification-picture {
+    color: var(--sb-toast-src);
+    font-size: 16px;
+}
+
+
+/* The first row ends in the time and Dismiss. Both are floats, so a long title wraps beside them and then uses the whole column. */
+#sb-notification-list > .sb-form-notification > .toast-close-button {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    inset: auto;
+    float: inline-end;
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    min-width: 0;
+    height: 28px;
+    min-height: 0;
+    margin-block: calc((var(--sb-n-line) - 28px) / 2) calc((var(--sb-n-line) - 28px) / 2 + min(var(--sb-n-space) - 0.5px, max(28px - var(--sb-n-line), 0px)));
+    margin-inline: 9px 6px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--sb-radius-pill);
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 15%, transparent);
+    color: inherit;
+    font-size: 13px;
+    line-height: 1;
+    opacity: 1;
+    text-shadow: none;
+    box-shadow: none;
+    cursor: pointer;
+}
+
+/* The circle is drawn at 28px and its target reaches the floor of the pointer. */
+#sb-notification-list > .sb-form-notification > .toast-close-button::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+}
+
+@media (pointer: coarse) {
+    #sb-notification-list > .sb-form-notification > .toast-close-button::after {
+        inset: -8px;
+    }
+}
+
+#sb-notification-list > .sb-form-notification > .toast-close-button > i {
+    pointer-events: none;
+}
+
+/* Dismiss comes forward when the pointer or the focus reaches the entry, as on a banner. Without a hover its circle always shows. */
+@media (hover: hover) {
+    #sb-notification-list > .sb-form-notification > .toast-close-button {
+        background: transparent;
+        color: color-mix(in srgb, var(--SmartThemeBodyColor) 74%, transparent);
+        transition: background-color var(--sb-transition-fast), color var(--sb-transition-fast);
+    }
+
+    #sb-notification-list > .sb-form-notification:is(:hover, :focus, :focus-within) > .toast-close-button {
+        background: color-mix(in srgb, var(--SmartThemeBodyColor) 15%, transparent);
+        color: var(--SmartThemeBodyColor);
+    }
+
+    #sb-notification-list > .sb-form-notification > .toast-close-button.toast-close-button:hover {
+        background: color-mix(in srgb, var(--SmartThemeBodyColor) 25%, transparent);
+    }
+}
+
+#sb-notification-list > .sb-form-notification > .toast-close-button.toast-close-button.toast-close-button:active {
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 35%, transparent);
+}
+
+#sb-notification-list > .sb-form-notification .sb-toast-actions > :is(button, [role="button"], .menu_button) {
+    transition: background-color var(--sb-transition-fast);
+}
+
+/* The ink at 74%, because the 50 to 55% of GNOME Shell and of libadwaita's dim text is under 4.5:1 on an entry. */
+.sb-notification-time {
+    float: inline-end;
+    /* The room between the picture and Dismiss, less its own margin. */
+    max-inline-size: calc(100% - var(--sb-n-start) - 55px);
+    margin-inline-start: 12px;
+    color: color-mix(in srgb, var(--SmartThemeBodyColor) 74%, transparent);
+    font-size: var(--sb-type-caption);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    overflow-wrap: anywhere;
+}
+
+#sb-notification-list > .sb-form-notification > :is(.toast-title, .toast-message) {
+    padding-inline: var(--sb-n-start) var(--sb-n-end);
+    overflow-wrap: anywhere;
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+#sb-notification-list > .sb-form-notification > .toast-title {
+    color: inherit;
+    font-weight: 700;
+}
+
+#sb-notification-list > .sb-form-notification > .toast-message {
+    font-weight: 400;
+}
+
+#sb-notification-list > .sb-form-notification > .toast-title + .toast-message {
+    margin-top: var(--sb-n-space);
+}
+
+#sb-notification-list .toast-message a[href] {
+    color: var(--sb-accent);
+    text-decoration: underline;
+}
+
+#sb-notification-list .toast-message a[href]:visited {
+    color: color-mix(in srgb, var(--sb-accent) 80%, var(--SmartThemeBodyColor));
+}
+
+@media (hover: hover) {
+    #sb-notification-list .toast-message a[href]:hover {
+        filter: brightness(1.1);
+    }
+}
+
+#sb-notification-list .toast-message :is(label, a:not([href])) {
+    color: inherit;
+}
+
+#sb-notification-list .toast-message :has(> .sb-toast-actions) {
+    display: block;
+}
+
+#sb-notification-list .toast-message :has(> .sb-toast-actions) > :not(.sb-toast-actions) + :not(.sb-toast-actions) {
+    margin-top: var(--sb-n-space);
+}
+
+#sb-notification-list .toast-message :has(> .sb-toast-actions:only-child) {
+    margin: 0;
+    padding: 0;
+}
+
+#sb-notification-list .sb-toast-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--sb-n-space) * 2);
+    clear: both;
+    margin-block: 6px -6px;
+    margin-inline: calc(var(--sb-n-start) * -1) calc(var(--sb-n-end) * -1);
+    padding: var(--sb-n-space);
+}
+
+#sb-notification-list .sb-toast-actions > :is(button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], .menu_button) {
+    -webkit-appearance: none;
+    appearance: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 calc((100% - var(--sb-n-space) * 4) / 3);
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 0;
+    height: auto;
+    margin: 0;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: var(--sb-radius-control);
+    background: color-mix(in srgb, currentColor 15%, transparent);
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    line-height: max(20px, 1.3em);
+    text-align: center;
+    text-shadow: none;
+    box-shadow: none;
+    cursor: pointer;
+}
+
+@media (hover: hover) {
+    #sb-notification-list .sb-toast-actions > :is(button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], .menu_button):hover {
+        background-color: color-mix(in srgb, currentColor 30%, transparent);
+    }
+}
+
+#sb-notification-list .sb-toast-actions > :is(button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], .menu_button):active {
+    background-color: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+#sb-notification-list .sb-toast-actions > :is(button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], .menu_button):is(:disabled, [aria-disabled='true']) {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+/* The target is 44px on a coarse pointer and the fill stays the 32px of a drawn button. */
+@media (pointer: coarse) {
+    #sb-notification-list .sb-toast-actions > :is(button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], .menu_button) {
+        --sb-n-target-extra: calc((44px - 32px) / 2);
+        max-width: none;
+        margin: calc(var(--sb-n-target-extra) * -1);
+        border: var(--sb-n-target-extra) solid transparent;
+        border-radius: calc(var(--sb-radius-control) + var(--sb-n-target-extra));
+        background-clip: padding-box;
+    }
+}
+
+#sb-notification-list > .sb-form-notification > .toast-close-button:focus-visible,
+#sb-notification-list > .sb-form-notification .sb-toast-actions > :focus-visible {
+    outline: none;
+    box-shadow: var(--sb-focus-ring-inset);
+}
+
+@media (prefers-contrast: more) {
+    .sb-notification-centre {
+        --sb-entry-shadow: inset 0 0 0 1px var(--sb-shell-border);
+    }
+
+    .sb-notification-time {
+        color: color-mix(in srgb, var(--SmartThemeBodyColor) 90%, transparent);
+    }
+}
+
+/* Forced colours remove the shadow or the fill that is the only edge of each of these. The theme sheet draws the panel's edge and
+   the focus rings. */
+@media (forced-colors: active) {
+    #sb-notification-list > .sb-form-notification,
+    #sb-notification-list > .sb-form-notification > .toast-close-button,
+    #sb-notification-list .sb-toast-actions > *,
+    .sb-notification-side__card,
+    .sb-notification-centre .sb-running-task__button,
+    .sb-notification-centre__clear {
+        outline: 1px solid ButtonBorder;
+        outline-offset: -1px;
+    }
+
+    /* A transparent border would be painted, so the target grows with its height here. */
+    #sb-notification-list > .sb-form-notification[class] .sb-toast-actions > * {
+        --sb-n-target-extra: 0px;
+        min-height: var(--sb-density-floor);
+    }
+
+    .sb-notification-centre__handle.sb-dialog__handle::before {
+        background: CanvasText;
+    }
+
+    .sb-running-task__bar {
+        outline: 1px solid CanvasText;
+    }
+
+    .sb-running-task__bar > span,
+    .sb-running-work__ring {
+        forced-color-adjust: none;
+        background-color: CanvasText;
+    }
+
+    .sb-running-work__ring {
+        background: conic-gradient(CanvasText var(--sb-work-share, 0%), GrayText 0);
+    }
+}

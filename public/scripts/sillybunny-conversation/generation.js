@@ -2,10 +2,10 @@ import { characters, generateRaw, main_api } from '../../script.js';
 import { extractProfileResponseText } from '../extensions/in-chat-agents/llm-utils.js';
 import { onServerOwnedReplyMissing, registerGenerationCommitPlan, settleGenerationCommit } from '../resumable-generation.js';
 import { isAbortLikeError } from '../util/abort-error.js';
-import { extractProviderMessage } from '../sillybunny-provider-message.js';
+import { t } from '../i18n.js';
+import { raiseNotice, reportFailure, withdrawNotice } from '../sillybunny-request-errors.js';
 import { beginInlineMessageEdit, endInlineMessageEdit, shouldFrameInlineMessageEditor } from '../sillybunny-mobile-message-edit.js';
 import {
-    CONVERSATION_ERROR_DETAIL_MAX_LENGTH,
     SAFE_TOAST_OPTIONS,
     SCHEDULE_STATUSES,
 } from './constants.js';
@@ -18,13 +18,14 @@ import {
     parseCommandArgs,
 } from './generation-utils.js';
 import { generationTargets } from './deletion-guards.js';
+import { withImageWork } from './character-work.js';
 import { buildCharacterImagePrompt, generateConversationImage, getCharacterForAvatar, getCharacterImageDetails } from './media.js';
 import { appendConversationMessage } from './message-writer.js';
 import { stripSpeakerPrefix } from './members.js';
 import { addCharacterReaction } from './reaction-model.js';
 import { buildReplySteps, collectReplyReactions } from './reply-steps.js';
 import { confirmConversationAction } from './dialogs.js';
-import { getConnectionProfiles } from './personas.js';
+import { getConnectionProfiles, getMainConnectionName, isMainConnectionProfile } from './personas.js';
 import { buildConversationPromptMessages, buildConversationSystemPrompt } from './prompt.js';
 import { capToPresetResponseLength, getActiveApiResponseLength, getProfileResponseLength } from './response-length.js';
 import { formatPromptText } from './shared-helpers.js';
@@ -91,6 +92,21 @@ function markServerOwnedReplyMissingError(error) {
     return wrapped;
 }
 
+const profileNoticeOf = profileName => `conversation-profile:${profileName}`;
+
+/** The user chose who gets the chat of a conversation, so they have to hear it when the chat went to another provider. Called when the request has left. */
+function reportUnusedProfile(profileName) {
+    if (isMainConnectionProfile(profileName)) {
+        return;
+    }
+    raiseNotice(profileNoticeOf(profileName), {
+        type: 'warning',
+        title: t`Connection profile “${profileName}” was not used`,
+        text: t`Conversation mode sent your chat to ${getMainConnectionName(main_api)} instead`,
+        from: { page: 'connections' },
+    });
+}
+
 async function getRequestedLength(options, profile) {
     return options.responseLengthCeiling > 0 ? capToPresetResponseLength(options.responseLengthCeiling, profile, options.responseLengthFloor) : options.responseLength;
 }
@@ -144,6 +160,7 @@ export async function generateConversationRaw(options, settings) {
                         stream: false,
                         signal: options.signal ?? null,
                     });
+                    withdrawNotice(profileNoticeOf(profileName));
                     if (commit) {
                         commit.state = await settleGenerationCommit(options.signal);
                     }
@@ -169,7 +186,7 @@ export async function generateConversationRaw(options, settings) {
         options = {
             ...options,
             responseLength: await getActiveApiResponseLength(await getRequestedLength(options)),
-            commit: rawPlan ? { plan: rawPlan, state: null } : null,
+            commit: rawPlan || profileName ? { plan: rawPlan, state: null, ...(profileName && { onSent: () => reportUnusedProfile(profileName) }) } : null,
         };
 
         try {
@@ -405,51 +422,16 @@ export function commitCharacterReplyCommands(commandParts, avatar = getCurrentCh
     });
 }
 
-export function getConversationErrorDetail(error) {
-    let detail = '';
-    if (typeof error === 'string') {
-        detail = error;
-    } else if (error?.message) {
-        detail = error.message;
-    } else if (error?.response) {
-        detail = error.response;
-    } else if (error?.error?.message) {
-        detail = error.error.message;
-    } else if (error?.error) {
-        detail = error.error;
-    } else if (error) {
-        try {
-            detail = JSON.stringify(error);
-        } catch {
-            detail = String(error);
-        }
-    }
-
-    // Streaming failures throw the raw JSON body, which is unreadable in a toast.
-    const text = String(detail || '');
-    const providerMessage = /^\s*[{[]/.test(text) ? extractProviderMessage(text) : '';
-
-    return (providerMessage || text)
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, CONVERSATION_ERROR_DETAIL_MAX_LENGTH);
-}
-
-export function reportConversationGenerationError(context, error, { toast = true, level = 'error' } = {}) {
-    const detail = getConversationErrorDetail(error);
-    const label = context ? `Conversation ${context}` : 'Conversation generation';
-    const log = level === 'warning' ? console.warn : console.error;
-    log(`${label} failed${detail ? `: ${detail}` : ''}`, error);
-
-    if (!toast) {
-        return;
-    }
-
-    const message = `${label} failed${detail ? `: ${detail}` : '. Check the browser console for details.'}`;
-    if (level === 'warning') {
-        globalThis.toastr?.warning?.(message, '', SAFE_TOAST_OPTIONS);
+/**
+ * @param {string} context What failed, for the console.
+ * @param {unknown} error
+ * @param {{ title?: string, type?: 'error'|'warning' }} [notice] Without a title the user is not told.
+ */
+export function reportConversationGenerationError(context, error, { title, type } = {}) {
+    if (title) {
+        reportFailure(title, error, { ...SAFE_TOAST_OPTIONS, type });
     } else {
-        globalThis.toastr?.error?.(message, '', SAFE_TOAST_OPTIONS);
+        console.error(`Conversation ${context} failed`, error);
     }
 }
 
@@ -715,56 +697,63 @@ export async function generateSelfieFromContext(context, settings, avatar = getC
 
     const character = getCharacterForAvatar(avatar);
     const charName = character?.name || 'Character';
-    const appearance = getCharacterImageDetails(avatar);
-    const metaPrompt = [
-        'You are an image prompt generator. Write a concise, detailed image generation prompt for a selfie photo.',
-        `Character name: ${charName}.`,
-        appearance ? `Appearance: ${appearance}` : '',
-        context ? `Photo context: ${context}` : 'Photo context: a casual selfie in the current moment.',
-        'Include appearance, clothing, expression and selfie pose, setting/background, and lighting. Output ONLY the prompt text, nothing else.',
-    ].filter(Boolean).join('\n');
+    return withImageWork({ avatar, name: charName, isAsked: notify, anchorAvatar, chatId, groupId, personaId }, async (work) => {
+        const appearance = getCharacterImageDetails(avatar);
+        const metaPrompt = [
+            'You are an image prompt generator. Write a concise, detailed image generation prompt for a selfie photo.',
+            `Character name: ${charName}.`,
+            appearance ? `Appearance: ${appearance}` : '',
+            context ? `Photo context: ${context}` : 'Photo context: a casual selfie in the current moment.',
+            'Include appearance, clothing, expression and selfie pose, setting/background, and lighting. Output ONLY the prompt text, nothing else.',
+        ].filter(Boolean).join('\n');
 
-    let imagePrompt = '';
-    try {
-        imagePrompt = await generateConversationRaw({
-            prompt: metaPrompt,
-            systemPrompt: 'You output only a raw image generation prompt with no preamble.',
-            trimNames: false,
-        }, resolvedSettings);
-    } catch (error) {
-        console.warn('Conversation Mode: selfie prompt generation failed', error);
-    }
-
-    const scene = context || 'a casual selfie in the current moment';
-    imagePrompt = buildCharacterImagePrompt(
-        buildSelfieImagePromptTemplate(formatPromptText(imagePrompt, 600), resolvedSettings.image_gen_prompt_template, scene),
-        scene,
-        avatar,
-    );
-
-    const imageUrl = await generateConversationImage(imagePrompt, resolvedSettings.image_gen_negative || '', { avatar, character, notify });
-    if (imageUrl && (typeof validateTarget !== 'function' || validateTarget())) {
-        const caption = await generateSelfieCaption(scene, resolvedSettings, avatar, imagePrompt);
-        if (typeof validateTarget === 'function' && !validateTarget()) {
-            return false;
+        let imagePrompt = '';
+        try {
+            imagePrompt = await generateConversationRaw({
+                prompt: metaPrompt,
+                systemPrompt: 'You output only a raw image generation prompt with no preamble.',
+                trimNames: false,
+                signal: work.signal,
+            }, resolvedSettings);
+        } catch (error) {
+            if (work.signal.aborted) {
+                return false;
+            }
+            console.warn('Conversation Mode: selfie prompt generation failed', error);
         }
-        markImageGenerated(avatar, Date.now(), { chatId, groupId, personaId });
-        await appendConversationMessage(caption, {
-            name,
-            role,
-            extra: { ...extra, conversation_mode_image: true, image_url: imageUrl, image_prompt: imagePrompt },
-            chatId,
-            groupId,
-            personaId,
-            id: messageId,
-        }, anchorAvatar);
-        return true;
-    }
 
-    return false;
+        const scene = context || 'a casual selfie in the current moment';
+        imagePrompt = buildCharacterImagePrompt(
+            buildSelfieImagePromptTemplate(formatPromptText(imagePrompt, 600), resolvedSettings.image_gen_prompt_template, scene),
+            scene,
+            avatar,
+        );
+
+        const imageUrl = await generateConversationImage(imagePrompt, resolvedSettings.image_gen_negative || '', { avatar, character, notify, work });
+        if (imageUrl && (typeof validateTarget !== 'function' || validateTarget())) {
+            const caption = await generateSelfieCaption(scene, resolvedSettings, avatar, imagePrompt, work.signal);
+            if (work.signal.aborted || (typeof validateTarget === 'function' && !validateTarget())) {
+                return false;
+            }
+            markImageGenerated(avatar, Date.now(), { chatId, groupId, personaId });
+            await appendConversationMessage(caption, {
+                name,
+                role,
+                extra: { ...extra, conversation_mode_image: true, image_url: imageUrl, image_prompt: imagePrompt },
+                chatId,
+                groupId,
+                personaId,
+                id: messageId,
+                signal: work.signal,
+            }, anchorAvatar);
+            return !work.signal.aborted;
+        }
+
+        return false;
+    });
 }
 
-async function generateSelfieCaption(context, settings, avatar, imagePrompt) {
+async function generateSelfieCaption(context, settings, avatar, imagePrompt, signal) {
     const character = getCharacterForAvatar(avatar);
     const charName = character?.name || getCurrentCharName() || 'Character';
     const captionPrompt = [
@@ -781,13 +770,16 @@ async function generateSelfieCaption(context, settings, avatar, imagePrompt) {
             prompt: captionPrompt,
             systemPrompt: 'You write only a short in-character chat caption. No speaker labels, no stage directions, no preamble.',
             trimNames: false,
+            signal,
         }, settings || {});
         const caption = normalizeConversationOutputText(stripSpeakerPrefix(formatPromptText(rawCaption, 240), charName));
         if (caption) {
             return caption;
         }
     } catch (error) {
-        console.warn('Conversation Mode: selfie caption generation failed', error);
+        if (!signal.aborted) {
+            console.warn('Conversation Mode: selfie caption generation failed', error);
+        }
     }
 
     return 'Here, I took this for you.';
