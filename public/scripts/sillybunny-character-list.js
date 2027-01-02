@@ -4,7 +4,7 @@ import { openActionMenu } from './sillybunny-action-menu.js';
 import { createEntityRow, entityKey, entityRowMotionKey, limitTagChips, releaseTagChips } from './sillybunny-editor/entity-row.js';
 import { createListHeader, foldHeaderControl } from './sillybunny-editor/list-header.js';
 import { createListShowMore } from './sillybunny-editor/list-show-more.js';
-import { createRowCountItems, reconcileRows, bindListKeyboard, rowEntry } from './sillybunny-editor/list-rows.js';
+import { createRowCountItems, reconcileRows, bindListKeyboard, resetRowContainment, rowEntry } from './sillybunny-editor/list-rows.js';
 import { createListSearch } from './sillybunny-editor/list-search.js';
 import { createStatusPage } from './sillybunny-editor/status-page.js';
 import { createSelectionMode } from './sillybunny-editor/selection-mode.js';
@@ -799,7 +799,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         else if (bottom > viewBottom) box.scrollTop = Math.max(0, bottom - viewportHeight);
     }
 
-    function renderWindow() {
+    function renderWindow({ resetContainment = false } = {}) {
         const { start, end, includeHidden, topPad, bottomPad } = computeCharacterWindow(currentPageRows.length);
         windowStart = start;
         windowEnd = end;
@@ -846,6 +846,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
             update: (row, entry) => updateRow(row, entry, dataModules, listVisible, setSizeText),
         });
         decorateFolderSections(rowsContainer);
+        if (resetContainment) resetRowContainment(rowsContainer);
         if (isVirtualized() && rowHeights.measure(rowsContainer)) {
             const hiddenHeight = currentHiddenEntry && !includeHidden ? CHARACTER_LIST_ROW_HEIGHT : 0;
             const adjustedBottom = Math.max(0, rowHeights.total() - rowHeights.offsetAt(end) + hiddenHeight);
@@ -1417,8 +1418,11 @@ function createCharacterListController(container, dependencies, restoreDOM) {
                 return false;
             });
         }
-        lastGridMode = Boolean(power_user.charListGrid);
+        const nextGrid = Boolean(power_user.charListGrid);
+        const gridChanged = nextGrid !== lastGridMode;
+        lastGridMode = nextGrid;
         section.dataset.grid = String(lastGridMode);
+        if (gridChanged && lastGridMode) resetRowContainment(rowsContainer);
         currentPageRows = pageRows;
         rowHeights.setKeys(pageRows.map(entry => String(entry.key)));
         currentHiddenEntry = hiddenEntry;
@@ -1431,7 +1435,7 @@ function createCharacterListController(container, dependencies, restoreDOM) {
         }
         box.scrollTop = scrollTop;
         const updateRows = () => {
-            renderWindow();
+            renderWindow({ resetContainment: gridChanged && !lastGridMode });
             folderMotion.reveal(rowsContainer);
         };
         for (const child of [...rowsContainer.children]) {
@@ -1739,7 +1743,8 @@ function createCharacterListController(container, dependencies, restoreDOM) {
                 section.dataset.grid = String(nextGrid);
                 syncSortState();
                 if (currentPageRows.length > 0) {
-                    renderWindow();
+                    if (nextGrid) resetRowContainment(rowsContainer);
+                    renderWindow({ resetContainment: !nextGrid });
                     decorateSelection();
                 }
             });

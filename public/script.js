@@ -15857,6 +15857,10 @@ function focusUiSurface(target, { endOfLoad = false } = {}) {
         }
         if (document.body.contains(target)) {
             const origin = document.activeElement;
+            // SillyBunny: keep focus on a control already inside the surface when a delayed surface focus lands.
+            if (origin instanceof HTMLElement && target.contains(origin)) {
+                return;
+            }
             target.focus({ preventScroll: true });
             focusWhenNotInert(target, origin);
         }

@@ -1319,6 +1319,14 @@ inEngines(() => {
         }
 
         for (const view of ['characters', 'groups']) {
+            // Playwright scrolls the row in after its stability check. The rows that come near the viewport are drawn on the
+            // next frame, which moves this row between mouse down and mouse up, so the click lands on the list instead.
+            const clickRowTitle = async (page, row) => {
+                await row.scrollIntoViewIfNeeded();
+                await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+                await row.locator('.ch_name').click();
+            };
+
             /** Activates the last row of the view with the pointer and returns to the list, as a user does. */
             const activateLastRow = async page => {
                 await prepareList(page, viewport);
@@ -1327,11 +1335,7 @@ inEngines(() => {
                 const row = listRows(page, view).last();
                 const key = await row.getAttribute('data-sb-list-key');
                 await row.evaluate(element => { window.__sbActivationRow = element; });
-                // Playwright scrolls the row in after its stability check. The rows that come near the viewport are drawn on the
-                // next frame, which moves this row between mouse down and mouse up, so the click lands on the list instead.
-                await row.scrollIntoViewIfNeeded();
-                await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-                await row.locator('.ch_name').click();
+                await clickRowTitle(page, row);
                 await waitForChatActivation(page);
                 await list(page).locator('.sb-character-list__box').evaluate(box => { box.scrollTop = 0; });
                 await showView(page, view);
@@ -1388,7 +1392,7 @@ inEngines(() => {
                 const before = await chatState(page);
                 await page.evaluate(async () => (await import('/script.js')).setSendButtonState(true));
                 const row = listRows(page, view).last();
-                await row.locator('.ch_name').click();
+                await clickRowTitle(page, row);
                 await expect(page.locator('#sb-settings-page')).toBeVisible();
                 expect(await chatState(page)).toEqual(before);
                 await expect(row).not.toHaveAttribute('aria-current', 'true');
@@ -1396,7 +1400,7 @@ inEngines(() => {
 
                 const endpoint = { characters: '**/api/chats/get', groups: '**/api/chats/group/get' }[view];
                 await page.route(endpoint, route => route.fulfill({ status: 500, json: {} }));
-                await row.locator('.ch_name').click();
+                await clickRowTitle(page, row);
                 await expect.poll(() => page.evaluate(() => document.querySelector('.is-activating-entity') === null)).toBe(true);
                 await expect(page.locator('#sb-settings-page')).toBeVisible();
                 await expect(row).toBeFocused();
@@ -1434,7 +1438,7 @@ inEngines(() => {
                         await gate;
                         await route.fulfill({ status: 500, json: {} });
                     });
-                    await listRows(page, view).last().locator('.ch_name').click();
+                    await clickRowTitle(page, listRows(page, view).last());
                     await expect(list(page)).toBeHidden();
                     await expect.poll(() => requested).toBe(true);
                     await openPage(page, `${shell}:${tab}`);
@@ -1506,7 +1510,7 @@ inEngines(() => {
                     }, { capture: true, once: true });
                 });
                 try {
-                    await row.locator('.ch_name').click();
+                    await clickRowTitle(page, row);
                     await expect(list(page)).toBeHidden();
                     await expect.poll(() => requested).toBe(true);
                     expect(completed).toBe(false);

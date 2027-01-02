@@ -983,6 +983,8 @@ class MirrorTests(ScratchTestCase):
         self.assertEqual(path, cache.directory / self.sha256)
         self.assertEqual(path.read_bytes(), self.contents)
         self.assertEqual(curl.urls(), [TOKEN_URL, self.blob_url])
+        for arguments, _ in curl.calls:
+            self.assertIn('--retry-all-errors', arguments)
         self.assertEqual(list(cache.directory.iterdir()), [path])
         self.assertEqual(cache.get(self.url, self.sha256), path)
         self.assertEqual(len(curl.calls), 2)

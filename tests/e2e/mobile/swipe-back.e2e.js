@@ -122,7 +122,7 @@ test.describe('with a finger', { tag: [EXCLUDED_FROM.firefox, EXCLUDED_FROM.webk
             expect(await left()).toBe(rest);
 
             await touch.drag(start, 200, { release: false });
-            expect(await left()).toBeCloseTo(rest + 184, 0);
+            await expect.poll(left).toBeCloseTo(rest + 184, 0);
             // From the finger to the end the page moves one way only.
             await page.locator(`${surface.moves}:visible`).first().evaluate(element => {
                 window.__positions = new Promise(resolve => {

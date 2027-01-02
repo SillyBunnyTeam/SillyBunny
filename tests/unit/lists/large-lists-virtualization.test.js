@@ -1499,5 +1499,40 @@ describe('Large-Lists Virtualization & Performance Benchmarks', () => {
             expect([...grid.children].map(cell => cell.getAttribute('bgfile'))).toEqual(['a.png', 'b.png']);
             expect([...grid.children].some(cell => earlier.includes(cell))).toBe(false);
         });
+
+        test('recomputes --sb-bg-grid-inset after the deferred gallery stylesheet finishes loading', async () => {
+            setupBackgroundGalleryDom();
+            let stylesLoaded = false;
+            const resolvers = [];
+            globalThis.SillyBunnyAssets = {
+                loadStylesheetAsync: jest.fn(() => new Promise(resolve => {
+                    resolvers.push(resolve);
+                })),
+            };
+            const panel = document.getElementById('bg_global_tab');
+            const grid = document.getElementById('bg_menu_content');
+            const tabs = document.getElementById('bg_tabs');
+            panel.getClientRects = () => [{ width: 1000, height: 600 }];
+            panel.getBoundingClientRect = () => ({ left: 0, right: 1322.81, top: 0, bottom: 600, width: 1322.81, height: 600 });
+            grid.getBoundingClientRect = () => ({
+                left: 0,
+                right: stylesLoaded ? 1321.81 : 1322.81,
+                top: 0,
+                bottom: 600,
+                width: stylesLoaded ? 1321.81 : 1322.81,
+                height: 600,
+            });
+            bgImages = [];
+            bgImageMap = buildBackgroundImageMap(bgImages);
+            bgFolderIndex = { folders: [], imageFolderMap: {} };
+
+            const initPromise = initBackgroundGallery();
+            expect(tabs.style.getPropertyValue('--sb-bg-grid-inset')).toBe('0px');
+
+            stylesLoaded = true;
+            for (const resolve of resolvers) resolve();
+            await initPromise;
+            expect(tabs.style.getPropertyValue('--sb-bg-grid-inset')).toBe('1px');
+        });
     });
 });

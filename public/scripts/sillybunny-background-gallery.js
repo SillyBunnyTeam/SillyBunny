@@ -990,4 +990,5 @@ async function start() {
     syncSortState();
     await stylesReady;
     await render();
+    if (tabs.isConnected) syncScrollbar();
 }

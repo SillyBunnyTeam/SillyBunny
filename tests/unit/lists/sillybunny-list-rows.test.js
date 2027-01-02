@@ -3,7 +3,7 @@
 /* eslint-disable playwright/no-standalone-expect -- Playwright does not recognize Jest test.each callbacks. */
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
-const { reconcileRows, rowEntry, bindListKeyboard, bindSortable, swallowDragEndClick, createRowCountItems, readListRowCount } = await import('../../../public/scripts/sillybunny-editor/list-rows.js');
+const { reconcileRows, rowEntry, bindListKeyboard, bindSortable, swallowDragEndClick, createRowCountItems, readListRowCount, resetRowContainment } = await import('../../../public/scripts/sillybunny-editor/list-rows.js');
 
 describe('list row counts', () => {
     test.each([
@@ -597,5 +597,54 @@ describe('swallowDragEndClick', () => {
         release('mouseup');
         title.click();
         expect(reached).not.toHaveBeenCalled();
+    });
+});
+
+describe('resetRowContainment', () => {
+    test('flushes layout with content-visibility visible and clears the inline override', () => {
+        const container = document.createElement('div');
+        const first = document.createElement('div');
+        const second = document.createElement('div');
+        container.append(first, second);
+        document.body.append(container);
+
+        const steps = [];
+        for (const [label, row] of [['first', first], ['second', second]]) {
+            jest.spyOn(row.style, 'setProperty').mockImplementation((name, value) => {
+                steps.push(['set', label, name, value]);
+            });
+            jest.spyOn(row.style, 'removeProperty').mockImplementation(name => {
+                steps.push(['remove', label, name]);
+                return '';
+            });
+        }
+        Object.defineProperty(container, 'offsetHeight', {
+            configurable: true,
+            get() {
+                steps.push(['flush']);
+                return 0;
+            },
+        });
+
+        resetRowContainment(container);
+
+        expect(steps).toEqual([
+            ['set', 'first', 'content-visibility', 'visible'],
+            ['set', 'second', 'content-visibility', 'visible'],
+            ['flush'],
+            ['remove', 'first', 'content-visibility'],
+            ['remove', 'second', 'content-visibility'],
+        ]);
+    });
+
+    test('skips disconnected containers without writing inline styles', () => {
+        const container = document.createElement('div');
+        const row = document.createElement('div');
+        container.append(row);
+
+        const setSpy = jest.spyOn(row.style, 'setProperty');
+        resetRowContainment(container);
+
+        expect(setSpy).not.toHaveBeenCalled();
     });
 });
