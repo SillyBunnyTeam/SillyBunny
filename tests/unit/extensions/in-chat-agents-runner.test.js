@@ -256,6 +256,7 @@ describe('in-chat agent post-processing runner', () => {
             generateQuietPrompt,
             generateRaw,
             getCurrentChatId: jest.fn(() => currentChatId),
+            isReplyKeptByReload: jest.fn(() => false),
             setAgentGenerationContextProvider: jest.fn(),
             itemizedPrompts,
             normalizeContentText: jest.fn(value => String(value ?? '')),
@@ -7931,6 +7932,32 @@ Helper context.`;
         quietResolvers.shift()('Late Chat A rewrite');
         await expect(firstManual).resolves.toBeNull();
         expect(chat[0].mes).toBe('Chat B untouched');
+    });
+
+    test('CHAT_CHANGED of a reload that keeps the reply ends no run, and the next one does', async () => {
+        useManualTransformAgents();
+        generateQuietPrompt.mockResolvedValue('Rewritten reply');
+        const { initAgentRunner, getAgentGenerationContext, runAgentOnMessage } = await import('../../../public/scripts/extensions/in-chat-agents/agent-runner.js');
+        const { isReplyKeptByReload } = await import('../../../public/script.js');
+        initAgentRunner();
+        chat.push({ name: 'Assistant', mes: 'Reply', is_user: false, is_system: false, extra: {} });
+        extensionPrompts['inchat_agent_kept'] = { value: 'Prompt of the reply that goes on' };
+        const { cancelRevision } = getAgentGenerationContext();
+
+        isReplyKeptByReload.mockReturnValue(true);
+        const run = runAgentOnMessage('agent-manual-a', 0);
+        await eventSource.emit(eventTypes.CHAT_CHANGED);
+
+        await run;
+        expect(chat[0].mes).toBe('Rewritten reply');
+        expect(getAgentGenerationContext().cancelRevision).toBe(cancelRevision);
+        expect(extensionPrompts).toHaveProperty('inchat_agent_kept');
+
+        isReplyKeptByReload.mockReturnValue(false);
+        await eventSource.emit(eventTypes.CHAT_CHANGED);
+
+        expect(getAgentGenerationContext().cancelRevision).toBeGreaterThan(cancelRevision);
+        expect(extensionPrompts).not.toHaveProperty('inchat_agent_kept');
     });
 
     test('onImpersonateReady ignores late rewrites when cancelled before completion', async () => {

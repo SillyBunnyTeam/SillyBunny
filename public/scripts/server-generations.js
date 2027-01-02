@@ -23,6 +23,7 @@ import {
     getRequestHeaders,
     getThumbnailUrl,
     isGenerating,
+    isGenerationRunActive,
     main_api,
     messageEdit,
     name2,
@@ -624,7 +625,8 @@ function reloadWhenIdle(chatKey, ids = []) {
     for (const id of ids) {
         pendingReloadIds.add(id);
     }
-    if (isGenerating()) {
+    // A reload while a run is active keeps the messages of this page, so it would not read the reply that the server wrote.
+    if (isGenerating() || isGenerationRunActive()) {
         idleTimer = setTimeout(() => reloadWhenIdle(chatKey), IDLE_CHECK_INTERVAL_MS);
         return;
     }

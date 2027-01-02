@@ -165,11 +165,14 @@ const executeIfReadyElseQueue = async (functionToCall, args) => {
 };
 
 const handleCharChange = () => {
-    if (lastCharId === this_chid) return;
+    // SillyBunny: a reload during a group round announces a chat change while this_chid is the member who speaks, and a group has no
+    // character sets. Kept as the last character, that member would get no sets in a chat of its own.
+    const charId = selected_group ? undefined : this_chid;
+    if (lastCharId === charId) return;
 
     // Unload the old character's config and update the character ID cache.
     settings.charConfig = null;
-    lastCharId = this_chid;
+    lastCharId = charId;
 
     // If no character is loaded, there's nothing more to do.
     /** @type {Character} */

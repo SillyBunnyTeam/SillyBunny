@@ -117,6 +117,7 @@ await jest.unstable_mockModule(pub('script.js'), () => ({
     extension_prompt_types: { IN_PROMPT: 0, IN_CHAT: 1, BEFORE_PROMPT: 2 },
     extension_prompts: {},
     setExtensionPrompt: jest.fn(),
+    isReplyKeptByReload: jest.fn(() => false),
     setAgentGenerationContextProvider: jest.fn(),
     substituteParams: v => v,
     substituteParamsExtended: v => v,

@@ -5498,7 +5498,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`reloadCurrentChatUnsafe()`: `isReloadCharacterChanged()` and its three uses at the target checks after the abort, the flush and the fetch] |
+| File | `public/script.js` [`drawCurrentChatAgain()`: `isReloadCharacterChanged()` and its three uses at the target checks after the abort, the flush and the fetch] |
 | Area | Chat lifecycle: reloading the open chat while a group turn runs. |
 | Divergence reason | A reload that stops a group turn sees `this_chid` go from the speaking member to `undefined`. Compared with the value read at the start, that looked like navigation and the reload was dropped without a message. A group is identified by its id. |
 | Target seam | `public/scripts/chat-reload-guard.js` holds the other reload checks. |
@@ -5509,30 +5509,30 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Generation lifecycle owner. |
 
-### `public/script.js` - a typed command can reload the chat while its own send runs
+### `public/script.js` and `public/scripts/extensions/quick-reply/index.js` - a command or a listener can reload the chat while the reply waits for it
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`Generate()`: `awaitsCommand` of the run, set around `processCommands()`; `reloadCurrentChatUnsafe()`: `hasReplyRun()` and its three uses in the check for an active generation] |
-| Area | Chat lifecycle: reloading the chat from a command typed in the chat box. |
-| Divergence reason | SillyBunny's `Generate()` registers its run before the typed command, and its reload waits for a run to end. Run and command waited for each other, so the reload was cancelled. The screen kept old messages with wrong numbers, and the next edit or deletion hit another message. |
-| Target seam | `public/scripts/chat-reload-guard.js` holds the check that takes the result of `hasReplyRun()`. |
-| Adapter shape | The run has `awaitsCommand: false`. `Generate()` sets it to `true` before `processCommands()` and back to `false` in `finally`. `hasReplyRun()` is true for an active run that does not wait for a command, and the three calls of `shouldAbortReloadForActiveGeneration()` in the reload use it. `stopGeneration()` still counts every run, because Stop must end the request of a typed `/gen`. |
-| Protecting tests | `tests/e2e/chat/typed-reload-commands.e2e.js` (screen, memory and file after `/chat-reload`, `/delname`, `/sendas` and `/rename-char`; a reload during a reply); `tests/unit/chat/reload-current-chat-data-preservation.test.js` (character and group, a command that throws, Stop during a typed request). |
-| Validation | 2026-12-31: root and tests lint; full unit suite; the related Chromium specs; the new spec in WebKit and Firefox. |
-| Rollback path | Remove `awaitsCommand` and use `Boolean(activeGenerationRun)` in the three checks again. A typed command that reloads the chat is then cancelled again. No saved data changes. |
-| Last reviewed | 2026-12-31, hotfix v2.0.1 (#1281) |
+| File | `public/script.js` [`Generate()`: fields of the run, `startWriting()`, the check after `GENERATION_AFTER_COMMANDS`, `deleteLastMessage()` after a tool call; `reloadCurrentChatUnsafe()`, `drawCurrentChatAgain()`, `isReplyKeptByReload()`, `isGenerationRunActive()`; `clearChat({ keepsReply })`; `saveReply()`; `StreamingProcessor` `#followMessage()`; `swipe()` `endSwipe()`]; `public/scripts/extensions/quick-reply/index.js` [`handleCharChange()`] |
+| Area | Chat lifecycle: a chat reload by a typed command, a Quick Reply or another listener. |
+| Divergence reason | SillyBunny's reload stops an active run and waits for its end. A run that waited for the command or listener that asked for the reload was stopped, and no reply came. Upstream's reload reads the file, which loses a new reply and overwrites the last swipe. |
+| Target seam | `public/scripts/chat-reload-guard.js` (`resolveReloadDuringReply()`). |
+| Adapter shape | A reload stops a run only while `writesReply` is true: from `startWriting()`, right before the request, to the last word. Otherwise `drawCurrentChatAgain()` takes the messages from memory, `clearChat()` keeps prompts and waiting saves, and `isReplyKeptByReload()` is true during `CHAT_CHANGED`. `awaitsCommand` surrounds `processCommands()`; that reload reads the file. `saveReply()`, `#followMessage()` and `endSwipe()` look the message up again after the events, `saveReply()` draws it once, and a swipe or continuation whose message is gone ends. `handleCharChange()` counts a group as no character. |
+| Protecting tests | `tests/e2e/chat/quick-reply-reload.e2e.js` (triggers, swipe, regenerate, group, other listeners, agents); `tests/e2e/chat/typed-reload-commands.e2e.js` (typed commands; a reload while a reply streams); `tests/unit/chat/reload-current-chat-data-preservation.test.js` (each event, prompts, moved and deleted messages, a throw, Stop); `tests/unit/chat/reload-chat-safeguard.test.js` (the decision); `tests/unit/chat/server-generations-frontend.test.js`; `tests/unit/extensions/in-chat-agents-runner.test.js`. |
+| Validation | 2027-01-01: root and tests lint; full unit suite; budgets; the related Chromium specs; the new spec fails on staging. |
+| Rollback path | Make `resolveReloadDuringReply()` stop every run. The reply of a Quick Reply that reloads the chat is then cancelled again. No saved data changes. |
+| Last reviewed | 2027-01-01, `fix/quick-reply-reload` |
 | Owner | Generation lifecycle owner. |
 
 ### `public/script.js`, `public/scripts/slash-commands.js` and `public/scripts/power-user.js` - `/go` and `/random` select the character, and a reload sets its name
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`reloadCurrentChatUnsafe()`: the `setCharacterName()` call after `commitChatStaging()`]; `public/scripts/slash-commands.js` [`openChat()`; the check of its result in `goToCharacterCallback()`]; `public/scripts/power-user.js` [`doRandomChat()`; import of `selectCharacterById`] |
+| File | `public/script.js` [`drawCurrentChatAgain()`: the `setCharacterName()` call after `commitChatStaging()`]; `public/scripts/slash-commands.js` [`openChat()`; the check of its result in `goToCharacterCallback()`]; `public/scripts/power-user.js` [`doRandomChat()`; import of `selectCharacterById`] |
 | Area | Chat lifecycle: opening a character with a command, and reloading the open chat. |
 | Divergence reason | Upstream's reload calls `getChat()`, which sets name, greeting and editor. SillyBunny's reload only replaces the messages of an open chat. After `/go` it kept the last character's name, and it failed without a chat file. |
 | Target seam | none: permanent hook (each command calls the function that a click calls, and the reload sets the name where it commits the messages). |
-| Adapter shape | `openChat()` returns `selectCharacterById(Number(chid), { switchMenu: false })`, and `goToCharacterCallback()` returns `''` on false. `doRandomChat()` makes the same call, returns `''` on false, and sets the active character after it. Neither calls `setCharacterId()`, `resetSelectedGroup()` or `reloadCurrentChat()`. `reloadCurrentChatUnsafe()` calls `setCharacterName()` with the name of the target character right after the commit, not in a group. |
+| Adapter shape | `openChat()` returns `selectCharacterById(Number(chid), { switchMenu: false })`, and `goToCharacterCallback()` returns `''` on false. `doRandomChat()` makes the same call, returns `''` on false, and sets the active character after it. Neither calls `setCharacterId()`, `resetSelectedGroup()` or `reloadCurrentChat()`. `drawCurrentChatAgain()`, which the reload calls, runs `setCharacterName()` with the name of the target character right after the commit, not in a group. |
 | Protecting tests | `tests/e2e/chat/open-character-commands.e2e.js` (prompt, reply name, chat file and editor after both commands); `tests/unit/chat/reload-current-chat-data-preservation.test.js` (the name after a reload, a failed one, one that was overtaken, a rename and a group); `tests/unit/chat/temporary-chat-navigation-go.test.js`; `tests/unit/chat/temporary-chat-navigation-commands.test.js`. |
 | Validation | 2026-12-30: root and tests lint; full unit suite; the related Chromium specs. The full browser suites are pending. |
 | Rollback path | Use upstream's `openChat()` and `doRandomChat()` only when `reloadCurrentChatUnsafe()` calls `getChat()` again. Then remove the `setCharacterName()` call too. No saved data changes. |

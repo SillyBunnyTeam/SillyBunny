@@ -3,6 +3,7 @@ import {
     commitChatStaging,
     fetchChatRaw,
     fetchGroupChatRaw,
+    resolveReloadDuringReply,
     shouldAbortReloadForActiveGeneration,
     shouldDiscardReloadTarget,
 } from '../../../public/scripts/chat-reload-guard.js';
@@ -35,6 +36,26 @@ describe('chat reload guard logic', () => {
                 isSendPressed: true,
                 hasActiveGenerationRun: true,
             })).toBe(true);
+        });
+    });
+
+    describe('resolveReloadDuringReply', () => {
+        const waiting = { awaitsCommand: false, writesReply: false, chatGeneration: 3 };
+        const READS_FILE = { stopsReply: false, keepsReply: false };
+        const STOPS_REPLY = { stopsReply: true, keepsReply: false };
+        const KEEPS_REPLY = { stopsReply: false, keepsReply: true };
+
+        test.each([
+            ['nothing is under way', {}, READS_FILE],
+            ['code without a run holds the send lock', { isSendPressed: true }, STOPS_REPLY],
+            ['a group round is between two members', { isSendPressed: true, isGroupGenerating: true }, KEEPS_REPLY],
+            ['the reply is being written', { run: { ...waiting, writesReply: true }, isSendPressed: true }, STOPS_REPLY],
+            ['the reply is being written in a group', { run: { ...waiting, writesReply: true }, isGroupGenerating: true }, STOPS_REPLY],
+            ['the run waits for a listener', { run: waiting, isSendPressed: true }, KEEPS_REPLY],
+            ['the run waits for a typed command', { run: { ...waiting, awaitsCommand: true } }, READS_FILE],
+            ['the run belongs to a chat that was left', { run: { ...waiting, chatGeneration: 2 }, isSendPressed: true }, READS_FILE],
+        ])('when %s', (_, state, effect) => {
+            expect(resolveReloadDuringReply({ chatGeneration: 3, ...state })).toEqual(effect);
         });
     });
 
