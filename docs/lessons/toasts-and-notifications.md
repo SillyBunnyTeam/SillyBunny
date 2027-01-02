@@ -38,6 +38,12 @@
 - **Why:** A non-string message makes toastr throw out of the caller. `new File([undefined])` holds the text "undefined".
 - **Guard:** `tests/unit/data/attachment-fetch-resilience.test.js` (a new fetch caller has no test)
 
+## A helper that shows its own error
+
+- **Rule:** Check what a helper returns when it catches its error and shows it (`translate()`, `uploadFileAttachmentToServer()`, `handleFileUpload()` of Expressions, `deleteAsset()`). Count only the results that succeeded, and raise a success message from that count.
+- **Why:** The helper does not throw, so the caller's `catch` never runs. The caller reports success, or writes "undefined" into the user's text.
+- **Guard:** partial: `tests/unit/extensions/translate-results.test.js`, `tests/unit/extensions/expressions-upload-results.test.js` and `tests/unit/data/data-bank-scrape-results.test.js` cover these callers; a new caller has no test.
+
 ## Per-toast onHidden replaces the global hook
 
 - **Rule:** A toastr toast that passes its own `onHidden` calls `fixToastrForDialogs()` from that function. Code that must not import `popup.js` calls `toastr.options.onHidden?.()`, the global hook, instead (`showDraftRecoveryToast()` in `public/scripts/sillybunny-editor/chrome.js`).

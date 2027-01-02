@@ -882,6 +882,11 @@ inEngines(() => {
     }
 
     const banner = page => page.locator('.sbca-banner');
+    const shownBanner = page => page.locator('.sbca-banner:visible');
+    /** `showList()` waits for a row, and these lists have none. A narrow window shows the list on a page of its own. */
+    const showEmptyList = async page => {
+        if (await isCollapsed(page)) await page.locator('.sbca-location').first().click();
+    };
 
     test('the first page and its progress show before the next page resolves, and content search waits for the load', async ({ page }) => {
         const archive = await bootArchive(page, WIDE, { fixture: small([]) });
@@ -965,6 +970,49 @@ inEngines(() => {
         await openMenuItem(page, 'Select Chats');
         await page.locator('.sb-dialog__selection-select-all').click();
         await expect(selectionTitle(page)).toHaveText('2 selected');
+    });
+
+    for (const { name, viewport } of [{ name: 'a wide window', viewport: WIDE }, { name: 'a phone', viewport: PHONE }]) {
+        test(`in ${name}, a search whose first results are empty shows its progress, and its errors stay after it`, async ({ page }) => {
+            let release;
+            const gate = new Promise(resolve => { release = resolve; });
+            await bootArchive(page, viewport, { fixture: small(['a-chat']) });
+            await page.route('**/api/chats/search', async route => {
+                await gate;
+                return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"search failed"}' });
+            });
+            await openArchive(page);
+
+            await (await openSearch(page)).fill('needle');
+            await showEmptyList(page);
+            await expect(dialog(page).getByText('No Matching Chats')).toBeVisible();
+            await expect(shownBanner(page)).toContainText(/Searching source 1 of \d+…/);
+
+            release();
+            await expect(shownBanner(page)).toContainText(/0 matching chats\. \d+ search items had errors\./);
+            await expect(dialog(page).getByText('No Matching Chats')).toBeVisible();
+        });
+    }
+
+    test('a scan of an archive without chats shows its progress and Stop Scan', async ({ page }) => {
+        let release;
+        const gate = new Promise(resolve => { release = resolve; });
+        await bootArchive(page, WIDE, { fixture: small([]) });
+        await page.route('**/api/chats/archive/inventory', async route => {
+            if (route.request().postDataJSON().scope !== 'archive') await gate;
+            return route.fallback();
+        });
+        await openArchive(page);
+        await expect(dialog(page).getByText('No Chat Files Found')).toBeVisible();
+        await expect(banner(page)).toBeHidden();
+
+        await openMenuItem(page, 'Find Orphaned Files');
+        await expect(shownBanner(page)).toContainText('Scanning for missing-character and unlinked-group chats…');
+        await shownBanner(page).getByRole('button', { name: 'Stop Scan' }).click();
+
+        await expect(shownBanner(page)).toContainText('Scan stopped.');
+        await expect(banner(page).getByRole('button')).toBeHidden();
+        release();
     });
 
     test('the @mention combobox completes fuzzily, scopes the content search, and keeps its keyboard contract', async ({ page }) => {

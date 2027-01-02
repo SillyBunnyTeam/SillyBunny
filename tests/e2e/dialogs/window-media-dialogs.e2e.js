@@ -34,12 +34,13 @@ async function bootMediaDialogs(page, viewport) {
     }));
     await page.context().route(/\/api\/sd\//, route => route.fulfill({ status: 400, body: 'Blocked by Window media dialog test' }));
     await page.context().route('**/api/extensions/install', route => route.fulfill({ status: 400, body: 'Extension install stays intercepted' }));
-    await page.route('**/api/characters/import', route => json(route, { file_name: 'window-media-character-00' }));
+    // The app looks an imported card up in the library, so the import answers with the one card that the library holds.
+    await page.route('**/api/characters/import', route => json(route, { file_name: 'misc-dialog-character' }));
     await page.route('**/api/assets/get', route => json(route, {}));
     await page.route('**/api/assets/download', route => {
         const request = requestBody(route.request());
         state.assetDownloads.push(request);
-        if (request.filename === 'window-media-character-00') return json(route, { installed: true });
+        if (request.filename === 'window-media-character-00.png') return json(route, { installed: true });
         return route.fulfill({ status: 400, body: 'Asset download stays intercepted' });
     });
     await page.route(ASSET_LIST_URL, route => route.fulfill({
@@ -48,7 +49,7 @@ async function bootMediaDialogs(page, viewport) {
         headers: { 'access-control-allow-origin': '*' },
         body: JSON.stringify(Array.from({ length: 36 }, (_, index) => ({
             type: 'character',
-            id: `window-media-character-${String(index).padStart(2, '0')}`,
+            id: `window-media-character-${String(index).padStart(2, '0')}.png`,
             name: `Window Media Character ${String(index).padStart(2, '0')}`,
             description: 'Window media list fixture',
             url: `https://assets.example.test/character-${index}.svg`,
@@ -173,7 +174,7 @@ inEngines(() => {
             await expect.poll(() => state.assetDownloads.length).toBe(1);
             expect(state.assetDownloads[0]).toMatchObject({
                 category: 'character',
-                filename: 'window-media-character-00',
+                filename: 'window-media-character-00.png',
                 url: 'https://assets.example.test/character-0.svg',
             });
             await expect(firstAsset.locator('.characterAssetDownloadButton')).toBeHidden();

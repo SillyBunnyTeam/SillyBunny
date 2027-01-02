@@ -1379,12 +1379,14 @@ async function queryMultipleCollections(collectionIds, searchText, topK, thresho
 
 /**
  * Purges the vector index for a file.
+ * SillyBunny: returns false when the server could not delete the index, so that a run over several files can count it.
  * @param {string} fileUrl File URL to purge
+ * @returns {Promise<boolean>}
  */
 async function purgeFileVectorIndex(fileUrl) {
     try {
         if (!settings.enabled_files) {
-            return;
+            return true;
         }
 
         console.log(`Vectors: Purging file vector index for ${fileUrl}`);
@@ -1404,9 +1406,27 @@ async function purgeFileVectorIndex(fileUrl) {
         }
 
         console.log(`Vectors: Purged vector index for collection ${collectionId}`);
+        return true;
     } catch (error) {
         console.error('Vectors: Failed to purge file', error);
+        return false;
     }
+}
+
+/**
+ * SillyBunny: purges the vector indexes of several files, and says how many could not be purged.
+ * @param {{ url: string }[]} files
+ * @returns {Promise<boolean>} True if all of them are purged
+ */
+async function purgeFileVectorIndexes(files) {
+    let failedCount = 0;
+    for (const file of files) {
+        if (!await purgeFileVectorIndex(file.url)) failedCount++;
+    }
+    if (failedCount > 0) {
+        toastr.error(t`${failedCount} of ${files.length} files could not be purged`, 'Purge failed');
+    }
+    return failedCount === 0;
 }
 
 /**
@@ -1786,11 +1806,10 @@ async function onPurgeFilesClick() {
         const chatAttachments = getContext().chat.filter(x => Array.isArray(x.extra?.files)).map(x => x.extra.files).flat();
         const allFiles = [...dataBank, ...chatAttachments];
 
-        for (const file of allFiles) {
-            await purgeFileVectorIndex(file.url);
+        // SillyBunny: success is only for a run without a failure.
+        if (await purgeFileVectorIndexes(allFiles)) {
+            toastr.success(t`All files purged`, 'Purge successful');
         }
-
-        toastr.success(t`All files purged`, 'Purge successful');
     } catch (error) {
         console.error('Vectors: Failed to purge all files', error);
         toastr.error(t`Failed to purge all files`, 'Purge failed');
@@ -2297,12 +2316,7 @@ export async function init() {
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
         name: 'db-purge',
         callback: async () => {
-            const dataBank = getDataBankAttachments();
-
-            for (const file of dataBank) {
-                await purgeFileVectorIndex(file.url);
-            }
-
+            await purgeFileVectorIndexes(getDataBankAttachments()); // SillyBunny: says how many files could not be purged.
             return '';
         },
         aliases: ['databank-purge', 'data-bank-purge'],

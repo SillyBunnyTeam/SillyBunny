@@ -125,9 +125,13 @@ async function updateDataBankAttachment(args, value) {
         return '';
     }
 
-    await deleteAttachment(attachment, source, () => { }, false);
+    // SillyBunny: the new file is saved before the old one is deleted, so that a failed upload loses nothing.
     const file = new File([value], attachment.name, { type: 'text/plain' });
     const url = await uploadFileAttachmentToServer(file, source);
+    // The chat or the character can change during the upload. The old file then still belongs to the one that was open.
+    if (url && getAttachments(source).some(a => a.url === attachment.url)) {
+        await deleteAttachment(attachment, source, () => { }, false, false);
+    }
     return url;
 }
 
@@ -147,7 +151,7 @@ async function deleteDataBankAttachment(args, value) {
         return '';
     }
 
-    await deleteAttachment(attachment, source, () => { }, false);
+    await deleteAttachment(attachment, source, () => { }, false, false); // SillyBunny: an error of the server shows.
     return '';
 }
 

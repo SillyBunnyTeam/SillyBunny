@@ -107,7 +107,7 @@ describe('upstream character import callers (utils.js and extensions/assets)', (
             on: (event, fn) => listeners.set(event, fn),
             emit: async (event, ...args) => listeners.get(event)?.(...args),
         };
-        const processDroppedFiles = jest.fn(async () => {});
+        const processDroppedFiles = jest.fn(async () => ['card.png']);
         const callGenericPopup = jest.fn();
 
         globalThis.fetch = jest.fn(async (url) => {

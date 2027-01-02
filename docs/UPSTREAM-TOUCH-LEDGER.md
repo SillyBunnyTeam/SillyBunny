@@ -4369,6 +4369,81 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
 | Owner | Core frontend and chat data integrator. |
 
+### `public/scripts/extensions/caption/index.js` - a caption whose chat was closed
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/caption/index.js` [`getOpenChatKey()`; `throwIfChatChanged()`; `captionExistingMessage()`; `onMessageEvent` of `init()`; `sendCaptionedMessage()` and its `chatKey` parameter; `getCaptionForFile()`] |
+| Area | Image Captioning: posting a caption and captioning a picture again. |
+| Divergence reason | A caption can take a while. Upstream posts it into the chat that is open when it arrives, and loses the new caption of a picture without a message when the chat of the picture was closed. |
+| Target seam | `none: permanent hook` (the check stands between the request and the write). |
+| Adapter shape | `getCaptionForFile()` keeps the key of the open chat and compares it before it saves the picture. `sendCaptionedMessage()` compares it after the review. `captionExistingMessage()` checks that the message is still in the open chat, before the review and at its end. Each check throws through `throwIfChatChanged()`, which names another chat only when one is open. Upstream's `catch` shows the error, and the automatic run stops with it. |
+| Protecting tests | `tests/unit/extensions/caption-chat-switch.test.js`; `tests/e2e/extensions/caption-results.e2e.js`. |
+| Validation | 2027-01-02: both test files, which fail on the code before the change; lint; `upstream-markers`. |
+| Rollback path | Remove the two functions, their calls, the `chatKey` parameter, the two test files and this entry. Saved chats keep their format. |
+| Last reviewed | 2027-01-02, extension data faults |
+| Owner | Extensions integrator. |
+
+### `public/scripts/extensions/translate/index.js` - a translation that fails or comes late
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/translate/index.js` [`canReplaceMessageBoxText()`; `translateImpersonate()`; `onTranslateInputMessageClick()`; `translateOutgoingMessage()`; `isTextUnchanged` parameter of `translateIncomingMessage()` and `translateIncomingMessageReasoning()`, passed by `onTranslateChatClick()`; `isInOpenChat()`; `getOpenChatKey()`] |
+| Area | Chat Translation: the message box, sent messages and Translate Chat. |
+| Divergence reason | Upstream's `translate()` resolves to `undefined` after an error, and its callers do not check. They write "undefined" into the message box and the sent message, and drop translations. They also replace what the user types meanwhile, and write into the chat that is open when a translation arrives. |
+| Target seam | `none: permanent hook` (each check belongs to the line that writes the result). |
+| Adapter shape | The two message box callers ask `canReplaceMessageBoxText()` before they write. `translateOutgoingMessage()` sets `mes` and `display_text` after the translation, and only when it is a string and `mes` did not change. A failure in Translate Chat keeps `display_text` and `reasoning_display_text`; other callers remove them before the request. Each writer asks `isInOpenChat()` first. Translate Chat goes through the messages that the chat had at the start, calls `saveChatDebounced()` after each one, and stops with a warning when they are no longer there. The warning names another chat only when one is open. |
+| Protecting tests | `tests/unit/extensions/translate-results.test.js`; `tests/e2e/extensions/translate-results.e2e.js`. |
+| Validation | 2027-01-02: both test files, which fail on the code before the change; lint; `upstream-markers`. |
+| Rollback path | Restore upstream's five functions and remove `canReplaceMessageBoxText()`, the two test files and this entry. Saved chats keep their format. |
+| Last reviewed | 2027-01-02, extension data faults |
+| Owner | Extensions integrator. |
+
+### `public/scripts/extensions/attachments/index.js` and `public/scripts/chats.js` - Data Bank commands that fail
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/attachments/index.js` [`updateDataBankAttachment()`; `deleteDataBankAttachment()`]; `public/scripts/chats.js` [`deleteAttachment()`: `silent` parameter] |
+| Area | Data Bank slash commands `/db-update` and `/db-delete`. |
+| Divergence reason | Upstream's `/db-update` deletes the old file before it uploads the new one, so a failed upload loses both. `/db-delete` shows nothing when the server cannot delete the file. |
+| Target seam | `none: permanent hook` (the order of two calls and one argument). |
+| Adapter shape | `/db-update` uploads first. It deletes the old file only after a successful upload, and only while the same source still lists it. `deleteAttachment()` takes `silent` as its fifth parameter, and its default is upstream's `confirm === false`, so other callers keep their behaviour. Both commands pass `false`. |
+| Protecting tests | `tests/unit/extensions/data-bank-commands.test.js` (both commands over the real functions of `chats.js`). |
+| Validation | 2027-01-01: the test file, which fails on the code before the change; lint; `upstream-markers`. |
+| Rollback path | Restore upstream's order in `updateDataBankAttachment()`, make `silent` a constant again, and remove the test file and this entry. Saved attachments keep their format. |
+| Last reviewed | 2027-01-01, extension data faults |
+| Owner | Extensions integrator. |
+
+### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/expressions/index.js`, `public/scripts/extensions/assets/index.js` and `public/scripts/chats.js` - success after a failure
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/vectors/index.js` [`purgeFileVectorIndex()` result; `purgeFileVectorIndexes()`, called by `onPurgeFilesClick()` and `/db-purge`]; `public/scripts/extensions/expressions/index.js` [`uploadSpriteCommand()`]; `public/scripts/extensions/assets/index.js` [`assetDelete` of `createAssetButton()`; `installAsset()`; `deleteAsset()`]; `public/scripts/chats.js` [`runScraper()`] |
+| Area | Results of Purge Files, sprite uploads, the asset catalogue and the Data Bank. |
+| Divergence reason | Upstream ignores what these calls return, so it reports files as purged, sprites as stored, files as added, an asset as deleted and a character as installed after the server refused them. |
+| Target seam | `none: permanent hook` (each caller reads the result of its own request). |
+| Adapter shape | `purgeFileVectorIndex()` returns a boolean, and `purgeFileVectorIndexes()` counts the failures of a run. `uploadSpriteCommand()` returns an empty text when the answer has no `ok`, so the sprite counts and `/expression-upload` follow it. `assetDelete` keeps the installed mark after a failure, `deleteAsset()` returns the result of `deleteExtension()`, and `installAsset()` returns false when no character was imported. `runScraper()` counts the uploads that have an address. |
+| Protecting tests | `tests/unit/extensions/vectors-purge-files.test.js`; `tests/unit/extensions/expressions-upload-results.test.js`; `tests/unit/extensions/asset-results.test.js`; `tests/unit/data/data-bank-scrape-results.test.js`; `tests/unit/data/character-import-callers.test.js`. |
+| Validation | 2027-01-01: the four new test files, which fail on the code before the change; lint; `upstream-markers`. |
+| Rollback path | Restore upstream's calls without their results, and remove `purgeFileVectorIndexes()`, the four new test files and this entry. No saved data changes. |
+| Last reviewed | 2027-01-01, extension data faults |
+| Owner | Extensions integrator. |
+
+### `public/scripts/extensions/stable-diffusion/index.js` - a picture after Stop, and Cancel in the prompt review
+
+| Field | Value |
+| --- | --- |
+| File | `public/scripts/extensions/stable-diffusion/index.js` [`refinePrompt()`: the error of Cancel; `catch` of `generatePicture()` and `generateMediaSwipe()`; controller of `sdMessageButton()`] |
+| Area | Image Generation: the paintbrush of a message and the prompt review. |
+| Divergence reason | Upstream keeps the aborted controller of a message button, so after Stop every later picture of that button ends at once. Cancel in the prompt review shows an error of the prompt generation, or an unhandled rejection for the paintbrush. |
+| Target seam | `none: permanent hook` (the controller and the error belong to the functions that use them). |
+| Adapter shape | `sdMessageButton()` takes a new controller when the last one is aborted. `refinePrompt()` throws an `AbortError` on Cancel. Both `catch` blocks show upstream's "Image generation stopped." for it. Every other error takes upstream's path. |
+| Protecting tests | `tests/e2e/extensions/image-generation-stop.e2e.js`. |
+| Validation | 2027-01-01: the spec, which fails on the code before the change; lint; `upstream-markers`. |
+| Rollback path | Restore upstream's condition in `sdMessageButton()`, the plain `Error` in `refinePrompt()` and the two `catch` blocks, and remove the spec and this entry. No saved data changes. |
+| Last reviewed | 2027-01-01, extension data faults |
+| Owner | Extensions integrator. |
+
 ### `public/scripts/extensions/tts/index.js` - dialogue inside tags when only quotes are narrated
 
 | Field | Value |

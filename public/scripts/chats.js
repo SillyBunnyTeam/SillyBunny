@@ -1500,9 +1500,10 @@ async function moveAttachment(attachment, source, callback) {
  * @param {string} source Source of the attachment
  * @param {function} callback Callback function
  * @param {boolean} [confirm=true] If true, show a confirmation dialog
+ * @param {boolean} [silent] If true, do not show an error of the server. SillyBunny: a caller that asks for no confirmation can show it too.
  * @returns {Promise<void>} A promise that resolves when the attachment is deleted.
  */
-export async function deleteAttachment(attachment, source, callback, confirm = true) {
+export async function deleteAttachment(attachment, source, callback, confirm = true, silent = confirm === false) {
     if (confirm) {
         // SillyBunny: deleting an attachment is destructive and names the delete action.
         const result = await callGenericPopup('Are you sure you want to delete this attachment?', POPUP_TYPE.CONFIRM, '', { okButton: t`Delete`, defaultResult: POPUP_RESULT.NEGATIVE, onOpening: popup => popup.okButton.classList.add('is-destructive') });
@@ -1533,8 +1534,7 @@ export async function deleteAttachment(attachment, source, callback, confirm = t
         saveSettingsDebounced();
     }
 
-    const silent = confirm === false;
-    await deleteFileFromServer(attachment.url, silent);
+    await deleteFileFromServer(attachment.url, silent); // SillyBunny: `silent` is a parameter.
     callback();
 }
 
@@ -1947,11 +1947,22 @@ async function runScraper(scraperId, target, callback) {
             return;
         }
 
+        // SillyBunny: an upload that fails returns no address, so only the files that have one count.
+        let uploadedCount = 0;
         for (const file of files) {
-            await uploadFileAttachmentToServer(file, target);
+            try {
+                if (await uploadFileAttachmentToServer(file, target)) uploadedCount++;
+            } catch (error) {
+                console.error('Could not add a file to the Data Bank', error);
+            }
         }
 
-        toastr.success(t`Scraped ${files.length} files from ${scraperId} to ${target}.`, t`Data Bank`);
+        if (uploadedCount > 0) {
+            toastr.success(t`Scraped ${uploadedCount} files from ${scraperId} to ${target}.`, t`Data Bank`);
+        }
+        if (uploadedCount < files.length) {
+            toastr.warning(t`${files.length - uploadedCount} of ${files.length} files could not be added`, t`Data Bank`);
+        }
         callback();
     } catch (error) {
         console.error('Scraping failed', error);

@@ -929,7 +929,7 @@ async function refinePrompt(prompt, args = null) {
         if (refinedPrompt) {
             return String(refinedPrompt);
         } else {
-            throw new Error('Generation aborted by user.');
+            throw new DOMException('Generation aborted by user.', 'AbortError'); // SillyBunny: tells Cancel from a failure.
         }
     }
 
@@ -3199,7 +3199,8 @@ async function generatePicture(initiator, args, trigger, message, callback) {
         imagePath = await sendGenerationRequest(generationType, prompt, negativePromptPrefix, characterName, callback, initiator, abortController.signal);
     } catch (err) {
         // Check if this was an intentional abort by user
-        if (abortController.signal.aborted) {
+        // SillyBunny: Cancel in the prompt review is one too, before there is a request to abort.
+        if (abortController.signal.aborted || err?.name === 'AbortError') {
             console.log('SD: Image generation aborted by user');
             toastr.info(t`Image generation stopped.`, 'Image Generation');
             return;
@@ -5401,7 +5402,8 @@ async function sdMessageButton($icon, { animate } = {}) {
     const context = getContext();
     const abortController = (() => {
         const nativeElement = $icon.get(0);
-        if (buttonAbortControllers.has(nativeElement)) {
+        // SillyBunny: an aborted controller belongs to an earlier image, and would end the next one at once.
+        if (buttonAbortControllers.has(nativeElement) && !buttonAbortControllers.get(nativeElement).signal.aborted) {
             return buttonAbortControllers.get(nativeElement);
         } else {
             const controller = new AbortController();
@@ -5556,6 +5558,12 @@ async function generateMediaSwipe(mediaAttachment, message, onStart, onComplete,
             result.width = mediaAttachment.width;
             result.height = mediaAttachment.height;
         }
+    } catch (err) {
+        // SillyBunny: Cancel in the prompt review stops the image. No caller handles the error.
+        if (err?.name !== 'AbortError') {
+            throw err;
+        }
+        toastr.info(t`Image generation stopped.`, 'Image Generation');
     } finally {
         onComplete();
         restoreOriginalDimensions(dimensions);
