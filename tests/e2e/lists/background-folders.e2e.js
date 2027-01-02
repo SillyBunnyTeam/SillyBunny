@@ -180,19 +180,23 @@ for (const { label, width, height, touch } of [
             await seed(page);
             await openGallery(page);
             await expect(page.locator(STUB(NAMES[0]))).toBeVisible();
-            let ends = await endsOf(page);
-            expect(ends.lastControl).toBeCloseTo(ends.grid, 0);
+            const expectAligned = async () => {
+                await expect.poll(async () => {
+                    const ends = await endsOf(page);
+                    return Math.abs(ends.lastControl - ends.grid);
+                }).toBeLessThan(0.5);
+                return endsOf(page);
+            };
+            let ends = await expectAligned();
             expect(ends.widestCell).toBeCloseTo(ends.grid, 0);
 
             await page.evaluate(() => document.getElementById('bg-scroll-top').classList.add('visible'));
-            ends = await endsOf(page);
-            expect(ends.lastControl).toBeCloseTo(ends.grid, 0);
+            await expectAligned();
             await page.evaluate(() => document.getElementById('bg-scroll-top').classList.remove('visible'));
 
             await seed(page, { folders: [`${PREFIX}One`], members: { [`${PREFIX}One`]: [NAMES[0]] } });
             await expect(folderRow(page, `${PREFIX}One`)).toBeVisible();
-            ends = await endsOf(page);
-            expect(ends.lastControl).toBeCloseTo(ends.grid, 0);
+            ends = await expectAligned();
             const sectionEdge = await page.locator('#bg_menu_content .sb-bg-section').first().evaluate(node => Math.round(node.getBoundingClientRect().right * 100) / 100);
             expect(sectionEdge).toBeCloseTo(ends.lastControl, 0);
         });
