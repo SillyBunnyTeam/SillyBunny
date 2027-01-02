@@ -64,27 +64,32 @@ test('/rename-char with chats=true shows the new name, and the next message is s
     await expect(page.locator('dialog[open]')).toHaveCount(0);
 });
 
-test('a reload while a reply streams stops the reply and keeps the text that arrived', async ({ page }) => {
-    const model = await startEndlessModel();
-    try {
-        const name = await openChat(page, { model });
-        await sendText(page, 'Hello');
-        await page.waitForFunction(() => (SillyTavern.getContext().streamingProcessor?.result ?? '').includes('word3'));
+for (const [name, end] of Object.entries({ 'a reload': 'reload', 'the Stop button': 'stop' })) {
+    test(`${name} ends a reply that streams, and keeps the text that arrived`, async ({ page }) => {
+        const model = await startEndlessModel();
+        try {
+            const name = await openChat(page, { model });
+            // On a slow device, text arrives faster than the screen shows it. This screen shows nothing of it before the end.
+            await page.evaluate(async () => { (await import('/scripts/power-user.js')).power_user.streaming_fps = 0.01; });
+            await sendText(page, 'Hello');
+            await page.waitForFunction(() => (SillyTavern.getContext().streamingProcessor?.result ?? '').includes('word3'));
 
-        // The text is read in the task that asks for the reload, so no chunk can arrive between the two.
-        const arrived = await page.evaluate(async () => {
-            const { reloadCurrentChat } = await import('/script.js');
-            const { result } = SillyTavern.getContext().streamingProcessor;
-            await reloadCurrentChat();
-            return result.trim();
-        });
+            // The text is read in the task that ends the reply, so no chunk can arrive between the two.
+            const arrived = await page.evaluate(async (end) => {
+                const { reloadCurrentChat } = await import('/script.js');
+                const { result } = SillyTavern.getContext().streamingProcessor;
+                if (end === 'reload') await reloadCurrentChat();
+                else document.getElementById('mes_stop').click();
+                return result.trim();
+            }, end);
 
-        await expect.poll(() => model.openReplies(), 'the request has ended').toBe(0);
-        await expectChat(page, [[name, 'S0'], [USER, 'U1'], [name, 'S2'], [USER, 'U3'], [name, 'S4'], [USER, 'Hello'], [name, arrived]]);
-    } finally {
-        model.close();
-    }
-});
+            await expect.poll(() => model.openReplies(), 'the request has ended').toBe(0);
+            await expectChat(page, [[name, 'S0'], [USER, 'U1'], [name, 'S2'], [USER, 'U3'], [name, 'S4'], [USER, 'Hello'], [name, arrived]]);
+        } finally {
+            model.close();
+        }
+    });
+}
 
 /**
  * Makes a character and opens a chat with it that holds S0, U1, S2, U3 and S4, saved in its file.

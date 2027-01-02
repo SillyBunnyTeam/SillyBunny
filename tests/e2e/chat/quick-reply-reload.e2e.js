@@ -100,6 +100,31 @@ for (const streaming of [true, false]) {
             await expectLastSwipes(page, 1, ['S2', REPLY]);
         });
     });
+
+    test(`a listener of a swipe reloads the chat, the older swipes stay, and the ${form} reply gets its own`, async ({ page }) => {
+        await boot(page, { streaming });
+        const name = await openNewCharacter(page);
+        const before = [[name, 'S0'], [USER, 'U1'], [name, 'S2']];
+
+        for (const waits of [true, false]) {
+            await test.step(waits ? 'awaited' : 'not awaited', async () => {
+                await startOver(page, before);
+                await reloadOnce(page, 'MESSAGE_SWIPED', { waits });
+                await page.evaluate(async () => { await (await import('/script.js')).swipe_right(null, {}); });
+                await page.waitForFunction(() => window.qaReloaded);
+                await expectChat(page, [before[0], before[1], [name, REPLY]]);
+                await expectLastSwipes(page, 1, ['S2', REPLY]);
+                await expectReplyEnded(page);
+            });
+            await test.step('and back to the older swipe', async () => {
+                await reloadOnce(page, 'MESSAGE_SWIPED', { waits });
+                await page.evaluate(async () => { await (await import('/script.js')).swipe_left(null, {}); });
+                await page.waitForFunction(() => window.qaReloaded);
+                await expectChat(page, before);
+                await expectLastSwipes(page, 0, ['S2', REPLY]);
+            });
+        }
+    });
 }
 
 test('a swipe that fails after a Quick Reply inserted a message shows the older swipe, also in the file', async ({ page }) => {

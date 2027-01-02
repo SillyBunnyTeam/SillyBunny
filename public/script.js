@@ -3871,7 +3871,7 @@ export async function reloadCurrentChatUnsafe() {
 
     const targetChatId = getCurrentChatId();
     // SillyBunny: what a run waits for can be what asks for this reload, so only a run that writes a reply is stopped.
-    const run = activeGenerationRun;
+    const run = activeGenerationRun ?? announcedSwipe;
     const targetGeneration = chatGeneration;
     const effect = resolveReloadDuringReply({
         run,
@@ -6953,6 +6953,10 @@ class StreamingProcessor {
         this.reasoningTokens = 0;
         /** @type {string?} Latest reasoning received from the stream, applied on UI ticks */
         this.pendingReasoning = null;
+        /** @type {string?} SillyBunny: latest text that has been put into the message. */
+        this.appliedText = null;
+        /** SillyBunny: settles when a reply that was stopped has the text that had arrived. */
+        this.arrivedTextApplied = Promise.resolve();
         this.streamingRenderDurationMs = 0;
         // SillyBunny: latch plain-text preview per messageId once iOS WebKit exceeds frame budget so decaying render durations do not flicker back to markdown.
         this.plainTextStreamingPreviewLatched = false;
@@ -6985,6 +6989,31 @@ class StreamingProcessor {
         if (typeof this.pendingReasoning === 'string') {
             this.reasoningHandler.updateReasoning(this.messageId, this.pendingReasoning);
         }
+    }
+
+    // SillyBunny: text that arrives between two UI ticks is only in `result`, and a reply that ends early has no tick after it.
+    /**
+     * Puts the text that has arrived into the message.
+     * @returns {Promise<boolean>} Whether the message changed. Its text is complete before the first wait.
+     */
+    async #applyArrivedText() {
+        const text = this.continueMessage + this.result;
+        if (!this.result || text === this.appliedText || this.type === 'impersonate' || !this.message || !this.#isOriginMessage(this.messageId)) {
+            return false;
+        }
+        this.appliedText = text;
+        this.message.mes = cleanUpMessage({
+            getMessage: text,
+            isImpersonate: false,
+            isContinue: this.type === 'continue',
+            displayIncompleteSentences: true,
+            stoppingStrings: this.stoppingStrings,
+        });
+        this.#applyPendingReasoning();
+        const reasoning = this.reasoningHandler.process(this.messageId, true, this.maxOutputTokens ? null : this.promptReasoning);
+        syncMesToSwipe(this.messageId);
+        await reasoning;
+        return true;
     }
 
     #applyProseLimit(state, isFinal = false) {
@@ -7165,6 +7194,7 @@ class StreamingProcessor {
             this.#updateMessageBlockVisibility();
             const currentTime = new Date();
             chat[messageId].mes = processedText;
+            this.appliedText = text;
             chat[messageId].gen_started = this.timeStarted;
             chat[messageId].gen_finished = currentTime;
             if (!chat[messageId].extra) {
@@ -7436,6 +7466,10 @@ class StreamingProcessor {
         this.isStopped = true;
         this.isFinished = true;
         this.incrementalBlockFormatter?.reset?.();
+        // SillyBunny: the server can still write the whole reply in this place, so the text is not saved here.
+        this.#applyArrivedText()
+            .then(hasChanged => (hasChanged && this.#isOriginMessage(this.messageId) ? updateMessageBlock(this.messageId, this.message) : undefined))
+            .catch(error => console.error('Could not show the last text of a reply that failed:', error));
 
         this.markUIGenStopped({ emitGenerationEnded: false, emitGenerationStopped: true });
 
@@ -7471,6 +7505,7 @@ class StreamingProcessor {
             return;
         }
 
+        this.arrivedTextApplied = this.#applyArrivedText().catch(error => console.error('Could not keep the last text of a stopped reply:', error));
         this.isStopped = true;
         this.isCancelled = true;
         this.incrementalBlockFormatter?.reset?.();
@@ -7490,6 +7525,8 @@ class StreamingProcessor {
         if (this.type === 'impersonate' || messageId < 0 || !this.#isOriginMessage(messageId)) return;
         // SillyBunny: the user stopped the reply, so the server must no longer replace this message.
         delete this.message.extra?.[GENERATION_PLACEHOLDER_KEY];
+        await this.arrivedTextApplied;
+        if (!this.#isOriginMessage(messageId)) return;
         this.#applyPendingReasoning();
         await this.reasoningHandler.finish(messageId);
         if (!this.#isOriginMessage(messageId)) return;
@@ -8124,6 +8161,8 @@ let pendingGeneratedMessageExtra = null;
 let pendingUserMessageExtra = null;
 let agentGenerationContextProvider = null;
 let activeGenerationRun = null;
+/** SillyBunny: a swipe while its listeners run. To a chat reload it is like a run that has not begun to write. @type {Pick<NonNullable<typeof activeGenerationRun>, 'awaitsCommand'|'writesReply'|'chatGeneration'|'redraw'>|null} */
+let announcedSwipe = null;
 
 // SillyBunny: the extension registers its getter without a host-to-extension import cycle.
 export function setAgentGenerationContextProvider(provider) {
@@ -17950,7 +17989,11 @@ export async function swipe(event, direction, { source, repeated, message = chat
             appendMediaToMessage(chat[mesId], thisMesDiv);
         }
 
+        // SillyBunny: the chat file does not have the swipe that is open now, so a listener that reloads the chat draws it from memory.
+        const announcement = announcedSwipe = { awaitsCommand: false, writesReply: false, chatGeneration, redraw: null };
         await eventSource.emit(event_types.MESSAGE_SWIPED, (mesId));
+        if (announcedSwipe === announcement) announcedSwipe = null;
+        await announcement.redraw;
         if (isChatOutdated()) return;
 
         if (run_generate && !is_send_press) {
