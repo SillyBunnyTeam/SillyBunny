@@ -1774,6 +1774,10 @@ async function updateExtrasRemoteModel() {
     url.pathname = '/api/image/model';
     const getCurrentModelResult = await doExtrasFetch(url, {
         method: 'POST',
+        // SillyBunny: without it the Extras server does not read the body as JSON, and refuses every change.
+        headers: {
+            'Content-Type': 'application/json',
+        },
         body: JSON.stringify({ model: extension_settings.sd.model }),
     });
 
