@@ -55,6 +55,7 @@ async function startApp({ group = null, online = 'Valid' } = {}) {
         getRequestHeaders: () => ({}),
         getThumbnailUrl: () => '',
         isGenerating: () => app.generating,
+        isGenerationRunActive: () => false,
         main_api: 'openai',
         messageEdit: jest.fn(),
         name2: '',

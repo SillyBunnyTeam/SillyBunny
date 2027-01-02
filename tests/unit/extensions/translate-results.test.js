@@ -137,6 +137,37 @@ describe('Translate Chat, when its messages are no longer in the open chat', () 
     });
 });
 
+describe('the translation of one message, when its chat is closed before it arrives', () => {
+    const openSecondChat = context => Object.assign(context, { characterId: 1, chatId: 'another chat', chat: [{ is_user: false, mes: 'Other', extra: {} }] });
+    const loadAgain = (context) => { context.chat = JSON.parse(JSON.stringify(context.chat)); };
+    const press = () => $('<div class="mes" mesid="0"><div class="mes_translate"></div></div>').appendTo('#chat').find('.mes_translate').trigger('click');
+
+    test.each([
+        ['that the user sent', 'inputs', { is_user: true, mes: 'Mein Text', extra: {} }, events => events.emit('USER_MESSAGE_RENDERED', 0), openSecondChat, 'A different chat was loaded'],
+        ['that the model wrote', 'responses', { is_user: false, mes: 'Hello', extra: {} }, events => events.emit('CHARACTER_MESSAGE_RENDERED', 0), openSecondChat, 'A different chat was loaded'],
+        ['that the model wrote with reasoning', 'responses', { is_user: false, mes: 'Hello', extra: { reasoning: 'A thought' } }, events => events.emit('CHARACTER_MESSAGE_RENDERED', 0), openSecondChat, 'A different chat was loaded'],
+        ['whose button the user pressed', 'none', { is_user: false, mes: 'Hello', extra: { reasoning: 'A thought' } }, press, openSecondChat, 'A different chat was loaded'],
+        ['of a chat that was loaded again', 'none', { is_user: false, mes: 'Hello', extra: {} }, press, loadAgain, 'The chat changed in the meantime'],
+    ])('is not lost without a word for a message %s, and goes to no other message', async (_name, autoMode, message, translateIt, change, text) => {
+        chat = [message];
+        const answer = createDeferred();
+        global.fetch.mockReturnValueOnce(answer.promise).mockResolvedValue(translated('Another translation'));
+        const { context, events, toastr } = await loadTranslate(autoMode);
+
+        translateIt(events);
+        await settled(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+        change(context);
+        const shown = JSON.parse(JSON.stringify(context.chat));
+        answer.resolve(translated('A translation'));
+        await settled(() => expect(toastr.warning).toHaveBeenCalled());
+        await new Promise(resolve => setTimeout(resolve));
+
+        expect(toastr.warning.mock.calls).toEqual([[text, 'Your message was not translated']]);
+        expect(context.chat).toEqual(shown);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe('a translation that fails', () => {
     test('leaves the translation that the message has when Translate Chat asked for it', async () => {
         chat = [{ mes: 'Hello', extra: { display_text: 'Hallo', reasoning: 'A thought', reasoning_display_text: 'Ein Gedanke' } }];
