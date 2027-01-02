@@ -106,9 +106,12 @@ inEngines(() => {
         // openPage() does not wait for the editor's module, which a loaded machine takes seconds to import and build.
         await expect(field).toBeVisible({ timeout: 30_000 });
         await field.evaluate(node => {
+            // Queue the delayed surface focus from opening the editor to verify it does not steal focus from the field.
+            document.getElementById('rm_button_selected_ch')?.click();
             node.scrollIntoView({ block: 'end' });
             node.focus({ preventScroll: true });
         });
+        await waitForAnimationFrames(page, 3);
         await expect(field).toBeFocused();
         expect(await field.evaluate(node => node.getBoundingClientRect().bottom), 'the field starts where the keyboard will cover it').toBeGreaterThan(KEYBOARD_TOP);
 

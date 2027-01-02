@@ -139,19 +139,19 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2026-12-22, SillyTavern 1.20.1 sync review |
 | Owner | Chat and media integrator. |
 
-### `public/script.js` - the focus step of a surface waits for an inert ancestor
+### `public/script.js` - the focus step of a surface waits for an inert ancestor and keeps interior focus
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`focusUiSurface` (the `focusWhenNotInert` call), `focusWhenNotInert`] |
+| File | `public/script.js` [`focusUiSurface` (interior focus guard and `focusWhenNotInert` call), `focusWhenNotInert`] |
 | Area | Keyboard focus into the character and group editor of the settings page. |
-| Divergence reason | The settings body is inert while its stylesheet loads, and an inert ancestor refuses `focus()`. Upstream has no such hold, so its single focus step never meets one. |
-| Target seam | None. The helper is local to `focusUiSurface` and has no other caller. |
-| Adapter shape | `focusUiSurface` reads the active element, calls `focus()`, then calls `focusWhenNotInert(target, origin)`. The helper watches the `inert` attribute of the ancestor that refused, and focuses the target again once no ancestor is inert, if the focus is still on the origin or the page body. |
-| Protecting tests | `tests/e2e/mobile/expanded-editor-touch.e2e.js` (WebKit, touch); `tests/e2e/dialogs/window-content-dialogs.e2e.js` (the maximized editor and Creator's Notes, in WebKit). |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Delete `focusWhenNotInert` and its call in `focusUiSurface`; the focus step then runs once and an inert settings body drops it. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Divergence reason | The settings body is inert while its stylesheet loads, so an inert ancestor refuses `focus()`. Opening the character editor also queues delayed `focusUiSurface` calls that steal focus from interior fields and block mobile keyboard scroll. Upstream has neither hold nor race. |
+| Target seam | None. Both guards are local to `focusUiSurface` and have no other callers. |
+| Adapter shape | `focusUiSurface` reads `document.activeElement` on its animation frame, returns early if focus is already inside `target`, otherwise calls `focus()` and then `focusWhenNotInert(target, origin)`. `focusWhenNotInert` watches the `inert` attribute of the ancestor that refused and focuses `target` once no ancestor is inert, if focus is still on `origin` or the page body. |
+| Protecting tests | `tests/e2e/mobile/mobile-keyboard-visible-viewport.e2e.js` (Android host character editor field keeps focus over delayed surface focus, in WebKit); `tests/e2e/mobile/expanded-editor-touch.e2e.js` (WebKit, touch); `tests/e2e/dialogs/window-content-dialogs.e2e.js` (the maximized editor and Creator's Notes, in WebKit). |
+| Validation | 2027-01-02: root and tests lint; upstream-markers unit test; mobile keyboard visible viewport, expanded editor touch, and window content dialogs E2E specs in WebKit. |
+| Rollback path | Delete the `target.contains(origin)` guard, `focusWhenNotInert`, and its call in `focusUiSurface`; the focus step then runs once unconditionally, an inert settings body drops it, and delayed editor focus steals focus from interior fields. |
+| Last reviewed | 2027-01-02, Nightly #1282 focus-steal fix |
 | Owner | UI shell and mobile integrator. |
 
 ### `public/script.js` - Send keeps the keyboard on touch, and plain keyboard hints for key fields
