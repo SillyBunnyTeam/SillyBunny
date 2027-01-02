@@ -198,9 +198,9 @@ export function createWorldInfoDeps() {
     };
 }
 
-function reportUnsavedLorebook(name) {
+function reportUnsavedLorebook(name, error) {
     if (world_names.includes(name)) {
-        noteUnsavedLorebook(name, openWorldInfoEditor);
+        noteUnsavedLorebook(name, openWorldInfoEditor, error);
     }
 }
 

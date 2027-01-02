@@ -516,7 +516,7 @@ describe('explicit save and drafts', () => {
         edit(host, 'content', 'Unsaved');
         expect(await controller.save()).toBe(false);
         expect(controller.isDirty()).toBe(true);
-        expect(reportUnsaved.mock.calls).toEqual([['My book']]);
+        expect(reportUnsaved.mock.calls).toEqual([failure ? ['My book', failure] : ['My book']]);
         expect(onSaved).not.toHaveBeenCalled();
     });
 

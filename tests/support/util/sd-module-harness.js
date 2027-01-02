@@ -66,6 +66,7 @@ export async function loadSdModule(options = {}) {
         warning: jest.fn(),
         error: jest.fn(),
         success: jest.fn(),
+        clear: jest.fn(),
     };
     globalThis.toastr = toastr;
 
@@ -177,7 +178,7 @@ export async function loadSdModule(options = {}) {
     }));
 
     await jest.unstable_mockModule(pub('scripts/extensions.js'), () => ({
-        doExtrasFetch: jest.fn(async () => ({ ok: false })),
+        doExtrasFetch: options.doExtrasFetch ?? jest.fn(async () => ({ ok: false })),
         extension_settings,
         getApiUrl: jest.fn(() => 'http://localhost:5100'),
         getContext,

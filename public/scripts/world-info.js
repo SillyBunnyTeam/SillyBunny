@@ -5241,7 +5241,7 @@ async function settleWorldInfoSave(name) {
                 await _save(name, pending.data, { snapshot: pending.snapshot });
             } catch (error) {
                 console.error(`Failed to flush pending World Info save for ${name}:`, error);
-                noteUnsavedLorebook(name, openWorldInfoEditor);
+                noteUnsavedLorebook(name, openWorldInfoEditor, error);
             }
         }
         const pendingSave = worldInfoSaveQueues.get(name);
@@ -5346,7 +5346,7 @@ export async function saveWorldInfo(name, data, immediately = false) {
         // Another writer's draft must reach disk even if this replacement snapshot fails.
         _save(name, pending.data, { snapshot: pending.snapshot }).catch(error => {
             console.error(`Failed to save World Info ${name}:`, error);
-            noteUnsavedLorebook(name, openWorldInfoEditor); // SillyBunny: names the lorebook, and opens it.
+            noteUnsavedLorebook(name, openWorldInfoEditor, error); // SillyBunny: names the lorebook, and opens it.
         });
     } else if (pending) {
         pending.snapshot.cancelled = true;
@@ -5371,7 +5371,7 @@ export async function saveWorldInfo(name, data, immediately = false) {
         syncWorldInfoUnloadFlushListeners();
         _save(name, data, { snapshot }).catch(error => {
             console.error(`Failed to save World Info ${name}:`, error);
-            noteUnsavedLorebook(name, openWorldInfoEditor); // SillyBunny: names the lorebook, and opens it.
+            noteUnsavedLorebook(name, openWorldInfoEditor, error); // SillyBunny: names the lorebook, and opens it.
         });
     }, debounce_timeout.relaxed);
     pendingWorldInfoSaves.set(name, { timer, data, snapshot });

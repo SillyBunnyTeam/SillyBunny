@@ -710,8 +710,8 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
             committed = result.ok;
             if (!result.ok) return;
             acceptSave(receipt, result);
-        } catch {
-            deps.reportUnsaved?.(bookName);
+        } catch (error) {
+            deps.reportUnsaved?.(bookName, error);
         } finally {
             if (!committed) revertUnsavedKeys(data, uid, previous, receipt.snapshot, keys, deps.setOriginal);
         }
@@ -735,8 +735,8 @@ export function mountWorldInfoEntry({ host, name, data, uid, deps, requestClose,
                 if (!result.ok) return false;
                 acceptSave(receipt, result, result.entry.uid);
                 return !session.isDirty();
-            } catch {
-                deps.reportUnsaved?.(name);
+            } catch (error) {
+                deps.reportUnsaved?.(name, error);
                 return false;
             } finally {
                 if (!committed && provisional && data.entries[provisional.uid] === provisional) {

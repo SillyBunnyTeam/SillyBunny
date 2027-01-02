@@ -828,6 +828,16 @@ describe('World Info shell', () => {
         expect(globalThis.toastr.lines()).toEqual(['error | World Info could not be saved | Check the entries in “Book A”, then save again']);
     });
 
+    test('a save that did not reach the server names the connection, and a press still opens the lorebook', async () => {
+        await mount({ name: 'Book A', data: book(1) });
+        saveWorldInfo.mockRejectedValueOnce(new TypeError('NetworkError when attempting to fetch resource.'));
+        container.querySelector('.sb-wi-row[data-uid="0"] input').click();
+        await settle();
+        expect(globalThis.toastr.lines()).toEqual(['error | World Info could not be saved | Check the server connection, then save again']);
+        globalThis.toastr.live[0].options.onclick();
+        expect(openWorldInfoEditor).toHaveBeenCalledWith('Book A');
+    });
+
     test('a failed save is reported once with its lorebook, also when another one is open by then, and goes when it is saved', async () => {
         const data = book(1);
         await mount({ name: 'Book A', data });

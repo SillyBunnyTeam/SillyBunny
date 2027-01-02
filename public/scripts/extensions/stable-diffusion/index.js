@@ -1597,7 +1597,12 @@ async function onModelChange() {
     let isLoaded = false;
     try {
         if (extension_settings.sd.source === sources.extras) {
-            isLoaded = await updateExtrasRemoteModel();
+            // SillyBunny: upstream tells only the console. A request that did not arrive ends here too, or nobody would hear of it.
+            isLoaded = await updateExtrasRemoteModel().catch(error => {
+                console.error('Could not update the model on SD remote:', error);
+                return false;
+            });
+            if (!isLoaded) toastr.error(t`Check the Extras server connection, then try again`, t`The image model could not be changed`);
         }
         if (extension_settings.sd.source === sources.auto || extension_settings.sd.source === sources.vlad) {
             isLoaded = await updateAutoRemoteModel();

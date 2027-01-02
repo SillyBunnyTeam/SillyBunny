@@ -532,12 +532,15 @@ export function noteAutomaticSummary(chat, name, worked, from) {
  * Says that a lorebook could not be saved. The user can have opened another one by then, so the message names its own and opens it.
  * @param {string} name
  * @param {(name: string) => unknown} open
+ * @param {unknown} [error] Why, when the caller knows: an entry is not at fault when the server could not be reached.
  */
-export function noteUnsavedLorebook(name, open) {
+export function noteUnsavedLorebook(name, open, error) {
     raiseNotice(unsavedLorebookNoticeOf(name), {
         type: 'error',
         title: t`World Info could not be saved`,
-        text: t`Check the entries in “${name}”, then save again`,
+        text: isConnectionFailure(error)
+            ? t`Check the server connection, then save again`
+            : t`Check the entries in “${name}”, then save again`,
         from: { page: 'world-info' },
         onclick: () => open(name),
         action: { name: 'open-lorebook', values: { name } },
