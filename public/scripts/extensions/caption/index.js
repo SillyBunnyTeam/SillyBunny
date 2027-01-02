@@ -129,13 +129,32 @@ async function wrapCaptionTemplate(caption) {
     return messageText;
 }
 
+/** SillyBunny: names the open chat, to find out whether a caption that took a while still belongs to it. */
+function getOpenChatKey() {
+    const { characters, characterId, groupId, chatId } = getContext();
+    return JSON.stringify([groupId, characters[characterId]?.avatar, chatId]);
+}
+
+/**
+ * SillyBunny: a caption whose chat or message is gone goes nowhere. The caller shows the error.
+ * @param {boolean} hasTarget Whether the place that the caption belongs to is still open
+ * @param {string} chatKey The chat of that place, by getOpenChatKey(). It can still be open, without the message.
+ */
+function throwIfChatChanged(hasTarget, chatKey) {
+    if (!hasTarget) {
+        const isAnotherChatOpen = Boolean(getContext().chatId) && getOpenChatKey() !== chatKey;
+        throw new Error(isAnotherChatOpen ? t`A different chat was loaded` : t`The chat changed in the meantime`);
+    }
+}
+
 /**
  * Appends caption to an existing message.
  * @param {ChatMessage} message Message data
  * @param {number} mediaIndex Index of the image to caption
+ * @param {string} [chatKey] SillyBunny: the chat of the message, by getOpenChatKey()
  * @returns {Promise<void>}
  */
-async function captionExistingMessage(message, mediaIndex) {
+async function captionExistingMessage(message, mediaIndex, chatKey = getOpenChatKey()) {
     if (!Array.isArray(message?.extra?.media) || message.extra.media.length === 0) {
         return;
     }
@@ -165,6 +184,7 @@ async function captionExistingMessage(message, mediaIndex) {
         return;
     }
 
+    throwIfChatChanged(getContext().chat.includes(message), chatKey); // SillyBunny: the chat can close during the request.
     const wrappedCaption = await wrapCaptionTemplate(caption);
 
     const messageText = String(message.mes).trim();
@@ -183,6 +203,9 @@ async function captionExistingMessage(message, mediaIndex) {
         mediaAttachment.title = wrappedCaption;
         mediaAttachment.captioned = true;
     }
+
+    // SillyBunny: the chat can close during the review too. Its message is then out of the chat, so the caption is not saved.
+    throwIfChatChanged(getContext().chat.includes(message), chatKey);
 }
 
 /**
@@ -190,10 +213,12 @@ async function captionExistingMessage(message, mediaIndex) {
  * @param {string} caption Caption text
  * @param {string} image Image URL
  * @param {string} mimeType Image MIME type
+ * @param {string} chatKey SillyBunny: the chat that the message belongs to, by getOpenChatKey()
  * @returns {Promise<void>}
  */
-async function sendCaptionedMessage(caption, image, mimeType) {
+async function sendCaptionedMessage(caption, image, mimeType, chatKey) {
     const messageText = await wrapCaptionTemplate(caption);
+    throwIfChatChanged(getOpenChatKey() === chatKey, chatKey); // SillyBunny: the chat can close while the user reviews the caption.
 
     const context = getContext();
 
@@ -391,13 +416,15 @@ async function getCaptionForFile(file, prompt, quiet) {
 
         setSpinnerIcon();
         const context = getContext();
+        const chatKey = getOpenChatKey(); // SillyBunny: the chat can close during the request.
         const fileData = await getBase64Async(await ensureImageFormatSupported(file));
         const extension = getFileExtension(file);
         const base64Data = fileData.split(',')[1];
         const { caption } = await doCaptionRequest(base64Data, fileData, prompt);
         if (!quiet) {
+            throwIfChatChanged(getOpenChatKey() === chatKey, chatKey); // SillyBunny: after the request.
             const imagePath = await saveBase64AsFile(base64Data, context.name2, '', extension);
-            await sendCaptionedMessage(caption, imagePath, file.type);
+            await sendCaptionedMessage(caption, imagePath, file.type, chatKey); // SillyBunny: names its chat.
         }
         return caption;
     } catch (error) {
@@ -742,6 +769,7 @@ export async function init() {
         }
 
         const message = getContext().chat[messageId];
+        const chatKey = getOpenChatKey(); // SillyBunny: the chat can close between two pictures.
         if (Array.isArray(message?.extra?.media) && message.extra.media.length > 0) {
             for (let mediaIndex = 0; mediaIndex < message.extra.media.length; mediaIndex++) {
                 const mediaAttachment = message.extra.media[mediaIndex];
@@ -756,9 +784,14 @@ export async function init() {
                     continue;
                 }
                 try {
-                    await captionExistingMessage(message, mediaIndex);
+                    await captionExistingMessage(message, mediaIndex, chatKey); // SillyBunny: names its chat.
                 } catch (e) {
                     console.error(`Auto-captioning failed for message ID ${messageId}, media index ${mediaIndex}`, e);
+                    // SillyBunny: no more requests for a message whose chat was closed.
+                    if (!getContext().chat.includes(message)) {
+                        toastr.error(e.message, 'Failed to caption');
+                        return;
+                    }
                     continue;
                 }
             }

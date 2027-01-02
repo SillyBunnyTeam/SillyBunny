@@ -1100,7 +1100,9 @@ async function uploadSpriteCommand({ name, label, folder = null, spriteName = nu
         formData.append('avatar', file); // this is the image file
         formData.append('spriteName', spriteName); // this is a redundant comment
 
-        await handleFileUpload('/api/sprites/upload', formData);
+        // SillyBunny: handleFileUpload() reports a failure itself and returns an empty object, so the callers counted it as a stored sprite.
+        const { ok } = await handleFileUpload('/api/sprites/upload', formData);
+        if (!ok) return '';
         console.debug(`[${MODULE_NAME}] Upload of ${imageUrl} completed for ${name} with label ${label}`);
     } catch (error) {
         console.error(`[${MODULE_NAME}] Error uploading file:`, error);

@@ -64,6 +64,7 @@ export async function loadExpressionsModule(options = {}) {
         warning: jest.fn(),
         error: jest.fn(),
         success: jest.fn(),
+        clear: jest.fn(),
     };
     globalThis.toastr = toastr;
 
@@ -310,6 +311,7 @@ export async function loadExpressionsModule(options = {}) {
         event_types,
         legacyMacros,
         modernMacros,
+        toastr,
         cleanup,
     };
 }
