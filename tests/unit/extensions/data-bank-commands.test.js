@@ -43,7 +43,7 @@ async function loadCommands() {
     });
     chats.loadDataBank = async () => chats;
     loadDeclarations(chats, 'scripts/sillybunny-data-bank.js', ['changeAttachments', 'saveAttachments']);
-    loadDeclarations(chats, 'scripts/chats.js', ['getAttachmentOwner', 'uploadFileAttachment', 'uploadFileAttachmentToServer', 'deleteFileFromServer', 'deleteAttachment', 'replaceAttachment', 'ensureAttachmentsExist']);
+    loadDeclarations(chats, 'scripts/chats.js', ['lastUploadTime', 'getAttachmentOwner', 'uploadFileAttachment', 'uploadFileAttachmentToServer', 'deleteFileFromServer', 'deleteAttachment', 'replaceAttachment', 'ensureAttachmentsExist']);
 
     const loaded = await loadUpstreamExtension('attachments', {
         settings,

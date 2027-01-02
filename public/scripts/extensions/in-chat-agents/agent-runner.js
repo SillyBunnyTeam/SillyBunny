@@ -444,6 +444,9 @@ function pinManualRunTarget(target) {
     };
 }
 
+/** The text that a manual run wrote last into each message. Of two runs in parallel, the one that ends last wins, and neither is an edit of the user. @type {WeakMap<object, string>} */
+const manualRunTexts = new WeakMap();
+
 /** @param {object} agent */
 function reportChangedRunTarget(agent) {
     toastr.warning(t`The chat changed in the meantime`, t`Your message was not changed by ${agent.name}`);
@@ -940,6 +943,15 @@ export function getShownSwipe(message) {
     return swipe;
 }
 
+/** The places of the swipes that were deleted from each message since the page was loaded, in that order. @type {WeakMap<object, number[]>} */
+const deletedSwipes = new WeakMap();
+
+/** @param {{ messageId: number, swipeId: number }} data */
+function noteDeletedSwipe({ messageId, swipeId }) {
+    const message = chat[messageId];
+    if (message) deletedSwipes.set(message, [...(deletedSwipes.get(message) ?? []), swipeId]);
+}
+
 /**
  * Keeps the swipe that a message shows now, for work that ends later.
  * @param {object} message
@@ -949,9 +961,19 @@ export function pinShownSwipe(message) {
     let record = getShownSwipe(message);
     const swipeId = message?.swipe_id;
     const swipeCount = message?.swipe_info?.length;
+    const deletionCount = deletedSwipes.get(message)?.length ?? 0;
     return () => {
         const records = message?.swipe_info;
-        if (record && Array.isArray(records) && !records.includes(record) && records.length >= swipeCount) record = records[swipeId] ?? record;
+        if (!record || !Array.isArray(records) || records.includes(record)) return record;
+
+        let place = swipeId;
+        const deletions = (deletedSwipes.get(message) ?? []).slice(deletionCount);
+        for (const deleted of deletions) {
+            if (deleted === place) return record;
+            if (deleted < place) place--;
+        }
+        // A shorter list without a known deletion is one whose event is still on its way.
+        if (records.length >= swipeCount - deletions.length) record = records[place] ?? record;
         return record;
     };
 }
@@ -5696,6 +5718,7 @@ export function initAgentRunner() {
     subscribeRunnerEvent(event_types.CHARACTER_MESSAGE_RENDERED, onCharacterMessageRendered);
     subscribeRunnerEvent(event_types.IMPERSONATE_READY, onImpersonateReady);
     subscribeRunnerEvent(event_types.MESSAGE_SWIPED, onMessageSwiped);
+    subscribeRunnerEvent(event_types.MESSAGE_SWIPE_DELETED, noteDeletedSwipe);
     subscribeRunnerEvent(event_types.MESSAGE_SWIPE_DELETED, onMessageSwipeDeleted);
     subscribeRunnerEvent(event_types.CHAT_COMPLETION_SETTINGS_READY, onChatCompletionSettingsReady);
     subscribeRunnerEvent(event_types.GENERATE_AFTER_COMBINE_PROMPTS, onGenerateAfterCombinePrompts);
@@ -5848,7 +5871,7 @@ async function executeManualAgentRun(agentId, target, cancelRevision = lifecycle
 
     const generationType = 'normal';
     const getEffectiveSwipeId = targetMessage => (Number.isInteger(targetMessage?.swipe_id) ? targetMessage.swipe_id : 0);
-    const startSwipeId = getEffectiveSwipeId(message);
+    const startText = message.mes;
     const regexSnapshotChanged = refreshRegexSnapshotForAgentOnMessage(agent.id, messageIndex, {
         generationType,
         includeForcedAgent: true,
@@ -5862,17 +5885,18 @@ async function executeManualAgentRun(agentId, target, cancelRevision = lifecycle
     if (lifecycle.getCancelRevision() !== cancelRevision) {
         return null;
     }
-    if (
-        getCurrentSnapshotChatId() !== startChatId
-        || chat[messageIndex] !== message
-        || getEffectiveSwipeId(message) !== startSwipeId
-    ) {
+    if (target.findMessage() !== messageIndex || getCurrentSnapshotChatId() !== startChatId || chat[messageIndex] !== message) {
         if (result.changed) reportChangedRunTarget(agent);
+        return null;
+    }
+    if (result.changed && message.mes !== startText && message.mes !== manualRunTexts.get(message)) {
+        toastr.warning(t`The message was edited while the agent was running`, t`Your message was not changed by ${agent.name}`);
         return null;
     }
 
     if (result.changed) {
         message.mes = result.nextMessageText;
+        manualRunTexts.set(message, result.nextMessageText);
         syncPromptTransformMessageState(message, messageIndex);
         const effectiveSwipeId = getEffectiveSwipeId(message);
         await syncPromptTransformMessageStateAsync(message, messageIndex);

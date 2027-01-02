@@ -3871,7 +3871,8 @@ export async function reloadCurrentChatUnsafe() {
 
     const targetChatId = getCurrentChatId();
     // SillyBunny: what a run waits for can be what asks for this reload, so only a run that writes a reply is stopped.
-    const run = activeGenerationRun ?? announcedSwipe;
+    // A swipe that a typed command makes is announced while the run of that command waits, and it is not in the chat file either.
+    const run = (activeGenerationRun?.awaitsCommand ? announcedSwipe : null) ?? activeGenerationRun ?? announcedSwipe;
     const targetGeneration = chatGeneration;
     const effect = resolveReloadDuringReply({
         run,
@@ -6955,6 +6956,8 @@ class StreamingProcessor {
         this.pendingReasoning = null;
         /** @type {string?} SillyBunny: latest text that has been put into the message. */
         this.appliedText = null;
+        /** @type {string?} SillyBunny: latest reasoning that has been put into the message. */
+        this.appliedReasoning = null;
         /** SillyBunny: settles when a reply that was stopped has the text that had arrived. */
         this.arrivedTextApplied = Promise.resolve();
         this.streamingRenderDurationMs = 0;
@@ -6998,10 +7001,12 @@ class StreamingProcessor {
      */
     async #applyArrivedText() {
         const text = this.continueMessage + this.result;
-        if (!this.result || text === this.appliedText || this.type === 'impersonate' || !this.message || !this.#isOriginMessage(this.messageId)) {
+        const hasNews = (this.result && text !== this.appliedText) || (this.pendingReasoning && this.pendingReasoning !== this.appliedReasoning);
+        if (!hasNews || this.type === 'impersonate' || !this.message || !this.#isOriginMessage(this.messageId)) {
             return false;
         }
         this.appliedText = text;
+        this.appliedReasoning = this.pendingReasoning;
         this.message.mes = cleanUpMessage({
             getMessage: text,
             isImpersonate: false,
@@ -7194,7 +7199,9 @@ class StreamingProcessor {
             this.#updateMessageBlockVisibility();
             const currentTime = new Date();
             chat[messageId].mes = processedText;
-            this.appliedText = text; // SillyBunny: nothing of it is missing when the reply ends here.
+            // SillyBunny: nothing of these is missing when the reply ends here.
+            this.appliedText = text;
+            this.appliedReasoning = this.pendingReasoning;
             chat[messageId].gen_started = this.timeStarted;
             chat[messageId].gen_finished = currentTime;
             if (!chat[messageId].extra) {
@@ -12498,14 +12505,19 @@ export function saveChat(...saveChatArguments) {
 
 // SillyBunny: what an upload brings can belong to a chat that is not open any more. Opening a chat waits for this queue, so it reads the changed file.
 /**
- * Runs a change of the file of a chat that is not open between the saves of this page.
- * @template T
- * @param {(signal: AbortSignal) => Promise<T>} change
+ * Runs a change of the file of a character chat that is not open between the saves of this page.
+ * @template {{ integrity?: string }} T
+ * @param {{ avatar: string, file: string }} target
+ * @param {(signal: AbortSignal) => Promise<T>} change Gives the new integrity slug of the file
  * @returns {Promise<T>}
  */
-export function queueChatFileChange(change) {
+export function queueChatFileChange({ avatar, file }, change) {
     setChatSaveActive(true);
-    const { task, next } = enqueueChatSave(chatSaveQueue, change, { label: 'Chat file change' });
+    const { task, next } = enqueueChatSave(chatSaveQueue, async (signal) => {
+        const result = await change(signal);
+        rememberQueuedChatIntegrity(getQueuedChatIntegrityKey(avatar, file), result.integrity);
+        return result;
+    }, { label: 'Chat file change' });
     next.then(() => setChatSaveActive(false));
     chatSaveQueue = next;
     return task;

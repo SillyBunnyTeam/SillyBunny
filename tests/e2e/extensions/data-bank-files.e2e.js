@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import { inEngines } from '../../support/engines.js';
 import { bootWithChatFiles, createCharacter, deleteNamed, openCharacter } from '../../support/helpers/chat-copies.js';
@@ -70,8 +71,33 @@ inEngines(() => {
             await expect(toastWithText(page, 'Could not upload file')).toHaveCount(1);
             await expect(row).toContainText('plan.txt');
             expect(await readSavedList(page, first)).toEqual([['plan.txt', 'The old plan']]);
+            await expect(page.locator('#notepadFileContent'), 'the notepad keeps what the user wrote').toHaveValue('The new plan');
+
+            await page.unroute(UPLOAD);
+            await page.locator('dialog[open]:not([closing])').last().getByRole('button', { name: 'Save' }).click();
+            await expect(page.locator('#notepadFileContent')).toHaveCount(0);
+            await expect.poll(() => readSavedList(page, first)).toEqual([['plan.txt', 'The new plan']]);
+            await expect(row).toHaveCount(1);
         });
     }
+
+    test('a file that is deleted from a character is deleted from the saved settings', async ({ page }) => {
+        const [first] = await start(page);
+        await runCommand(page, '/db-add source=character name=plan.txt The plan');
+        const listed = [];
+        page.on('request', (request) => {
+            if (!request.url().endsWith('/api/settings/save')) return;
+            const body = request.postDataBuffer();
+            const settings = JSON.parse((request.headers()['content-encoding'] === 'gzip' ? gunzipSync(body) : body).toString());
+            listed.push((settings.extension_settings.character_attachments[first] ?? []).map(({ name }) => name));
+        });
+        await page.evaluate(async () => { await (await import('/script.js')).saveSettings(); });
+        await expect.poll(() => listed.at(-1)).toEqual(['plan.txt']);
+
+        await runCommand(page, '/db-delete source=character plan.txt');
+
+        await expect.poll(() => listed.at(-1)).toEqual([]);
+    });
 
     test('an upload goes to the chat that it was meant for, and that chat can be saved afterwards', async ({ page }) => {
         const [first, second] = await start(page);

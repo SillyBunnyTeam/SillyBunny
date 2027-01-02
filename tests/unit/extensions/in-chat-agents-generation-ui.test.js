@@ -193,7 +193,7 @@ async function bootInChatAgents({
         COMPANION_RESULTS_UPDATED_EVENT: 'ica_companion_results_updated',
         collectRecentCompanionResults: jest.fn(() => []),
         getCompanionResults: getCompanionResults ?? jest.fn(() => ({})),
-        getShownSwipe: jest.fn(() => null),
+        pinShownSwipe: jest.fn(() => () => null),
         initCompanionRunner: jest.fn(),
         getLatestValidCompanionMessageIndex: jest.fn(() => {
             for (let i = loaded.script.chat.length - 1; i >= 0; i--) {

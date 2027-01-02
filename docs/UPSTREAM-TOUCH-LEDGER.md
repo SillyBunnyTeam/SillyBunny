@@ -4639,18 +4639,18 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | Last reviewed | 2027-01-02, lost data faults |
 | Owner | Extensions integrator. |
 
-### `public/scripts/chats.js`, `public/scripts/extensions/attachments/index.js` and `public/script.js` - Data Bank files that are replaced, late or deleted
+### `public/scripts/chats.js`, `public/scripts/group-chats.js`, `public/scripts/extensions/attachments/index.js` and `public/script.js` - Data Bank files that are replaced, late or deleted
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/chats.js` [`getAttachmentOwner()`; `loadDataBank()`; `replaceAttachment()`; `editAttachment()`, `moveAttachment()`; `owner` parameter of `deleteAttachment()` and `uploadFileAttachmentToServer()`, `silent` parameter of the first; `renderList()`; `handleBulkAction()`; `dragDropHandler`; `runScraper()`; `verifyAttachmentsForSource()`]; `public/scripts/extensions/attachments/index.js` [`updateDataBankAttachment()`; `deleteDataBankAttachment()`]; `public/script.js` [`queueChatFileChange()`] |
+| File | `public/scripts/chats.js` [`getAttachmentOwner()`; `loadDataBank()`; `lastUploadTime`; `replaceAttachment()`; `editAttachment()`, `moveAttachment()`; `owner` parameter of `deleteAttachment()` and `uploadFileAttachmentToServer()`, `silent` parameter of the first; `renderList()`; `handleBulkAction()`; `dragDropHandler`; `runScraper()`; `verifyAttachmentsForSource()`]; `public/scripts/extensions/attachments/index.js` [`updateDataBankAttachment()`; `deleteDataBankAttachment()`]; `public/script.js` [`queueChatFileChange()`]; `public/scripts/group-chats.js` [`queueGroupChatFileChange()`] |
 | Area | Data Bank: Edit, Move, Delete, uploads, and the commands `/db-update` and `/db-delete`. |
 | Divergence reason | Upstream deletes the old file before it uploads the new one, so a failed upload loses both. It adds an upload to the chat or character that is open when the upload ends. It does not save a character's list after a deletion. `/db-delete` hides an error of the server. |
 | Target seam | `public/scripts/sillybunny-data-bank.js` (`changeAttachments()`, `saveAttachments()`), loaded on first use. |
-| Adapter shape | Each action takes the owner of its list once, before it waits, and passes it on. `changeAttachments()` changes the list of that owner. For a closed chat, it changes the chat file through `queueChatFileChange()`, a turn in the save queue that opening a chat waits for. `replaceAttachment()` uploads first, and deletes the old file only after `saveAttachments()` has saved the new list. `deleteAttachment()` takes `silent` as its fifth parameter, with upstream's `confirm === false` as the default. |
+| Adapter shape | Each action takes the owner of its list once, before it waits, and passes it on. `changeAttachments()` changes the list of that owner. For a closed chat, it changes the chat file in a turn of the save queue that opening a chat waits for (`queueChatFileChange()`, `queueGroupChatFileChange()`). `replaceAttachment()` uploads first, and deletes the old file only when the new list is saved. The notepad of Edit stays open until then. `deleteAttachment()` keeps the file when its list cannot be changed, and takes `silent` as its fifth parameter, with upstream's `confirm === false` as the default. |
 | Protecting tests | `tests/unit/data/data-bank-owner.test.js`; `tests/unit/extensions/data-bank-commands.test.js`; `tests/e2e/extensions/data-bank-files.e2e.js`. |
 | Validation | 2027-01-02: the three test files, which fail on the code before the change; lint; `upstream-markers`. |
-| Rollback path | Restore upstream's order in `editAttachment()`, `moveAttachment()` and `updateDataBankAttachment()`, and its `switch` blocks in the other two functions. Remove the module, `queueChatFileChange()`, the three test files and this entry. Saved attachments keep their format. |
+| Rollback path | Restore upstream's order in `editAttachment()`, `moveAttachment()` and `updateDataBankAttachment()`, and its `switch` blocks in the other two functions. Remove the module, the two queue functions, the three test files and this entry. Saved attachments keep their format. |
 | Last reviewed | 2027-01-02, lost data faults |
 | Owner | Extensions integrator. |
 

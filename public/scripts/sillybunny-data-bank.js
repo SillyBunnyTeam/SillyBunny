@@ -5,6 +5,7 @@ import {
     isChatLoading,
     queueChatFileChange,
     refreshCsrfToken,
+    reloadChatMutex,
     saveChatConditional,
     saveChatDebounced,
     saveSettings,
@@ -14,6 +15,7 @@ import { fetchChatRaw, fetchGroupChatRaw } from './chat-reload-guard.js';
 import { getAttachmentOwner } from './chats.js';
 import { fetchWithCsrfRetry } from './csrf-token-refresh.js';
 import { extension_settings } from './extensions.js';
+import { queueGroupChatFileChange } from './group-chats.js';
 import { compressRequest } from './request-compression.js';
 import { delay } from './utils.js';
 
@@ -27,25 +29,33 @@ const MAX_CONFLICTS = 3;
 
 /** @typedef {import('./chats.js').AttachmentOwner} AttachmentOwner */
 
+/** The owners whose last change is in this page only. @type {WeakSet<AttachmentOwner>} */
+const unsavedOwners = new WeakSet();
+
 /** @param {AttachmentOwner} owner The owner of the list of a chat */
-function isOpen({ group, avatar, file }) {
+function isOpen(owner) {
+    if (!owner.file) return !owner.isLeft();
     const open = getAttachmentOwner('chat');
-    return open.file === file && open.group === group && open.avatar === avatar;
+    return open.file === owner.file && open.group === owner.group && open.avatar === owner.avatar;
 }
 
-/** The metadata of a chat that loads is still that of the chat before it, and the load replaces it. @param {AttachmentOwner} owner */
+/** Whether the metadata of the open chat is about to be replaced by what the server has. */
+const isMetadataLoading = () => isChatLoading || reloadChatMutex.isBusy;
+
+/** @param {AttachmentOwner} owner */
 async function waitForLoad(owner) {
-    while (owner.file && isChatLoading && isOpen(owner)) await delay(LOAD_POLL_MS);
+    while (isMetadataLoading() && isOpen(owner)) await delay(LOAD_POLL_MS);
 }
 
 /**
  * Changes the list of an owner, also when its chat is not open any more.
  * @template {{ url: string }} T
  * @param {AttachmentOwner} owner
- * @param {(list: T[]) => T[]} change
+ * @param {(list: T[]) => T[]} change Gives the same list when it runs again on its result
+ * @param {() => void} [onLost] Called when a change that waited for a chat to load could not be made in the end
  * @returns {Promise<boolean>} False when the owner is gone or its chat file could not be changed. The list is as it was then.
  */
-export async function changeAttachments(owner, change) {
+export async function changeAttachments(owner, change, onLost = () => {}) {
     const changed = list => change(Array.isArray(list) ? list : []);
     if (owner.source === 'global') {
         extension_settings.attachments = changed(extension_settings.attachments);
@@ -59,33 +69,45 @@ export async function changeAttachments(owner, change) {
         saveSettingsDebounced();
         return true;
     }
-
-    for (let conflicts = 0; conflicts < MAX_CONFLICTS;) {
-        await waitForLoad(owner);
-        if (isOpen(owner)) {
-            chat_metadata.attachments = changed(chat_metadata.attachments);
-            // Opening another chat waits for a debounced save of the chat, and drops one of its metadata.
-            saveChatDebounced();
-            return true;
-        }
-        if (!owner.file) return false;
-        const result = await changeClosedChat(owner, changed);
-        if (result === 'saved') return true;
-        if (result === 'failed') return false;
-        if (result === 'conflict') conflicts++;
-    }
-    return false;
+    return changeChat(owner, changed, onLost);
 }
 
 /**
  * Saves the list of an owner now.
  * @param {AttachmentOwner} owner
- * @returns {Promise<boolean>} Whether a reload of the page would read the list as it is
+ * @param {AttachmentOwner} [earlierOwner] Who had the file before
+ * @returns {Promise<boolean>} Whether the file is at least as safe there as it was with its earlier owner
  */
-export async function saveAttachments(owner) {
+export async function saveAttachments(owner, earlierOwner = owner) {
     if (owner.source !== 'chat') return await saveSettings(0, { returnResult: true }) === true;
-    // A chat that was left was saved then, and a chat without a file ends with the page.
-    return !owner.file || !isOpen(owner) || await saveChatConditional() === true;
+    // A chat without a file ends with the page.
+    return owner.file ? !unsavedOwners.has(owner) : owner === earlierOwner;
+}
+
+async function changeChat(owner, changed, onLost) {
+    unsavedOwners.add(owner);
+    for (let conflicts = 0; conflicts < MAX_CONFLICTS;) {
+        if (isOpen(owner)) {
+            chat_metadata.attachments = changed(chat_metadata.attachments);
+            if (!owner.file) return true;
+            if (isMetadataLoading()) {
+                // What loads the chat can wait for a listener that waits for this change, so the change is made again later.
+                void waitForLoad(owner).then(() => changeChat(owner, changed, onLost)).then(isChanged => isChanged || onLost());
+                return true;
+            }
+            if (await saveChatConditional() === true) break;
+            if (!isOpen(owner)) continue;
+            saveChatDebounced();
+            return true;
+        }
+        if (!owner.file) return false;
+        const result = await changeClosedChat(owner, changed);
+        if (result === 'failed') return false;
+        if (result === 'saved') break;
+        if (result === 'conflict' && ++conflicts === MAX_CONFLICTS) return false;
+    }
+    unsavedOwners.delete(owner);
+    return true;
 }
 
 /**
@@ -97,33 +119,37 @@ export async function saveAttachments(owner) {
  */
 async function changeClosedChat(owner, changed) {
     const { avatar, name, group, file } = owner;
+    const change = async (signal) => {
+        if (isOpen(owner)) return { status: 'opened' };
+        const headers = getRequestHeaders();
+        const { messages, metadata } = group
+            ? await fetchGroupChatRaw({ chatId: file, headers })
+            : await fetchChatRaw({ characterName: name, fileName: file, avatarUrl: avatar, headers });
+        if (isOpen(owner)) return { status: 'opened' };
+
+        const chat = [{ chat_metadata: { ...metadata, attachments: changed(metadata.attachments) }, user_name: 'unused', character_name: 'unused' }, ...messages];
+        const body = JSON.stringify(group ? { id: file, chat } : { ch_name: name, file_name: file, avatar_url: avatar, chat });
+        const response = await fetchWithCsrfRetry(group ? '/api/chats/group/save' : '/api/chats/save',
+            () => compressRequest({ method: 'POST', headers: getRequestHeaders(), cache: 'no-cache', body, signal }), { refreshCsrfToken });
+        const { error, integrity } = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            if (error === 'integrity') return { status: 'conflict' };
+            throw new Error(`The chat was not saved: HTTP ${response.status}`);
+        }
+
+        // A chat that was already opening can have read its file before this save.
+        const updateOpenedChat = () => {
+            if (!isOpen(owner) || chat_metadata.integrity !== metadata.integrity) return;
+            chat_metadata.attachments = changed(chat_metadata.attachments);
+            chat_metadata.integrity = integrity;
+        };
+        if (isMetadataLoading()) void waitForLoad(owner).then(updateOpenedChat);
+        else updateOpenedChat();
+        return { status: 'saved', integrity };
+    };
     try {
-        return await queueChatFileChange(async (signal) => {
-            if (isOpen(owner)) return 'opened';
-            const headers = getRequestHeaders();
-            const { messages, metadata } = group
-                ? await fetchGroupChatRaw({ chatId: file, headers })
-                : await fetchChatRaw({ characterName: name, fileName: file, avatarUrl: avatar, headers });
-            if (isOpen(owner)) return 'opened';
-
-            const chat = [{ chat_metadata: { ...metadata, attachments: changed(metadata.attachments) }, user_name: 'unused', character_name: 'unused' }, ...messages];
-            const body = JSON.stringify(group ? { id: file, chat } : { ch_name: name, file_name: file, avatar_url: avatar, chat });
-            const response = await fetchWithCsrfRetry(group ? '/api/chats/group/save' : '/api/chats/save',
-                () => compressRequest({ method: 'POST', headers: getRequestHeaders(), cache: 'no-cache', body, signal }), { refreshCsrfToken });
-            const { error, integrity } = await response.json().catch(() => ({}));
-            if (!response.ok) {
-                if (error === 'integrity') return 'conflict';
-                throw new Error(`The chat was not saved: HTTP ${response.status}`);
-            }
-
-            // A chat that was already opening can have read its file before this save.
-            await waitForLoad(owner);
-            if (isOpen(owner) && chat_metadata.integrity !== integrity) {
-                chat_metadata.attachments = changed(chat_metadata.attachments);
-                chat_metadata.integrity = integrity;
-            }
-            return 'saved';
-        });
+        const { status } = await (group ? queueGroupChatFileChange(file, change) : queueChatFileChange({ avatar, file }, change));
+        return status;
     } catch (error) {
         console.error('[Data Bank] Could not change the files of a chat that is not open:', error);
         return 'failed';

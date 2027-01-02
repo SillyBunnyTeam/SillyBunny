@@ -1435,6 +1435,23 @@ function saveGroupChat(groupId, shouldSaveGroup, force = false, throwOnError = f
 }
 
 /**
+ * SillyBunny: runs a change of the file of a group chat that is not open between the saves of this page. Opening a chat waits for this queue.
+ * @template {{ integrity?: string }} T
+ * @param {string} chatId
+ * @param {(signal: AbortSignal) => Promise<T>} change Gives the new integrity slug of the file
+ * @returns {Promise<T>}
+ */
+export function queueGroupChatFileChange(chatId, change) {
+    const { task, next } = enqueueChatSave(groupChatSaveQueue, async (signal) => {
+        const result = await change(signal);
+        rememberQueuedGroupChatIntegrity(chatId, result.integrity);
+        return result;
+    }, { label: 'Group chat file change' });
+    groupChatSaveQueue = next;
+    return task;
+}
+
+/**
  * Waits for saves already queued on the serial group chat save queue to settle.
  * SillyBunny: group saves run on their own queue, so navigation has to drain it separately.
  * @returns {Promise<void>}

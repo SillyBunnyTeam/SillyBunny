@@ -93,6 +93,7 @@ describe('in-chat agent post-processing runner', () => {
             CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
             IMPERSONATE_READY: 'impersonate_ready',
             MESSAGE_SWIPED: 'message_swiped',
+            MESSAGE_SWIPE_DELETED: 'message_swipe_deleted',
             GENERATE_AFTER_COMBINE_PROMPTS: 'generate_after_combine_prompts',
             GENERATION_OUTPUT_BUFFERING_DECISION: 'generation_output_buffering_decision',
             MAIN_GENERATION_OUTPUT_READY: 'main_generation_output_ready',
@@ -3118,6 +3119,66 @@ describe('in-chat agent post-processing runner', () => {
             expect(shownNote()).toBeUndefined();
         });
 
+        test('keeps what the user wrote to the companion when the answer to an earlier question comes after it', async () => {
+            const first = await start({ pendingContent: 'Question 1' });
+            const second = await start({ pendingContent: 'Question 1\nQuestion 2' });
+            answers[0].resolve('Question 1\nAnswer 1');
+            await first.running;
+            expect(savedNote().content).toBe('Question 1\nQuestion 2');
+
+            answers[1].reject(new Error('No model'));
+            await second.running;
+            expect(savedNote().content).toBe('Question 1\nQuestion 2');
+        });
+
+        test.each([
+            ['edits', () => companionRunner.updateCompanionResult(message, 'waiting', { status: 'done', content: 'Edited note' }), 'Edited note'],
+            ['deletes', () => companionRunner.deleteCompanionResult(message, 'waiting'), undefined],
+        ])('is not written again when the user %s it while its companion waits for another one', async (_name, change, expected) => {
+            const waiting = createCompanionAgent({ id: 'waiting', companion: { dependencies: [agent.id], waitForDependencies: true } });
+            enabledAgents = [agent, waiting];
+            companionRunner.setCompanionResult(message, waiting, { status: 'done', content: 'Earlier note of the other one' });
+
+            const running = companionRunner.runCompanionsOnMessage(0);
+            await waitFor(() => answers.length === 1);
+            change();
+            answers[0].resolve('New note');
+            await running;
+
+            expect(answers).toHaveLength(1);
+            expect(companionRunner.getCompanionResults(message).waiting?.content).toBe(expected);
+            expect(savedNote().content).toBe('New note');
+        });
+
+        test('keeps an edit that the user makes after hiding the message', async () => {
+            const { running } = await start();
+            message.is_system = true;
+            companionRunner.updateCompanionResult(message, agent.id, { status: 'done', content: 'Edited note', error: '' });
+            expect(shownNote().content).toBe('Edited note');
+
+            answers[0].resolve('New note');
+            await running;
+            expect(shownNote().content).toBe('Edited note');
+            expect(message.extra.inChatAgentCompanionResults[agent.id].content).toBe('Edited note');
+        });
+
+        test('goes to no other swipe when its own was deleted and another one took its place', async () => {
+            const { initAgentRunner } = await import('../../../public/scripts/extensions/in-chat-agents/agent-runner.js');
+            initAgentRunner();
+            const { running } = await start();
+            message.swipes.splice(0, 1);
+            message.swipe_info.splice(0, 1);
+            await eventSource.emit(eventTypes.MESSAGE_SWIPE_DELETED, { messageId: 0, swipeId: 0, newSwipeId: 0 });
+            message.swipes.push('Another answer');
+            message.swipe_info.push({ extra: {} });
+            message.extra = {};
+
+            answers[0].resolve('New note');
+            await running;
+            expect(message.extra.inChatAgentCompanionResults).toBeUndefined();
+            expect(message.swipe_info).toEqual([{ extra: {} }]);
+        });
+
         test('stays open or closed as the user leaves it meanwhile', async () => {
             const { running } = await start();
             companionRunner.updateCompanionResult(message, agent.id, { collapsed: true });
@@ -3203,6 +3264,31 @@ describe('in-chat agent post-processing runner', () => {
 
             expect(message.swipes).toEqual(['First', 'Second, rewritten']);
             expect(globalThis.toastr.warning).not.toHaveBeenCalled();
+        });
+
+        test('keeps an edit that the user makes while it runs', async () => {
+            const running = runAgentOnTarget(agent.id, { kind: 'message', messageIndex: 1 });
+            await waitFor(() => answers.length === 1);
+            message.mes = 'Edited by the user';
+            answers[0]('Second, rewritten');
+
+            await expect(running).resolves.toBeNull();
+            expect(message.mes).toBe('Edited by the user');
+            expect(globalThis.toastr.warning).toHaveBeenCalledWith('The message was edited while the agent was running', 'Your message was not changed by Rewriter');
+        });
+
+        test('does not change the swipe that follows when its own is deleted while it runs', async () => {
+            show(0);
+            const running = runAgentOnTarget(agent.id, { kind: 'message', messageIndex: 1 });
+            await waitFor(() => answers.length === 1);
+            message.swipes.shift();
+            message.swipe_info.shift();
+            message.mes = 'Second';
+            answers[0]('First, rewritten');
+
+            await expect(running).resolves.toBeNull();
+            expect(message.swipes).toEqual(['Second']);
+            expect(message.mes).toBe('Second');
         });
 
         test('finds its message when another one was removed before it', async () => {

@@ -61,10 +61,18 @@ const keyOf = ({ avatar, chat }) => `${avatar}/${chat}`;
 async function openChat(character) {
     if (app.pendingSave) await script.saveChatConditional();
     await app.queue;
+    app.loads += 1;
+    app.isTemporary = false;
     app.chid = app.characters.indexOf(character);
     const [header, ...messages] = server.chats.get(keyOf(character));
     app.metadata = structuredClone(header.chat_metadata);
     app.messages = messages;
+}
+
+function enqueue(change) {
+    const task = app.queue.then(() => change(new AbortController().signal));
+    app.queue = task.catch(() => {});
+    return task;
 }
 
 /** The parts of the page that the Data Bank uses. Each read gives the value of that moment, as an import does. */
@@ -76,15 +84,17 @@ const script = {
     get this_chid() { return app.chid; },
     getCurrentChatId: () => app.group?.chat ?? app.characters[app.chid]?.chat,
     getRequestHeaders: () => ({}),
-    queueChatFileChange: (change) => {
-        const task = app.queue.then(() => change(new AbortController().signal));
-        app.queue = task.catch(() => {});
-        return task;
+    queueChatFileChange: (_target, change) => enqueue(change),
+    queueGroupChatFileChange: (_chatId, change) => enqueue(change),
+    get reloadChatMutex() { return { isBusy: app.isReloading }; },
+    watchChatLoads: () => {
+        const { loads } = app;
+        return () => loads !== app.loads;
     },
     refreshCsrfToken: async () => {},
     saveChatConditional: async () => {
         app.pendingSave = false;
-        if (failing.has('chat')) return false;
+        if (failing.has('chat') || app.isLoading || app.isTemporary) return false;
         app.metadata.integrity = saveChatFile(app.group?.chat ?? keyOf(app.characters[app.chid]), [{ chat_metadata: structuredClone(app.metadata) }, ...app.messages]);
         return true;
     },
@@ -103,7 +113,7 @@ beforeEach(async () => {
     jest.spyOn(Date, 'now').mockImplementation(() => now += 1);
     jest.spyOn(console, 'error').mockImplementation(() => {});
     const settings = { attachments: [{ ...OLD }], character_attachments: {}, disabled_attachments: [] };
-    app = { characters: [FIRST, SECOND], chid: 0, metadata: {}, messages: [], settings, queue: Promise.resolve(), isLoading: false, pendingSave: false, pendingSettings: false };
+    app = { characters: [FIRST, SECOND], chid: 0, metadata: {}, messages: [], settings, queue: Promise.resolve(), isLoading: false, isReloading: false, isTemporary: false, loads: 0, pendingSave: false, pendingSettings: false };
     server = { files: new Map([[OLD.url, 'old']]), chats: new Map(), settings: structuredClone(settings), saves: 0 };
     failing = new Map();
     for (const character of [FIRST, SECOND]) saveChatFile(keyOf(character), [{ chat_metadata: { note: character.name } }, { mes: `Hello from ${character.name}` }]);
@@ -134,7 +144,7 @@ beforeEach(async () => {
         getFileAttachment: async url => server.files.get(url),
         getStringHash: text => text.length,
         isConvertible: () => false,
-        isTemporaryChat: () => false,
+        isTemporaryChat: () => app.isTemporary,
         renderExtensionTemplateAsync: async () => 'dialog',
         t: createI18nMock().t,
         toastr,
@@ -142,8 +152,8 @@ beforeEach(async () => {
     }, Object.getOwnPropertyDescriptors(script)));
     bank.delay = async () => { await new Promise(setImmediate); };
     bank.loadDataBank = async () => bank;
-    loadDeclarations(bank, 'scripts/sillybunny-data-bank.js', ['LOAD_POLL_MS', 'MAX_CONFLICTS', 'isOpen', 'waitForLoad', 'changeAttachments', 'saveAttachments', 'changeClosedChat']);
-    loadDeclarations(bank, 'scripts/chats.js', ['getAttachmentOwner', 'editAttachment', 'moveAttachment', 'replaceAttachment', 'deleteAttachment', 'uploadFileAttachment', 'uploadFileAttachmentToServer', 'deleteFileFromServer', 'ensureAttachmentsExist']);
+    loadDeclarations(bank, 'scripts/sillybunny-data-bank.js', ['LOAD_POLL_MS', 'MAX_CONFLICTS', 'unsavedOwners', 'isOpen', 'isMetadataLoading', 'waitForLoad', 'changeAttachments', 'saveAttachments', 'changeChat', 'changeClosedChat']);
+    loadDeclarations(bank, 'scripts/chats.js', ['lastUploadTime', 'getAttachmentOwner', 'editAttachment', 'moveAttachment', 'replaceAttachment', 'deleteAttachment', 'uploadFileAttachment', 'uploadFileAttachmentToServer', 'deleteFileFromServer', 'ensureAttachmentsExist']);
 });
 
 /** Answers the dialog of Edit or Move, which has these values in its fields. */
@@ -151,12 +161,15 @@ function answerDialog(values, whileOpen = async () => {}) {
     const handlers = {};
     const field = name => ({ val: () => ({ on: (_event, handler) => { handlers[name] = handler; } }) });
     bank.$ = jest.fn(subject => (typeof subject === 'string' ? { find: selector => field(selector) } : { val: () => subject.value }));
-    bank.callGenericPopup = async () => {
+    bank.callGenericPopup = async (_template, _type, _text, { onClosing = () => true }) => {
         for (const [name, value] of Object.entries(values)) handlers[name].call({ value });
         await whileOpen();
+        dialog.isClosed = await onClosing({ result: 1 });
         return 1;
     };
 }
+/** Whether the dialog closed when the user pressed its button. */
+const dialog = { isClosed: null };
 const CONTENT = '[name="notepadFileContent"]';
 const TARGET = '.moveAttachmentTarget';
 
@@ -186,6 +199,8 @@ describe('a file that is edited or moved', () => {
             await edit();
             expect(savedGlobal()).toEqual([['notes.txt', 'old']]);
             expect(read(app.settings.attachments)).toContainEqual(['notes.txt', 'old']);
+            // What the user wrote is in the dialog or in a file of its own.
+            expect(dialog.isClosed && !read(app.settings.attachments).some(([, text]) => text === 'edited')).toBe(false);
 
             answerDialog({ [TARGET]: 'character' });
             await move();
@@ -211,6 +226,27 @@ describe('a file that is edited or moved', () => {
         expect([...server.files.values()]).toEqual(['edited']);
     });
 
+    test('stays where it is when it goes to a temporary chat, which ends with the page', async () => {
+        app.isTemporary = true;
+        answerDialog({ [TARGET]: 'chat' });
+
+        await move();
+
+        expect(read(app.metadata.attachments)).toEqual([['notes.txt', 'old']]);
+        expect(savedGlobal()).toEqual([['notes.txt', 'old']]);
+        expect(read(app.settings.attachments)).toEqual([['notes.txt', 'old']]);
+    });
+
+    test('goes to the character that was open when the dialog asked', async () => {
+        answerDialog({ [TARGET]: 'character' }, () => openChat(SECOND));
+
+        await move();
+        await script.saveSettings();
+
+        expect(savedOf(FIRST)).toEqual([['notes.txt', 'old']]);
+        expect(savedOf(SECOND)).toEqual([]);
+    });
+
     test('keeps the new text when both files get the same name, because the clock did not move on', async () => {
         jest.spyOn(Date, 'now').mockReturnValue(1);
         app.settings.attachments = [];
@@ -234,6 +270,23 @@ describe('a file that is edited or moved', () => {
         expect(app.metadata.attachments ?? []).toEqual([]);
     });
 });
+
+/** Lets everything run that waits for nothing but a turn. */
+const settle = async () => { for (let turn = 0; turn < 20; turn++) await new Promise(setImmediate); };
+const lastBody = path => globalFetch().filter(([url]) => url === path).at(-1)[1].body;
+const globalFetch = () => global.fetch.mock.calls;
+
+/** Starts a load when the file is on the server and before it is in its list. */
+async function uploadDuring(startLoad) {
+    let endLoad;
+    failing.set('/api/files/upload', async () => {
+        failing.clear();
+        endLoad = startLoad();
+        return fetchFromServer('/api/files/upload', { body: JSON.stringify({ name: 'new.txt', data: Buffer.from('new').toString('base64') }) });
+    });
+    const url = await upload('chat');
+    return { endLoad, url };
+}
 
 describe('an upload that ends after another chat was opened', () => {
     /** Holds the upload until the other chat is open. */
@@ -310,10 +363,73 @@ describe('an upload that ends after another chat was opened', () => {
                 app.isLoading = false;
             });
         });
-        await script.saveChatConditional();
+        await settle();
 
         expect(savedInChat(keyOf(FIRST))).toEqual([['new.txt', 'new']]);
         expect(savedInChat(keyOf(SECOND))).toEqual([]);
+    });
+
+    test('is in the chat after a reload of that chat that had read the file before', async () => {
+        const waiting = uploadDuring(() => {
+            app.isReloading = true;
+            const { chat_metadata: metadata } = structuredClone(server.chats.get(keyOf(FIRST))[0]);
+            return () => {
+                app.metadata = metadata;
+                app.isReloading = false;
+            };
+        });
+        const { endLoad, url } = await waiting;
+        // The upload has ended before the load has, because what loads the chat can wait for a listener that waits for the upload.
+        expect(url).toMatch(/^\/user\/files\//);
+        endLoad();
+        await settle();
+
+        expect(read(app.metadata.attachments)).toEqual([['new.txt', 'new']]);
+        expect(savedInChat(keyOf(FIRST))).toEqual([['new.txt', 'new']]);
+    });
+
+    test('goes to its chat when the user is leaving it and its own save comes too late', async () => {
+        failing.set('chat', async () => false);
+        jest.spyOn(bank, 'saveChatConditional').mockImplementationOnce(async () => {
+            failing.delete('chat');
+            await openChat(SECOND);
+            return false;
+        });
+
+        await upload('chat');
+
+        expect(savedInChat(keyOf(FIRST))).toEqual([['new.txt', 'new']]);
+        expect(app.metadata.attachments ?? []).toEqual([]);
+    });
+
+    test('does not go to another temporary chat', async () => {
+        app.isTemporary = true;
+        failing.set('/api/files/upload', async () => {
+            failing.clear();
+            app.loads += 1;
+            app.metadata = {};
+            return ok({ path: '/user/files/new.txt' });
+        });
+
+        expect(await upload('chat')).toBeUndefined();
+
+        expect(app.metadata.attachments ?? []).toEqual([]);
+        expect(toastr.error).toHaveBeenCalledWith('The chat changed in the meantime', 'Could not upload file');
+    });
+
+    test('is read by a page that opens the chat again while the file is being changed', async () => {
+        let opening;
+        await uploadAndOpen('chat', () => failing.set('/api/chats/save', async () => {
+            failing.clear();
+            opening = openChat(FIRST);
+            await settle();
+            expect(app.chid).toBe(1);
+            return fetchFromServer('/api/chats/save', { body: lastBody('/api/chats/save') });
+        }));
+        await opening;
+
+        expect(read(app.metadata.attachments)).toEqual([['new.txt', 'new']]);
+        expect(app.metadata.integrity).toBe(server.chats.get(keyOf(FIRST))[0].chat_metadata.integrity);
     });
 
     for (const [name, answer] of Object.entries({ 'the server refuses it': async () => refused(500, { error: 'Disk error' }), 'the server cannot be reached': noConnection })) {
@@ -331,6 +447,31 @@ test('a file that is added to the open chat is saved when another chat opens at 
     await upload('chat');
     await openChat(SECOND);
     expect(savedInChat(keyOf(FIRST))).toEqual([['new.txt', 'new']]);
+});
+
+test('a file of a closed chat stays when its chat cannot be changed', async () => {
+    await upload('chat');
+    const owner = bank.getAttachmentOwner('chat');
+    const [attachment] = app.metadata.attachments;
+    await openChat(SECOND);
+    failing.set('/api/chats/save', noConnection);
+
+    await bank.deleteAttachment(attachment, 'chat', () => {}, false, false, owner);
+
+    expect(savedInChat(keyOf(FIRST))).toEqual([['new.txt', 'new']]);
+    expect(toastr.error).toHaveBeenCalledWith('The chat changed in the meantime', 'Could not delete file');
+});
+
+test('two files with one name that are uploaded in one tick of the clock stay two files', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(1);
+    await Promise.all([
+        bank.uploadFileAttachmentToServer(new File(['one'], 'same.txt'), 'global'),
+        bank.uploadFileAttachmentToServer(new File(['two'], 'same.txt'), 'character'),
+    ]);
+    await script.saveSettings();
+
+    expect(savedGlobal()).toContainEqual(['same.txt', 'one']);
+    expect(savedOf(FIRST)).toEqual([['same.txt', 'two']]);
 });
 
 test('a file that is deleted from a character is gone after a reload', async () => {

@@ -516,6 +516,19 @@ describe('streaming message origin', () => {
             expect(message.swipes[message.swipe_id]).toBe(message.mes);
         });
 
+        test('stays in the reply when it is reasoning alone', async () => {
+            const session = await createStreamingSession({ chunks: [{ text: '', swipes: [], toolCalls: [], state: { reasoning: 'A thought' } }], hasScreenUpdates: false });
+            await session.releaseChunks();
+            const process = jest.spyOn(session.reasoningHandler, 'process');
+            const update = jest.spyOn(session.reasoningHandler, 'updateReasoning');
+
+            session.script.stopGeneration();
+
+            expect(update).toHaveBeenCalledWith(session.messageId, 'A thought');
+            expect(process).toHaveBeenCalledTimes(1);
+            await session.finish();
+        });
+
         test('does not take the place of a change that a listener made since', async () => {
             const session = await createStreamingSession({ chunks: chunks.slice(0, 1), hasScreenUpdates: false });
             await session.releaseChunks();

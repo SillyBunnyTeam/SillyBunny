@@ -115,7 +115,7 @@ describe('companion card ui', () => {
             COMPANION_RESULTS_UPDATED_EVENT: 'companion_results_updated',
             deleteCompanionResult: jest.fn(),
             getCompanionResults: jest.fn(message => message?.extra?.inChatAgentCompanionResults ?? {}),
-            getShownSwipe: jest.fn(() => null),
+            pinShownSwipe: jest.fn(() => () => null),
             runCompanionAgentOnMessage: jest.fn(async () => ({})),
             runCompanionsOnMessage: jest.fn(async () => ({})),
             updateCompanionResult: jest.fn(),
