@@ -425,8 +425,33 @@ function normalizeManualRunTarget(target) {
     };
 }
 
-function enqueueManualAgentRun(agentId, target) {
+/**
+ * Keeps the message and the swipe that a manual run was asked for. A run can wait in the queue for a while, and another swipe can show or
+ * another chat can be open at its turn.
+ * @param {ReturnType<typeof normalizeManualRunTarget>} target
+ */
+function pinManualRunTarget(target) {
+    const message = target.kind === 'composer' ? null : chat[target.messageIndex];
+    if (!message) {
+        return { ...target, findMessage: () => target.messageIndex };
+    }
+    const chatId = getCurrentSnapshotChatId();
+    const swipe = pinShownSwipe(message);
+    return {
+        ...target,
+        /** @returns {number} The index of the message, or -1 while it does not show that swipe */
+        findMessage: () => (getCurrentSnapshotChatId() === chatId && getShownSwipe(message) === swipe() ? chat.indexOf(message) : -1),
+    };
+}
+
+/** @param {object} agent */
+function reportChangedRunTarget(agent) {
+    toastr.warning(t`The chat changed in the meantime`, t`Your message was not changed by ${agent.name}`);
+}
+
+function enqueueManualAgentRun(agentId, askedTarget) {
     lifecycle.clearStopIfIdle();
+    const target = pinManualRunTarget(normalizeManualRunTarget(askedTarget));
 
     const parallel = getGlobalSettings().appendAgentsExecutionMode !== 'sequential';
     const cancelRevision = lifecycle.getCancelRevision();
@@ -913,6 +938,22 @@ export function getShownSwipe(message) {
         swipe.extra = structuredClone(message.extra ?? {});
     }
     return swipe;
+}
+
+/**
+ * Keeps the swipe that a message shows now, for work that ends later.
+ * @param {object} message
+ * @returns {() => object|null} The record of that swipe. A reply that the model goes on with gets a new one in the same place, and a deleted swipe keeps its last one.
+ */
+export function pinShownSwipe(message) {
+    let record = getShownSwipe(message);
+    const swipeId = message?.swipe_id;
+    const swipeCount = message?.swipe_info?.length;
+    return () => {
+        const records = message?.swipe_info;
+        if (record && Array.isArray(records) && !records.includes(record) && records.length >= swipeCount) record = records[swipeId] ?? record;
+        return record;
+    };
 }
 
 /** @param {object} [swipe] Another swipe of the message than the one that it shows. */
@@ -5755,18 +5796,23 @@ async function executeManualAgentRun(agentId, target, cancelRevision = lifecycle
     }
 
     const startChatId = getCurrentSnapshotChatId();
-    const runTarget = normalizeManualRunTarget(target);
     const agent = getAgentById(agentId);
     if (!agent) {
         toastr.error('Agent not found');
         return null;
     }
 
-    if (runTarget.kind === 'composer') {
+    if (target.kind === 'composer') {
         return await executeManualComposerAgentRun(agent, cancelRevision);
     }
 
-    if (runTarget.kind === 'companion') {
+    const messageIndex = target.findMessage();
+    if (messageIndex < 0) {
+        reportChangedRunTarget(agent);
+        return null;
+    }
+
+    if (target.kind === 'companion') {
         if (isCompanionAgent(agent)) {
             toastr.warning('Companion agents cannot post-process other companion notes');
             return null;
@@ -5777,10 +5823,9 @@ async function executeManualAgentRun(agentId, target, cancelRevision = lifecycle
             return null;
         }
 
-        return await companionRuntime.applyAgentPostPassesToCompanionResult(agent.id, runTarget.messageIndex, runTarget.companionAgentId, { cancelRevision });
+        return await companionRuntime.applyAgentPostPassesToCompanionResult(agent.id, messageIndex, target.companionAgentId, { cancelRevision });
     }
 
-    const messageIndex = runTarget.messageIndex;
     await commitOpenEditorForMessage(messageIndex);
 
     if (lifecycle.getCancelRevision() !== cancelRevision || getCurrentSnapshotChatId() !== startChatId) {
@@ -5814,12 +5859,15 @@ async function executeManualAgentRun(agentId, target, cancelRevision = lifecycle
     const result = await runPromptTransformAgent(agent, message, generationType, null, messageIndex, {
         applyToMessage: false,
     });
+    if (lifecycle.getCancelRevision() !== cancelRevision) {
+        return null;
+    }
     if (
-        lifecycle.getCancelRevision() !== cancelRevision
-        || getCurrentSnapshotChatId() !== startChatId
+        getCurrentSnapshotChatId() !== startChatId
         || chat[messageIndex] !== message
         || getEffectiveSwipeId(message) !== startSwipeId
     ) {
+        if (result.changed) reportChangedRunTarget(agent);
         return null;
     }
 

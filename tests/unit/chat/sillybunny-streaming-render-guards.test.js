@@ -392,6 +392,7 @@ describe('streaming, reasoning and scroll render guards', () => {
             COMPANION_RESULTS_UPDATED_EVENT: 'companion_results_updated',
             deleteCompanionResult: jest.fn(),
             getCompanionResults,
+            getShownSwipe: jest.fn(() => null),
             runCompanionAgentOnMessage: jest.fn(async () => ({})),
             runCompanionsOnMessage: jest.fn(async () => ({})),
             updateCompanionResult: jest.fn(),

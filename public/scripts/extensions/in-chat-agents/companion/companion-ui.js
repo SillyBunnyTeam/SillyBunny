@@ -24,6 +24,7 @@ import {
     COMPANION_RESULTS_UPDATED_EVENT,
     deleteCompanionResult,
     getCompanionResults,
+    getShownSwipe,
     runCompanionAgentOnMessage,
     runCompanionsOnMessage,
     updateCompanionResult,
@@ -769,6 +770,7 @@ function getCompanionActionContext(element) {
 }
 
 export async function editCompanionResult(messageIndex, agentId, message, result) {
+    const swipe = getShownSwipe(message);
     const editor = $(`
         <div class="ica--companion-edit-popup">
             <div class="ica--regex-note">Edit only this saved card. Regenerate to ask the model again.</div>
@@ -793,12 +795,13 @@ export async function editCompanionResult(messageIndex, agentId, message, result
         status: 'done',
         content: editor.find('textarea').val()?.toString() ?? '',
         error: '',
-    });
+    }, swipe);
     saveChatDebounced({ deferBackup: false });
     renderCompanionResultsForMessage(messageIndex);
 }
 
 async function deleteCompanionCard(messageIndex, agentId, message) {
+    const swipe = getShownSwipe(message);
     // SillyBunny: destructive companion deletion names the delete action.
     const popupResult = await new Popup('Delete this companion note?', POPUP_TYPE.CONFIRM, '', {
         ...confirmVerb('Delete', { destructive: true }),
@@ -807,7 +810,7 @@ async function deleteCompanionCard(messageIndex, agentId, message) {
         return;
     }
 
-    deleteCompanionResult(message, agentId);
+    deleteCompanionResult(message, agentId, swipe);
     saveChatDebounced({ deferBackup: false });
     renderCompanionResultsForMessage(messageIndex);
 }

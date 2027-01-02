@@ -2857,7 +2857,7 @@ describe('in-chat agent post-processing runner', () => {
             const running = companionRunner.runCompanionAgentOnMessage(agent.id, 0);
             await waitFor(() => answers.length === 1);
             leaveFor(message, 0);
-            expect(noteOf(message, 1, agent.id).status).toBe('pending');
+            expect(companionRunner.getCompanionResults(message, message.swipe_info[1])[agent.id].status).toBe('pending');
             answers[0]('Note of the second');
             await expect(running).resolves.toMatchObject({ status: 'done', content: 'Note of the second' });
 
@@ -2984,6 +2984,249 @@ describe('in-chat agent post-processing runner', () => {
             expect(noteOf(message, 1, first.id)).toMatchObject({ status: 'done', content: 'Note of the second' });
             expect(noteOf(message, 1, waiting.id)).toBeUndefined();
             expect(Object.keys(message.extra.inChatAgentCompanionResults)).toEqual(['kept']);
+        });
+    });
+
+    describe('a note that is there while a companion writes it again', () => {
+        const EARLIER = { status: 'done', content: 'Earlier note' };
+        let agent;
+        let message;
+        let answers;
+        let companionRunner;
+
+        beforeEach(async () => {
+            agent = createCompanionAgent({ id: 'writer', name: 'Writer' });
+            enabledAgents = [agent];
+            /** Each request to the model, with the functions that answer it. */
+            answers = [];
+            generateQuietPrompt.mockImplementation(() => new Promise((resolve, reject) => answers.push({ resolve, reject })));
+            companionRunner = await import('../../../public/scripts/extensions/in-chat-agents/companion/companion-runner.js');
+            const extra = { inChatAgentCompanionResults: { [agent.id]: { ...EARLIER } } };
+            message = { mes: 'An answer', name: 'Assistant', is_user: false, is_system: false, extra, swipe_id: 0, swipes: ['An answer'], swipe_info: [{ extra: structuredClone(extra) }] };
+            chat.push(message);
+        });
+
+        /** The note as a save of the chat writes it at this moment, in both places that hold it. */
+        const savedNote = () => {
+            const saved = JSON.parse(JSON.stringify(message));
+            const note = saved.extra.inChatAgentCompanionResults?.[agent.id];
+            expect(saved.swipe_info[0].extra.inChatAgentCompanionResults?.[agent.id]).toEqual(note);
+            return note;
+        };
+        const shownNote = () => companionRunner.getCompanionResults(message)[agent.id];
+        /** Starts a run. Its promise is in an object, so that an `await` of this function does not wait for the note. */
+        const start = async (options) => {
+            const count = answers.length;
+            const running = companionRunner.runCompanionAgentOnMessage(agent.id, 0, options);
+            await waitFor(() => answers.length === count + 1);
+            return { running };
+        };
+
+        test('stays in the message until the new note is there, so a reload of the page keeps it', async () => {
+            const { running } = await start();
+
+            expect(shownNote().status).toBe('pending');
+            expect(savedNote()).toEqual(EARLIER);
+
+            answers[0].resolve('New note');
+            await running;
+            expect(savedNote()).toMatchObject({ status: 'done', content: 'New note' });
+        });
+
+        test('stays in the message when all companions of the message run', async () => {
+            const running = companionRunner.runCompanionsOnMessage(0);
+            await waitFor(() => answers.length === 1);
+
+            expect(shownNote().status).toBe('pending');
+            expect(savedNote()).toEqual(EARLIER);
+
+            answers[0].resolve('New note');
+            await running;
+            expect(savedNote()).toMatchObject({ status: 'done', content: 'New note' });
+        });
+
+        test('keeps its text when the new one fails or is stopped', async () => {
+            const { cancelAgentGeneration } = await import('../../../public/scripts/extensions/in-chat-agents/agent-runner.js');
+            const failing = await start();
+            answers[0].reject(new Error('No model'));
+            await failing.running;
+            expect(savedNote()).toMatchObject({ status: 'error', error: 'No model', content: 'Earlier note' });
+
+            const stopped = await start();
+            cancelAgentGeneration();
+            answers[1].resolve('Too late');
+            await stopped.running;
+            expect(savedNote()).toMatchObject({ status: 'cancelled', content: 'Earlier note' });
+        });
+
+        test('holds what the user wrote to the companion before the answer comes', async () => {
+            const { running } = await start({ pendingContent: 'Earlier note\nUser: And now?' });
+            expect(savedNote()).toMatchObject({ status: 'done', content: 'Earlier note\nUser: And now?' });
+
+            answers[0].reject(new Error('No model'));
+            await running;
+            expect(savedNote()).toMatchObject({ status: 'error', content: 'Earlier note\nUser: And now?' });
+        });
+
+        test('is the one that was asked for last, in whatever order two runs end', async () => {
+            for (const order of [[0, 1], [1, 0]]) {
+                answers.length = 0;
+                const runs = [await start(), await start()];
+                for (const index of order) {
+                    answers[index].resolve(`Note ${index + 1}`);
+                    await runs[index].running;
+                }
+                expect(savedNote()).toMatchObject({ status: 'done', content: 'Note 2' });
+                expect(shownNote().status).toBe('done');
+            }
+            await waitFor(() => rows.size === 0);
+            expect(rows.size).toBe(0);
+        });
+
+        test('is the note of the first run when the second one fails', async () => {
+            for (const order of [[0, 1], [1, 0]]) {
+                answers.length = 0;
+                const runs = [await start(), await start()];
+                for (const index of order) {
+                    if (index === 0) answers[0].resolve('Note 1');
+                    else answers[1].reject(new Error('No model'));
+                    await runs[index].running;
+                }
+                expect(savedNote().content).toBe('Note 1');
+            }
+        });
+
+        test('keeps an edit that the user makes meanwhile', async () => {
+            const { running } = await start();
+            companionRunner.updateCompanionResult(message, agent.id, { status: 'done', content: 'Edited note', error: '' });
+            expect(shownNote()).toMatchObject({ status: 'done', content: 'Edited note' });
+
+            answers[0].resolve('New note');
+            await running;
+            expect(savedNote()).toMatchObject({ status: 'done', content: 'Edited note' });
+            expect(shownNote()).toMatchObject({ status: 'done', content: 'Edited note' });
+        });
+
+        test('stays deleted when the user deletes it meanwhile', async () => {
+            const { running } = await start();
+            companionRunner.deleteCompanionResult(message, agent.id);
+            expect(shownNote()).toBeUndefined();
+
+            answers[0].resolve('New note');
+            await running;
+            expect(savedNote()).toBeUndefined();
+            expect(shownNote()).toBeUndefined();
+        });
+
+        test('stays open or closed as the user leaves it meanwhile', async () => {
+            const { running } = await start();
+            companionRunner.updateCompanionResult(message, agent.id, { collapsed: true });
+            expect(shownNote()).toMatchObject({ status: 'pending', collapsed: true });
+
+            answers[0].resolve('New note');
+            await running;
+            expect(savedNote()).toMatchObject({ status: 'done', content: 'New note', collapsed: true });
+        });
+
+        test('keeps an edit that the user makes while another agent works on it', async () => {
+            const transformer = createCompanionOutputTransformAgent({ id: 'transformer', name: 'Polisher' });
+            enabledAgents = [agent, transformer];
+            const { initCompanionRunner } = companionRunner;
+            const { runAgentOnTarget } = await import('../../../public/scripts/extensions/in-chat-agents/agent-runner.js');
+            initCompanionRunner();
+
+            const running = runAgentOnTarget(transformer.id, { kind: 'companion', messageIndex: 0, companionAgentId: agent.id });
+            await waitFor(() => answers.length === 1);
+            companionRunner.updateCompanionResult(message, agent.id, { status: 'done', content: 'Edited note', error: '' });
+            answers[0].resolve('Polished note');
+            await running;
+
+            expect(savedNote()).toMatchObject({ status: 'done', content: 'Edited note' });
+            expect(globalThis.toastr.warning).toHaveBeenCalledWith('The note was edited while the agent was running', 'The note was not changed by Polisher');
+        });
+    });
+
+    describe('Apply To that waits in the queue', () => {
+        const twoSwipes = () => ({
+            mes: 'Second', name: 'Assistant', is_user: false, is_system: false, extra: {}, swipe_id: 1, swipes: ['First', 'Second'],
+            swipe_info: [{ extra: {} }, { extra: {} }],
+        });
+        let answers;
+        let agent;
+        let message;
+        let runAgentOnTarget;
+
+        beforeEach(async () => {
+            globalSettings.appendAgentsExecutionMode = 'sequential';
+            agent = { ...createCompanionOutputTransformAgent({ id: 'rewriter', name: 'Rewriter' }) };
+            enabledAgents = [agent];
+            answers = [];
+            generateQuietPrompt.mockImplementation(() => new Promise(resolve => answers.push(resolve)));
+            ({ runAgentOnTarget } = await import('../../../public/scripts/extensions/in-chat-agents/agent-runner.js'));
+            message = twoSwipes();
+            chat.push({ mes: 'Before', name: 'Assistant', is_user: false, is_system: false, extra: {} }, message);
+        });
+
+        /** Starts a run on the first message, and asks for one on the second message, which waits for it. */
+        async function askWhileBusy(target = { kind: 'message', messageIndex: 1 }) {
+            const first = runAgentOnTarget(agent.id, { kind: 'message', messageIndex: 0 });
+            await waitFor(() => answers.length === 1);
+            return { first, waiting: runAgentOnTarget(agent.id, target) };
+        }
+        const show = (swipeId) => {
+            saveVisibleMessageToSwipe(message);
+            switchToSwipe(message, swipeId);
+        };
+
+        test('does not touch the swipe that shows at its turn, and says so', async () => {
+            const { first, waiting } = await askWhileBusy();
+            show(0);
+            answers[0]('Before, rewritten');
+            await first;
+
+            await expect(waiting).resolves.toBeNull();
+            expect(answers).toHaveLength(1);
+            expect(message.swipes).toEqual(['First', 'Second']);
+            expect(message.mes).toBe('First');
+            expect(globalThis.toastr.warning).toHaveBeenCalledWith('The chat changed in the meantime', 'Your message was not changed by Rewriter');
+        });
+
+        test('changes the swipe that it was asked for when that one shows at its turn', async () => {
+            const { first, waiting } = await askWhileBusy();
+            show(0);
+            show(1);
+            answers[0]('Before, rewritten');
+            await first;
+            await waitFor(() => answers.length === 2);
+            answers[1]('Second, rewritten');
+            await waiting;
+
+            expect(message.swipes).toEqual(['First', 'Second, rewritten']);
+            expect(globalThis.toastr.warning).not.toHaveBeenCalled();
+        });
+
+        test('finds its message when another one was removed before it', async () => {
+            const { first, waiting } = await askWhileBusy();
+            chat.shift();
+            answers[0]('Before, rewritten');
+            await first;
+            await waitFor(() => answers.length === 2);
+            answers[1]('Second, rewritten');
+            await waiting;
+
+            expect(message.mes).toBe('Second, rewritten');
+        });
+
+        test('does not touch the message with the same number in another chat', async () => {
+            const { first, waiting } = await askWhileBusy();
+            const other = twoSwipes();
+            chat.splice(0, chat.length, twoSwipes(), other);
+            currentChatId = 'chat-b';
+            answers[0]('Before, rewritten');
+            await first;
+
+            await expect(waiting).resolves.toBeNull();
+            expect(other).toEqual(twoSwipes());
         });
     });
 

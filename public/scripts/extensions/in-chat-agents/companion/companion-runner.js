@@ -35,6 +35,7 @@ import {
     deleteAgentExtraValue,
     getAgentExtraValue,
     getShownSwipe,
+    pinShownSwipe,
     getAgentGenerationCancelRevision,
     registerCompanionRuntime,
     requestPromptTransform,
@@ -69,6 +70,7 @@ import {
 import { resolveCompanionContentMacros } from './companion-macros.js';
 import { findTrackerBlocks, inspectTrackerState, normalizeCompanionTrackerRepairPayload, TRACKER_REPAIR_INSTRUCTION } from '../tracker-state.js';
 
+export { getShownSwipe };
 export const COMPANION_RESULTS_UPDATED_EVENT = 'in_chat_agent_companion_results_updated';
 
 const MAX_COMPANION_RESULT_CHARS = 64 * 1024;
@@ -336,9 +338,68 @@ function getModelLabel(agent = {}) {
     return String(agent?.modelOverride ?? '').trim();
 }
 
-export function getCompanionResults(message, swipe = null) {
+/**
+ * A note that a companion is writing. Only the page knows of it: the message keeps its earlier note until the new one is there, so neither a
+ * save in between nor a reload of the page loses a note.
+ * @typedef {object} NoteRun
+ * @property {object} message
+ * @property {() => object|null} swipe The record of the swipe that the note is for
+ * @property {string} agentId
+ * @property {Record<string, any>} shown What the card shows in place of the stored note
+ * @property {() => void} end Takes the work on the note out of the list of running work
+ */
+
+/** The notes that are being written, in the order in which they were asked for. @type {Set<NoteRun>} */
+const noteRuns = new Set();
+
+/** @returns {NoteRun[]} The runs that write into a swipe of a message, without `swipe` the one that it shows */
+function getNoteRuns(message, swipe = null, agentId = null) {
+    const runs = [...noteRuns].filter(run => run.message === message && (agentId === null || run.agentId === agentId));
+    if (runs.length === 0) return runs;
+    const record = swipe ?? (message.is_user || message.is_system ? null : message.swipe_info?.[message.swipe_id] ?? null);
+    return runs.filter(run => run.swipe() === record);
+}
+
+/** Ends runs whose note is not wanted any more: a newer one is there, or the user has edited or deleted the note since they began. @param {NoteRun[]} runs */
+function dropNoteRuns(runs) {
+    for (const run of runs) {
+        noteRuns.delete(run);
+        run.end();
+    }
+}
+
+function getStoredCompanionResults(message, swipe = null) {
     const stored = getAgentExtraValue(message, COMPANION_RESULTS_EXTRA_KEY, swipe);
     return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+}
+
+/** The notes of a message as its cards show them: one that is being written is pending. */
+export function getCompanionResults(message, swipe = null) {
+    const stored = getStoredCompanionResults(message, swipe);
+    const runs = getNoteRuns(message, swipe);
+    return runs.length === 0 ? stored : { ...stored, ...Object.fromEntries(runs.map(({ agentId, shown }) => [agentId, shown])) };
+}
+
+function createCompanionResult(existing, agent, update) {
+    const companion = getCompanionConfig(agent);
+    return {
+        agentName: String(agent.name ?? '').trim() || 'Companion',
+        icon: String(agent.icon ?? '').trim(),
+        status: 'pending',
+        content: '',
+        collapsed: Boolean(existing?.collapsed),
+        profileLabel: getProfileLabel(agent, update.profileId),
+        modelLabel: getModelLabel(agent),
+        ...existing,
+        ...update,
+        format: update.format ?? companion.format,
+        displayMode: update.displayMode ?? companion.displayMode,
+        includeInChatHistory: Boolean(companion.includeInChatHistory),
+        chatHistoryDepth: companion.chatHistoryDepth,
+        includeAllChatHistory: Boolean(companion.includeAllChatHistory),
+        keepInChatHistoryWhenHostHidden: Boolean(companion.keepInChatHistoryWhenHostHidden),
+        updatedAt: update.updatedAt ?? new Date().toISOString(),
+    };
 }
 
 export function setCompanionResult(message, agent, update = {}, swipe = null) {
@@ -346,54 +407,36 @@ export function setCompanionResult(message, agent, update = {}, swipe = null) {
         return null;
     }
 
-    const existingResults = getCompanionResults(message, swipe);
-    const existing = existingResults[agent.id] && typeof existingResults[agent.id] === 'object'
-        ? existingResults[agent.id]
-        : {};
-    const companion = getCompanionConfig(agent);
-    const nextResults = {
-        ...existingResults,
-        [agent.id]: {
-            agentName: String(agent.name ?? '').trim() || 'Companion',
-            icon: String(agent.icon ?? '').trim(),
-            status: 'pending',
-            content: '',
-            collapsed: Boolean(existing.collapsed),
-            profileLabel: getProfileLabel(agent, update.profileId),
-            modelLabel: getModelLabel(agent),
-            ...existing,
-            ...update,
-            format: update.format ?? companion.format,
-            displayMode: update.displayMode ?? companion.displayMode,
-            includeInChatHistory: Boolean(companion.includeInChatHistory),
-            chatHistoryDepth: companion.chatHistoryDepth,
-            includeAllChatHistory: Boolean(companion.includeAllChatHistory),
-            keepInChatHistoryWhenHostHidden: Boolean(companion.keepInChatHistoryWhenHostHidden),
-            updatedAt: update.updatedAt ?? new Date().toISOString(),
-        },
-    };
-
-    setAgentExtraValue(message, COMPANION_RESULTS_EXTRA_KEY, nextResults, swipe);
-    return nextResults[agent.id];
+    const stored = getStoredCompanionResults(message, swipe);
+    const existing = stored[agent.id] && typeof stored[agent.id] === 'object' ? stored[agent.id] : {};
+    const result = createCompanionResult(existing, agent, update);
+    setAgentExtraValue(message, COMPANION_RESULTS_EXTRA_KEY, { ...stored, [agent.id]: result }, swipe);
+    return result;
 }
 
+/** Changes a note. New content ends the runs that write the note, because it is newer than what they were asked for. */
 export function updateCompanionResult(message, agentId, update = {}, swipe = null) {
-    const results = getCompanionResults(message, swipe);
-    if (!message || !agentId || !results[agentId] || typeof results[agentId] !== 'object') {
+    const shown = getCompanionResults(message, swipe)[agentId];
+    if (!message || !agentId || !shown || typeof shown !== 'object') {
         return null;
     }
 
-    const nextResults = {
-        ...results,
-        [agentId]: {
-            ...results[agentId],
-            ...update,
-            updatedAt: update.updatedAt ?? new Date().toISOString(),
-        },
-    };
+    const runs = getNoteRuns(message, swipe, agentId);
+    const stored = getStoredCompanionResults(message, swipe);
+    if (Object.hasOwn(update, 'content')) {
+        dropNoteRuns(runs);
+    } else {
+        for (const run of runs) Object.assign(run.shown, update);
+        if (!stored[agentId]) return shown;
+    }
 
-    setAgentExtraValue(message, COMPANION_RESULTS_EXTRA_KEY, nextResults, swipe);
-    return nextResults[agentId];
+    const result = {
+        ...(stored[agentId] ?? shown),
+        ...update,
+        updatedAt: update.updatedAt ?? new Date().toISOString(),
+    };
+    setAgentExtraValue(message, COMPANION_RESULTS_EXTRA_KEY, { ...stored, [agentId]: result }, swipe);
+    return result;
 }
 
 /**
@@ -438,9 +481,11 @@ export async function syncCompanionChatHistoryConfig(agent) {
 }
 
 export function deleteCompanionResult(message, agentId, swipe = null) {
-    const results = getCompanionResults(message, swipe);
+    const runs = getNoteRuns(message, swipe, agentId);
+    dropNoteRuns(runs);
+    const results = getStoredCompanionResults(message, swipe);
     if (!agentId || !Object.hasOwn(results, agentId)) {
-        return false;
+        return runs.length > 0;
     }
 
     const nextResults = { ...results };
@@ -455,53 +500,66 @@ export function deleteCompanionResult(message, agentId, swipe = null) {
     return true;
 }
 
-function restoreCompanionResult(message, agentId, previousResult, swipe) {
-    if (previousResult) {
-        setAgentExtraValue(message, COMPANION_RESULTS_EXTRA_KEY, {
-            ...getCompanionResults(message, swipe),
-            [agentId]: previousResult,
-        }, swipe);
-    } else {
-        deleteCompanionResult(message, agentId, swipe);
-    }
-}
-
 let runCount = 0;
 
 /**
  * The notes of the swipe that a message shows at this moment. The user can look at another swipe while a companion works, so the run keeps
  * these notes: what it writes goes to its own swipe, and it begins nothing new while that swipe does not show, because a prompt is built from
  * the text that shows. A note that is being written has a row among the running work, which the caller ends.
+ *
+ * Several runs can write one note at once, and the user can edit or delete it meanwhile. The newest wins: a note lands only when nothing
+ * that was asked for or done after the start of its run is there.
  * @param {number} messageIndex
  */
 function pinNotes(messageIndex) {
     const message = chat[messageIndex];
     const chatId = getCurrentChatId();
-    let record = getShownSwipe(message);
-    const swipeId = message?.swipe_id;
-    const swipeCount = message?.swipe_info?.length;
-    /** The record of the swipe. A reply that the model goes on with gets a new one in the same place, and a deleted swipe has none. */
-    const swipe = () => {
-        const records = message?.swipe_info;
-        if (record && Array.isArray(records) && !records.includes(record) && records.length >= swipeCount) record = records[swipeId] ?? record;
-        return record;
-    };
+    const swipe = pinShownSwipe(message);
     const run = runCount += 1;
+    /** @type {Map<string, NoteRun>} */
+    const own = new Map();
+    /** The notes that this run has written. */
+    const landed = new Set();
     const showRow = (agentId, name) => showRunningWork(`companion:${run}:${agentId}`, name ? { title: name, text: t`Writing a note…`, from: { extension: 'in-chat-agents' } } : null);
     const isShown = () => getCurrentChatId() === chatId && chat[messageIndex] === message && getShownSwipe(message) === swipe();
     const results = () => getCompanionResults(message, swipe());
+    const content = agentId => normalizeText(results()[agentId]?.content);
+    const isWriting = agentId => noteRuns.has(own.get(agentId));
+    const end = agentId => dropNoteRuns([own.get(agentId)].filter(Boolean));
     return {
         isShown,
         results,
-        content: agentId => normalizeText(results()[agentId]?.content),
+        content,
+        /** The card shows the note as pending from now on. @param {object} agent @param {string} [pendingContent] Text of the user that the note begins with */
+        begin(agent, pendingContent = '') {
+            if (pendingContent) setCompanionResult(message, agent, { status: 'done', content: pendingContent, error: '', tokenUsage: null }, swipe());
+            const shown = createCompanionResult(getStoredCompanionResults(message, swipe())[agent.id], agent, { status: 'pending', error: '', tokenUsage: null });
+            own.set(agent.id, { message, swipe, agentId: agent.id, shown, end: () => showRow(agent.id, null) });
+            noteRuns.add(own.get(agent.id));
+            landed.delete(agent.id);
+            showRow(agent.id, agent.name || agent.id);
+        },
+        /** Whether the note of a run that has begun is still wanted. */
+        isWriting,
+        /** Ends the run of a note, with a note or with the reason why there is none. The earlier text stays in the record of a run that failed. */
         write(agent, update) {
-            showRow(agent.id, update.status === 'pending' ? agent.name || agent.id : null);
-            setCompanionResult(message, agent, update, swipe());
+            if (!isWriting(agent.id)) return;
+            const { shown } = own.get(agent.id);
+            const isDone = update.status === 'done';
+            const runs = getNoteRuns(message, swipe(), agent.id);
+            dropNoteRuns(isDone ? runs.slice(0, runs.indexOf(own.get(agent.id)) + 1) : [own.get(agent.id)]);
+            if (isDone) {
+                landed.add(agent.id);
+            } else if (runs.length > 1) {
+                return;
+            }
+            const kept = isDone ? {} : { content: getStoredCompanionResults(message, swipe())[agent.id]?.content ?? '' };
+            setCompanionResult(message, agent, { ...update, ...kept, collapsed: Boolean(shown.collapsed) }, swipe());
         },
         update: (agentId, update) => updateCompanionResult(message, agentId, update, swipe()),
-        restore: (agentId, previousResult) => restoreCompanionResult(message, agentId, previousResult, swipe()),
-        /** The work on a note is over, also when the user edited or deleted the note meanwhile. */
-        end: agentId => showRow(agentId, null),
+        /** The work on a note is over. Without a note, the card shows the earlier one again. */
+        end,
+        hasChanged: (agentId, previousContent) => landed.has(agentId) && results()[agentId]?.status === 'done' && previousContent !== content(agentId),
         /** The page shows nothing of another swipe. */
         announce: agentId => (isShown() ? emitCompanionResultsUpdated(messageIndex, agentId) : undefined),
     };
@@ -1393,6 +1451,10 @@ async function runSingleCompanionAgent(agent, messageIndex, generationType, canc
     if (!isValidCompanionTargetMessage(message, { allowUserMessage }) || !notes.isShown()) {
         return { agentId: agent.id, changed: false, result: null };
     }
+    // Another run or the user has finished the note while this one waited for its turn.
+    if (!notes.isWriting(agent.id)) {
+        return { agentId: agent.id, changed: false, result: notes.results()[agent.id] };
+    }
 
     const companion = getCompanionConfig(agent);
     const previous = previousContent ?? notes.content(agent.id);
@@ -1437,6 +1499,9 @@ async function runSingleCompanionAgent(agent, messageIndex, generationType, canc
             }
             content = payload;
         }
+        if (repair && notes.isWriting(agent.id)) {
+            reportRepair(agent, false);
+        }
         notes.write(agent, {
             status: 'done',
             content,
@@ -1446,17 +1511,14 @@ async function runSingleCompanionAgent(agent, messageIndex, generationType, canc
             profileLabel: getProfileLabel(agent, response.profileId),
             modelLabel: getModelLabel(agent),
         });
-        if (repair) {
-            reportRepair(agent, false);
-        }
     } catch (error) {
         const targetChanged = !isTargetCurrent();
         const cancelled = targetChanged || getAgentGenerationCancelRevision() !== cancelRevision || error?.name === 'AbortError';
         if (repair) {
-            notes.restore(agent.id, previousResult);
-            if (previousResult && !cancelled) {
+            if (previousResult && !cancelled && notes.isWriting(agent.id)) {
                 reportRepair(agent, true);
             }
+            notes.end(agent.id);
         } else {
             notes.write(agent, {
                 status: cancelled ? 'cancelled' : 'error',
@@ -1472,9 +1534,7 @@ async function runSingleCompanionAgent(agent, messageIndex, generationType, canc
     }
 
     await notes.announce(agent.id);
-    const result = notes.results()[agent.id];
-    const changed = result?.status === 'done' && previous !== notes.content(agent.id);
-    return { agentId: agent.id, changed, result };
+    return { agentId: agent.id, changed: notes.hasChanged(agent.id, previous), result: notes.results()[agent.id] };
 }
 
 function buildBatchAgentTask(agent, messageIndex, generationType) {
@@ -1556,11 +1616,7 @@ async function runBatchCompanionAgents(agents, messageIndex, generationType, can
     }
 
     const previousMap = previousContents ?? new Map(agents.map(agent => [agent.id, notes.content(agent.id)]));
-    const getResults = () => agents.map(agent => {
-        const result = notes.results()[agent.id];
-        const changed = result?.status === 'done' && previousMap.get(agent.id) !== notes.content(agent.id);
-        return { agentId: agent.id, changed, result };
-    });
+    const getResults = () => agents.map(agent => ({ agentId: agent.id, changed: notes.hasChanged(agent.id, previousMap.get(agent.id)), result: notes.results()[agent.id] }));
 
     try {
         if (getAgentGenerationCancelRevision() !== cancelRevision) {
@@ -1739,30 +1795,19 @@ async function runCompanionAgentSet(agents, messageIndex, generationType, cancel
     }
 
     const previousContents = new Map(agents.map(agent => [agent.id, notes.content(agent.id)]));
-    const previousResults = new Map(agents.map(agent => [agent.id, notes.results()[agent.id]]));
-    const pendingAgentIds = new Set();
     const extraContextSectionsByAgentId = buildCompanionExtraContextSectionsByAgentId(agents, messageIndex, contextSourceAgents);
     try {
         for (const agent of agents) {
-            notes.write(agent, {
-                status: 'pending',
-                content: '',
-                error: '',
-                tokenUsage: null,
-            });
-            pendingAgentIds.add(agent.id);
+            notes.begin(agent);
             await notes.announce(agent.id);
         }
 
         const units = partitionCompanionRuns(agents, messageIndex, extraContextSectionsByAgentId);
         return await runCompanionUnits(units, messageIndex, generationType, cancelRevision, { notes, allowUserMessage, previousContents, extraContextSectionsByAgentId });
     } finally {
-        // Skipped runs leave only a pending placeholder; keep the previous note intact.
-        for (const agentId of pendingAgentIds) {
-            notes.end(agentId);
-            if (notes.results()[agentId]?.status !== 'pending') continue;
-            notes.restore(agentId, previousResults.get(agentId));
-            await notes.announce(agentId);
+        for (const { id } of agents.filter(agent => notes.isWriting(agent.id))) {
+            notes.end(id);
+            await notes.announce(id);
         }
     }
 }
@@ -1969,17 +2014,13 @@ export async function runCompanionAgentOnMessage(agentId, messageIndex, { cancel
     const runnable = getRunnableCompanionAgents(getEnabledAgents(), { manual: true, messageIndex });
     const agentByReferenceId = buildCompanionReferenceMap(runnable);
     const linkedContextSections = getCompanionLinkedContextSections(agent, messageIndex, runnable, agentByReferenceId);
-    notes.write(agent, {
-        status: 'pending',
-        content: capResultContent(repair ? previousContent : pendingContent),
-        error: '',
-        tokenUsage: null,
-    });
-    let changed, result;
+    notes.begin(agent, capResultContent(pendingContent));
+    // The user has written this text, so it is kept also when the page goes away before the answer.
+    if (pendingContent) saveChatDebounced({ deferBackup: false });
+    let changed, result, isUnwritten;
     try {
         await notes.announce(agent.id);
         if (!isTargetCurrent()) {
-            notes.restore(agent.id, previousResult);
             return previousResult;
         }
         ({ changed, result } = await runSingleCompanionAgent(agent, messageIndex, 'normal', cancelRevision, {
@@ -1995,11 +2036,11 @@ export async function runCompanionAgentOnMessage(agentId, messageIndex, { cancel
             previousResult,
         }));
     } finally {
+        isUnwritten = notes.isWriting(agent.id);
         notes.end(agent.id);
     }
 
-    if (result === null && notes.results()[agent.id]?.status === 'pending') {
-        notes.restore(agent.id, previousResult);
+    if (result === null && isUnwritten) {
         if (isTargetCurrent()) await notes.announce(agent.id);
         return previousResult;
     }
@@ -2076,6 +2117,12 @@ async function applyAgentPostPassesToCompanionResult(transformerAgentId, message
     if (!passResult.changed) {
         toastr.info(`“${transformer.name}” made no changes to the companion note`, 'In-Chat Agents');
         return passResult;
+    }
+
+    const current = notes.results()[companionAgentId];
+    if (current?.status !== 'done' || current.content !== result.content) {
+        toastr.warning(t`The note was edited while the agent was running`, t`The note was not changed by ${transformer.name}`);
+        return null;
     }
 
     notes.update(companionAgentId, { content: capResultContent(passResult.text) });
