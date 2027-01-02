@@ -5801,13 +5801,13 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `AGENTS.md` [SillyBunny file kept]; `public/AGENTS.md` [deleted]; `src/AGENTS.md` [deleted]; `public/scripts/extensions/AGENTS.md` [deleted]; `.agents/skills/st-documentation/SKILL.md` [deleted]; `.agents/skills/st-generation/SKILL.md` [deleted]; `.agents/skills/st-macros/SKILL.md` [deleted]; `.agents/skills/st-stscript/SKILL.md` [deleted]; `.agents/skills/st-testing/SKILL.md` [deleted]; `.agents/skills/st-ui-text/SKILL.md` [deleted]; `.agents/skills/st-world-info/SKILL.md` [deleted]; `.agents/skills/st-writing-extensions/SKILL.md` [deleted]; `.claude/skills` [deleted] |
 | Area | Repository instructions and agent skills. |
-| Divergence reason | Upstream's nested instructions and `st-*` skills do not match SillyBunny's project rules. The sync keeps the root instructions and leaves the upstream files out until compatible `sb-*` skills are written. |
-| Target seam | `AGENTS.md` and the SillyBunny skill tree in `.agents/skills/`. |
-| Adapter shape | Keep the root `AGENTS.md`; omit the nested `AGENTS.md` files, all upstream `st-*` skill files and the `.claude/skills` link. No runtime file reads these paths. |
-| Protecting tests | none: documentation and agent files are not covered by a behavior test. |
-| Validation | 2026-12-20: root and tests lint; focused unit tests run; full unit suite and browser tests pending. |
-| Rollback path | Restore the upstream files only after they are rewritten to match SillyBunny's instructions and skill layout. |
-| Last reviewed | 2026-12-20, SillyTavern 1.20.0 sync |
+| Divergence reason | Upstream's nested instructions do not match SillyBunny's project rules. SillyBunny keeps selected upstream skills unchanged as references; `st-testing` and `st-documentation` stay dropped in favour of the compatible `sb-*` skills. |
+| Target seam | `AGENTS.md`, `.agents/skills/` and the unchanged references in `.agents/sillytavern-skills/`. |
+| Adapter shape | Keep the root `AGENTS.md`; omit nested `AGENTS.md`, `st-testing`, `st-documentation` and `.claude/skills`. Keep the six listed upstream skills byte-identical in `.agents/sillytavern-skills/`; SillyBunny docs govern interface text where `st-ui-text` advice differs. |
+| Protecting tests | partial: `tests/unit/ci/agent-skills.test.js` (kept copies match their source commit; dropped skills stay absent). |
+| Validation | 2027-01-01: agent-skills, devin-wiki-config and check-copy-placeholders unit tests; tests lint. |
+| Rollback path | Remove the unchanged copy; remove `st-ui-text` from `.agents/sillytavern-skills/README.md` and `tests/unit/ci/agent-skills.test.js`, restore its dropped status in `docs/UPSTREAM-SYNC.md` and `.agents/skills/sb-ui-text/SKILL.md`, and update this ledger entry. |
+| Last reviewed | 2027-01-01, maintainer decision to keep `st-ui-text`. |
 | Owner | Repository maintainers. |
 
 ### SillyBunny keeps its comment automation configuration

@@ -14,8 +14,8 @@ const SKILL_NAME = /^sb-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_DESCRIPTION = 1536;
 // OpenCode and Claude Code both read these two fields; a field that only one tool reads changes behaviour in one tool alone.
 const FRONTMATTER_FIELDS = ['name', 'description'];
-const DROPPED_UPSTREAM_SKILLS = ['st-documentation', 'st-testing', 'st-ui-text'];
-const KEPT_UPSTREAM_SKILLS = ['st-generation', 'st-macros', 'st-stscript', 'st-world-info', 'st-writing-extensions'];
+const DROPPED_UPSTREAM_SKILLS = ['st-documentation', 'st-testing'];
+const KEPT_UPSTREAM_SKILLS = ['st-generation', 'st-macros', 'st-stscript', 'st-ui-text', 'st-world-info', 'st-writing-extensions'];
 
 const FRONTMATTER = /^---\n([\s\S]*?)\n---\n/;
 const LINK = /\[[^\]]*\]\(([^)\s]+)\)/g;
