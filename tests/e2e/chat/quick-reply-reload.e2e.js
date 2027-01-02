@@ -127,6 +127,19 @@ for (const streaming of [true, false]) {
     });
 }
 
+test('a swipe that a typed command adds stays when a listener of it reloads the chat', async ({ page }) => {
+    await boot(page);
+    const name = await openNewCharacter(page);
+    await startOver(page, [[name, 'S0'], [USER, 'U1'], [name, 'S2']]);
+    await reloadOnce(page, 'MESSAGE_SWIPED', {});
+
+    await sendText(page, '/addswipe switch=true Added');
+
+    await page.waitForFunction(() => window.qaReloaded);
+    await expectChat(page, [[name, 'S0'], [USER, 'U1'], [name, 'Added']]);
+    await expectLastSwipes(page, 1, ['S2', 'Added']);
+});
+
 test('a swipe that fails after a Quick Reply inserted a message shows the older swipe, also in the file', async ({ page }) => {
     await boot(page);
     const name = await openNewCharacter(page);
