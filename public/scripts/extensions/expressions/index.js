@@ -20,6 +20,8 @@ import { Popup, POPUP_RESULT } from '../../popup.js';
 import { adoptExpressionsSettings } from '../../sillybunny-editor/adapters/utility-dialogs.js'; // SillyBunny: the page's loose controls are shared rows.
 import { confirmVerb } from '../../sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { t } from '../../i18n.js';
+import { openExtensionSettings } from '../../sillybunny-home/shell-targets.js'; // SillyBunny: the message of generated sprites opens the settings.
+import { raiseNotice } from '../../sillybunny-request-errors.js'; // SillyBunny: that message stays in the notification centre.
 import { removeReasoningFromString } from '../../reasoning.js';
 import {
     DEFAULT_EXPRESSION_SPRITE_PROMPT,
@@ -30,7 +32,7 @@ import {
     maybeGenerateExpressionSpriteSheet,
     stopExpressionSpriteGeneration,
     syncExpressionsAgentProfile,
-    cleanupExpressionAgentSpinner,
+    withSpriteWork, // SillyBunny: a sprite in the making is running work, in place of a spinner on the sprite.
 } from './expressions-agent.js';
 import { macros } from '../../macros/macro-system.js';
 export { MODULE_NAME };
@@ -737,7 +739,8 @@ async function moduleWorker({ newChat = false } = {}) {
             const hasSprite = spriteCache[spriteFolderName]?.some((e) => e.label === expression);
             if (!hasSprite) {
                 setExpressionGenerationBusy(true);
-                maybeGenerateExpressionSprite(expression, currentLastMessage.name, currentLastMessage.original_avatar).then(async (imageUrl) => {
+                withSpriteWork(expression, { stop: requestExpressionGenerationStop }, async (onProgress) => {
+                    const imageUrl = await maybeGenerateExpressionSprite(expression, currentLastMessage.name, currentLastMessage.original_avatar, onProgress);
                     throwIfExpressionGenerationStopped();
                     if (imageUrl) {
                         await uploadSpriteCommand({
@@ -747,7 +750,10 @@ async function moduleWorker({ newChat = false } = {}) {
                         }, imageUrl);
                     }
                 }).catch((error) => {
-                    if (isExpressionGenerationAbortError(error)) return;
+                    if (isExpressionGenerationAbortError(error)) {
+                        toastr.info(t`Sprite generation stopped`, t`Sprite generation`);
+                        return;
+                    }
                     console.error('[Expressions Agent] Auto sprite generation failed:', error);
                 }).finally(() => {
                     setExpressionGenerationBusy(false);
@@ -1094,7 +1100,9 @@ async function uploadSpriteCommand({ name, label, folder = null, spriteName = nu
         formData.append('avatar', file); // this is the image file
         formData.append('spriteName', spriteName); // this is a redundant comment
 
-        await handleFileUpload('/api/sprites/upload', formData);
+        // SillyBunny: handleFileUpload() reports a failure itself and returns an empty object, so the callers counted it as a stored sprite.
+        const { ok } = await handleFileUpload('/api/sprites/upload', formData);
+        if (!ok) return '';
         console.debug(`[${MODULE_NAME}] Upload of ${imageUrl} completed for ${name} with label ${label}`);
     } catch (error) {
         console.error(`[${MODULE_NAME}] Error uploading file:`, error);
@@ -1136,7 +1144,8 @@ async function requestExpressionGenerationStop() {
 
     expressionGenerationCancelRequested = true;
     const stopped = await stopExpressionSpriteGeneration();
-    toastr.info(stopped ? t`Stopping sprite generation...` : t`Stopping after the current step...`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md
+    // SillyBunny: a request that stops at once says so itself, so that one Stop has one message.
+    if (!stopped) toastr.info(t`Stopping after the current step…`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md
 }
 
 function getExpressionSpriteGenerationMode() {
@@ -1162,7 +1171,7 @@ function getExpressionGenerationTarget(spriteFolderName) {
     };
 }
 
-async function generateAndUploadExpressionSprite(expression, spriteFolderName, { showToast = true, spriteName = null, replaceExisting = false } = {}) {
+async function generateAndUploadExpressionSprite(expression, spriteFolderName, { showToast = true, spriteName = null, replaceExisting = false, onProgress = undefined } = {}) {
     if (!expression || !spriteFolderName) {
         toastr.warning(t`Open a chat before generating expression sprites`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
         return false;
@@ -1179,7 +1188,7 @@ async function generateAndUploadExpressionSprite(expression, spriteFolderName, {
         : expression);
     const { characterName, characterAvatar, uploadName } = getExpressionGenerationTarget(spriteFolderName);
     throwIfExpressionGenerationStopped();
-    const imageUrl = await maybeGenerateExpressionSprite(expression, characterName, characterAvatar);
+    const imageUrl = await maybeGenerateExpressionSprite(expression, characterName, characterAvatar, onProgress);
     throwIfExpressionGenerationStopped();
 
     if (!imageUrl) {
@@ -1202,6 +1211,7 @@ async function generateAndUploadExpressionSprite(expression, spriteFolderName, {
     }
 
     try {
+        throwIfExpressionGenerationStopped(); // SillyBunny: the upload replaces the sprite that is there.
         const uploadedSpriteName = await uploadSpriteCommand({
             name: uploadName,
             label: expression,
@@ -1748,6 +1758,11 @@ async function reprocessExpressionSpriteFile(name, uploadName, file) {
     }
 }
 
+// SillyBunny: one sprite that the user asked for has a row among the running work.
+function generateOneExpressionSprite(expression, spriteFolderName, options = {}) {
+    return withSpriteWork(expression, { isAsked: true, stop: requestExpressionGenerationStop }, onProgress => generateAndUploadExpressionSprite(expression, spriteFolderName, { ...options, onProgress }));
+}
+
 async function onClickExpressionGenerate(event) {
     event.stopPropagation();
 
@@ -1755,7 +1770,7 @@ async function onClickExpressionGenerate(event) {
     const expression = String(expressionListItem.data('expression') || '');
     const spriteFolderName = $('#image_list').data('name');
 
-    await withExpressionGenerationLock(async () => generateAndUploadExpressionSprite(expression, spriteFolderName));
+    await withExpressionGenerationLock(() => generateOneExpressionSprite(expression, spriteFolderName));
 }
 
 async function onClickExpressionRegenerate(event) {
@@ -1781,7 +1796,7 @@ async function onClickExpressionRegenerate(event) {
 
     if (!confirmed) return;
 
-    await withExpressionGenerationLock(async () => generateAndUploadExpressionSprite(expression, spriteFolderName, {
+    await withExpressionGenerationLock(() => generateOneExpressionSprite(expression, spriteFolderName, {
         spriteName,
         replaceExisting: true,
     }));
@@ -1835,6 +1850,7 @@ async function onClickRemoveAllSprites(event) {
                 failedCount++;
                 console.error(`[${MODULE_NAME}] Failed to delete sprite ${file.fileName}:`, error);
             }
+            deleteToast.attr('data-sb-progress', (deletedCount + failedCount) / spriteFiles.length); // SillyBunny: how far it is, for the notification centre.
         }
     } finally {
         toastr.clear(deleteToast);
@@ -1878,8 +1894,8 @@ async function onClickRedoSpriteCleanup(event) {
     if (!confirmed) return;
 
     await withExpressionGenerationLock(async () => {
+        const { uploadName } = getExpressionGenerationTarget(name); // SillyBunny: before the toast, which nothing would clear if this failed.
         const cleanupToast = toastr.info(t`Cleaning expression sprites…`, t`Sprite generation`, { timeOut: 0, extendedTimeOut: 0 }); // SillyBunny: capitalisation and ellipsis by DESIGN.md
-        const { uploadName } = getExpressionGenerationTarget(name);
         let cleanedCount = 0;
         let failedCount = 0;
 
@@ -1895,6 +1911,7 @@ async function onClickRedoSpriteCleanup(event) {
                     failedCount++;
                     console.error(`[${MODULE_NAME}] Failed to clean sprite ${file.fileName}:`, error);
                 }
+                cleanupToast.attr('data-sb-progress', (cleanedCount + failedCount) / spriteFiles.length); // SillyBunny: how far it is, for the notification centre.
             }
         } finally {
             toastr.clear(cleanupToast);
@@ -1946,8 +1963,8 @@ async function onClickUploadSpriteSheet(event) {
             if (!file) return;
 
             await withExpressionGenerationLock(async () => {
+                const sourceUrl = URL.createObjectURL(file); // SillyBunny: before the toast, which nothing would clear if this failed.
                 const uploadToast = toastr.info(t`Splitting uploaded character sheet…`, t`Sprite generation`, { timeOut: 0, extendedTimeOut: 0 }); // SillyBunny: capitalisation and ellipsis by DESIGN.md
-                const sourceUrl = URL.createObjectURL(file);
                 let generatedCount = 0;
                 let failedCount = 0;
 
@@ -2022,6 +2039,7 @@ async function onClickGenerateMissingSprites(event) {
                     const generated = await generateAndUploadExpressionSprite(expression, spriteFolderName, { showToast: false });
                     if (generated) generatedCount++;
                     else failedCount++;
+                    generationToast.attr('data-sb-progress', (generatedCount + failedCount) / missingLabels.length); // SillyBunny: how far it is, for the notification centre.
                 }
             }
         } finally {
@@ -2029,7 +2047,8 @@ async function onClickGenerateMissingSprites(event) {
         }
 
         if (generatedCount > 0) {
-            toastr.success(t`Generated ${generatedCount} expression sprite(s)`, t`Sprite generation`); // SillyBunny: capitalisation by DESIGN.md; no trailing period, by DESIGN.md
+            // SillyBunny: a job can take many minutes, and a click opens the settings, so the notification centre keeps the result.
+            raiseNotice('generated-sprites', { type: 'success', title: t`Sprite generation`, text: t`Generated ${generatedCount} expression sprite(s)`, onclick: () => openExtensionSettings('.expression_settings'), action: { name: 'open-extension-settings', values: { extension: 'expressions' } } });
         }
 
         if (failedCount > 0) {
@@ -3249,6 +3268,8 @@ async function onClickExpressionUploadPackButton() {
         // Only show success message if at least one image was uploaded
         if (count) {
             toastr.success(`Uploaded ${count} image(s) for ${name}`);
+        } else if (count === 0) {
+            toastr.warning(t`No images were found in the sprite pack`); // SillyBunny: the server took the pack and used nothing of it.
         }
 
         // Reset the input
@@ -3616,7 +3637,6 @@ export async function init() {
         removeExpression();
         spriteCache = {};
         lastExpression = {};
-        cleanupExpressionAgentSpinner();
 
         //clear expression
         let imgElement = document.getElementById('expression-image');

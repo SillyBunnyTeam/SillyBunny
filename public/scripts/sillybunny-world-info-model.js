@@ -592,7 +592,8 @@ export function mirrorKeys(data, uid, keys, setOriginal) {
 
 // ---------------------------------------------------------------------------------------------
 // Persistence. `deps` wraps world-info.js exports:
-// { saveWorldInfo, setOriginal, deleteOriginal, createEntry, duplicateEntry, deleteEntry, moveEntry }
+// { saveWorldInfo, setOriginal, deleteOriginal, createEntry, duplicateEntry, deleteEntry, moveEntry }, and `reportUnsaved(name, error)`,
+// which hears of each save that failed, also when the user has opened another entry or lorebook by then.
 
 /**
  * Immediate save. Success requires a committed name: `saveWorldInfo(…, true)` returns null for
@@ -602,8 +603,13 @@ export function mirrorKeys(data, uid, keys, setOriginal) {
 export async function commit(deps, name, data) {
     try {
         const saved = await deps.saveWorldInfo(name, data, true);
-        return typeof saved === 'string' && saved ? { ok: true, name: saved } : { ok: false, name: null };
+        if (typeof saved === 'string' && saved) {
+            return { ok: true, name: saved };
+        }
+        deps.reportUnsaved?.(name);
+        return { ok: false, name: null };
     } catch (error) {
+        deps.reportUnsaved?.(name, error);
         return { ok: false, name: null, error };
     }
 }

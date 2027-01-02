@@ -1,6 +1,6 @@
 # Chat saves, temporary chats and server-written replies
 
-**Read this when you change:** `public/script.js` (`Generate()`, chat reload and save), `public/scripts/server-generations.js`, `public/scripts/chats.js`, `public/scripts/resumable-generation.js`, `public/scripts/generation-commit-plan.js`, `src/generation-commit.js`, `public/scripts/sillybunny-temporary-chat*.js`, `public/scripts/sillybunny-conversation/reply-events*.js`, `public/scripts/sillybunny-chat-history-selection.js`, `public/scripts/slash-commands.js` (`openChat()`), `public/scripts/power-user.js` (`doRandomChat()`), `src/endpoints/chats.js` (`backupChat()`, `backupChatPreWrite()`), `src/chat-backup-store.js`, `src/chat-save-comparison.js`, `src/chat-io-fastpath.js`.
+**Read this when you change:** `public/script.js` (`Generate()`, chat reload and save), `public/scripts/server-generations.js`, `public/scripts/chats.js`, `public/scripts/resumable-generation.js`, `public/scripts/generation-commit-plan.js`, `src/generation-commit.js`, `public/scripts/sillybunny-temporary-chat*.js`, `public/scripts/sillybunny-conversation/reply-events*.js`, `public/scripts/sillybunny-chat-history-selection.js`, `public/scripts/slash-commands.js` (`openChat()`), `public/scripts/power-user.js` (`doRandomChat()`), `src/endpoints/chats.js` (`backupChat()`, `backupChatPreWrite()`), `src/chat-backup-store.js`, `src/chat-save-comparison.js`, `src/chat-io-fastpath.js`, or code in `public/scripts/extensions/**` that writes the result of a request into a chat.
 
 ## Server-written replies and the page's own save
 
@@ -37,6 +37,18 @@
 - **Rule:** Take the owner once, before the first request: the avatar of the character, not `this_chid`, or the id of the group. Pass it to every request. A run that deletes stops when another owner is open.
 - **Why:** The user can open another character between two requests, or the character list can change its order, and the rest of the run then works on the files of another character.
 - **Guard:** partial: `tests/unit/lists/sillybunny-chat-history-owner.test.js`, `tests/e2e/lists/chat-history-selection.e2e.js` (Chat History); no other bulk action is covered.
+
+## A result that arrives after its chat was closed
+
+- **Rule:** Keep the message object, or the chat's owner and id, before the first `await` of a request or a dialog. Compare it with `getContext()` before you write, save or draw the result. When the chat is closed, say so, or change its file through `queueChatFileChange()`.
+- **Why:** `getContext().chat[index]` is then a message of another chat, and the result is saved there.
+- **Guard:** partial: `tests/unit/extensions/translate-results.test.js`, `tests/e2e/extensions/caption-results.e2e.js` and `tests/unit/data/data-bank-owner.test.js` cover translations, captions and Data Bank files; no other request has a test.
+
+## Work that has not ended, stored over the last result
+
+- **Rule:** Keep the "pending" state of a request in the page only, and replace the stored result when the new one is there. The newest request, edit or deletion wins. The record of a failure keeps the earlier text.
+- **Why:** Any save of the chat in between stores the empty placeholder, and a reload of the page then has neither result.
+- **Guard:** partial: `tests/unit/extensions/in-chat-agents-runner.test.js` (`a note that is there while a companion writes it again`), `tests/e2e/extensions/companion-note-reload.e2e.js`. New code has no test.
 
 ## Faults are armed in code only
 

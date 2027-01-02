@@ -1582,6 +1582,44 @@ describe('fflate streaming backup ZIP in src/users.js', () => {
         expect(Buffer.from(unzipped['d-after/after.json']).toString('utf8')).toBe('{"after":true}');
     });
 
+    test.each([
+        ['streaming path', undefined],
+        ['ZIP64 fallback path', { zip64Thresholds: { maxTotalBytes: 1 } }],
+    ])('counts what vanished while the archive was made, and not what SillyBunny removes by itself, in the %s', async (_label, options) => {
+        const handle = `zip-count-${options ? 'zip64' : 'stream'}-${Date.now()}`;
+        const userRoot = path.join(global.DATA_ROOT, handle);
+        writeFiles(userRoot, {
+            'a-first.json': '{"keep":true}',
+            'chats/Rin/gone.jsonl': 'a chat that the user deleted',
+            'worlds/gone/book.json': 'a folder that went before it was read',
+            'backups/gone_chat.jsonl': 'an old backup',
+            'thumbnails/avatar/gone.png': 'an old thumbnail',
+            'chats/Rin/gone.jsonl.3897432': 'a write that is not finished',
+            'chats/Rin/gone.lock': 'a lock',
+            'z-last.json': '{"keep":true}',
+        });
+        const realUserRoot = fs.realpathSync(userRoot);
+        let rootReads = 0;
+        const realReaddir = fs.promises.readdir;
+        const readdirSpy = jest.spyOn(fs.promises, 'readdir').mockImplementation(async (targetPath, ...args) => {
+            const entries = await realReaddir(targetPath, ...args);
+            rootReads += Number(path.resolve(String(targetPath)) === realUserRoot);
+            // The ZIP64 fallback walks again, and only its second walk makes the archive.
+            if (rootReads === (options ? 2 : 1)) {
+                entries.filter(({ name }) => name.startsWith('gone')).forEach(({ name }) => fs.rmSync(path.join(targetPath, name), { recursive: true }));
+            }
+            return entries;
+        });
+        const onIncomplete = jest.fn();
+        try {
+            await backupToBuffer(handle, { ...options, onIncomplete });
+        } finally {
+            readdirSpy.mockRestore();
+        }
+
+        expect(onIncomplete.mock.calls).toEqual([[2]]);
+    });
+
     test('skips subdirectories replaced by a regular file right before readdir or openBackupFile without failing the backup', async () => {
         const handle = `zip-enotdir-races-${Date.now()}`;
         const userRoot = path.join(global.DATA_ROOT, handle);

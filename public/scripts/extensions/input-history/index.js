@@ -1,3 +1,4 @@
+import { t } from '../../i18n.js';
 import { eventSource, event_types, saveSettingsDebounced } from '../../../script.js';
 import { extension_settings } from '../../extensions.js';
 import { delay, isTrueBoolean } from '../../utils.js';
@@ -67,7 +68,7 @@ const startButtonPlacementObserver = () => {
 SlashCommandParser.addCommandObject(SlashCommand.fromProps({ name: 'inputhistory-config',
     callback: ({ key, get }, value) => {
         if (!key) {
-            toastr.error('Required argument "key" missing for /inputhistory-conf');
+            toastr.error(t`/inputhistory-config needs the argument “key”`);
             return;
         }
         const keys = Object.keys(settings);
@@ -78,7 +79,7 @@ SlashCommandParser.addCommandObject(SlashCommand.fromProps({ name: 'inputhistory
             showHistoryButton: isTrueBoolean,
         };
         if (!keys.includes(key)) {
-            toastr.error(`Invalid "key" argument "${key}" supplied for /inputhistory-conf`);
+            toastr.error(t`/inputhistory-config has no setting “${key}”`);
             return;
         }
         if (isTrueBoolean(get)) {

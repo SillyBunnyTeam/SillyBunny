@@ -49,8 +49,9 @@ function getActionLabel(action) {
     }
 }
 
-function reportActionFailure() {
-    globalThis.toastr?.error(t`Failed to apply action. Try again, or check the Extensions panel.`);
+/** @param {string} name */
+function reportActionFailure(name) {
+    globalThis.toastr?.error(t`Try again, or check Extensions`, t`${name} could not be changed`);
 }
 
 /**
@@ -139,7 +140,7 @@ function createItemControls(item, actions, labelId) {
             await actions.run(item, action);
         } catch (error) {
             console.error(`Bundled Extras: "${action}" failed for "${item.id}".`, error);
-            reportActionFailure();
+            reportActionFailure(item.label ?? item.name);
         } finally {
             inFlight = false;
             draw({ restoreAction: focusedAction });

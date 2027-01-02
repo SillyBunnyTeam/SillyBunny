@@ -66,6 +66,7 @@ export function createAdapter() {
     return {
         id: 'quick-reply-sets',
         title: () => t`Quick Reply Sets`,
+        failure: () => t`Your Quick Reply sets could not be listed`,
         icon: 'fa-solid fa-bolt',
         emptyTitle: () => t`No Quick Reply Sets`,
         async list() {

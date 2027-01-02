@@ -4,7 +4,7 @@ import { TOAST_SELECTOR } from '../../support/helpers/toasts.js';
 import { bootApp } from '../../support/app/boot.js';
 import { openPage } from '../../support/app/open.js';
 
-const FAILED = 'Backup export failed. Please try again.';
+const FAILED = 'Your backup could not be exported';
 
 async function openBackupButton(page) {
     await bootApp(page, { writes: 'stubbed' });
@@ -51,14 +51,12 @@ test.describe('Download Backup that fails', () => {
         await expect(page.locator(TOAST_SELECTOR).filter({ hasText: FAILED })).toHaveCount(1);
     });
 
-    test('shows the message of the server, and only that, when the server gives one', async ({ page }) => {
+    test('shows the same message when the server gives a reason', async ({ page }) => {
         await page.route('**/api/users/backup', route => route.fulfill({ status: 403, json: { error: 'Full data backup is disabled' } }));
         const button = await openBackupButton(page);
 
         await button.click();
 
-        const toasts = page.locator(TOAST_SELECTOR);
-        await expect(toasts.filter({ hasText: 'Full data backup is disabled' })).toHaveCount(1);
-        await expect(toasts.filter({ hasText: FAILED })).toHaveCount(0);
+        await expect(page.locator(TOAST_SELECTOR).filter({ hasText: FAILED })).toHaveCount(1);
     });
 });

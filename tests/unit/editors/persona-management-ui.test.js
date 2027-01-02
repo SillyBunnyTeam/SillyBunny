@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { importTabsModule } from '../../support/util/tabs-harness.js';
-import { createDeferredModule, createLazyController, createLoadGate, importOrReport } from '../../../public/scripts/deferred-module.js';
+import { createDeferredModule, createLazyController, createLoadGate, importOrReport, reportImportFailure } from '../../../public/scripts/deferred-module.js';
 import { stylesheetHref } from '../../support/util/stylesheet-keys.js';
 
 const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -159,6 +159,7 @@ describe('the persona bubble', () => {
                 createDeferredModule,
                 createLoadGate,
                 importOrReport,
+                reportImportFailure,
                 createLazyController(url, create, importModule) {
                     if (!String(url).includes('sillybunny-switcher')) return createLazyController(url, create, importModule);
                     return createLazyController(url, create, () => new Promise((resolve, reject) => {
@@ -253,7 +254,7 @@ describe('the persona bubble', () => {
         await Promise.resolve();
         loads[0].reject(new Error('network offline'));
         await loaded.flush();
-        expect(window.toastr.error).toHaveBeenCalledWith('network offline', undefined, { preventDuplicates: true });
+        expect(window.toastr.error).toHaveBeenCalledWith('Check the server connection, then reload the page', 'A part of SillyBunny could not be loaded', { preventDuplicates: true });
         expect(errorSpy).toHaveBeenCalled();
         click();
         await Promise.resolve();

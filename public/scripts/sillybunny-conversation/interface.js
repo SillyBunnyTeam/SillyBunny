@@ -346,7 +346,7 @@ export async function handleCharacterMessagePolish(messageId, buttonElement) {
             }
             globalThis.toastr?.success?.('Character reply polished successfully!');
         } else {
-            globalThis.toastr?.error?.('Polishing failed. No response received.');
+            globalThis.toastr?.error?.('Polishing failed. No response received');
         }
     } catch (error) {
         console.error('Character prose polishing error:', error);

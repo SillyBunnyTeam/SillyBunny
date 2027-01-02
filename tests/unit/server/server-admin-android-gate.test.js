@@ -595,7 +595,7 @@ describe('server admin Android update gate', () => {
         const response = await invoke('/update');
 
         expect(response.statusCode).toBe(500);
-        expect(response.body).toEqual({ error: 'status failed after the merge', stashed: true, stashPopWarning: null });
+        expect(response.body).toEqual({ error: 'status failed after the merge', stashed: true, stashRestored: true, stashId: STASH_SHA, stashPopWarning: null });
         expect(fixture.git.raw.mock.calls.filter(([args]) => args[0] === 'merge')).toHaveLength(1);
         expectStashRoundTrip();
         expect(fixture.state.stashed).toBe(false);
@@ -619,7 +619,7 @@ describe('server admin Android update gate', () => {
         expect(response.body).toEqual({
             error: 'status failed after the merge',
             stashed: true,
-            stashPopWarning: expect.stringContaining('after update: stash conflict'),
+            stashRestored: false, stashId: STASH_SHA, stashPopWarning: expect.stringContaining('after update: stash conflict'),
         });
         expectStashRoundTrip({ restored: false });
         expect(fixture.state.stashed).toBe(true);
@@ -639,7 +639,7 @@ describe('server admin Android update gate', () => {
         const response = await invoke('/update');
 
         expect(response.statusCode).toBe(500);
-        expect(response.body).toEqual({ error: 'merge failed before post-merge pop', stashed: true, stashPopWarning: null });
+        expect(response.body).toEqual({ error: 'merge failed before post-merge pop', stashed: true, stashRestored: true, stashId: STASH_SHA, stashPopWarning: null });
         expectStashRoundTrip();
         expect(fixture.state.stashed).toBe(false);
         expect(fixture.state.dirty).toBe(true);
@@ -721,7 +721,7 @@ describe('server admin Android branch-switch gate', () => {
 
         expect(response.statusCode).toBe(409);
         expect(response.body).toEqual({
-            error: 'This branch requires a newer version of the Android app. Update the SillyBunny APK first, and try switching branches again.', code: 'android_app_update_required', required, installed: 1, reason, branch: 'release', stashed: true, stashPopWarning: null,
+            error: 'This branch requires a newer version of the Android app. Update the SillyBunny APK first, and try switching branches again.', code: 'android_app_update_required', required, installed: 1, reason, branch: 'release', stashed: true, stashRestored: true, stashId: STASH_SHA, stashPopWarning: null,
         });
         const { resolutionOrder, minimumReadOrder } = expectPinnedMinimumRead('origin/release', RELEASE_UPSTREAM);
         expect(resolutionOrder).toBeGreaterThan(fixture.git.branch.mock.invocationCallOrder[0]);
@@ -893,7 +893,7 @@ describe('server admin Android branch-switch gate', () => {
 
         expect(response.statusCode).toBe(409);
         expect(response.body).toEqual({
-            error: 'This branch requires a newer version of the Android app. Update the SillyBunny APK first, and try switching branches again.', code: 'android_app_update_required', required: 2, installed: 1, reason: 'newer', branch: 'release', stashed: false, stashPopWarning: null,
+            error: 'This branch requires a newer version of the Android app. Update the SillyBunny APK first, and try switching branches again.', code: 'android_app_update_required', required: 2, installed: 1, reason: 'newer', branch: 'release', stashed: false, stashRestored: false, stashId: '', stashPopWarning: null,
         });
         expectPinnedMinimumRead('origin/release', RELEASE_UPSTREAM);
         expect(getRevparseCalls()).toEqual([[['--abbrev-ref', 'HEAD']], [['origin/release']]]);
@@ -913,7 +913,7 @@ describe('server admin Android branch-switch gate', () => {
 
         expect(response.statusCode).toBe(409);
         expect(response.body).toEqual({
-            error: 'This branch requires a newer version of the Android app. Update the SillyBunny APK first, and try switching branches again.', code: 'android_app_update_required', required: null, installed: 1, reason: 'missing', branch: 'release', stashed: true, stashPopWarning: null,
+            error: 'This branch requires a newer version of the Android app. Update the SillyBunny APK first, and try switching branches again.', code: 'android_app_update_required', required: null, installed: 1, reason: 'missing', branch: 'release', stashed: true, stashRestored: true, stashId: STASH_SHA, stashPopWarning: null,
         });
         const expectedRevparse = branch === LOCAL_BRANCH
             ? [[['--abbrev-ref', 'HEAD']], [['origin/release']]]
@@ -959,6 +959,8 @@ describe('server admin Android branch-switch gate', () => {
             reason: expectedReason,
             branch: targetBranch,
             stashed: true,
+            stashRestored: true,
+            stashId: STASH_SHA,
             stashPopWarning: null,
         });
         expectPinnedMinimumRead(`refs/heads/${targetBranch}`, LOCAL_BRANCH_COMMIT);
@@ -1054,7 +1056,7 @@ describe('server admin Android branch-switch gate', () => {
         const response = await invoke('/switch-branch', { branch: 'release', autoStash: true });
 
         expect(response.statusCode).toBe(500);
-        expect(response.body).toEqual({ error: 'checkout failed', stashed: true, stashPopWarning: null });
+        expect(response.body).toEqual({ error: 'checkout failed', stashed: true, stashRestored: true, stashId: STASH_SHA, stashPopWarning: null });
         expectStashRoundTrip();
         expect(fixture.state.stashed).toBe(false);
         expect(fixture.state.dirty).toBe(true);
@@ -1097,7 +1099,7 @@ describe('server admin Android branch-switch gate', () => {
         expect(response.body).toEqual({
             error: 'checkout failed',
             stashed: true,
-            stashPopWarning: expect.stringContaining('after switching branch failed: stash conflict'),
+            stashRestored: false, stashId: STASH_SHA, stashPopWarning: expect.stringContaining('after switching branch failed: stash conflict'),
         });
         expectStashRoundTrip({ restored: false });
         expect(fixture.state.stashed).toBe(true);
@@ -1212,9 +1214,9 @@ describe('server admin git runs', () => {
     });
 
     test.each([
-        ['/update', {}, undefined],
-        ['/switch-branch', { branch: 'release', autoStash: true }, false],
-    ])('%s takes a conflicting pop back out of the tree and reports the stash SHA', async (route, body, stashRestored) => {
+        ['/update', {}],
+        ['/switch-branch', { branch: 'release', autoStash: true }],
+    ])('%s takes a conflicting pop back out of the tree and reports the stash SHA', async (route, body) => {
         fixture = createRepository({ dirty: true, required: '1\n' });
         fixture.state.stashPopError = new Error('stash conflict');
         fixture.state.conflictedPaths = ['src/boot.js'];
@@ -1228,7 +1230,7 @@ describe('server admin git runs', () => {
         expect(fixture.state.conflictedPaths).toEqual([]);
         expect(fixture.state.stashed).toBe(true);
         expect(response.listenerCount('finish')).toBe(1);
-        expect(response.body.stashRestored).toBe(stashRestored);
+        expect(response.body).toMatchObject({ stashed: true, stashRestored: false, stashId: STASH_SHA });
     });
 
     test.each([

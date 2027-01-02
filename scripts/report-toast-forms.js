@@ -23,6 +23,8 @@ const RUN_TIME_FORM = 'run time';
 const ESTIMATED_TOAST_MAX_CHARACTERS = 45;
 
 const TOAST_KINDS = new Set(['info', 'success', 'warning', 'error']);
+/** A titled message of these kinds can still be a toast. */
+const ROUTINE_KINDS = new Set(['info', 'success']);
 const FORM_ORDER = [TOAST_FORM, NOTIFICATION_FORM, RUN_TIME_FORM];
 
 /** Vendored and generated code is not SillyBunny's own, so it is not part of the report. */
@@ -211,21 +213,23 @@ const isBooleanLiteral = (node, value) => node.type === 'Literal' && node.value 
 /**
  * Predicts the form of one call from its arguments, in the order of the rules of the classifier.
  * @param {{ arguments: object[] }} call The `CallExpression` of a toastr call.
+ * @param {string} kind
  * @returns {Prediction}
  */
-function predictCall(call) {
+function predictCall(call, kind) {
     const [message, title, optionsNode] = call.arguments;
     if (call.arguments.some(argument => argument.type === 'SpreadElement')) {
         return { form: RUN_TIME_FORM, reason: 'spread arguments' };
     }
-    if (title && !isEmptyArgument(title)) {
+    const hasTitle = Boolean(title) && !isEmptyArgument(title);
+    if (hasTitle && !ROUTINE_KINDS.has(kind)) {
         return { form: NOTIFICATION_FORM, reason: 'title' };
     }
 
     const options = readOptions(optionsNode);
     const onclick = options.props.get('onclick');
     if (onclick && !isEmptyArgument(onclick)) {
-        return { form: NOTIFICATION_FORM, reason: 'onclick' };
+        return { form: NOTIFICATION_FORM, reason: hasTitle ? 'title' : 'onclick' };
     }
     if (!options.known) {
         return { form: RUN_TIME_FORM, reason: 'dynamic options' };
@@ -237,13 +241,27 @@ function predictCall(call) {
     if (options.unknownKeys) {
         return { form: RUN_TIME_FORM, reason: 'spread options' };
     }
-    if (isEmptyArgument(message)) {
+    const timeOut = options.props.get('timeOut');
+    if (hasTitle && timeOut) {
+        if (timeOut.type !== 'Literal') {
+            return { form: RUN_TIME_FORM, reason: 'dynamic options' };
+        }
+        if (!(Number(timeOut.value) > 0)) {
+            return { form: NOTIFICATION_FORM, reason: 'title' };
+        }
+    }
+    // A routine message with a title is a toast that shows its text, or its title when it has no text.
+    const label = isEmptyArgument(message) && hasTitle ? title : message;
+    if (isEmptyArgument(label)) {
         return { form: TOAST_FORM, reason: 'fits' };
     }
 
-    const skeleton = escapeHtml && isBooleanLiteral(escapeHtml, false) ? markupSkeleton(message) : '';
+    const skeleton = escapeHtml && isBooleanLiteral(escapeHtml, false) ? markupSkeleton(label) : '';
     if (skeleton.includes('<')) {
         const { buttons, blocks } = countHtmlParts(skeleton);
+        if (hasTitle && buttons > 0) {
+            return { form: NOTIFICATION_FORM, reason: 'title' };
+        }
         if (buttons > 1) {
             return { form: NOTIFICATION_FORM, reason: 'buttons' };
         }
@@ -253,7 +271,7 @@ function predictCall(call) {
         return { form: RUN_TIME_FORM, reason: 'markup' };
     }
 
-    const text = staticText(message);
+    const text = staticText(label);
     if (text === null) {
         return { form: RUN_TIME_FORM, reason: 'dynamic message' };
     }
@@ -355,7 +373,7 @@ export function analyzeSource(source) {
             computedKind.push(node.loc.start.line);
         } else if (TOAST_KINDS.has(name)) {
             const alias = node.callee.object.type === 'Identifier' && node.callee.object.name !== 'toastr';
-            calls.push({ kind: name, line: node.loc.start.line, alias, ...predictCall(node) });
+            calls.push({ kind: name, line: node.loc.start.line, alias, ...predictCall(node, name) });
         }
     });
     const byPosition = (left, right) => left.line - right.line;

@@ -4,6 +4,7 @@
  * which is why it does not live with the composer.
  */
 
+import { t } from '../i18n.js';
 import { is_send_press } from '../../script.js';
 import { MAX_REPLY_TRIGGERS } from '../conversation-commit-plan.js';
 import { pageId } from '../resumable-generation.js';
@@ -51,6 +52,7 @@ import { createRoundMarker, roundMayContinue, roundMemory } from './rounds.js';
 import { chooseGroupSpeakers } from './speaker-selection.js';
 import { getTalkativeness } from './talkativeness.js';
 import { getConversationActivityContext, maybePostDelayedReplyNotice, withTypingParticipant } from './typing.js';
+import { getConversationMessageRevision } from './message-identity-utils.js';
 import { appendConversationMessage } from './message-writer.js';
 import {
     coalesceConversationQueueItems,
@@ -421,7 +423,7 @@ async function processConversationSpeakerReply(queueItem, { anchorAvatar, groupI
             'the current conversation',
             replyAvatar,
         );
-        const imageUrl = await generateConversationImage(prompt, replySettings.image_gen_negative || '', { avatar: replyAvatar, character: replyCharacter });
+        const imageUrl = await generateConversationImage(prompt, replySettings.image_gen_negative || '', { avatar: replyAvatar, character: replyCharacter, anchorAvatar, chatId, groupId, personaId });
         if (imageUrl && validateTarget()) {
             markImageGenerated(replyAvatar, Date.now(), { chatId, groupId, personaId });
             await appendConversationMessage('Here, I can show you.', {
@@ -498,10 +500,13 @@ async function runGroupRound(queueItem, { anchorAvatar, groupId, conversationSet
                 roundStarted,
             });
         } catch (error) {
-            reportConversationGenerationError('group reply', error);
+            reportConversationGenerationError('group reply', error, { title: t`${replyCandidate.character.name} could not reply` });
         }
     }
 }
+
+/** A lost reply is asked for again only while its chat still ends with the message that it ended with, whatever waited in the queue before it. */
+const hasQueuedTail = ({ tail }, messages) => !tail || getConversationMessageRevision(messages.at(-1)) === tail;
 
 export async function processQueuedConversationReply(queueItem) {
     const avatar = queueItem?.avatar;
@@ -533,7 +538,7 @@ export async function processQueuedConversationReply(queueItem) {
     }
     const chatMessages = getConversationMessages(avatar, { chatId, create: false, groupId, personaId });
     const triggerMessages = resolveConversationQueueTriggerMessages(queueItem, chatMessages);
-    if (!triggerMessages) {
+    if (!triggerMessages || !hasQueuedTail(queueItem, chatMessages)) {
         return;
     }
 
@@ -550,7 +555,7 @@ export async function processQueuedConversationReply(queueItem) {
         personaId,
     });
     const currentTriggerMessages = resolveConversationQueueTriggerMessages(queueItem, currentChatMessages);
-    if (!currentTriggerMessages) {
+    if (!currentTriggerMessages || !hasQueuedTail(queueItem, currentChatMessages)) {
         return;
     }
     const triggeringUserMessage = getLastConversationQueueUserMessage(queueItem, currentChatMessages);
@@ -564,6 +569,7 @@ export async function processQueuedConversationReply(queueItem) {
 
     const operation = beginConversationGenerationOperation();
     scheduleInterfaceRefresh();
+    let speakerAvatar = avatar;
 
     try {
         // A reply to the message of an extra of a direct conversation is a message to the character: extras do not speak.
@@ -574,6 +580,7 @@ export async function processQueuedConversationReply(queueItem) {
             if (!replyCandidate?.character?.avatar) {
                 return;
             }
+            speakerAvatar = replyCandidate.character.avatar;
 
             if (groupId) {
                 await processGroupConversationSpeakerReply(queueItem, { anchorAvatar: avatar, groupId, conversationSettings, replyCandidate });
@@ -602,7 +609,7 @@ export async function processQueuedConversationReply(queueItem) {
             skipAvailabilityWait: true,
         });
     } catch (error) {
-        reportConversationGenerationError('reply', error);
+        reportConversationGenerationError('reply', error, { title: t`${getCharacterForAvatar(speakerAvatar)?.name || getCurrentCharName()} could not reply` });
     } finally {
         endConversationGenerationOperation(operation);
         scheduleInterfaceRefresh();
@@ -692,10 +699,11 @@ export function enqueueConversationReply(queueItem) {
  * @param {string} target.chatId
  * @param {string} [target.groupId]
  * @param {string} target.personaId
+ * @param {string} [target.tail] The revision of the last message of the chat, when the reply is only for a chat that still ends with it.
  * @param {{ remaining: string[], started: number }|null} [target.round] The members of a group that answer, in this order, instead of the ones that are chosen.
  * @returns {boolean} False when the user has written nothing in the chat that a reply could answer.
  */
-export function queueForcedConversationReply(avatar, { chatId, groupId = '', personaId, round = null }) {
+export function queueForcedConversationReply(avatar, { chatId, groupId = '', personaId, round = null, tail = '' }) {
     const chatMessages = getConversationMessages(avatar, { chatId, create: false, groupId, personaId });
     if (!chatMessages.some(message => message?.role === 'user')) {
         return false;
@@ -709,6 +717,7 @@ export function queueForcedConversationReply(avatar, { chatId, groupId = '', per
         conversationKey: getConversationKey(avatar, groupId, { personaId }),
         createdAt: Date.now(),
         ...(round ? { round } : {}),
+        ...(tail ? { tail } : {}),
     }, chatMessages));
     void processSendQueue();
     return true;

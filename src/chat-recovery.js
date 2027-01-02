@@ -1172,7 +1172,8 @@ function isRecoverySnapshotUpToDateFast(target, cached) {
     }
 }
 
-function tryLoadValidActiveChat(normalizedTarget) {
+/** `onSnapshot` hears whether the recovery copy could be written, when the load had to write it. */
+function tryLoadValidActiveChat(normalizedTarget, onSnapshot) {
     if (recoverFileWriteSync(normalizedTarget.activePath)) {
         chatStateCache.invalidate(normalizedTarget.activePath);
     }
@@ -1199,7 +1200,9 @@ function tryLoadValidActiveChat(normalizedTarget) {
                         latestSha: stored.latestSha,
                         latestEqualsActive: stored.stored,
                     });
+                    onSnapshot?.(true);
                 } catch (error) {
+                    onSnapshot?.(false);
                     chatStateCache.update(normalizedTarget.activePath, { latestEqualsActive: false });
                     // The active chat remains authoritative when optional recovery storage is unavailable.
                     console.warn('Failed to refresh the exact chat recovery snapshot; continuing with the valid active chat.', error);
@@ -1224,7 +1227,9 @@ function tryLoadValidActiveChat(normalizedTarget) {
             latestTuple = stored.latestTuple;
             latestSha = stored.latestSha;
             latestEqualsActive = stored.stored;
+            onSnapshot?.(true);
         } catch (error) {
+            onSnapshot?.(false);
             // The active chat remains authoritative when optional recovery storage is unavailable.
             console.warn('Failed to refresh the exact chat recovery snapshot; continuing with the valid active chat.', error);
         }
@@ -1345,8 +1350,8 @@ function inspectRecoverySnapshot(normalizedTarget, active) {
     };
 }
 
-function reloadOrRecoverActiveChatLocked(normalizedTarget) {
-    const reloaded = tryLoadValidActiveChat(normalizedTarget);
+function reloadOrRecoverActiveChatLocked(normalizedTarget, onSnapshot) {
+    const reloaded = tryLoadValidActiveChat(normalizedTarget, onSnapshot);
     if (reloaded.ok) {
         return reloaded.result;
     }
@@ -1398,9 +1403,14 @@ function reloadOrRecoverActiveChatLocked(normalizedTarget) {
     });
 }
 
-export function loadActiveChatWithRecovery(target) {
+/**
+ * @param {object} target Chat recovery target
+ * @param {{ onSnapshot?: (succeeded: boolean) => void }} [options] As in {@link loadActiveChatWithRecoveryAsync}
+ * @returns {object} Active or recovered chat load result
+ */
+export function loadActiveChatWithRecovery(target, { onSnapshot } = {}) {
     const normalizedTarget = normalizeChatRecoveryTarget(target);
-    const fastResult = tryLoadValidActiveChat(normalizedTarget);
+    const fastResult = tryLoadValidActiveChat(normalizedTarget, onSnapshot);
     if (fastResult.ok) {
         return fastResult.result;
     }
@@ -1449,7 +1459,7 @@ export function loadActiveChatWithRecovery(target) {
     }
 
     try {
-        return reloadOrRecoverActiveChatLocked(normalizedTarget);
+        return reloadOrRecoverActiveChatLocked(normalizedTarget, onSnapshot);
     } finally {
         try {
             release?.();
@@ -1463,11 +1473,13 @@ export function loadActiveChatWithRecovery(target) {
  * Loads a chat without locking when active bytes are valid, and serializes recovery through
  * the non-blocking async chat lock when the active file appears missing or corrupt.
  * @param {object} target Chat recovery target
+ * @param {{ onSnapshot?: (succeeded: boolean) => void }} [options] `onSnapshot` hears whether the recovery copy of a valid chat could be
+ *     brought up to date. It does not run when the copy was up to date.
  * @returns {Promise<object>} Active or recovered chat load result
  */
-export async function loadActiveChatWithRecoveryAsync(target) {
+export async function loadActiveChatWithRecoveryAsync(target, { onSnapshot } = {}) {
     const normalizedTarget = normalizeChatRecoveryTarget(target);
-    const fastResult = tryLoadValidActiveChat(normalizedTarget);
+    const fastResult = tryLoadValidActiveChat(normalizedTarget, onSnapshot);
     if (fastResult.ok) {
         return fastResult.result;
     }
@@ -1483,7 +1495,7 @@ export async function loadActiveChatWithRecoveryAsync(target) {
                 normalizedTarget.activePath,
                 () => {
                     enteredLock = true;
-                    loadedResult = reloadOrRecoverActiveChatLocked(normalizedTarget);
+                    loadedResult = reloadOrRecoverActiveChatLocked(normalizedTarget, onSnapshot);
                     hasLoadedResult = true;
                     return loadedResult;
                 },

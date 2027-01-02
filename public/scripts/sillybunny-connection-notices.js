@@ -45,9 +45,12 @@ function isNoticeLive(title) {
  * @param {HTMLElement} message
  * @param {string} title
  * @param {typeof globalThis.toastr} toast
+ * @param {{ action?: import('./sillybunny-notification-storage.js').KeptAction }} [kept] What its button does after a load of the page.
  */
-function showNotice(message, title, toast) {
+function showNotice(message, title, toast, kept) {
     const shown = toast.warning(message, title, {
+        about: `connection-notice:${title}`,
+        kept,
         timeOut: 8000,
         extendedTimeOut: 4000,
         closeButton: true,
@@ -74,7 +77,7 @@ export function notifyNotConnected({ toast = globalThis.toastr, openTarget = ope
         return;
     }
 
-    const body = createNoticeBody(CONNECTION_NOTICE_KINDS.notConnected, t`Your message wasn't sent. Connect a model first, then send it again.`);
+    const body = createNoticeBody(CONNECTION_NOTICE_KINDS.notConnected, t`Your message was not sent. Connect a model first, then send it again`);
 
     const showMe = document.createElement('button');
     showMe.type = 'button';
@@ -84,7 +87,7 @@ export function notifyNotConnected({ toast = globalThis.toastr, openTarget = ope
     const message = document.createElement('div');
     message.append(body, showMe);
 
-    const shown = showNotice(message, title, toast);
+    const shown = showNotice(message, title, toast, { action: { name: 'open-page', values: { page: 'connections' }, label: showMe.textContent } });
     showMe.addEventListener('click', () => {
         toast.clear(shown, { force: true });
         openTarget('connections');
@@ -109,25 +112,27 @@ export function flagMissingKey(keyInput, { toast = globalThis.toastr } = {}) {
     if (isNoticeLive(title)) {
         return;
     }
-    showNotice(createNoticeBody(CONNECTION_NOTICE_KINDS.missingKey, t`Enter your API key, then press Connect.`), title, toast);
+    showNotice(createNoticeBody(CONNECTION_NOTICE_KINDS.missingKey, t`Enter your API key, then press Connect`), title, toast);
 }
 
 /**
- * Tells the user that a server gets no API key. The notice stays, because a server that needs a key fails until one is chosen.
+ * Tells the user that a server gets no API key. Its button works in the notification centre too, until a key is chosen.
  * @param {object} notice
  * @param {string} notice.server Address of the server
  * @param {boolean} notice.isDeleted Whether the key of the server was deleted
  * @param {string} [notice.previousKey] Label of the key that was used before. Without one there is no button.
  * @param {() => unknown} notice.onUse Uses that key with the server
+ * @param {string} notice.about Names the notice
+ * @param {Record<string, string>} [notice.values] What `onUse` needs after a load of the page
  * @param {object} [deps]
  * @param {typeof globalThis.toastr} [deps.toast]
  * @returns {() => void} Closes the notice
  */
-export function notifyNoServerKey({ server, isDeleted, previousKey, onUse }, { toast = globalThis.toastr } = {}) {
+export function notifyNoServerKey({ server, isDeleted, previousKey, onUse, about, values }, { toast = globalThis.toastr } = {}) {
     const message = document.createElement('div');
     message.append(createNoticeBody(CONNECTION_NOTICE_KINDS.noServerKey, isDeleted
-        ? t`The server's API key was deleted. Choose another one in Manage API keys`
-        : t`No API key was sent to this server. Choose one in Manage API keys`));
+        ? t`Choose another one in Manage API keys`
+        : t`Choose one in Manage API keys`));
     if (previousKey) {
         const use = document.createElement('button');
         use.type = 'button';
@@ -142,11 +147,11 @@ export function notifyNoServerKey({ server, isDeleted, previousKey, onUse }, { t
     }
     // The address is the user's own text, so it is never read as markup.
     const title = document.createElement('span');
-    title.textContent = server;
+    title.textContent = isDeleted ? t`The API key for ${server} was deleted` : t`No API key was sent to ${server}`;
     const shown = toast.warning(message, title, {
-        timeOut: 0,
-        extendedTimeOut: 0,
         escapeHtml: false,
+        about,
+        kept: { action: previousKey && { name: 'use-server-key', values, label: t`Use “${previousKey}”`, ends: true } },
         // A per-toast onHidden replaces the global one, which keeps the toast container alive inside open dialogs.
         onHidden: fixToastrForDialogs,
     });
@@ -180,7 +185,7 @@ export function watchServerKeys() {
             if (!serverKeys && (!isServerKey(key) || !secret_state[key])) return null;
             const change = serverKeys ? serverKeys.settleServerKey() : loadServerKeys().then(loaded => loaded ? loaded.settleServerKey() ?? true : false);
             return change?.catch(error => {
-                toastr.error(t`Could not select this server's API key`);
+                toastr.error(t`Could not select this server’s API key`);
                 throw error;
             }) ?? null;
         },

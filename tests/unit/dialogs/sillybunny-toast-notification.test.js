@@ -365,7 +365,7 @@ describe('a click on the card', () => {
 });
 
 describe('a message that was dismissed', () => {
-    const options = { timeOut: 0, extendedTimeOut: 0 };
+    const options = { timeOut: 0, extendedTimeOut: 0, stays: true };
 
     test('is not brought back by a pointer that enters it while it leaves, whichever way it was dismissed', () => {
         const cleared = toastr.info('Cleared', 'One', options);
@@ -401,7 +401,7 @@ describe('a message that was dismissed', () => {
     });
 
     test('is not marked when it has focus inside, which clear() leaves on screen, so a timeout that ends it later can still be saved', () => {
-        const $toast = toastr.info('<button id="held">Held</button>', 'Held', { ...HTML });
+        const $toast = toastr.info('<button id="held">Held</button>', 'Held', { ...HTML, stays: true });
         $toast.find('#held')[0].focus();
         toastr.clear();
         expect($toast.hasClass('sb-toast-leaving')).toBe(false);
@@ -533,5 +533,28 @@ describe('the motion', () => {
             });
             expect(animations).toHaveLength(0);
         });
+    });
+});
+
+describe('the first word of a card, which the stylesheet gives its whole width', () => {
+    test.each([
+        ['Couldn’t load the model list', 'Couldn’t'],
+        [' the-lighthouse.txt failed', 'the-'],
+        ['新しいメッセージ', undefined],
+        ['Seraphinaの返信', 'Seraphina'],
+        ['12%', '12%'],
+        ['W'.repeat(200), 'W'.repeat(80)],
+    ])('of %j is %j', (title, word) => {
+        const card = toastr.error('It is over.', title, HTML)[0];
+        expect(card.querySelector('.toast-title').dataset.sbFirstWord).toBe(word);
+        expect(message([card]).dataset.sbFirstWord).toBeUndefined();
+    });
+
+    test('is not there for a card without text', () => {
+        expect(message(toastr.error('<div><img alt=""></div>', undefined, HTML)).dataset.sbFirstWord).toBeUndefined();
+    });
+
+    test('is that of the text when there is no title', () => {
+        expect(message(toastr.error('<div>Nothing</div><div>was saved.</div>', undefined, HTML)).dataset.sbFirstWord).toBe('Nothing');
     });
 });

@@ -9,18 +9,21 @@ const API_PREFIX = '/api/sillybunny-conversation';
 // The browser keeps at most 64 KiB of request bodies alive for a page that is closing, so a body is sent with the flag
 // only when it is well under that.
 const KEEPALIVE_MAX_CHARACTERS = 60_000;
+/** The routes that change nothing on the server. */
+const READ_ROUTE = /\/(?:list|get|status)$/;
 const RELOAD_FLAG = 'sb_conversation_reloaded_after_migration';
-const TOAST_OPTIONS = Object.freeze({ escapeHtml: true });
 const LEGACY_STORE_PARTS = ['characters', 'groups', 'reminders', 'legacyThreadPersonaAssignments'];
 
 export async function fetchJson(path, body, { keepalive = false } = {}) {
     // Snapshot the body before awaiting dynamic imports so in-place mutations cannot alter the request payload.
     const text = JSON.stringify(body ?? {});
     // Loaded when the first request goes out, so that this module can be imported before the page's own modules are.
-    const [{ getRequestHeaders }, { compressRequest }] = await Promise.all([import('../../script.js'), import('../request-compression.js')]);
-    const init = { method: 'POST', headers: getRequestHeaders(), body: text, cache: 'no-cache' };
-    const request = keepalive && text.length < KEEPALIVE_MAX_CHARACTERS ? { ...init, keepalive: true } : await compressRequest(init);
-    const response = await fetch(`${API_PREFIX}${path}`, request);
+    const [{ getRequestHeaders }, { compressRequest }, { fetchSave }, { noteServerAnswer }] = await Promise.all([import('../../script.js'), import('../request-compression.js'), import('../csrf-token-refresh.js'), import('../sillybunny-request-errors.js')]);
+    const response = await fetchSave(`${API_PREFIX}${path}`, async () => {
+        const init = { method: 'POST', headers: getRequestHeaders(), body: text, cache: 'no-cache' };
+        return keepalive && text.length < KEEPALIVE_MAX_CHARACTERS ? { ...init, keepalive: true } : await compressRequest(init);
+    }, { isRead: READ_ROUTE.test(path) });
+    noteServerAnswer(response, { conversationId: body?.id, chatId: body?.chatId });
     const json = await response.json().catch(() => null);
     return { status: response.status, json };
 }
@@ -76,20 +79,6 @@ export const conversationData = createConversationData({
     reloadPage: () => reloadPageOnce(),
 });
 
-function showDataEvent(event) {
-    const toastr = globalThis.toastr;
-    if (!toastr) {
-        return;
-    }
-    if (event.type === 'status' && event.status.state === 'failed') {
-        toastr.error('Loading is tried again automatically.', 'Conversations are not available', { ...TOAST_OPTIONS, preventDuplicates: true, timeOut: 0, extendedTimeOut: 0 });
-    } else if (event.type === 'error') {
-        toastr.error('Try the change again.', 'A conversation change was not saved', { ...TOAST_OPTIONS, preventDuplicates: true });
-    } else if (event.type === 'conflict' && (event.lostEdits > 0 || event.lostDeletes > 0)) {
-        toastr.warning('Some edits or deletions made on this page were replaced by the version saved elsewhere.', 'The chat changed elsewhere', { ...TOAST_OPTIONS, preventDuplicates: true });
-    }
-}
-
 /**
  * Downloads a chat as the JSONL file that the server stores, under the name that the server made from the chat's name.
  * @param {{ conversationId: string, chatId: string }} address
@@ -123,7 +112,6 @@ export function installConversationDataHooks({ eventSource, settingsLoaded, refr
             void conversationData.refresh();
         });
     }
-    conversationData.subscribe(showDataEvent);
     const flushForLeaving = () => {
         void conversationData.flush({ keepalive: true });
     };

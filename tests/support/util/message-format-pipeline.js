@@ -94,7 +94,7 @@ export async function createMessageFormatPipeline({ engine = 'markdown-it', powe
         NodeFilter: w.NodeFilter,
         document: w.document,
         window: w,
-        getCurrentEntityId: () => 'char-1',
+        getMediaOwner: () => 'char-1',
         accountStorage: { getItem: () => 'shown', setItem: () => {} },
         toastr: { warning() {}, clear() {} },
         t: (strings, ...values) => strings.reduce((out, part, index) => out + part + (values[index] ?? ''), ''),

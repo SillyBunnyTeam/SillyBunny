@@ -85,6 +85,7 @@ function createAssetButton(asset, assetType, index) {
         const result = await installAsset(asset.url, assetType, asset.id);
         setIconBusy(label[0], false);
         if (!result) {
+            reportFailedDownload(assetType, asset.name || asset.id); // SillyBunny: the button alone did not say it.
             this.classList.remove('asset-download-button-loading');
             label.addClass('fa-download');
             element.on('click', assetInstall);
@@ -111,7 +112,12 @@ function createAssetButton(asset, assetType, index) {
             return;
         }
         element.off('click');
-        await deleteAsset(assetType, asset.id);
+        // SillyBunny: an asset that is still on the server keeps its mark and can be deleted again. deleteExtension() reports its own error.
+        if (!await deleteAsset(assetType, asset.id)) {
+            if (assetType !== 'extension') toastr.error(asset.name || asset.id, t`Could not delete file`);
+            element.on('click', assetDelete);
+            return;
+        }
         label.removeClass('fa-check');
         label.removeClass('redOverlayGlow');
         label.removeClass('fa-trash');
@@ -402,7 +408,9 @@ async function installAsset(url, assetType, filename) {
                 const blob = await result.blob();
                 const file = new File([blob], filename, { type: blob.type });
                 const fileNameMap = new Map([[file, filename]]);
-                await processDroppedFiles([file], fileNameMap);
+                // SillyBunny: an import that fails shows its error and gives no character.
+                const characters = await processDroppedFiles([file], fileNameMap);
+                if (characters.length === 0) return false;
                 console.debug(DEBUG_PREFIX, 'Character downloaded.');
             }
             return true;
@@ -412,6 +420,12 @@ async function installAsset(url, assetType, filename) {
         console.log(err);
         return false;
     }
+}
+
+// SillyBunny: an extension that cannot be installed says so itself.
+function reportFailedDownload(assetType, name) {
+    if (assetType === 'extension') return;
+    toastr.error(t`Check the server connection, then try again`, t`“${name}” could not be downloaded`, { escapeHtml: true });
 }
 
 /**
@@ -426,9 +440,8 @@ async function deleteAsset(assetType, filename) {
     try {
         if (category === 'extension') {
             console.debug(DEBUG_PREFIX, 'Deleting extension ', filename);
-            await deleteExtension(filename);
-            console.debug(DEBUG_PREFIX, 'Extension deleted.');
-            return true;
+            // SillyBunny: false when the extension is still there.
+            return await deleteExtension(filename);
         }
 
         const body = { category, filename };
@@ -492,6 +505,8 @@ async function openCharacterBrowser(forceDefault) {
             if (result) {
                 downloadButton.hide();
                 checkMark.show();
+            } else {
+                reportFailedDownload('character', character.name); // SillyBunny: the button alone did not say it.
             }
         });
 

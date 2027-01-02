@@ -2,6 +2,7 @@ import { createPrefGroup, createRow, createButtonRow } from '../../../sillybunny
 import { openActionMenu, closeActionMenu } from '../../../sillybunny-action-menu.js';
 import { confirmDestructiveAction } from '../../../sillybunny-delete-confirm.js';
 import { t } from '../../../i18n.js';
+import { reportFailure } from '../../../sillybunny-request-errors.js';
 import { createAgentPage, pageElement } from './settings-page.js';
 import { createGroupsPageController } from './groups-page-controller.js';
 
@@ -11,11 +12,11 @@ export function mountAgentGroups({ host, services, onClose, preparePopup }) {
     const cache = new Map();
     const groups = new Map();
     let controller;
-    const run = async callback => {
+    const run = async (title, callback) => {
         try {
             await callback();
         } catch (error) {
-            toastr.error(error.message);
+            reportFailure(title, error);
         }
     };
     const render = state => {
@@ -34,7 +35,7 @@ export function mountAgentGroups({ host, services, onClose, preparePopup }) {
                 if (!entry) {
                     const turnOn = pageElement('button', 'menu_button ica-agents-group-turn-on', t`Turn On`);
                     turnOn.type = 'button';
-                    turnOn.addEventListener('click', () => run(() => controller.turnOn(value.key)));
+                    turnOn.addEventListener('click', () => run(t`Not all agents in “${value.name}” could be turned on`, () => controller.turnOn(value.key)));
                     const suffix = [turnOn];
                     const menu = pageElement('button', 'menu_button menu_button_icon ica-agents-page-group-menu');
                     if (value.canDelete) {
@@ -49,7 +50,7 @@ export function mountAgentGroups({ host, services, onClose, preparePopup }) {
                             preparePopup?.(menu);
                             openActionMenu({ trigger: menu, sections: [{ items: [{
                                 label: t`Delete…`, icon: 'fa-solid fa-trash', danger: true,
-                                onSelect: () => run(() => controller.delete(value.key)),
+                                onSelect: () => run(t`Your agent group “${value.name}” could not be deleted`, () => controller.delete(value.key)),
                             }] }] });
                         });
                         suffix.push(menu);
@@ -91,7 +92,7 @@ export function mountAgentGroups({ host, services, onClose, preparePopup }) {
         label: t`Save Agents as Group…`, field: 'create-group', icon: 'layer-group',
         onActivate: () => {
             preparePopup?.(create.row);
-            return run(() => controller.create());
+            return run(t`Your agent group could not be saved`, () => controller.create());
         },
     });
     page.body.append(createPrefGroup({ field: 'save-group', rows: [create.row] }).section);

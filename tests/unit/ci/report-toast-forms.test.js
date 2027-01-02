@@ -105,15 +105,28 @@ describe('the call sites that the report finds', () => {
 
 describe('the predicted form', () => {
     test.each([
-        ['a title', 'toastr.info("Saved", "Done")', ['notification', 'title']],
-        ['a title that is not a literal', 'toastr.info("Saved", title)', ['notification', 'title']],
-        ['a title that is a call', 'toastr.info("Saved", t`Done`)', ['notification', 'title']],
+        ['a title', 'toastr.error("Not saved", "Failed")', ['notification', 'title']],
+        ['a title that is not a literal', 'toastr.warning("Not saved", title)', ['notification', 'title']],
+        ['a title that is a call', 'toastr.error("Not saved", t`Failed`)', ['notification', 'title']],
+        ['a title on a message that stays', 'toastr.info("Saving", "Please wait", { timeOut: 0 })', ['notification', 'title']],
+        ['a title on a message with a button', 'toastr.info("Saved <button>Show</button>", "Done", { escapeHtml: false })', ['notification', 'title']],
         ['a title and a dynamic message', 'toastr.error(error.message, "Request failed")', ['notification', 'title']],
         ['an onclick key', 'toastr.info("Saved", undefined, { onclick: () => {} })', ['notification', 'onclick']],
         ['an onclick key with an empty title', 'toastr.info("Saved", "", { onclick: handler })', ['notification', 'onclick']],
         ['an onclick key in a quoted form', 'toastr.info("Saved", "", { "onclick": handler })', ['notification', 'onclick']],
         ['a title with an onclick key', 'toastr.info("Saved", "Done", { onclick: handler })', ['notification', 'title']],
     ])('%s', (name, source, expected) => {
+        expect(predict(source)).toEqual(expected);
+    });
+
+    test.each([
+        ['a short text', 'toastr.success("The chat was saved", "Chat saved")', ['toast', 'fits']],
+        ['a title alone', 'toastr.success("", "Chat saved")', ['toast', 'fits']],
+        ['a title alone that is not a literal', 'toastr.success("", name)', ['run time', 'dynamic message']],
+        ['a text that is not a literal', 'toastr.info(text, "Chat saved")', ['run time', 'dynamic message']],
+        ['a time of its own', 'toastr.info("Saved", "Done", { timeOut: 3000 })', ['toast', 'fits']],
+        ['a time that is not a literal', 'toastr.info("Saved", "Done", { timeOut: delay })', ['run time', 'dynamic options']],
+    ])('a routine message with a title and %s', (name, source, expected) => {
         expect(predict(source)).toEqual(expected);
     });
 
@@ -244,7 +257,7 @@ describe('the report of a source tree', () => {
             'a.js': [
                 'toastr.info("A");',
                 'toastr.info("B");',
-                'toastr.info("C", "Title");',
+                'toastr.error("C", "Title");',
                 'toastr.info(message);',
                 'toastr.info("D", "", { onclick: go });',
             ].join('\n'),

@@ -1,3 +1,5 @@
+import { t } from '../../../i18n.js';
+import { reportFailure } from '../../../sillybunny-request-errors.js';
 import { openAlert } from '../../../sillybunny-editor/dialog.js';
 import { createButtonRow, createComboRow, createPropertyRow, createSwitchRow, createTextAreaField } from '../../../sillybunny-editor/rows.js';
 import { conversationData, describeCharacterStatus, getCard, getCardName, getFullPictureUrl, requireView } from '../access.js';
@@ -133,8 +135,7 @@ export function buildProfile({ conversationId, nav }, { avatar }) {
         try {
             await task();
         } catch (error) {
-            console.error('Conversation Mode: the routine could not be made', error);
-            globalThis.toastr?.error?.(error.message);
+            reportFailure(t`${name}’s routine could not be written`, error);
             routineSwitch.setValue(getRoutine(avatar)?.enabled === true);
         } finally {
             routineSwitch.setDisabled(false);

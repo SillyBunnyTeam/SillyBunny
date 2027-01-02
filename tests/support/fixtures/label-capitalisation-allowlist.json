@@ -51,5 +51,17 @@
         "text": "Set starting text for replies and adjust continuation prefill.",
         "role": "caption",
         "reason": "Existing wording that moved unchanged out of `openai.js`, where the rule skipped it as upstream-origin text. Rewording it is for the maintainers."
+    },
+    {
+        "file": "public/scripts/sillybunny-server-tools.js",
+        "text": "Check for updates daily",
+        "role": "row title",
+        "reason": "The maintainer's own wording for this switch, which they approved with its caption (notification centre, row 43)."
+    },
+    {
+        "file": "public/scripts/sillybunny-conversation/tts.js",
+        "text": "Text-to-Speech is turned off",
+        "role": "toast title",
+        "reason": "The maintainer's own wording for this message (notification centre, the messages of the extensions). Text-to-Speech is the feature's name in it."
     }
 ]

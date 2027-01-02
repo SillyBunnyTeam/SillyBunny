@@ -50,6 +50,19 @@ describe('SillyBunny Debugger', () => {
         expect(sanitizeUrl('credential-marker-741://private/path')).toBe('[unsupported URL]');
     });
 
+    test('has one message while it loads, also after a second press', async () => {
+        const { toastr } = globalThis;
+        globalThis.toastr = { info: jest.fn(() => ({})), error: jest.fn(), clear: jest.fn() };
+        try {
+            await Promise.all([openDebugger(), openDebugger()]);
+            expect(globalThis.toastr.info).toHaveBeenCalledTimes(1);
+            expect(globalThis.toastr.clear).toHaveBeenCalledTimes(1);
+            expect(globalThis.toastr.error).toHaveBeenCalledTimes(1);
+        } finally {
+            globalThis.toastr = toastr;
+        }
+    });
+
     test('allows only fixed HTTP methods in request metadata', () => {
         expect(sanitizeMethod('post')).toBe('POST');
         expect(sanitizeMethod('PRIVATE_METHOD_SECRET_741')).toBe('OTHER');

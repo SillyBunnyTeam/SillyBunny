@@ -114,6 +114,8 @@ async function createStreamingSession({
     pauseBeforeChunks = true,
     pauseAfterChunks = true,
     pauseOnInitialSaveReply = false,
+    failsAfterChunks = false,
+    hasScreenUpdates = true,
 } = {}) {
     cleanupScriptModules();
     const frames = installManualFrames();
@@ -167,6 +169,9 @@ async function createStreamingSession({
         if (pauseAfterChunks) {
             await allowFinish.promise;
         }
+        if (failsAfterChunks) {
+            throw new Error('The connection ended');
+        }
     });
 
     let capturedBuffer = null;
@@ -186,6 +191,7 @@ async function createStreamingSession({
                 prepareOpenAIMessages: jest.fn(async () => [[{ role: 'user', content: 'hi' }], false]),
                 sendOpenAIRequest,
             }),
+            ...(!hasScreenUpdates && { 'scripts/utils.js': base => ({ ...base, Stopwatch: class { async tick() {} } }) }),
             'scripts/util/stream-fadein.js': {
                 applyStreamDomPatch,
                 applyStreamFadeIn,
@@ -419,8 +425,11 @@ describe('streaming message origin', () => {
         });
 
         await session.finish();
-        const expected = reason === 'Stop' ? originalSnapshot : replacement();
-        expect(script.chat[0]).toEqual(expected);
+        // Stop keeps the text that had arrived, and nothing else of the update that it prevented.
+        const text = 'stale output';
+        const { gen_started, gen_finished, send_date, extra } = originalSnapshot;
+        const stopped = { ...originalSnapshot, mes: text, swipes: [text], swipe_info: [{ gen_started, gen_finished, send_date, extra }] };
+        expect(script.chat[0]).toEqual(reason === 'Stop' ? stopped : replacement());
     });
 
     test('does not write through a reused index after the DOM lookup await', async () => {
@@ -472,6 +481,65 @@ describe('streaming message origin', () => {
 
         processor.onStopStreaming();
         await session.finish();
+    });
+
+    describe('text that arrived after the last update of the screen', () => {
+        const chunks = ['One', 'One two', 'One two three'].map(text => ({ text, swipes: [], toolCalls: [], state: {} }));
+        const lastMessage = session => session.script.chat.at(-1);
+
+        const swiped = { mes: 'earlier', name: 'Assistant', is_user: false, is_system: false, extra: {}, swipe_id: 1, swipes: ['earlier'], swipe_info: [{ extra: {} }] };
+        test.each([
+            ['normal', null, ['One two three']],
+            ['swipe', [swiped], ['earlier', 'One two three']],
+            ['continue', null, [expect.stringMatching(/^original.*One two three$/)]],
+        ])('stays in the %s reply when Stop ends it', async (type, initialChat, swipes) => {
+            const session = await createStreamingSession({ type, chunks, initialChat, hasScreenUpdates: false });
+            await session.releaseChunks();
+            expect(lastMessage(session).mes).not.toContain('three');
+
+            expect(session.script.stopGeneration()).toBe(true);
+
+            // Code that stops a reply, such as a chat reload, can read the message at once.
+            const message = lastMessage(session);
+            expect(message.mes).toEqual(swipes.at(-1));
+            expect(message.swipes).toEqual(swipes);
+            await session.finish();
+            expect(message.mes).toEqual(swipes.at(-1));
+        });
+
+        test('stays in the reply when the connection ends', async () => {
+            const session = await createStreamingSession({ chunks, failsAfterChunks: true, hasScreenUpdates: false });
+            await session.finish();
+
+            const message = lastMessage(session);
+            expect(message.mes).toBe('One two three');
+            expect(message.swipes[message.swipe_id]).toBe(message.mes);
+        });
+
+        test('stays in the reply when it is reasoning alone', async () => {
+            const session = await createStreamingSession({ chunks: [{ text: '', swipes: [], toolCalls: [], state: { reasoning: 'A thought' } }], hasScreenUpdates: false });
+            await session.releaseChunks();
+            const process = jest.spyOn(session.reasoningHandler, 'process');
+            const update = jest.spyOn(session.reasoningHandler, 'updateReasoning');
+
+            session.script.stopGeneration();
+
+            expect(update).toHaveBeenCalledWith(session.messageId, 'A thought');
+            expect(process).toHaveBeenCalledTimes(1);
+            await session.finish();
+        });
+
+        test('does not take the place of a change that a listener made since', async () => {
+            const session = await createStreamingSession({ chunks: chunks.slice(0, 1), hasScreenUpdates: false });
+            await session.releaseChunks();
+            await session.processor.onProgressStreaming(session.processor.messageId, 'One', false);
+            lastMessage(session).mes = 'Changed by a listener';
+
+            session.script.stopGeneration();
+
+            expect(lastMessage(session).mes).toBe('Changed by a listener');
+            await session.finish();
+        });
     });
 
     test('does not let cancellation cleanup change a different message', async () => {

@@ -1042,7 +1042,7 @@ describe('chat activation and current entity', () => {
         expect(globalThis.SillyBunnyShell.openTab).not.toHaveBeenCalled();
         expect(printCharacters).not.toHaveBeenCalled();
         expect(document.activeElement).toBe(newerDestination);
-        expect(globalThis.toastr.error.mock.calls).toEqual(rejects ? [['load failed']] : []);
+        expect(globalThis.toastr.error.mock.calls).toEqual(rejects ? [['Check the server connection, then try again', `The chat with “${view === 'groups' ? 'g' : 'Name 0'}” could not be opened`, { escapeHtml: true }]] : []);
     });
 
     test.each(['characters', 'groups'])('%s Back uses the real navigation adapter and prints only the restored final state', async view => {
@@ -1615,7 +1615,7 @@ describe('Characters/Groups shared selection mode', () => {
         rows()[0].click();
         document.querySelector('.sb-selection-action[data-action-id="favorite"]').click();
         await settle();
-        expect(globalThis.toastr.error).toHaveBeenCalledWith('bulk failed');
+        expect(globalThis.toastr.error).toHaveBeenCalledWith('Please check your browser’s console for details', 'Your favorites could not be updated', { escapeHtml: true });
         expect(document.querySelector('.sb-selection-action-bar').inert).toBe(false);
         expect(document.querySelector('.sb-selection-action-bar').hasAttribute('aria-busy')).toBe(false);
         expect(mounted.section.dataset.selectionMode).toBe('true');

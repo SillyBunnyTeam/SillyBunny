@@ -36,6 +36,12 @@ function shouldUseNativeApiSelects() {
 // SillyBunny: share in-flight catalogue requests, not a hardcoded provider list.
 let openRouterProvidersRequest = null;
 
+/** SillyBunny: a download takes minutes, so its message stays in the notification centre, and a press opens the page with the list of models. */
+const DOWNLOAD_NOTICE = {
+    onclick: async () => (await import('./sillybunny-home/shell-targets.js')).openShellTarget('connections'),
+    kept: { action: { name: 'open-page', values: { page: 'connections' } } },
+};
+
 const OPENROUTER_PROVIDER_WARNING_SELECTORS = {
     '#openrouter_providers_text': {
         fallbackSelector: '#openrouter_allow_fallbacks_textgenerationwebui',
@@ -1041,7 +1047,8 @@ async function downloadOllamaModel() {
             return;
         }
 
-        toastr.info(t`Download may take a while, please wait...`, 'Working on it');
+        // SillyBunny: the message stands for the download, and goes with it. Its title is the model, because several can run.
+        const toast = toastr.info(t`Download may take a while, please wait...`, name, { from: { page: 'connections' }, timeOut: 0, extendedTimeOut: 0 });
 
         const response = await fetch('/api/backends/text-completions/ollama/download', {
             method: 'POST',
@@ -1050,14 +1057,14 @@ async function downloadOllamaModel() {
                 name: name,
                 api_server: serverUrl,
             }),
-        });
+        }).finally(() => toastr.clear(toast)); // SillyBunny: see the message.
 
         if (!response.ok) {
             throw new Error(response.statusText);
         }
 
         // Force refresh the model list
-        toastr.success(t`Download complete. Please select the model from the dropdown.`);
+        toastr.success(t`Download complete. Please select the model from the dropdown.`, '', DOWNLOAD_NOTICE); // SillyBunny: see DOWNLOAD_NOTICE.
         $('#api_button_textgenerationwebui').trigger('click');
     } catch (err) {
         console.error(err);
@@ -1116,13 +1123,14 @@ async function downloadTabbyModel() {
         params.api_server = serverUrl;
         params.api_type = textgen_settings.type;
 
-        toastr.info(t`Downloading. Check the Tabby console for progress reports.`);
+        // SillyBunny: see downloadOllamaModel(). The server answers when the download is over.
+        const toast = toastr.info(t`Check the Tabby console for progress…`, repoId, { from: { page: 'connections' }, timeOut: 0, extendedTimeOut: 0 });
 
         const response = await fetch('/api/backends/text-completions/tabby/download', {
             method: 'POST',
             headers: getRequestHeaders(),
             body: JSON.stringify(params),
-        });
+        }).finally(() => toastr.clear(toast)); // SillyBunny: see the message.
 
         if (response.status === 403) {
             toastr.error(t`The provided key has invalid permissions. Please use an admin key for downloading.`);
@@ -1131,7 +1139,7 @@ async function downloadTabbyModel() {
             throw new Error(response.statusText);
         }
 
-        toastr.success(t`Download complete.`);
+        toastr.success(t`Download complete.`, '', DOWNLOAD_NOTICE); // SillyBunny: see DOWNLOAD_NOTICE.
     } catch (err) {
         console.error(err);
         toastr.error(t`Failed to download HuggingFace model in TabbyAPI. Please try again.`);

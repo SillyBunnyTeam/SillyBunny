@@ -157,3 +157,16 @@ export function extractGeneratedChatLabel(responseText, displayName = '') {
 
     return lines.length === 1 ? normalizeGeneratedChatLabel(lines[0], displayName) : '';
 }
+
+/** The names that the app itself gives a chat: when it started, after the name of its character, with what an import, a branch or a checkpoint adds. */
+const AUTOMATIC_CHAT_NAME = /^(?:.+ - )?\d{4}-\d{1,2}-\d{1,2} ?@\d{1,2}h ?\d{1,2}m ?\d{1,2}s(?: ?\d{1,3}ms)?(?: imported)?(?: \(\d+\))?(?: - (?:Branch|Checkpoint) #\d+)*$/;
+
+/**
+ * What the user knows a chat by, for a message about it: the name that the user gave it, or else its character or group.
+ * @param {string} chatName The name of the chat, which is its file name in Roleplay.
+ * @param {string} [ownerName] The name of its character or group. Without one the name of the chat stays as it is.
+ * @returns {string}
+ */
+export function getKnownChatName(chatName, ownerName = '') {
+    return ownerName && AUTOMATIC_CHAT_NAME.test(chatName) ? ownerName : chatName;
+}

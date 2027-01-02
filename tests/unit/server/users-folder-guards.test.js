@@ -5,6 +5,7 @@ import path from 'node:path';
 import storage from 'node-persist';
 
 import { DEFAULT_USER } from '../../../src/constants.js';
+import { createDirectoryLink } from '../../support/util/platform-capabilities.js';
 import { OPEN_MEMBER, readReply, startAccountServer } from '../../support/util/user-account-harness.js';
 
 const harness = await startAccountServer();
@@ -67,6 +68,31 @@ describe('POST /api/users/backup', () => {
         const reply = await readReply(await admin.post('/api/users/backup', { handle }));
 
         expect(reply).toEqual({ status: 400, body: { error: 'Invalid handle' } });
+    });
+
+    test('reports a backup that lacks files to the account that exported it, and a whole one to nobody', async () => {
+        const { openNotifications } = await import('../../../src/sillybunny-notifications.js');
+        const seen = () => ({ admin: openNotifications(DEFAULT_USER).map(({ kind, values }) => [kind, values]), member: openNotifications(OPEN_MEMBER) });
+        const memberFile = writeMemberFile();
+        const exportMember = async () => {
+            const response = await admin.post('/api/users/backup', { handle: OPEN_MEMBER.handle });
+            expect(response.status).toBe(200);
+            await response.arrayBuffer();
+        };
+
+        await exportMember();
+        expect(seen()).toEqual({ admin: [], member: [] });
+
+        // The archive holds what the first link names, and the second names nothing.
+        createDirectoryLink(path.dirname(memberFile), path.join(harness.userRoot(OPEN_MEMBER.handle), 'linked inside'));
+        createDirectoryLink(path.join(outsideFolder, 'gone'), path.join(path.dirname(memberFile), 'linked to nothing'));
+        await exportMember();
+        expect(seen()).toEqual({ admin: [], member: [] });
+
+        createDirectoryLink(outsideFolder, path.join(path.dirname(memberFile), 'linked'));
+        await exportMember();
+        await exportMember();
+        expect(seen()).toEqual({ admin: [['backup-incomplete', { count: 1 }]], member: [] });
     });
 });
 

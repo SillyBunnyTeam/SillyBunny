@@ -1,4 +1,6 @@
 import { createDeferredModule } from './deferred-module.js';
+import { t } from './i18n.js';
+import { reportFailure } from './sillybunny-request-errors.js';
 
 const loadDataMaidDialog = createDeferredModule(new URL('./data-maid-dialog.js', import.meta.url));
 
@@ -19,8 +21,7 @@ export function initDataMaid() {
             const { DataMaidDialog } = await loadDataMaidDialog();
             await new DataMaidDialog().open();
         } catch (error) {
-            console.error('Data Maid failed to open:', error);
-            toastr.error(String(error.message || error));
+            reportFailure(t`Clean-Up could not be opened`, error); // SillyBunny: names what failed.
         } finally {
             opening = false;
             dataMaidButton.removeAttribute('aria-busy');

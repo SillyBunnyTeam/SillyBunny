@@ -231,6 +231,8 @@ describe('a reminder that cannot be delivered', () => {
         expect(generateConversationReply).toHaveBeenCalledTimes(MAX_REMINDER_ATTEMPTS);
         expect(view.reminders[0]).toMatchObject({ attempts: MAX_REMINDER_ATTEMPTS, fired: false });
         expect(view.reminders[0].skippedAt).toBeGreaterThan(0);
+        expect(world.spies.reportMissedReminder).toHaveBeenCalledTimes(1);
+        expect(world.spies.reportMissedReminder.mock.calls[0][1]).toMatchObject({ id: 'rem_1_aaaaaa' });
     });
 
     test('is given up after an attempt that the page did not live to settle', async () => {
@@ -240,6 +242,8 @@ describe('a reminder that cannot be delivered', () => {
 
         expect(generateConversationReply).not.toHaveBeenCalled();
         expect(view.reminders[0].skippedAt).toBe(NOW);
+        await tick();
+        expect(world.spies.reportMissedReminder).toHaveBeenCalledTimes(1);
     });
 
     test('is not given up while the last attempt may still be running', async () => {
@@ -248,6 +252,7 @@ describe('a reminder that cannot be delivered', () => {
         await tick();
 
         expect(view.reminders[0]).not.toHaveProperty('skippedAt');
+        expect(world.spies.reportMissedReminder).not.toHaveBeenCalled();
     });
 
     test('counts as no attempt when the model was never asked, because the page was busy', async () => {

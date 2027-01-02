@@ -1,6 +1,6 @@
 import {
     createWorldInfoEntry, deleteWIOriginalDataValue, deleteWorldInfoEntry, duplicateWorldInfoEntry,
-    getWorldInfoDisplayEntries, getWorldInfoEditorState, moveWorldInfoEntry, refreshWorldInfoEditor,
+    getWorldInfoDisplayEntries, getWorldInfoEditorState, moveWorldInfoEntry, openWorldInfoEditor, refreshWorldInfoEditor,
     saveWorldInfo, setWIOriginalDataValue, setWorldInfoEditorAdapter, SORT_ORDER_KEY, worldInfoFilter, world_names, world_info,
 } from './world-info.js';
 import { characters } from '../script.js';
@@ -32,6 +32,7 @@ import { objectNavigation } from './sillybunny-editor/object-navigation.js';
 import {
     duplicate, move, remove, reorder, setEnabled, entryBadge, entryKeyPreview, entryStrategy, entryTitle,
 } from './sillybunny-world-info-model.js';
+import { noteUnsavedLorebook, reportFailure, runAfterSave, unsavedLorebookNoticeOf, withdrawNotice } from './sillybunny-request-errors.js';
 import { mountWorldInfoSettings } from './sillybunny-world-info-settings.js';
 import { mountWorldInfoEntry, worldInfoDraftKey } from './sillybunny-world-info-entry.js';
 
@@ -126,12 +127,15 @@ function icon(name) {
     return node;
 }
 
-function run(action) {
-    Promise.resolve().then(action).catch(error => globalThis.toastr?.error(error.message));
+/** @param {string} title What the user reads when it fails. */
+function run(title, action) {
+    return Promise.resolve().then(action).catch(error => reportFailure(title, error));
 }
 
-function menuItem(label, glyph, action, danger = false, disabled = false) {
-    return { label, icon: `fa-solid fa-${glyph}`, danger, disabled, onSelect: () => run(action) };
+const describeStartFailure = () => t`The World Info action could not start`;
+
+function menuItem(label, glyph, action, { failure = describeStartFailure(), danger = false, disabled = false } = {}) {
+    return { label, icon: `fa-solid fa-${glyph}`, danger, disabled, onSelect: () => void run(failure, action) };
 }
 
 function transport(id) {
@@ -190,7 +194,18 @@ export function createWorldInfoDeps() {
         duplicateEntry: duplicateWorldInfoEntry,
         deleteEntry: deleteWorldInfoEntry,
         moveEntry: moveWorldInfoEntry,
+        reportUnsaved: reportUnsavedLorebook,
     };
+}
+
+function reportUnsavedLorebook(name, error) {
+    if (world_names.includes(name)) {
+        noteUnsavedLorebook(name, openWorldInfoEditor, error);
+    }
+}
+
+for (const type of [event_types.WORLDINFO_UPDATED, event_types.WORLDINFO_RENAMED, event_types.WORLDINFO_DELETED]) {
+    eventSource.on(type, name => withdrawNotice(unsavedLorebookNoticeOf(name)));
 }
 
 function updateBookDrafts(oldName, newName) {
@@ -265,12 +280,12 @@ export function mountWorldInfoEditor(container) {
         className: 'sb-wi-list-header',
         titleClassName: 'sb-wi-book-name',
         subtitleClassName: 'sb-wi-list-subtitle',
-        titleButton: { label: t`Worlds/Lorebooks`, className: 'sb-wi-book-switcher', onActivate: trigger => run(() => openBookPicker(trigger)) },
+        titleButton: { label: t`Worlds/Lorebooks`, className: 'sb-wi-book-switcher', onActivate: trigger => run(describeStartFailure(), () => openBookPicker(trigger)) },
         actions: [
-            { id: 'search', label: t`Search`, icon: 'magnifying-glass', toggle: true, onActivate: () => run(() => searchControl.toggle()) },
-            { id: 'new', label: t`New Entry`, icon: 'plus', onActivate: () => run(() => clickTransport('world_popup_new')) },
-            { id: 'sort', label: t`Sort`, icon: 'arrow-down-wide-short', menu: true, toggle: true, className: 'sb-wi-sort-button', onActivate: trigger => run(() => openFilterMenu(trigger)) },
-            { id: 'book', label: t`World Info`, icon: 'ellipsis-vertical', menu: true, className: 'sb-wi-book-actions', onActivate: trigger => run(() => openBookMenu(trigger)) },
+            { id: 'search', label: t`Search`, icon: 'magnifying-glass', toggle: true, onActivate: () => run(describeStartFailure(), () => searchControl.toggle()) },
+            { id: 'new', label: t`New Entry`, icon: 'plus', onActivate: () => run(describeStartFailure(), () => clickTransport('world_popup_new')) },
+            { id: 'sort', label: t`Sort`, icon: 'arrow-down-wide-short', menu: true, toggle: true, className: 'sb-wi-sort-button', onActivate: trigger => run(describeStartFailure(), () => openFilterMenu(trigger)) },
+            { id: 'book', label: t`World Info`, icon: 'ellipsis-vertical', menu: true, className: 'sb-wi-book-actions', onActivate: trigger => run(describeStartFailure(), () => openBookMenu(trigger)) },
         ],
     });
     const bookSwitcher = listHeader.titleButton;
@@ -376,11 +391,11 @@ export function mountWorldInfoEditor(container) {
             selected: state.name,
             matchTriggerWidth: true,
             footer: [
-                { label: t`New`, icon: 'fa-solid fa-plus', onSelect: () => run(() => clickTransport('world_create_button')) },
-                { label: t`Import World Info`, icon: 'fa-solid fa-file-import', onSelect: () => run(() => clickTransport('world_import_button')) },
+                { label: t`New`, icon: 'fa-solid fa-plus', onSelect: () => run(describeStartFailure(), () => clickTransport('world_create_button')) },
+                { label: t`Import World Info`, icon: 'fa-solid fa-file-import', onSelect: () => run(describeStartFailure(), () => clickTransport('world_import_button')) },
                 manageFooterItem({ id: 'lorebooks', label: t`Manage World Info` }),
             ],
-            onSelect: name => run(async () => {
+            onSelect: name => run(t`“${name}” could not be opened`, async () => {
                 if (name === state.name || !(await shell.guardLeave())) return;
                 const select = transport('world_editor_select');
                 if (!(select instanceof HTMLSelectElement)) return;
@@ -407,22 +422,16 @@ export function mountWorldInfoEditor(container) {
         menuTrigger = null;
     }
 
-    function committed(result) {
-        if (result.ok) return true;
-        globalThis.toastr?.error(t`World Info save failed`);
-        return false;
-    }
-
     function openBookMenu(trigger) {
-        const action = (label, glyph, id, danger = false) => menuItem(label, glyph, () => clickTransport(id), danger, !state.data);
+        const action = (label, glyph, id, danger = false) => menuItem(label, glyph, () => clickTransport(id), { danger, disabled: !state.data });
         menu(trigger, state.name ?? t`World Info`, [
             [
                 ...foldedHeaderItems(filterButton, trigger, openFilterMenu),
                 menuItem(t`Global Settings`, 'gear', toggleSettings),
                 menuItem(t`Batch Import Embedded Lorebooks`, 'cubes-stacked', () => clickTransport('world_batch_import_embedded')),
             ],
-            [menuItem(t`Used By…`, 'link', () => openUsedByPicker(trigger), false, !state.name)],
-            [menuItem(t`Select`, 'check-double', () => selection.enter(null, trigger), false, !state.name || !Object.keys(state.data?.entries ?? {}).length)],
+            [menuItem(t`Used By…`, 'link', () => openUsedByPicker(trigger), { disabled: !state.name })],
+            [menuItem(t`Select`, 'check-double', () => selection.enter(null, trigger), { disabled: !state.name || !Object.keys(state.data?.entries ?? {}).length })],
             [action(t`Rename World Info`, 'pencil', 'world_popup_name_button'), action(t`Duplicate World Info`, 'copy', 'world_duplicate'), action(t`Export World Info`, 'file-export', 'world_popup_export')],
             [action(t`Fill Empty Memo/Titles With Keywords`, 'notes-medical', 'world_backfill_memos'), action(t`Apply Current Sorting as Order`, 'arrow-down-9-1', 'world_apply_current_sorting'), action(t`Refresh`, 'arrows-rotate', 'world_refresh')],
             [action(t`Delete World Info`, 'trash', 'world_popup_delete', true)],
@@ -444,7 +453,7 @@ export function mountWorldInfoEditor(container) {
                 subtitle: user.relation === 'persona' ? relations.persona
                     : `${relations[user.relation]} · ${t`Opens the character and its chat`}`,
             })),
-            onSelect: value => run(() => {
+            onSelect: value => run(describeStartFailure(), () => {
                 if (state.name !== name) return;
                 const user = users.find(user => user.value === value);
                 if (user) return objectNavigation.navigate(user.target, { from: { kind: 'world-info', id: name } });
@@ -492,10 +501,13 @@ export function mountWorldInfoEditor(container) {
         await finishListMutation(data, result);
     }
 
+    /** Shows the lorebook again after a change that is saved. */
+    const showSavedBook = (navigation = navigation_option.previous) => runAfterSave(describeBookFailure(), () => refreshWorldInfoEditor(navigation, false));
+
     async function finishListMutation(data, result, navigation = navigation_option.previous) {
         if (state.data !== data || destroyed) return;
-        if (committed(result)) {
-            await refreshWorldInfoEditor(navigation, false);
+        if (result.ok) {
+            await showSavedBook(navigation);
             return;
         }
         updateDisplayEntries();
@@ -525,7 +537,7 @@ export function mountWorldInfoEditor(container) {
             destroyDetail();
             shell.deselectNow();
         }
-        await refreshWorldInfoEditor(navigation_option.previous, false);
+        await showSavedBook();
     }
 
     function existingSelectedUids(keys = selection.selectedKeys) {
@@ -567,8 +579,12 @@ export function mountWorldInfoEditor(container) {
             shell.deselectNow();
         }
         selection.select(existingSelectedUids());
-        await refreshWorldInfoEditor(navigation_option.previous, false);
+        await showSavedBook();
     }
+
+    const describeBookFailure = () => t`“${state.name}” could not be opened`;
+    const describeOrderFailure = () => t`The entry order in “${state.name}” could not be changed`;
+    const describeChangeFailure = () => t`The selected lorebook entries could not be changed`;
 
     async function moveEntryBy(uid, direction) {
         if (searchControl.query || !customSort()) return false;
@@ -619,7 +635,7 @@ export function mountWorldInfoEditor(container) {
             trigger,
             title: t`Select Target Lorebook`,
             items: (world_names ?? []).filter(name => name !== source).map(name => ({ value: name, label: name })),
-            onSelect: target => run(async () => {
+            onSelect: target => run(describeStartFailure(), async () => {
                 if (state.name !== source) return;
                 const targets = existingSelectedUids(uids);
                 if (!targets.length) return;
@@ -638,7 +654,8 @@ export function mountWorldInfoEditor(container) {
                 const copy = choice === POPUP_RESULT.CUSTOM2;
                 // moveWorldInfoEntry already calls reloadEditor for the open affected book.
                 const transfer = () => move(deps, source, target, Array.isArray(uid) ? existingSelectedUids(targets) : uid, { copy });
-                const result = Array.isArray(uid) ? await bulkAction(transfer) : await transfer();
+                const failure = copy ? t`The entries could not be copied to “${target}”` : t`The entries could not be moved to “${target}”`;
+                const result = await run(failure, () => (Array.isArray(uid) ? bulkAction(transfer) : transfer()));
                 if (!result?.ok || state.name !== source) return;
                 const affectedDetail = targets.some(target => String(target) === String(selectedUid()));
                 const removedDetail = result.moved === targets.length || !state.data?.entries?.[selectedUid()];
@@ -661,7 +678,7 @@ export function mountWorldInfoEditor(container) {
         if (!entry) return [];
         const title = entryTitle(entry, t`Untitled entry`);
         const actions = [
-            menuItem(t`Duplicate`, 'copy', () => duplicateEntry(uid)),
+            menuItem(t`Duplicate`, 'copy', () => duplicateEntry(uid), { failure: t`The lorebook entry could not be duplicated` }),
             menuItem(`${t`Move`}/${t`Copy`}`, 'arrows-up-down-left-right', () => openMovePicker(trigger, uid)),
         ];
         const index = entries.findIndex(item => String(item.uid) === String(uid));
@@ -671,10 +688,10 @@ export function mountWorldInfoEditor(container) {
             filtered: !customSort() || Boolean(searchControl.query),
             name: title,
             move: to => moveEntryBy(uid, to - index),
-            onError: error => globalThis.toastr?.error(error.message),
+            onError: error => reportFailure(describeOrderFailure(), error),
             focus,
         });
-        return [actions, moves, [menuItem(t`Delete`, 'trash', () => deleteEntry(uid), true)]];
+        return [actions, moves, [menuItem(t`Delete`, 'trash', () => deleteEntry(uid), { failure: t`The selected lorebook entries could not be deleted`, danger: true })]];
     }
 
     function openEntryMenu(trigger, uid, how = {}) {
@@ -691,7 +708,7 @@ export function mountWorldInfoEditor(container) {
         enabled.checked = !entry.disable;
         enabled.setAttribute('role', 'switch');
         enabled.setAttribute('aria-label', t`Enable ${title}`);
-        enabled.addEventListener('change', () => run(() => setEntryEnabled(entry.uid, enabled.checked)));
+        enabled.addEventListener('change', () => run(describeChangeFailure(), () => setEntryEnabled(entry.uid, enabled.checked)));
         const enableTarget = element('label', 'sb-wi-row-enable');
         enableTarget.append(enabled);
         const more = element('button', 'sb-wi-row-menu ds-entity-row__button');
@@ -701,7 +718,7 @@ export function mountWorldInfoEditor(container) {
         more.append(icon('ellipsis-vertical'));
         more.addEventListener('click', event => {
             event.stopPropagation();
-            run(() => openEntryMenu(more, entry.uid));
+            run(describeStartFailure(), () => openEntryMenu(more, entry.uid));
         });
         more.setAttribute('aria-haspopup', 'menu');
         more.setAttribute('aria-expanded', 'false');
@@ -890,7 +907,7 @@ export function mountWorldInfoEditor(container) {
                 icon: total ? 'magnifying-glass' : 'book-open',
                 title: total ? t`No Results Found` : t`No Entries`, compact: true,
                 description: total ? t`Try a different search` : undefined,
-                actions: total ? [] : [{ label: t`New Entry`, primary: true, onActivate: () => run(() => clickTransport('world_popup_new')) }],
+                actions: total ? [] : [{ label: t`New Entry`, primary: true, onActivate: () => run(describeStartFailure(), () => clickTransport('world_popup_new')) }],
             });
         }
         const pageEntries = pagination.slice(entries);
@@ -908,7 +925,7 @@ export function mountWorldInfoEditor(container) {
             update: () => {
                 // The sortable calls stop() right after this and before run() starts its body, and stop() must know of the drop.
                 dragReordered = true;
-                run(async () => {
+                run(describeOrderFailure(), async () => {
                     if (dragBook !== state) return;
                     const domIds = [...entryBox.children].map(row => row.dataset.uid);
                     const pageSlice = pagination.slice(entries);
@@ -959,7 +976,7 @@ export function mountWorldInfoEditor(container) {
             // The header menu offers what the entry's row menu does.
             actions: { sections: trigger => entryMenuSections(trigger, item.uid, () => trigger).map(items => ({ items })) },
             // "Save as new entry" commits under a new UID; navigating to it reselects the replacement.
-            onSaved: ({ uid } = {}) => run(() => refreshWorldInfoEditor(uid !== undefined && uid !== item.uid ? uid : navigation_option.previous, false)),
+            onSaved: ({ uid } = {}) => showSavedBook(uid !== undefined && uid !== item.uid ? uid : navigation_option.previous),
             onStateChange: ({ dirty, saving }) => {
                 shell.root.dataset.dirty = String(dirty);
                 shell.root.dataset.saving = String(saving);
@@ -997,10 +1014,10 @@ export function mountWorldInfoEditor(container) {
         openRowMenu: (row, how) => { if (state.data?.entries[row.dataset.uid]) openEntryMenu(how.trigger, row.dataset.uid, how); },
         title: selectionTitle, selectAllLabel: t`Select All`, iconOnlyAtNarrow: true,
         actions: [
-            { id: 'enable', label: t`Enable`, icon: 'fa-solid fa-toggle-on', onActivate: () => run(() => bulkAction(uids => setEntryEnabled(uids, true))) },
-            { id: 'disable', label: t`Disable`, icon: 'fa-solid fa-toggle-off', onActivate: () => run(() => bulkAction(uids => setEntryEnabled(uids, false))) },
-            { id: 'move', label: `${t`Move`}/${t`Copy`}`, icon: 'fa-solid fa-arrows-up-down-left-right', onActivate: () => run(() => bulkAction(uids => openMovePicker(selectionBar.querySelector('[data-action-id="move"]'), uids))) },
-            { id: 'delete', label: t`Delete`, icon: 'fa-solid fa-trash', danger: true, onActivate: () => run(() => bulkAction(deleteSelectedEntries)) },
+            { id: 'enable', label: t`Enable`, icon: 'fa-solid fa-toggle-on', onActivate: () => run(describeChangeFailure(), () => bulkAction(uids => setEntryEnabled(uids, true))) },
+            { id: 'disable', label: t`Disable`, icon: 'fa-solid fa-toggle-off', onActivate: () => run(describeChangeFailure(), () => bulkAction(uids => setEntryEnabled(uids, false))) },
+            { id: 'move', label: `${t`Move`}/${t`Copy`}`, icon: 'fa-solid fa-arrows-up-down-left-right', onActivate: () => run(describeStartFailure(), () => bulkAction(uids => openMovePicker(selectionBar.querySelector('[data-action-id="move"]'), uids))) },
+            { id: 'delete', label: t`Delete`, icon: 'fa-solid fa-trash', danger: true, onActivate: () => run(t`The selected lorebook entries could not be deleted`, () => bulkAction(deleteSelectedEntries)) },
         ],
         onChange: () => renderList(), onExit: () => renderList(),
     });
@@ -1095,11 +1112,11 @@ export function mountWorldInfoEditor(container) {
         ignoreSelector: 'button, input, select, textarea, a, label, [role="switch"], [role="button"]',
         onOpen: row => {
             if (selection.isActive) return;
-            run(() => shell.selectItem({ kind: 'entry', uid: rowEntry(row).uid }));
+            run(t`The lorebook entry could not be opened`, () => shell.selectItem({ kind: 'entry', uid: rowEntry(row).uid }));
         },
         onMove: (row, direction) => {
             if (selection.isActive || !customSort() || searchControl.query) return false;
-            run(() => moveEntryByKey(rowEntry(row).uid, direction));
+            run(describeOrderFailure(), () => moveEntryByKey(rowEntry(row).uid, direction));
         },
     });
     const onEscape = event => {
@@ -1108,7 +1125,7 @@ export function mountWorldInfoEditor(container) {
         event.stopPropagation();
         if (shell.isOpen) {
             event.preventDefault();
-            run(() => shell.deselectItem());
+            run(describeBookFailure(), () => shell.deselectItem());
         }
     };
     shell.root.addEventListener('keydown', onEscape);
@@ -1133,7 +1150,7 @@ export function mountWorldInfoEditor(container) {
             flushDraft: () => {},
         },
         isActive: () => !shell.root.hidden && !worldInfo.closest('[hidden], [aria-hidden="true"]'),
-        close: () => run(() => shell.deselectItem()),
+        close: () => run(describeBookFailure(), () => shell.deselectItem()),
         guardSelector: characterTabGuardSelector('world-info'), escape: false,
     });
 
@@ -1306,6 +1323,6 @@ export function mountWorldInfoEditor(container) {
         controller.destroy();
         throw error;
     });
-    controller.ready.catch(error => globalThis.toastr?.error(error.message));
+    controller.ready.catch(error => reportFailure(t`World Info could not be opened`, error));
     return controller;
 }

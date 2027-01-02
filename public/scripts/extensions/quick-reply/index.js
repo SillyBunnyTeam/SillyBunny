@@ -11,6 +11,8 @@ import { SlashCommandHandler } from './src/SlashCommandHandler.js';
 import { ButtonUi } from './src/ui/ButtonUi.js';
 import { SettingsUi } from './src/ui/SettingsUi.js';
 import { selected_group } from '../../group-chats.js';
+import { t } from '../../i18n.js';
+import { reportFailure } from '../../sillybunny-request-errors.js'; // SillyBunny: names what failed when Quick Reply cannot start.
 import { debounceAsync, debug, log, warn } from './src/shared.js';
 // Re-exported so that any existing `from '.../quick-reply/index.js'` imports
 // keep working. Internally the other src/ modules should import from
@@ -163,11 +165,14 @@ const executeIfReadyElseQueue = async (functionToCall, args) => {
 };
 
 const handleCharChange = () => {
-    if (lastCharId === this_chid) return;
+    // SillyBunny: a reload during a group round announces a chat change while this_chid is the member who speaks, and a group has no
+    // character sets. Kept as the last character, that member would get no sets in a chat of its own.
+    const charId = selected_group ? undefined : this_chid;
+    if (lastCharId === charId) return;
 
     // Unload the old character's config and update the character ID cache.
     settings.charConfig = null;
-    lastCharId = this_chid;
+    lastCharId = charId;
 
     // If no character is loaded, there's nothing more to do.
     /** @type {Character} */
@@ -284,8 +289,7 @@ const finalizeInit = async () => {
 // import. The isReady flag + executeQueue pattern below already handles the
 // case where event handlers fire before init completes.
 init().catch(err => {
-    console.error('[QR2] init failed:', err);
-    try { toastr?.error(err?.message ?? String(err), 'Quick Reply init failed'); } catch { /* noop */ } // SillyBunny: capitalisation by DESIGN.md
+    reportFailure(t`Quick Reply could not start`, err); // SillyBunny: says what the user can do in place of the browser's words.
 });
 
 const purgeCharacterQuickReplySets = ({ character }) => {

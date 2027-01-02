@@ -26,6 +26,7 @@ import { callGenericPopup, POPUP_TYPE } from './popup.js';
 import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { createTagInput, getTagKeyForEntity, getTagsList, printTagList, tag_map, compareTagsForSort, removeTagFromMap, importTags, tag_import_setting } from './tags.js';
 import { t } from './i18n.js';
+import { runAfterSave } from './sillybunny-request-errors.js'; // SillyBunny: what follows a saved change does not fail it.
 // SillyBunny: retain the upstream tag controls and listeners inside the shared Dialog frame.
 import { openDialog } from './sillybunny-editor/dialog.js';
 
@@ -954,7 +955,7 @@ class BulkEditOverlay {
         }
 
         await Promise.allSettled(promises);
-        await getCharacters();
+        await runAfterSave(t`The character list could not be updated`, getCharacters); // SillyBunny: the change is saved by now.
         await favsToHotswap();
         this.browseState();
     };
@@ -965,7 +966,7 @@ class BulkEditOverlay {
      * @returns {Promise<number>}
      */
     handleContextMenuDuplicate = () => Promise.all(this.selectedCharacters.map(async characterId => CharacterContextMenu.duplicate(characterId)))
-        .then(() => getCharacters())
+        .then(() => runAfterSave(t`The character list could not be updated`, getCharacters)) // SillyBunny: the copies are there by now.
         .then(() => this.browseState());
 
     /**
@@ -1043,7 +1044,7 @@ class BulkEditOverlay {
                 $('#rm_button_selected_ch').children('h2').text('');
             }
 
-            await getCharacters();
+            await runAfterSave(t`The character list could not be updated`, getCharacters); // SillyBunny: a group that was deleted is gone by now.
             this.browseState();
         }
     };

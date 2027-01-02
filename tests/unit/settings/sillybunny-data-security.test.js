@@ -359,7 +359,7 @@ describe('bindClearCookiesAndCacheButton', () => {
         button.click();
         await flush();
 
-        expect(globalThis.toastr.error).toHaveBeenCalledWith(expect.stringContaining('Cache clear helper is not available'), 'Clear failed');
+        expect(globalThis.toastr.error).toHaveBeenCalledWith(expect.stringContaining('Cache clear helper is not available'), 'Your cookies and cache could not be cleared', { escapeHtml: true });
         expect(button.disabled).toBe(false);
     });
 });

@@ -19,7 +19,7 @@ const VIEWPORTS = [
     { width: 390, height: 844, sidesOfBottomLeftNotification: ['left', null] },
 ];
 
-const STAYS = { timeOut: 0, extendedTimeOut: 0 };
+const STAYS = { timeOut: 0, extendedTimeOut: 0, stays: true };
 
 /** Starts the app with the settings patch, and shows the toasts that the safety defaults hide. */
 async function boot(page, settings) {

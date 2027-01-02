@@ -14,6 +14,7 @@ import {
     reloadCurrentChat,
     saveSettingsDebounced,
     this_chid,
+    watchChatLoads, // SillyBunny: tells a chat that has no file from the next one.
     saveChatConditional,
     chat_metadata,
     neutralCharacterName,
@@ -48,7 +49,7 @@ import {
     isSameFile,
     clamp,
 } from './utils.js';
-import { extension_settings, renderExtensionTemplateAsync, saveMetadataDebounced } from './extensions.js';
+import { extension_settings, renderExtensionTemplateAsync } from './extensions.js';
 import { POPUP_RESULT, POPUP_TYPE, Popup, callGenericPopup } from './popup.js';
 import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
 import { removeUnscopableCss } from './sillybunny-style-tag-scope.js'; // SillyBunny: keeps message CSS scoped under @adobe/css-tools 4.5.
@@ -58,6 +59,9 @@ import { renderTemplateAsync } from './templates.js';
 import { t } from './i18n.js';
 // SillyBunny: a dialog adapter that fails to load is reported, and the dialog does not open.
 import { importOrReport } from './deferred-module.js';
+import { conversationState } from './sillybunny-conversation/state.js';
+import { withdrawNotice } from './sillybunny-request-errors.js';
+import { isTemporaryChat } from './sillybunny-temporary-chat-state.js'; // SillyBunny: no file holds a temporary chat.
 import { humanizedDateTime } from './RossAscends-mods.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { MEDIA_DISPLAY, MEDIA_SOURCE, MEDIA_TYPE, SCROLL_BEHAVIOR, SWIPE_DIRECTION } from './constants.js';
@@ -1004,6 +1008,17 @@ function getStyleContentsFromMarkdown(text) {
         .join('\n\n');
 }
 
+/** SillyBunny: allows the media of other websites in the chats of a character or a group. @param {string} entityId */
+export function allowExternalMedia(entityId) {
+    power_user.external_media_allowed_overrides = [...new Set([...power_user.external_media_allowed_overrides, entityId])];
+    power_user.external_media_forbidden_overrides = power_user.external_media_forbidden_overrides.filter((v) => v !== entityId);
+    saveSettingsDebounced();
+    withdrawNotice(`blocked-media:${entityId}`);
+    if (getCurrentEntityId() === entityId) {
+        reloadCurrentChat();
+    }
+}
+
 async function openExternalMediaOverridesDialog() {
     const entityId = getCurrentEntityId();
 
@@ -1044,8 +1059,13 @@ export function getCurrentEntityId() {
     return characters[this_chid]?.avatar ?? null;
 }
 
+/** SillyBunny: a message of Conversation mode follows the media rule of its own character or group, because another chat can be open in Roleplay. */
+function getMediaOwner() {
+    return conversationState.drawnOwner || getCurrentEntityId();
+}
+
 export function isExternalMediaAllowed() {
-    const entityId = getCurrentEntityId();
+    const entityId = getMediaOwner();
     if (!entityId) {
         return !power_user.forbid_external_media;
     }
@@ -1373,10 +1393,10 @@ async function openFilePopup(attachment) {
 /**
  * Edit a file attachment in a notepad-like modal.
  * @param {FileAttachment} attachment Attachment to edit
- * @param {string} source Attachment source
+ * @param {AttachmentOwner} owner SillyBunny: the owner of the list that shows it, in place of the source.
  * @param {function} callback Callback function
  */
-async function editAttachment(attachment, source, callback) {
+async function editAttachment(attachment, owner, callback) {
     const originalFileText = attachment.text || (await getFileAttachment(attachment.url));
     // SillyBunny: getFileAttachment returns undefined after a failed fetch; saving would replace the original with an empty edit or the text "undefined".
     if (typeof originalFileText !== 'string') {
@@ -1394,23 +1414,24 @@ async function editAttachment(attachment, source, callback) {
         editedFileName = String($(this).val());
     });
 
+    // SillyBunny: upstream deletes the old file first, and closes the notepad before it saves the new one. The notepad stays open with its
+    // text until the file is saved.
+    let saving = null;
+    const save = async () => {
+        const isSaved = Boolean(await replaceAttachment(attachment, owner, new File([editedFileText], editedFileName, { type: 'text/plain' })));
+        if (isSaved) callback();
+        return isSaved;
+    };
+    const onClosing = ({ result }) => {
+        if (result !== POPUP_RESULT.AFFIRMATIVE || (editedFileText === originalFileText && editedFileName === attachment.name)) {
+            return true;
+        }
+        saving ??= save().finally(() => { saving = null; });
+        return saving;
+    };
+
     // SillyBunny: present the notepad as a Window page above the Data Bank manager.
-    const result = await callGenericPopup(template, POPUP_TYPE.CONFIRM, '', { tier: 'window', title: attachment.name, wide: true, large: true, okButton: 'Save', cancelButton: 'Cancel' });
-
-    if (result !== POPUP_RESULT.AFFIRMATIVE) {
-        return;
-    }
-
-    if (editedFileText === originalFileText && editedFileName === attachment.name) {
-        return;
-    }
-
-    const nullCallback = () => { };
-    await deleteAttachment(attachment, source, nullCallback, false);
-    const file = new File([editedFileText], editedFileName, { type: 'text/plain' });
-    await uploadFileAttachmentToServer(file, source);
-
-    callback();
+    await callGenericPopup(template, POPUP_TYPE.CONFIRM, '', { tier: 'window', title: attachment.name, wide: true, large: true, okButton: 'Save', cancelButton: 'Cancel', onClosing });
 }
 
 /**
@@ -1459,13 +1480,16 @@ function disableAttachment(attachment, callback) {
 /**
  * Moves a file attachment to a different source.
  * @param {FileAttachment} attachment Attachment to moves
- * @param {string} source Source of the attachment
+ * SillyBunny: the owner of the list that shows it, in place of the source.
+ * @param {AttachmentOwner} owner
  * @param {function} callback Success callback
  * @returns {Promise<void>} A promise that resolves when the attachment is moved.
  */
-async function moveAttachment(attachment, source, callback) {
+async function moveAttachment(attachment, owner, callback) {
+    const { source } = owner;
     let selectedTarget = source;
     const targets = getAvailableTargets();
+    const owners = new Map(targets.map(target => [target, getAttachmentOwner(target)])); // SillyBunny: another chat can open while the dialog is open.
     const template = $(await renderExtensionTemplateAsync('attachments', 'move-attachment', { name: attachment.name, targets }));
     template.find('.moveAttachmentTarget').val(source).on('input', function () {
         selectedTarget = String($(this).val());
@@ -1484,15 +1508,63 @@ async function moveAttachment(attachment, source, callback) {
     }
 
     const content = await getFileAttachment(attachment.url);
-    // SillyBunny: getFileAttachment returns undefined after a failed fetch; a File of [undefined] holds the text "undefined" and the original is deleted first.
+    // SillyBunny: getFileAttachment returns undefined after a failed fetch; a File of [undefined] holds the text "undefined".
     if (typeof content !== 'string') {
         return;
     }
     const file = new File([content], attachment.name, { type: 'text/plain' });
-    await deleteAttachment(attachment, source, () => { }, false);
-    await uploadFileAttachmentToServer(file, selectedTarget);
+    await replaceAttachment(attachment, owner, file, owners.get(selectedTarget)); // SillyBunny: upstream deletes the old file first.
     callback();
 }
+
+/**
+ * SillyBunny: puts a file in the place of another one. The old file is deleted only when the new one is in its list on the server, so a
+ * failure on the way leaves the old file where it is.
+ * @param {FileAttachment} attachment Attachment to replace
+ * @param {AttachmentOwner} owner Owner of its list
+ * @param {File} file New file
+ * @param {AttachmentOwner} [newOwner] Owner of the list for the new file
+ * @returns {Promise<string|undefined>} Path to the new file
+ */
+export async function replaceAttachment(attachment, owner, file, newOwner = owner) {
+    const dataBank = await loadDataBank();
+    if (!dataBank) return;
+    const url = await uploadFileAttachmentToServer(file, newOwner.source, newOwner);
+    if (url && await dataBank.saveAttachments(newOwner, owner)) {
+        await deleteAttachment(attachment, owner.source, () => { }, false, false, owner);
+    }
+    return url;
+}
+
+/**
+ * SillyBunny: whose list of the Data Bank a file is in. Another chat can open while an action waits.
+ * @typedef {object} AttachmentOwner
+ * @property {string} source One of `ATTACHMENT_SOURCE`
+ * @property {string} [avatar] The character of the list, or of the chat of the list
+ * @property {string} [name] The name of that character
+ * @property {string} [group] The group of the chat of the list
+ * @property {string} [file] The chat of the list. Without it, no file holds the chat.
+ * @property {() => boolean} [isLeft] Whether a chat that has no file was left
+ */
+
+/**
+ * @param {string} source One of `ATTACHMENT_SOURCE`
+ * @returns {AttachmentOwner} The owner of that list at this moment
+ */
+export function getAttachmentOwner(source) {
+    if (source !== ATTACHMENT_SOURCE.CHARACTER && source !== ATTACHMENT_SOURCE.CHAT) return { source };
+    const { avatar, name } = characters[this_chid] ?? {};
+    if (source === ATTACHMENT_SOURCE.CHARACTER) return { source, avatar };
+    const file = isTemporaryChat() ? undefined : getCurrentChatId();
+    if (!file) return { source, isLeft: watchChatLoads() };
+    return selected_group ? { source, group: String(selected_group), file } : { source, avatar, name, file };
+}
+
+/** SillyBunny: the time in the name of the last file that was uploaded to the Data Bank. */
+let lastUploadTime = 0;
+
+// SillyBunny: only an action of the Data Bank needs this module, so the start of the page does not wait for it.
+const loadDataBank = () => importOrReport(import('./sillybunny-data-bank.js'), 'the Data Bank');
 
 /**
  * Deletes an attachment from the server and the chat.
@@ -1500,9 +1572,11 @@ async function moveAttachment(attachment, source, callback) {
  * @param {string} source Source of the attachment
  * @param {function} callback Callback function
  * @param {boolean} [confirm=true] If true, show a confirmation dialog
+ * @param {boolean} [silent] If true, do not show an error of the server. SillyBunny: a caller that asks for no confirmation can show it too.
+ * @param {AttachmentOwner} [owner] SillyBunny: the owner of the list, for a caller that has waited.
  * @returns {Promise<void>} A promise that resolves when the attachment is deleted.
  */
-export async function deleteAttachment(attachment, source, callback, confirm = true) {
+export async function deleteAttachment(attachment, source, callback, confirm = true, silent = confirm === false, owner = getAttachmentOwner(source)) {
     if (confirm) {
         // SillyBunny: deleting an attachment is destructive and names the delete action.
         const result = await callGenericPopup('Are you sure you want to delete this attachment?', POPUP_TYPE.CONFIRM, '', { okButton: t`Delete`, defaultResult: POPUP_RESULT.NEGATIVE, onOpening: popup => popup.okButton.classList.add('is-destructive') });
@@ -1512,20 +1586,16 @@ export async function deleteAttachment(attachment, source, callback, confirm = t
         }
     }
 
+    // SillyBunny: nothing is deleted when the code that changes the list cannot be loaded.
+    const dataBank = await loadDataBank();
+    if (!dataBank) return;
+
     ensureAttachmentsExist();
 
-    switch (source) {
-        case 'global':
-            extension_settings.attachments = extension_settings.attachments.filter((a) => a.url !== attachment.url);
-            saveSettingsDebounced();
-            break;
-        case 'chat':
-            chat_metadata.attachments = chat_metadata.attachments.filter((a) => a.url !== attachment.url);
-            saveMetadataDebounced();
-            break;
-        case 'character':
-            extension_settings.character_attachments[characters[this_chid]?.avatar] = extension_settings.character_attachments[characters[this_chid]?.avatar].filter((a) => a.url !== attachment.url);
-            break;
+    // SillyBunny: upstream does not save the list of a character, and deletes the file also when the list still names it.
+    if (!await dataBank.changeAttachments(owner, list => list.filter((a) => a.url !== attachment.url))) {
+        if (!silent) toastr.error(t`The chat changed in the meantime`, t`Could not delete file`);
+        return;
     }
 
     if (Array.isArray(extension_settings.disabled_attachments) && extension_settings.disabled_attachments.includes(attachment.url)) {
@@ -1533,8 +1603,7 @@ export async function deleteAttachment(attachment, source, callback, confirm = t
         saveSettingsDebounced();
     }
 
-    const silent = confirm === false;
-    await deleteFileFromServer(attachment.url, silent);
+    await deleteFileFromServer(attachment.url, silent); // SillyBunny: `silent` is a parameter.
     callback();
 }
 
@@ -1592,6 +1661,7 @@ async function openAttachmentManager() {
             [ATTACHMENT_SOURCE.CHAT]: '.chatAttachmentsList',
         };
 
+        const owner = getAttachmentOwner(source); // SillyBunny: another chat can be open when a button of the row is pressed.
         const selected = template
             .find(sources[source])
             .find('.attachmentListItemCheckbox:checked')
@@ -1614,10 +1684,10 @@ async function openAttachmentManager() {
             attachmentTemplate.find('.attachmentListItemSize').text(humanFileSize(attachment.size));
             attachmentTemplate.find('.attachmentListItemCreated').text(new Date(attachment.created).toLocaleString());
             attachmentTemplate.find('.viewAttachmentButton').on('click', () => openFilePopup(attachment));
-            attachmentTemplate.find('.editAttachmentButton').on('click', () => editAttachment(attachment, source, renderAttachments));
-            attachmentTemplate.find('.deleteAttachmentButton').on('click', () => deleteAttachment(attachment, source, renderAttachments));
+            attachmentTemplate.find('.editAttachmentButton').on('click', () => editAttachment(attachment, owner, renderAttachments));
+            attachmentTemplate.find('.deleteAttachmentButton').on('click', () => deleteAttachment(attachment, source, renderAttachments, true, false, owner));
             attachmentTemplate.find('.downloadAttachmentButton').on('click', () => downloadAttachment(attachment));
-            attachmentTemplate.find('.moveAttachmentButton').on('click', () => moveAttachment(attachment, source, renderAttachments));
+            attachmentTemplate.find('.moveAttachmentButton').on('click', () => moveAttachment(attachment, owner, renderAttachments));
             attachmentTemplate.find('.enableAttachmentButton').toggle(isDisabled).on('click', () => enableAttachment(attachment, renderAttachments));
             attachmentTemplate.find('.disableAttachmentButton').toggle(!isDisabled).on('click', () => disableAttachment(attachment, renderAttachments));
             // SillyBunny: keep upstream action nodes intact so the shared menu forwards to their existing handlers.
@@ -1760,6 +1830,7 @@ async function openAttachmentManager() {
         let selectedTarget = ATTACHMENT_SOURCE.GLOBAL;
         const targets = getAvailableTargets();
 
+        const owners = new Map(targets.map(target => [target, getAttachmentOwner(target)])); // SillyBunny: another chat can open while the dialog is open.
         const targetSelectTemplate = $(await renderExtensionTemplateAsync('attachments', 'files-dropped', { count: files.length, targets: targets }));
         targetSelectTemplate.find('.droppedFilesTarget').on('input', function () {
             selectedTarget = String($(this).val());
@@ -1770,7 +1841,7 @@ async function openAttachmentManager() {
             return;
         }
         for (const file of files) {
-            await uploadFileAttachmentToServer(file, selectedTarget);
+            await uploadFileAttachmentToServer(file, selectedTarget, owners.get(selectedTarget)); // SillyBunny: all files go to the same list.
         }
         renderAttachments();
     });
@@ -1825,7 +1896,8 @@ async function openAttachmentManager() {
 
             const includeDisabled = true;
             const attachments = getDataBankAttachments(includeDisabled);
-            selectedAttachments.forEach(async (checkbox) => {
+            // SillyBunny: the list is drawn again when every action has changed it.
+            await Promise.all([...selectedAttachments].map(async (checkbox) => {
                 const listItem = checkbox.closest('.attachmentListItem');
                 if (!(listItem instanceof HTMLElement)) {
                     return;
@@ -1837,7 +1909,7 @@ async function openAttachmentManager() {
                     return;
                 }
                 await action.perform(attachment, source);
-            });
+            })); // SillyBunny: ends the wait for every action.
 
             document.querySelectorAll('.attachmentListItemCheckbox, .attachmentsBulkEditCheckbox').forEach(checkbox => {
                 if (checkbox instanceof HTMLInputElement) {
@@ -1934,6 +2006,7 @@ function getAvailableTargets() {
 async function runScraper(scraperId, target, callback) {
     try {
         console.log(`Running scraper ${scraperId} for ${target}`);
+        const owner = getAttachmentOwner(target); // SillyBunny: a download can outlast the chat that is open.
         const files = await ScraperManager.runDataBankScraper(scraperId);
 
         if (!Array.isArray(files)) {
@@ -1943,15 +2016,26 @@ async function runScraper(scraperId, target, callback) {
 
         if (files.length === 0) {
             console.warn('Scraping returned no files');
-            toastr.info(t`No files were scraped.`, t`Data Bank`);
+            toastr.warning(t`No files were scraped.`, t`Data Bank`); // SillyBunny: a download that brought nothing stays in the notification centre.
             return;
         }
 
+        // SillyBunny: an upload that fails returns no address, so only the files that have one count.
+        let uploadedCount = 0;
         for (const file of files) {
-            await uploadFileAttachmentToServer(file, target);
+            try {
+                if (await uploadFileAttachmentToServer(file, target, owner)) uploadedCount++;
+            } catch (error) {
+                console.error('Could not add a file to the Data Bank', error);
+            }
         }
 
-        toastr.success(t`Scraped ${files.length} files from ${scraperId} to ${target}.`, t`Data Bank`);
+        if (uploadedCount > 0) {
+            toastr.success(t`Scraped ${uploadedCount} files from ${scraperId} to ${target}.`, t`Data Bank`);
+        }
+        if (uploadedCount < files.length) {
+            toastr.warning(t`${files.length - uploadedCount} of ${files.length} files could not be added`, t`Data Bank`);
+        }
         callback();
     } catch (error) {
         console.error('Scraping failed', error);
@@ -1963,18 +2047,23 @@ async function runScraper(scraperId, target, callback) {
  * Uploads a file attachment to the server.
  * @param {File} file File to upload
  * @param {string} target Target for the attachment
+ * @param {AttachmentOwner} [owner] SillyBunny: the owner of that list, for a caller that has waited.
  * @returns {Promise<string>} Path to the uploaded file
  */
-export async function uploadFileAttachmentToServer(file, target) {
+export async function uploadFileAttachmentToServer(file, target, owner = getAttachmentOwner(target)) {
     const isValid = await validateFile(file);
 
     if (!isValid) {
         return;
     }
 
+    const dataBank = await loadDataBank(); // SillyBunny: before the upload, so that no file is left on the server without a list.
+    if (!dataBank) return;
+
     let base64Data = await getBase64Async(file);
     const slug = getStringHash(file.name);
-    const uniqueFileName = `${Date.now()}_${slug}.txt`;
+    lastUploadTime = Math.max(Date.now(), lastUploadTime + 1); // SillyBunny: two files with one name in one tick of the clock stay two files.
+    const uniqueFileName = `${lastUploadTime}_${slug}.txt`;
 
     if (isConvertible(file.type)) {
         try {
@@ -2006,19 +2095,11 @@ export async function uploadFileAttachmentToServer(file, target) {
 
     ensureAttachmentsExist();
 
-    switch (target) {
-        case ATTACHMENT_SOURCE.GLOBAL:
-            extension_settings.attachments.push(attachment);
-            saveSettingsDebounced();
-            break;
-        case ATTACHMENT_SOURCE.CHAT:
-            chat_metadata.attachments.push(attachment);
-            saveMetadataDebounced();
-            break;
-        case ATTACHMENT_SOURCE.CHARACTER:
-            extension_settings.character_attachments[characters[this_chid]?.avatar].push(attachment);
-            saveSettingsDebounced();
-            break;
+    // SillyBunny: upstream adds the file to the list of the chat or the character that is open now.
+    const reportLost = () => toastr.error(t`The chat changed in the meantime`, t`Could not upload file`);
+    if (!await dataBank.changeAttachments(owner, list => [...list.filter(a => a.url !== fileUrl), attachment], reportLost)) {
+        reportLost();
+        return;
     }
 
     return fileUrl;
@@ -2106,6 +2187,7 @@ async function verifyAttachments() {
 async function verifyAttachmentsForSource(source) {
     try {
         const attachments = getDataBankAttachmentsForSource(source);
+        const owner = getAttachmentOwner(source); // SillyBunny: another chat can be open when the server answers.
         const urls = attachments.map(a => a.url);
         const response = await fetch('/api/files/verify', {
             method: 'POST',
@@ -2122,7 +2204,7 @@ async function verifyAttachmentsForSource(source) {
         for (const attachment of attachments) {
             if (verifiedUrls[attachment.url] === false) {
                 console.log('Deleting orphaned attachment', attachment);
-                await deleteAttachment(attachment, source, () => { }, false);
+                await deleteAttachment(attachment, source, () => { }, false, true, owner); // SillyBunny: of the chat that was asked about.
             }
         }
     } catch (error) {
@@ -2357,20 +2439,12 @@ export function addDOMPurifyHooks() {
         }
 
         if (mediaBlocked) {
-            const entityId = getCurrentEntityId();
+            const entityId = getMediaOwner();
             const warningShownKey = `mediaWarningShown:${entityId}`;
 
             if (accountStorage.getItem(warningShownKey) === null) {
-                const warningToast = toastr.warning(
-                    t`Use the 'Ext. Media' button to allow it. Click on this message to dismiss.`,
-                    t`External media has been blocked`,
-                    {
-                        timeOut: 0,
-                        preventDuplicates: true,
-                        onclick: () => toastr.clear(warningToast),
-                    },
-                );
-
+                // SillyBunny: the message names the chat, and has a button that allows the media.
+                void importOrReport(import('./sillybunny-blocked-media.js'), 'the message about blocked media').then(loaded => loaded?.showBlockedMedia(entityId));
                 accountStorage.setItem(warningShownKey, 'true');
             }
         }
@@ -2640,10 +2714,7 @@ export function initChatUtilities() {
     $(document).on('input', '#forbid_media_override_allowed', function () {
         const entityId = getCurrentEntityId();
         if (!entityId) return;
-        power_user.external_media_allowed_overrides.push(entityId);
-        power_user.external_media_forbidden_overrides = power_user.external_media_forbidden_overrides.filter((v) => v !== entityId);
-        saveSettingsDebounced();
-        reloadCurrentChat();
+        allowExternalMedia(entityId); // SillyBunny: the message about blocked media does this too.
     });
     $(document).on('input', '#forbid_media_override_forbidden', function () {
         const entityId = getCurrentEntityId();

@@ -118,6 +118,7 @@ export function createAdapter() {
     return {
         id: 'connection-profiles',
         title: () => t`Connection Profiles`,
+        failure: () => t`Your connection profiles could not be listed`,
         icon: 'fa-solid fa-plug',
         emptyTitle: () => t`No Profiles`,
         async list() {

@@ -396,15 +396,13 @@ export function createAutoStash(getGit) {
             }
             return saved;
         },
-        wasStashed() {
-            return Boolean(stashSha);
-        },
-        getWarning() {
-            return warning;
-        },
-        /** Whether the entry's changes are back in the tree, also when the entry itself could not be removed from the list. */
-        wasRestored() {
-            return restored;
+        /**
+         * What an answer tells the page about the entry. `stashRestored` is true when its changes are back in the tree, also when the
+         * entry itself could not be removed from the list.
+         * @returns {{ stashed: boolean, stashRestored: boolean, stashId: string, stashPopWarning: string | null }}
+         */
+        getOutcome() {
+            return { stashed: Boolean(stashSha), stashRestored: restored, stashId: stashSha, stashPopWarning: warning };
         },
         /** Throws when a failed restore left the tree in a state that must not boot, so no caller restarts into it. */
         assertSafeToRestart() {

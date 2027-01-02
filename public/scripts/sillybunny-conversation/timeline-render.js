@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import {
     default_user_avatar,
     getThumbnailUrl,
@@ -55,7 +56,8 @@ import {
     getConversationMessages,
     saveConversationMessages,
 } from './conversation-store.js';
-import { getActiveTypingParticipants, getPrimaryTypingParticipant, withTypingParticipant } from './typing.js';
+import { getConversationWorkKey, getImageWorks } from './character-work.js';
+import { getActiveTypingParticipants, withTypingParticipant } from './typing.js';
 import { getConversationWorldInfo } from './world-info.js';
 import { createStatusPage } from '../sillybunny-editor/status-page.js';
 import { bindTranscriptFocus } from '../sillybunny-editor/list-focus.js';
@@ -111,7 +113,7 @@ function buildTimelineFingerprint({ avatar, groupId, chatId, personaId, settings
         allMessages.length,
         messages.length,
         conversationState.generationActive ? '1' : '0',
-        conversationState.imageGenerationActive ? '1' : '0',
+        getImageWorks(getConversationWorkKey(avatar, { chatId, groupId, personaId })).map(({ id }) => id).join(','),
         getConversationSeenAt(avatar, { groupId, personaId }),
         settingsPart,
         typingPart,
@@ -665,7 +667,12 @@ function createConversationMessageElement(message, { avatar, groupId, personaId,
     const text = document.createElement('div');
     text.className = 'sb-conversation-message-text';
     if (message.mes) {
-        text.innerHTML = messageFormatting(message.mes, message.name, false, message.role === 'user', -1, {}, false);
+        conversationState.drawnOwner = conversationState.conversationSelectedGroupId || avatar;
+        try {
+            text.innerHTML = messageFormatting(message.mes, message.name, false, message.role === 'user', -1, {}, false);
+        } finally {
+            conversationState.drawnOwner = null;
+        }
         highlightConversationMentions(text, avatar);
     }
 
@@ -1251,17 +1258,15 @@ export function renderConversationTimeline() {
         }
     }
 
-    if (conversationState.imageGenerationActive) {
-        const pendingParticipant = getPrimaryTypingParticipant(avatar, { chatId, groupId, personaId });
-        const pendingAvatar = pendingParticipant?.avatar || getCurrentCharAvatar();
+    for (const work of getImageWorks(getConversationWorkKey(avatar, { chatId, groupId, personaId }))) {
         timeline.appendChild(createConversationTransientRow({
-            role: pendingParticipant && pendingAvatar !== getCurrentCharAvatar() ? 'member' : 'character',
+            role: work.avatar === avatar ? 'character' : 'member',
             extraClass: 'sb-conversation-image-pending',
-            avatarSrc: getThumbnailUrl('avatar', pendingAvatar) || default_user_avatar,
+            avatarSrc: getThumbnailUrl('avatar', work.avatar) || default_user_avatar,
             nameHtml: 'Image Generation',
             textHtml: `
                 <div class="sb-conversation-message-text sb-conversation-typing-dots"><span></span><span></span><span></span></div>
-                <button type="button" class="sb-conversation-stop-image" data-sb-conversation-action="stop-image-generation">Stop</button>
+                <button type="button" class="sb-conversation-stop-image" data-sb-conversation-action="stop-image-generation" data-image-work="${work.id}">Stop</button>
             `,
         }));
     }
@@ -1555,7 +1560,7 @@ export async function regenerateConversationMessage(messageId) {
         });
         globalThis.toastr?.success?.('Message regenerated');
     } catch (error) {
-        reportConversationGenerationError('regenerate', error, { level: 'warning' });
+        reportConversationGenerationError('regenerate', error, { title: t`${speakerName} could not reply`, type: 'warning' });
     } finally {
         regenerationBusyKeys.delete(operationKey);
         endConversationGenerationOperation(operation);

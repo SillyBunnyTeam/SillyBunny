@@ -1,37 +1,13 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { loadTypingModule } from '../../support/util/conversation-typing-module.js';
 
 const cards = new Map();
 const statuses = new Map();
 
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
-    getActiveConversationChat: jest.fn(),
-    getConversationGroupIdForAvatar: () => '',
-    getConversationPersonaId: () => 'persona-a.png',
-    getConversationRecord: () => ({ activeChatId: 'main' }),
-    getConversationKey: () => 'conv_1',
-    getCurrentCharAvatar: () => 'char.png',
-    parsePositiveInt: (value, fallback) => (Number.isFinite(Number(value)) ? Number(value) : fallback),
-}));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/media.js', () => ({ getCharacterForAvatar: jest.fn() }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/notifications.js', () => ({ isConversationActive: jest.fn(() => false) }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/personas.js', () => ({ getAvailabilityCopy: () => ({ detail: 'Available for live DM replies.' }) }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/render-scheduler.js', () => ({ scheduleInterfaceRefresh: jest.fn() }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/reply-delay.js', () => ({ waitForDelay: jest.fn(async () => {}) }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/schedule.js', () => ({
-    getCharacterStatus: avatar => statuses.get(avatar) ?? { status: 'online', activity: null, source: 'manual' },
-}));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/settings-store.js', () => ({
-    getConversationSessionMarker: () => '',
-    getLastUserActivity: () => 0,
-    setConversationSessionMarker: jest.fn(),
-}));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/state.js', () => ({ activeTypingParticipants: new Map() }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/conversation-store.js', () => ({ appendConversationChatMessage: jest.fn() }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/talkativeness.js', () => ({
-    getTalkativeness: avatar => cards.get(avatar) ?? 0.5,
-}));
+const syncTyping = jest.fn();
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-running-work.js', () => ({ syncTyping }));
 
-const { getConversationActivityContext, getReplyDelayMs, waitForReplyDelay } = await import('../../../public/scripts/sillybunny-conversation/typing.js');
+const { getActiveTypingParticipants, getConversationActivityContext, getReplyDelayMs, waitForReplyDelay, withTypingParticipant } = await loadTypingModule({ cards, statuses });
 const { waitForDelay } = await import('../../../public/scripts/sillybunny-conversation/reply-delay.js');
 
 const HUNDRED = 'x'.repeat(100);
@@ -97,5 +73,49 @@ describe('what a character is doing', () => {
 
         expect(getConversationActivityContext({}, 'worker.png')).toEqual({ status: 'dnd', activity: 'working', source: 'schedule' });
         expect(getConversationActivityContext({}, 'traveller.png')).toEqual({ status: 'idle', activity: 'commuting', source: 'override' });
+    });
+});
+
+describe('who is writing', () => {
+    const MAREN = { avatar: 'maren.png', name: 'Maren' };
+    const ADA = { avatar: 'ada.png', name: 'Ada' };
+    /** A reply that ends when the test says so. */
+    const write = (participant) => {
+        let end;
+        const reply = withTypingParticipant(participant, () => new Promise((resolve) => { end = resolve; }));
+        return async () => {
+            end();
+            await reply;
+        };
+    };
+    const typing = () => getActiveTypingParticipants().map(({ name }) => name).sort();
+    /** The rows of the notification centre, from what each was told last. */
+    const rows = async () => {
+        await new Promise(resolve => setTimeout(resolve));
+        return [...new Map(syncTyping.mock.calls)].filter(([, participant]) => participant).map(([, { name }]) => name).sort();
+    };
+
+    test.each([
+        ['in the order in which they began', [0, 1, 2]],
+        ['the last one first', [2, 1, 0]],
+        ['the other character in between', [0, 2, 1]],
+    ])('is a character until the last of its replies has ended, when they end %s', async (name, order) => {
+        const speakers = [MAREN, MAREN, ADA];
+        const ends = speakers.map(write);
+        expect(typing()).toEqual(['Ada', 'Maren']);
+        const left = new Set([0, 1, 2]);
+        for (const index of order) {
+            await ends[index]();
+            left.delete(index);
+            const names = [...new Set([...left].map(rest => speakers[rest].name))].sort();
+            expect(typing()).toEqual(names);
+            expect(await rows()).toEqual(names);
+        }
+    });
+
+    test('is nobody after a reply that failed', async () => {
+        await expect(withTypingParticipant(MAREN, async () => { throw new Error('offline'); })).rejects.toThrow('offline');
+        expect(typing()).toEqual([]);
+        expect(await rows()).toEqual([]);
     });
 });

@@ -56,6 +56,8 @@ const SECTION_TITLES = () => ({
 
 /** Keyed by the `key` of a group in `help-model.js`. */
 const GROUP_TITLES = () => ({
+    'the-interface': t`The Interface`,
+    'modes-and-assistants': t`Modes and Assistants`,
     'starting': t`Starting`,
     'the-list': t`The List`,
     'details-and-profiles': t`Details and Profiles`,
@@ -71,6 +73,7 @@ const TOPIC_TITLES = () => ({
     'how-chat-modes-differ': t`How Chat Modes Differ`,
     'switch-chat-mode': t`Switch Chat Mode`,
     'find-a-setting': t`Search Settings and Characters`,
+    'check-your-notifications': t`Check Your Notifications`,
     'ask-an-assistant': t`Chat With an Assistant`,
     'use-sillybunny-on-a-phone': t`Use SillyBunny on a Phone`,
     'keyboard-shortcuts': t`Keyboard Shortcuts`,

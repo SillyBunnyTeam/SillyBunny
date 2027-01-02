@@ -45,6 +45,9 @@ import { isTemporaryChat } from '../../sillybunny-temporary-chat-state.js';
 // SillyBunny: The shared alert keeps vector-index deletion Cancel-focused and non-default.
 import { openAlert } from '../../sillybunny-editor/dialog.js';
 import { t } from '../../i18n.js';
+import { openExtensionSettings } from '../../sillybunny-home/shell-targets.js'; // SillyBunny: the message of a finished run opens the settings.
+import { describeOpenChat } from '../../server-generations.js'; // SillyBunny: names the chat in the message of its run.
+import { raiseNotice, showRunningWork, withdrawNotice } from '../../sillybunny-request-errors.js'; // SillyBunny: a run has one entry in the notification centre.
 import { adoptPositionRadios } from '../../sillybunny-editor/adapters/utility-dialogs.js'; // SillyBunny: the injection positions are select rows.
 
 // SillyBunny: no chat id while the chat is temporary, so its chat collection is never listed, filled, queried or purged.
@@ -212,7 +215,17 @@ function getFileCollectionId(fileUrl) {
     return `file_${getStringHash(fileUrl)}`;
 }
 
+// SillyBunny: the progress line is on the settings page only, and a run can take minutes, so it is running work in the notification centre too.
+function syncVectorizingWork(work) {
+    void import('../../sillybunny-running-work.js').then(({ syncWork }) => syncWork('vectorize', work && { ...work, from: { extension: 'vectors' }, hasRing: true })).catch(error => console.warn('Running work did not load:', error));
+}
+
+let isVectorizingAll = false; // SillyBunny: see onVectorizeAllClick().
+
 async function onVectorizeAllClick() {
+    // SillyBunny: a second run waits a second for the first one, gives up, and would take the progress of the first with it.
+    if (isVectorizingAll) return;
+    isVectorizingAll = true;
     try {
         if (!settings.enabled_chats) {
             return;
@@ -225,6 +238,12 @@ async function onVectorizeAllClick() {
             return;
         }
 
+        // SillyBunny: the message of the run can be read after another chat was opened.
+        const { key, name } = describeOpenChat();
+        const notice = `vectorize:${key}`;
+        withdrawNotice(notice); // SillyBunny: a new run replaces the result of the last one.
+        const reportStop = () => raiseNotice(notice, { type: 'warning', title: t`Vectorization of “${name}” stopped`, text: t`Open the chat and run Vectorize All again` });
+
         // Clear all cached summaries to ensure that new ones are created
         // upon request of a full vectorise
         cachedSummaries.clear();
@@ -235,18 +254,28 @@ async function onVectorizeAllClick() {
         let finished = false;
         let initialPending = null; // total items pending at the start of this run — set on first sync return
         $('#vectorize_progress').show();
+        syncVectorizingWork({ title: t`Vectorizing “${name}”` }); // SillyBunny: see there.
         $('#vectorize_progress_percent').text('0');
         $('#vectorize_progress_eta').text('...');
 
         while (!finished) {
             if (is_send_press) {
-                toastr.info(t`Message generation is in progress.`, 'Vectorization aborted');
+                // SillyBunny: a reply that starts during the run stops it, as other causes do.
+                if (elapsedLog.length > 0) reportStop();
+                else toastr.warning(t`Message generation is in progress.`, 'Vectorization aborted');
                 throw new Error('Message generation is in progress.');
             }
 
             const startTime = Date.now();
-            const remaining = await synchronizeChat(batchSize);
+            const isStillOpen = () => describeOpenChat().key === key && settings.enabled_chats; // SillyBunny: two characters can have chats with the same name.
+            const remaining = await synchronizeChat(batchSize, isStillOpen);
             const elapsed = Date.now() - startTime;
+
+            // SillyBunny: the progress line goes the same way at the end, so a run that stops says so.
+            if (remaining === undefined || !isStillOpen()) {
+                reportStop();
+                throw new Error(remaining === undefined ? 'Another process blocked the vectorization' : 'Chat changed');
+            }
 
             if (remaining === null) {
                 // synchronizeChat already surfaced a toast; bail out of the loop.
@@ -271,18 +300,20 @@ async function onVectorizeAllClick() {
 
             $('#vectorize_progress_percent').text(processedPercent);
             $('#vectorize_progress_eta').text(remainingTime);
-
-            if (chatId !== getCurrentChatId()) {
-                throw new Error('Chat changed');
-            }
+            syncVectorizingWork({ title: t`Vectorizing “${name}”`, text: `${processedPercent}%`, progress: processedPercent / 100 }); // SillyBunny: see there.
         }
         if (skippedHashes.size > 0) {
             toastr.warning(`${skippedHashes.size} message(s) skipped due to errors. Click Vectorize All again to retry.`, 'Vectorization partial');
+        } else {
+            // SillyBunny: a run can take minutes, and a click opens the settings, so the notification centre keeps the result.
+            raiseNotice(notice, { type: 'success', title: t`Vectorization successful`, text: t`All messages of “${name}” vectorized`, onclick: () => openExtensionSettings('.vectors_settings'), action: { name: 'open-extension-settings', values: { extension: 'vectors' } } });
         }
     } catch (error) {
         console.error('Vectors: Failed to vectorize all', error);
     } finally {
+        isVectorizingAll = false; // SillyBunny: see the start.
         $('#vectorize_progress').hide();
+        syncVectorizingWork(null); // SillyBunny: see there.
     }
 }
 
@@ -449,7 +480,7 @@ async function summarize(hashedMessages, endpoint = 'main', { skipOnFailure = fa
     return hashedMessages;
 }
 
-async function synchronizeChat(batchSize = 5) {
+async function synchronizeChat(batchSize = 5, isStillWanted = () => true) { // SillyBunny: Vectorize All stops when its chat is no longer open.
     if (!settings.enabled_chats) {
         return -1;
     }
@@ -458,8 +489,9 @@ async function synchronizeChat(batchSize = 5) {
         await waitUntilCondition(() => !syncBlocked && !is_send_press, 1000);
     } catch {
         console.log('Vectors: Synchronization blocked by another process');
-        return -1;
+        return undefined; // SillyBunny: -1 also means that nothing is left to do.
     }
+    if (!isStillWanted()) return undefined; // SillyBunny: another chat was opened during the wait.
 
     try {
         syncBlocked = true;
@@ -632,7 +664,7 @@ async function processFiles(chat) {
             const allFileChunks = [];
             const queryText = await getQueryText(chat, 'file');
 
-            for (const file of message.extra.files) {
+            for (const file of trackFiles(message.extra.files)) { // SillyBunny: see there.
                 const fileName = file.name;
                 const fileUrl = file.url;
                 const collectionId = getFileCollectionId(fileUrl);
@@ -670,7 +702,7 @@ async function ingestDataBankAttachments(source) {
     const dataBank = source ? getDataBankAttachmentsForSource(source, false) : getDataBankAttachments(false);
     const dataBankCollectionIds = [];
 
-    for (const file of dataBank) {
+    for (const file of trackFiles(dataBank)) { // SillyBunny: see there.
         const collectionId = getFileCollectionId(file.url);
         const hashesInCollection = await getSavedHashes(collectionId);
         dataBankCollectionIds.push(collectionId);
@@ -766,6 +798,38 @@ async function retrieveFileChunks(queryText, collectionId) {
     return fileText;
 }
 
+// SillyBunny: all files of a run are one row in the notification centre, in place of a message for each file. It comes with the first file that
+// is not ready yet, because most runs before a reply find nothing to do.
+let fileRun = null;
+
+/** SillyBunny: gives the files of a run one by one, and knows which one is at work and that the run has ended, also with an error. */
+function* trackFiles(files, { isAsked = false } = {}) {
+    const run = fileRun ??= { users: 0, asked: 0, done: 0, total: 0 };
+    run.users += 1;
+    run.asked += Number(isAsked);
+    run.total += files.length;
+    try {
+        for (const file of files) {
+            yield file;
+            run.done += 1;
+        }
+    } finally {
+        run.users -= 1;
+        run.asked -= Number(isAsked);
+        if (run.users === 0) {
+            fileRun = null;
+            showRunningWork('vectorize-files', null);
+        }
+    }
+}
+
+/** SillyBunny: see trackFiles(). @param {number} share How far the file is, from 0 to 1. */
+function showFileProgress(share) {
+    if (!fileRun) return;
+    const { asked, done, total } = fileRun;
+    showRunningWork('vectorize-files', { title: t`Vectorizing your files`, text: t`${Math.min(done + 1, total)} of ${total}`, progress: (done + share) / total, from: { extension: 'vectors' }, hasRing: asked > 0 });
+}
+
 /**
  * Vectorizes a file and inserts it into the vector index.
  * @param {string} fileText File text
@@ -776,9 +840,8 @@ async function retrieveFileChunks(queryText, collectionId) {
  * @returns {Promise<boolean>} True if successful, false if not
  */
 async function vectorizeFile(fileText, fileName, collectionId, chunkSize, overlapPercent) {
-    let toast = jQuery();
-
     try {
+        showFileProgress(0); // SillyBunny: in place of a message for each file, see trackFiles().
         if (settings.translate_files && typeof globalThis.translate === 'function') {
             console.log(`Vectors: Translating file ${fileName} to English...`);
             const translatedText = await globalThis.translate(fileText, 'en');
@@ -786,8 +849,6 @@ async function vectorizeFile(fileText, fileName, collectionId, chunkSize, overla
         }
 
         const batchSize = getBatchSize();
-        const toastBody = $('<span>').text('This may take a while. Please wait...');
-        toast = toastr.info(toastBody, `Ingesting file ${escapeHtml(fileName)}`, { closeButton: false, escapeHtml: false, timeOut: 0, extendedTimeOut: 0 });
         const overlapSize = Math.round(chunkSize * overlapPercent / 100);
         const delimiters = getChunkDelimiters();
         // Overlap should not be included in chunk size. It will be later compensated by overlapChunks
@@ -801,16 +862,14 @@ async function vectorizeFile(fileText, fileName, collectionId, chunkSize, overla
         const items = chunks.map((chunk, index) => ({ hash: getStringHash(chunk), text: chunk, index: index }));
 
         for (let i = 0; i < items.length; i += batchSize) {
-            toastBody.text(`${i}/${items.length} (${Math.round((i / items.length) * 100)}%) chunks processed`);
+            showFileProgress(i / items.length); // SillyBunny: see trackFiles().
             const chunkedBatch = items.slice(i, i + batchSize);
             await insertVectorItems(collectionId, chunkedBatch);
         }
 
-        toastr.clear(toast);
         console.log(`Vectors: Inserted ${chunks.length} vector items for file ${fileName} into ${collectionId}`);
         return true;
     } catch (error) {
-        toastr.clear(toast);
         toastr.error(String(error), 'Failed to vectorize file', { preventDuplicates: true });
         console.error('Vectors: Failed to vectorize file', error);
         return false;
@@ -1379,12 +1438,14 @@ async function queryMultipleCollections(collectionIds, searchText, topK, thresho
 
 /**
  * Purges the vector index for a file.
+ * SillyBunny: returns false when the server could not delete the index, so that a run over several files can count it.
  * @param {string} fileUrl File URL to purge
+ * @returns {Promise<boolean>}
  */
 async function purgeFileVectorIndex(fileUrl) {
     try {
         if (!settings.enabled_files) {
-            return;
+            return true;
         }
 
         console.log(`Vectors: Purging file vector index for ${fileUrl}`);
@@ -1404,9 +1465,27 @@ async function purgeFileVectorIndex(fileUrl) {
         }
 
         console.log(`Vectors: Purged vector index for collection ${collectionId}`);
+        return true;
     } catch (error) {
         console.error('Vectors: Failed to purge file', error);
+        return false;
     }
+}
+
+/**
+ * SillyBunny: purges the vector indexes of several files, and says how many could not be purged.
+ * @param {{ url: string }[]} files
+ * @returns {Promise<boolean>} True if all of them are purged
+ */
+async function purgeFileVectorIndexes(files) {
+    let failedCount = 0;
+    for (const file of files) {
+        if (!await purgeFileVectorIndex(file.url)) failedCount++;
+    }
+    if (failedCount > 0) {
+        toastr.error(t`${failedCount} of ${files.length} files could not be purged`, 'Purge failed');
+    }
+    return failedCount === 0;
 }
 
 /**
@@ -1750,7 +1829,7 @@ async function onVectorizeAllFilesClick() {
 
         let allSuccess = true;
 
-        for (const file of allFiles) {
+        for (const file of trackFiles(allFiles, { isAsked: true })) { // SillyBunny: see there.
             const text = await getFileAttachment(file.url);
             const collectionId = getFileCollectionId(file.url);
             const hashes = await getSavedHashes(collectionId);
@@ -1770,7 +1849,8 @@ async function onVectorizeAllFilesClick() {
         }
 
         if (allSuccess) {
-            toastr.success(t`All files vectorized`, 'Vectorization successful');
+            // SillyBunny: as above, with the settings behind a click.
+            raiseNotice('vectorize-files', { type: 'success', title: t`Vectorization successful`, text: t`All files vectorized`, onclick: () => openExtensionSettings('.vectors_settings'), action: { name: 'open-extension-settings', values: { extension: 'vectors' } } });
         } else {
             toastr.warning(t`Some files failed to vectorize. Check browser console for more details.`, 'Vector Storage');
         }
@@ -1786,11 +1866,10 @@ async function onPurgeFilesClick() {
         const chatAttachments = getContext().chat.filter(x => Array.isArray(x.extra?.files)).map(x => x.extra.files).flat();
         const allFiles = [...dataBank, ...chatAttachments];
 
-        for (const file of allFiles) {
-            await purgeFileVectorIndex(file.url);
+        // SillyBunny: success is only for a run without a failure.
+        if (await purgeFileVectorIndexes(allFiles)) {
+            toastr.success(t`All files purged`, 'Purge successful');
         }
-
-        toastr.success(t`All files purged`, 'Purge successful');
     } catch (error) {
         console.error('Vectors: Failed to purge all files', error);
         toastr.error(t`Failed to purge all files`, 'Purge failed');
@@ -2297,12 +2376,7 @@ export async function init() {
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
         name: 'db-purge',
         callback: async () => {
-            const dataBank = getDataBankAttachments();
-
-            for (const file of dataBank) {
-                await purgeFileVectorIndex(file.url);
-            }
-
+            await purgeFileVectorIndexes(getDataBankAttachments()); // SillyBunny: says how many files could not be purged.
             return '';
         },
         aliases: ['databank-purge', 'data-bank-purge'],

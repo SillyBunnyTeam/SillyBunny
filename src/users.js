@@ -26,7 +26,9 @@ import { filterValidIpPatterns, getIpAddress, getIpFromRequest, retryAfter } fro
 import { extensionsEnabledFeatureGuard } from './endpoints/extensions.js';
 import { setStoredMediaHeaders } from './stored-media-headers.js'; // SillyBunny: gives the stored images route its own content type and nosniff.
 import { BACKUP_DEFLATE_LEVEL, NativeDeflateZipEntry, getZipUnixAttributes } from './zip-native-deflate.js'; // SillyBunny: native zlib deflate and Unix modes for the backup ZIP entries.
-import { collectBackupFiles, openBackupFile, resolveBackupRoot, walkBackupFiles, ZIP32_MAX_FILE_BYTES } from './user-backup-files.js'; // SillyBunny: both ZIP writers must use the same file and name checks.
+import { collectBackupFiles, createLeftOutCounter, openBackupFile, resolveBackupRoot, walkBackupFiles, ZIP32_MAX_FILE_BYTES } from './user-backup-files.js'; // SillyBunny: both ZIP writers must use the same file and name checks.
+import { SIGNED_OUT_HEADER } from './middleware/sillybunny-page-headers.js'; // SillyBunny: tells a page that its session ended.
+import { ADMINISTRATORS, raiseNotification } from './sillybunny-notifications.js'; // SillyBunny: a failed migration reaches the administrators in the app.
 
 export const KEY_PREFIX = 'user:';
 const AVATAR_PREFIX = 'avatar:';
@@ -172,6 +174,20 @@ function logSecurityAlert(message) {
 }
 
 /**
+ * SillyBunny: the risks that the console warns of at each start, for a note on the Server page while they last.
+ * @returns {Promise<{ networkOpen: boolean, csrfDisabled: boolean, accountsWithoutPassword: number }>}
+ */
+export async function getSecurityRisks() {
+    const { listen, basicAuthMode, whitelistMode, disableCsrf } = globalThis.COMMAND_LINE_ARGS;
+    const users = listen && ENABLE_ACCOUNTS ? await getAllEnabledUsers() : [];
+    return {
+        networkOpen: Boolean(listen && !ENABLE_ACCOUNTS && !basicAuthMode && !whitelistMode),
+        csrfDisabled: Boolean(disableCsrf),
+        accountsWithoutPassword: users.filter(user => !user.password).length,
+    };
+}
+
+/**
  * Verifies the security settings and prints warnings if necessary
  * @returns {Promise<void>}
  */
@@ -250,6 +266,41 @@ export async function getUserDirectoriesList() {
     const userHandles = await getAllUserHandles();
     const directoriesList = userHandles.map(handle => getUserDirectories(handle));
     return directoriesList;
+}
+
+/** SillyBunny: the most entries of a folder that a failed migration looks at, because it holds back the start of the server. */
+const MAX_COUNTED_LEFT_ENTRIES = 20_000;
+
+/**
+ * SillyBunny: counts the files of a failed migration that are not in their new place, whole.
+ * @param {string} oldPath File or folder that was to be moved
+ * @param {string} newPath Its new place
+ * @returns {number} At most MAX_COUNTED_LEFT_ENTRIES. A folder that cannot be read counts as one file.
+ */
+function countFilesLeft(oldPath, newPath) {
+    /** @type {[string, string][]} */
+    const pending = [[oldPath, newPath]];
+    let count = 0;
+    let looked = 0;
+    // The list grows while it is walked.
+    for (const [source, target] of pending) {
+        if (looked++ >= MAX_COUNTED_LEFT_ENTRIES) {
+            break;
+        }
+        try {
+            const stat = fs.lstatSync(source, { throwIfNoEntry: false });
+            if (stat?.isDirectory()) {
+                for (const name of fs.readdirSync(source)) {
+                    pending.push([path.join(source, name), path.join(target, name)]);
+                }
+            } else if (stat) {
+                count += Number(fs.lstatSync(target, { throwIfNoEntry: false })?.size !== stat.size);
+            }
+        } catch {
+            count++;
+        }
+    }
+    return count;
 }
 
 /**
@@ -412,6 +463,7 @@ export async function migrateUserData() {
     }
 
     const errors = [];
+    let filesLeft = 0; // SillyBunny: files of the user, where `errors` has folders.
 
     for (const migration of dataMigrationMap) {
         console.log(`Migrating ${migration.old} to ${migration.new}...`);
@@ -446,12 +498,18 @@ export async function migrateUserData() {
         } catch (error) {
             console.error(color.red(`Error migrating ${migration.old} to ${migration.new}:`), error.message);
             errors.push(migration.old);
+            filesLeft += countFilesLeft(migration.old, migration.new); // SillyBunny: for the notification below.
         }
     }
 
     if (errors.length > 0) {
         console.log(color.red('Migration completed with errors. Move the following files manually:'));
         errors.forEach(error => console.error(error));
+    }
+
+    // SillyBunny: only the number, because the paths are for the console of the server. A folder whose files all arrived and that could only not be removed is no news.
+    if (filesLeft > 0) {
+        raiseNotification(ADMINISTRATORS, 'migration-incomplete', { count: filesLeft });
     }
 
     console.log(color.green('Migration completed!'));
@@ -816,8 +874,9 @@ export function isSessionExpired(session, timeoutMs, now = Date.now()) {
  */
 export function setSessionUser(session, user) {
     // SillyBunny: the tabs of a browser share one session, and a CSRF token is good for one account only.
+    // It gets its new token here: tabs that each fetch one after the sign-in would overwrite the cookie, and so the token, of each other.
     if (session.handle !== user.handle) {
-        delete session.csrfToken;
+        session.csrfToken = crypto.randomBytes(32).toString('hex');
     }
     session.handle = user.handle;
     session.version = getAccountVersion(user);
@@ -1270,6 +1329,8 @@ export async function setUserDataMiddleware(request, response, next) {
         request.session.csrfToken = null;
         request.session.version = null;
         request.session = null;
+        // SillyBunny: this answer comes before the middleware that marks the others.
+        response.set(SIGNED_OUT_HEADER, 'true');
         return response.sendStatus(403);
     }
 
@@ -1527,9 +1588,10 @@ export function clampZipEntryMtime(mtime) {
  * @param {string} options.handle User handle
  * @param {import('express').Response} options.response Express response or writable stream
  * @param {() => Promise<typeof import('archiver').default>} [options.loadArchiver] Optional archiver loader override
+ * @param {ReturnType<typeof createLeftOutCounter>} options.leftOut Counts the files that could not be opened
  * @returns {Promise<void>}
  */
-async function createBackupArchiveWithArchiver({ files, handle, response, loadArchiver }) {
+async function createBackupArchiveWithArchiver({ files, handle, response, loadArchiver, leftOut }) {
     const archiver = await loadArchiverModule(loadArchiver);
 
     const timestamp = generateTimestamp();
@@ -1640,6 +1702,7 @@ async function createBackupArchiveWithArchiver({ files, handle, response, loadAr
                 // archive.file() would open the path itself, after the walk, and follow a symlink that replaced the file.
                 const opened = await openBackupFile(file.absolutePath);
                 if (!opened) {
+                    leftOut.addVanished(file.entryName);
                     continue;
                 }
                 // The client can leave while the file is being opened. Nothing reads or closes the file after that.
@@ -1837,27 +1900,34 @@ async function streamFileIntoZipEntry({ fileHandle, entry, writable, maxFileByte
  * @param {object} [options] Optional internal overrides (used by tests)
  * @param {{ maxEntries?: number, maxFileBytes?: number, maxTotalBytes?: number }} [options.zip64Thresholds] Thresholds triggering ZIP64 fallback and streaming ZIP32 bounds. `maxFileBytes` bounds one file, one compressed entry and the cumulative archive offset, because all three are 32-bit fields.
  * @param {() => Promise<typeof import('archiver').default>} [options.loadArchiver] Loader override for optional `archiver` ZIP64 fallback
+ * @param {(count: number) => void} [options.onIncomplete] Runs after the archive has ended, with the number of files that it lacks
  * @returns {Promise<void>} Promise that resolves when the archive is created
  */
 // SillyBunny: stream backups via lazy fflate (native zlib deflate, STORE for compressed media) and fall back to lazy archiver when ZIP64 is required.
-export async function createBackupArchive(handle, response, { zip64Thresholds = undefined, loadArchiver = undefined } = {}) {
+export async function createBackupArchive(handle, response, { zip64Thresholds = undefined, loadArchiver = undefined, onIncomplete = undefined } = {}) {
     const directories = getUserDirectories(handle);
 
     console.info('Backup requested for', handle);
 
     const resolvedRoot = await resolveBackupRoot(directories.root);
     const collected = await collectBackupFiles(resolvedRoot, zip64Thresholds);
+    const reportLeftOutFiles = (leftOut) => {
+        if (leftOut.count > 0 && response.writableFinished) onIncomplete?.(leftOut.count);
+    };
     if (collected.needsZip64) {
+        const leftOut = createLeftOutCounter(resolvedRoot);
         await createBackupArchiveWithArchiver({
-            files: walkBackupFiles(resolvedRoot),
+            files: walkBackupFiles(resolvedRoot, leftOut),
             handle,
             response,
             loadArchiver,
+            leftOut,
         });
+        reportLeftOutFiles(leftOut);
         return;
     }
 
-    const { files } = collected;
+    const { files, leftOut } = collected;
     const maxFileBytes = zip64Thresholds?.maxFileBytes ?? ZIP32_MAX_FILE_BYTES;
     const { Zip, ZipPassThrough } = await loadFflate();
 
@@ -1954,6 +2024,7 @@ export async function createBackupArchive(handle, response, { zip64Thresholds = 
 
             const opened = await openBackupFile(file.absolutePath);
             if (!opened) {
+                leftOut.addVanished(file.entryName);
                 continue;
             }
             const { fileHandle, stat: fdStat } = opened;
@@ -2074,6 +2145,8 @@ export async function createBackupArchive(handle, response, { zip64Thresholds = 
         response.off('close', onResponseClose);
         response.off('error', onResponseError);
     }
+
+    reportLeftOutFiles(leftOut);
 }
 
 /**

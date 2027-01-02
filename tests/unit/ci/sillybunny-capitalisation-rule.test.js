@@ -112,7 +112,7 @@ describe('checkLabel', () => {
         ['Screenshot Ready', 'Screenshot ready'],
         ['Reload Cancelled', 'Reload cancelled'],
         ['Auto-Label Chat', 'Auto-label chat'],
-        ['Quick Reply Init Failed', 'Quick Reply init failed'],
+        ['Quick Reply Could Not Start', 'Quick Reply could not start'],
         ['World Info Save Failed', 'World Info save failed'],
         ['SillyBunny Palette', 'SillyBunny palette'],
     ])('a toast title is an informal heading in sentence capitalisation: %s -> %s', (input, expected) => {
@@ -121,7 +121,7 @@ describe('checkLabel', () => {
     });
 
     test('a toast title keeps a product name, an acronym and an inner capital as written', () => {
-        for (const title of ['API error', 'ST server cannot be reached', 'SillyBunny could not start', 'Pathfinder is not configured', 'Guided Generations fork deprecated', 'Reply in progress']) {
+        for (const title of ['API error', 'ST server cannot be reached', 'SillyBunny could not start', 'Pathfinder is not configured', 'Guided Generations could not start', 'Reply in progress']) {
             expect(checkLabel('toast title', title)).toEqual({ ok: true });
         }
     });

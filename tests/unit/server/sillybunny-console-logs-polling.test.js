@@ -6,6 +6,7 @@ import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import * as yaml from 'yaml';
 import { fileURLToPath } from 'node:url';
 import { createI18nMock } from '../../support/util/i18n-mock.js';
+import * as requestErrors from '../../../public/scripts/sillybunny-request-errors.js';
 import { SB_SHELLS } from '../../../public/scripts/sillybunny-settings-subpage-descriptors.js';
 
 const pub = relative => fileURLToPath(new URL(`../../../public/${relative}`, import.meta.url));
@@ -48,6 +49,8 @@ async function mountConsoleLogs(respond) {
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/list-shell.js'), () => ({ loadListEditorStyles: jest.fn(async () => {}) }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/picker.js'), () => ({ closePicker: jest.fn(), isPickerOpen: () => false, openPicker: jest.fn() }));
     await jest.unstable_mockModule(pub('scripts/i18n.js'), () => createI18nMock());
+    await jest.unstable_mockModule(pub('scripts/sillybunny-install-notice.js'), () => ({ isUpdateCheckOn: () => true, setUpdateCheckOn: jest.fn() }));
+    await jest.unstable_mockModule(pub('scripts/sillybunny-request-errors.js'), () => ({ ...requestErrors, markServerUpdate: jest.fn() }));
 
     const { createServerTools } = await import('../../../public/scripts/sillybunny-server-tools.js');
     let openTab = logsTabId;

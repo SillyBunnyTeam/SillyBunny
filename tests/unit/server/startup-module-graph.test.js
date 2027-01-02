@@ -93,6 +93,16 @@ describe('startup module graph', () => {
         }
     });
 
+    test('the press that opens the notification centre asks for all of its files at once, and not for one after the other', () => {
+        const { visited: eager } = getStartupModules();
+        const centre = 'scripts/sillybunny-notification-centre.js';
+        const needed = [...collectStaticModules([centre, 'scripts/sillybunny-running-work.js']).visited].filter(file => !eager.has(file))
+            .map(file => path.relative(publicRoot, file).split(path.sep).join('/'));
+        const tabs = readFileSync(path.join(publicRoot, 'scripts', 'sillybunny-tabs.js'), 'utf8');
+        const asked = tabs.match(/const loadNotificationParts = [\s\S]*?\n\]\);/)[0].matchAll(/import\('\.\/([^']+)'\)/g);
+        expect([centre, ...Array.from(asked, match => `scripts/${match[1]}`)].sort()).toEqual(needed.sort());
+    });
+
     test('loads no module at start that the recorded list does not name', () => {
         const { visited, importedBy } = getStartupModules();
         const recorded = new Set(readFileSync(STARTUP_LIST_FILE, 'utf8').split('\n').filter(Boolean));
@@ -120,6 +130,9 @@ describe('startup module graph', () => {
             'scripts/sillybunny-tabs/importer-ui.js',
             'scripts/sillybunny-tabs/interface-settings-ui.js',
             'scripts/sillybunny-switcher/index.js',
+            'scripts/sillybunny-notification-centre.js',
+            'scripts/sillybunny-server-notifications.js',
+            'scripts/sillybunny-signed-out.js',
             'scripts/sillybunny-conversation/legacy-import.js',
             'scripts/sillybunny-conversation/conversation-store-utils.js',
             'scripts/sillybunny-conversation/schedule-utils.js',

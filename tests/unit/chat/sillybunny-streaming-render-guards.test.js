@@ -90,6 +90,7 @@ describe('streaming, reasoning and scroll render guards', () => {
             getRegexedString,
             regex_placement: { REASONING: 5 },
         }));
+        await jest.unstable_mockModule('../../../public/scripts/server-generations.js', () => ({ describeOpenChat: () => ({ key: 'chat', name: 'Chat', chat: { chat: {}, file: 'Chat' } }) }));
         await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => ({
             getCurrentLocale: () => 'en',
             t: (strings, ...values) => strings.reduce((out, part, i) => out + part + (values[i] ?? ''), ''),
@@ -301,6 +302,7 @@ describe('streaming, reasoning and scroll render guards', () => {
             extension_prompt_types: { IN_PROMPT: 0, IN_CHAT: 1, BEFORE_PROMPT: 2 },
             extension_prompts: {},
             setExtensionPrompt: jest.fn(),
+            isReplyKeptByReload: jest.fn(() => false),
             setAgentGenerationContextProvider: jest.fn(),
             substituteParams: jest.fn(v => String(v ?? '')),
             substituteParamsExtended: jest.fn(v => String(v ?? '')),
@@ -390,6 +392,7 @@ describe('streaming, reasoning and scroll render guards', () => {
             COMPANION_RESULTS_UPDATED_EVENT: 'companion_results_updated',
             deleteCompanionResult: jest.fn(),
             getCompanionResults,
+            pinShownSwipe: jest.fn(() => () => null),
             runCompanionAgentOnMessage: jest.fn(async () => ({})),
             runCompanionsOnMessage: jest.fn(async () => ({})),
             updateCompanionResult: jest.fn(),

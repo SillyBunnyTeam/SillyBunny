@@ -96,6 +96,41 @@ describe('chat recovery endpoint fallbacks', () => {
         );
     });
 
+    test.each([
+        ['a character', '/api/chats/get', { avatar_url: 'Test Card.png', file_name: 'Old day' }, () => {
+            fs.mkdirSync(path.join(directories.chats, 'Test Card'));
+            return createCharacterChatTarget({ chatsDirectory: directories.chats, backupDirectory: directories.backups, owner: 'Test Card', filename: 'Old day.jsonl' });
+        }],
+        ['a group', '/api/chats/group/get', { id: 'Old day' }, () => (
+            createGroupChatTarget({ groupChatsDirectory: directories.groupChats, backupDirectory: directories.backups, filename: 'Old day.jsonl' })
+        )],
+    ])('says once that the chat of %s came from its recovery copy, and answers with the chat as before', async (_name, route, body, createTarget) => {
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const target = createTarget();
+        const records = createChatPayload('slug', 'saved text');
+        writeLatestChatSnapshot(target, records.map(record => JSON.stringify(record)).join('\n'));
+        fs.writeFileSync(target.activePath, 'half a li');
+
+        const recovered = await postJson(route, body);
+        expect(recovered.headers.get('X-Chat-Recovered')).toBe('true');
+        expect((await recovered.json()).at(-1)).toMatchObject({ mes: 'saved text' });
+
+        const next = await postJson(route, body);
+        expect(next.headers.get('X-Chat-Recovered')).toBeNull();
+        expect((await next.json()).at(-1)).toMatchObject({ mes: 'saved text' });
+    });
+
+    test('says that a chat of a group came from its recovery copy when its information is what restored it', async () => {
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const target = createGroupChatTarget({ groupChatsDirectory: directories.groupChats, backupDirectory: directories.backups, filename: 'Old day.jsonl' });
+        writeLatestChatSnapshot(target, createChatPayload('slug', 'saved text').map(record => JSON.stringify(record)).join('\n'));
+        fs.writeFileSync(target.activePath, 'half a li');
+
+        expect((await postJson('/api/chats/group/info', { id: 'Old day' })).headers.get('X-Chat-Recovered')).toBe('true');
+        expect((await postJson('/api/chats/group/info', { id: 'Old day' })).headers.get('X-Chat-Recovered')).toBeNull();
+        expect((await postJson('/api/chats/group/get', { id: 'Old day' })).headers.get('X-Chat-Recovered')).toBeNull();
+    });
+
     test('creates a new character chat through the normal save route', async () => {
         const owner = 'Test Card';
         const fileName = 'New Character.jsonl';

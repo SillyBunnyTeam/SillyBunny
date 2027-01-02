@@ -1,10 +1,11 @@
 /* global globalThis */
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 const pub = rel => fileURLToPath(new URL(`../../../public/${rel}`, import.meta.url));
 
-const listeners = { visibility: [], active: [], missing: [], data: [] };
+const listeners = { visibility: [], active: [], missing: [], data: [], removal: [] };
 const state = { usage: true, active: [] };
 let chatMessages = [{ id: 'u1', role: 'user', extra: {} }];
 let loadedChat = true;
@@ -14,6 +15,10 @@ const data = {
     loadChat: jest.fn(async () => ({ messages: [{ id: 'u1', role: 'user', extra: {} }] })),
     refresh: jest.fn(async () => {}),
     reloadChat: jest.fn(async () => {}),
+    onRemoval: jest.fn((listener) => {
+        listeners.removal.push(listener);
+        return () => {};
+    }),
     subscribe: jest.fn((listener) => {
         listeners.data.push(listener);
         return () => {};
@@ -55,6 +60,18 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     conversationData: data,
     installConversationDataHooks: jest.fn(),
 }));
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
+    getConversationGroupById: () => null,
+    getConversationChatName: () => 'Nova and Orion',
+    getConversationName: () => 'Nova and Orion',
+    getConversationPersonaId: () => 'p.png',
+    getRoleplayCurrentCharacter: () => null,
+    getRoleplayGroupById: () => null,
+}));
+await jest.unstable_mockModule('../../../public/script.js', () => ({ chat: [], online_status: 'Valid' }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-connection-notices.js', () => ({ notifyNotConnected: jest.fn() }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/notifications.js', () => ({ getActiveConversationKey: () => '', hasConversationChat: () => true, isListLoaded: () => true, installConversationDataNotices: jest.fn(), openConversationById: async () => true, updateConversationNotificationIndicators: jest.fn(), updateModeToggleUnread: jest.fn() }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/media.js', () => ({ getCharacterForAvatar: avatar => (avatar === 'Orion.png' ? { avatar } : null) }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/reply-finalizer-browser.js', () => ({
     acknowledgeGenerations,
@@ -68,7 +85,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 }));
 
 const { event_types, eventSource } = await import('../../../public/scripts/events.js');
-const { installReplyEvents, showLostReplyNotice, showFailedReplyNotice } = await import('../../../public/scripts/sillybunny-conversation/reply-events-browser.js');
+const { installReplyEvents } = await import('../../../public/scripts/sillybunny-conversation/reply-events-browser.js');
 
 class FakeEventSource {
     static instances = [];
@@ -92,36 +109,13 @@ class FakeEventSource {
     }
 }
 
-/** A DOM node that is just enough for the notice: text, attributes, children and a click. */
-function fakeElement(tag) {
-    return {
-        tag,
-        children: [],
-        dataset: {},
-        attributes: {},
-        textContent: '',
-        listeners: {},
-        append(...nodes) {
-            this.children.push(...nodes);
-        },
-        setAttribute(name, value) {
-            this.attributes[name] = value;
-        },
-        addEventListener(type, listener) {
-            this.listeners[type] = listener;
-        },
-    };
-}
-
-let toastr;
 const originalEventSource = globalThis.EventSource;
 
 beforeEach(() => {
     FakeEventSource.instances = [];
     globalThis.EventSource = FakeEventSource;
-    globalThis.document = { visibilityState: 'visible', createElement: fakeElement, addEventListener: (type, listener) => listeners.visibility.push(listener) };
-    toastr = { warning: jest.fn(), error: jest.fn(), clear: jest.fn() };
-    globalThis.toastr = toastr;
+    globalThis.document = { visibilityState: 'visible', addEventListener: (type, listener) => listeners.visibility.push(listener) };
+    globalThis.toastr = { warning: jest.fn(), error: jest.fn(), clear: jest.fn() };
     state.usage = true;
     state.active = [];
     loadedChat = true;
@@ -143,7 +137,7 @@ describe('the event stream of this page', () => {
         installReplyEvents();
 
         expect(FakeEventSource.instances).toHaveLength(1);
-        expect(FakeEventSource.instances[0].url).toBe('/api/resumable-generations/events?owner=conversations&page=page-under-test');
+        expect(FakeEventSource.instances[0].url).toBe('/api/resumable-generations/events?owner=conversations&page=page-under-test&account=');
 
         globalThis.document.visibilityState = 'hidden';
         listeners.visibility.forEach(listener => listener());
@@ -238,50 +232,11 @@ describe('a reply that the server wrote', () => {
     });
 });
 
-describe('the notice of a lost reply', () => {
-    const item = { id: 'lost-1', conversation: 'conv_2', chat: 'main', member: 'Nova.png', round: ['Orion.png'] };
-
-    test('has a short title and a line that says the server restarted', () => {
-        showLostReplyNotice({ item, regenerate: null });
-
-        const [content, title, options] = toastr.warning.mock.calls[0];
-        expect(title).toBe('Reply lost');
-        expect(content.children[0].textContent).toBe('The server restarted before the reply was finished.');
-        expect(content.children[0].dataset.sbCopyPlaceholder).toBeUndefined();
-        expect(content.children).toHaveLength(1);
-        expect(options).toMatchObject({ escapeHtml: false, timeOut: 0, extendedTimeOut: 0, closeButton: true });
-    });
-
-    test('offers Regenerate as a link that does it once, and closes the notice', () => {
-        const regenerate = jest.fn();
-        toastr.warning.mockReturnValue({ id: 'the toast' });
-
-        showLostReplyNotice({ item, regenerate });
-
-        const [content] = toastr.warning.mock.calls[0];
-        const [, link] = content.children;
-        expect(link.textContent).toBe('Regenerate');
-        const event = { stopPropagation: jest.fn(), preventDefault: jest.fn() };
-        link.listeners.click(event);
-        expect(regenerate).toHaveBeenCalledTimes(1);
-        // toastr leaves a toast that holds the focused element, and the link that was just clicked has the focus.
-        expect(toastr.clear).toHaveBeenCalledWith({ id: 'the toast' }, { force: true });
-    });
-});
-
-describe('the notice of a failed reply', () => {
-    test('has a short title, and a line that says the model returned no reply', () => {
-        showFailedReplyNotice({ id: 'gen-1', reason: 'status-500' });
-
-        expect(toastr.error).toHaveBeenCalledWith('The model did not return a reply.', 'Reply failed', expect.objectContaining({ escapeHtml: true }));
-    });
-});
-
 describe('Regenerate', () => {
     test('queues a forced reply for the conversation of the lost reply, anchored on its first member with a card', async () => {
         const { regenerateLostReply } = await import('../../../public/scripts/sillybunny-conversation/reply-events-browser.js');
 
-        regenerateLostReply({ conversationId: 'conv_2', chatId: 'main' }, { remaining: ['Nova.png', 'Orion.png'], started: 9 });
+        regenerateLostReply({ conversationId: 'conv_2', chatId: 'main' }, { round: { remaining: ['Nova.png', 'Orion.png'], started: 9 } });
 
         expect(queueForcedConversationReply).toHaveBeenCalledWith('Orion.png', { chatId: 'main', groupId: 'conv_2', personaId: 'p.png', round: { remaining: ['Nova.png', 'Orion.png'], started: 9 } });
     });
@@ -290,7 +245,7 @@ describe('Regenerate', () => {
         data.get.mockReturnValueOnce(null);
         const { regenerateLostReply } = await import('../../../public/scripts/sillybunny-conversation/reply-events-browser.js');
 
-        regenerateLostReply({ conversationId: 'conv_gone', chatId: 'main' }, null);
+        regenerateLostReply({ conversationId: 'conv_gone', chatId: 'main' });
 
         expect(queueForcedConversationReply).not.toHaveBeenCalled();
     });
@@ -349,6 +304,7 @@ describe('the wiring of the mode', () => {
             startConversationWorker: jest.fn(),
         }));
         await jest.unstable_mockModule(pub('scripts/sillybunny-conversation/notifications.js'), () => ({
+            installConversationDataNotices: jest.fn(),
             getActiveConversationKey: jest.fn(() => ''),
             updateConversationNotificationIndicators: jest.fn(),
             updateModeToggleUnread: jest.fn(),

@@ -166,6 +166,8 @@ describe('script.js Custom endpoint profile settings', () => {
                     },
                     'scripts/sillybunny-request-errors.js': base => ({
                         ...base,
+                        raiseNotice: jest.fn(),
+                        withdrawNotice: jest.fn(),
                         createFailedResponseError: jest.fn(async () => new Error('Request failed')),
                         getFailureStatus: jest.fn(() => 500),
                     }),

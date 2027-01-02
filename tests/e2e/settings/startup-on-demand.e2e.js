@@ -235,7 +235,7 @@ test('failed cleanup import can be retried by opening the tool again', async ({ 
     await openApp(page);
     await showToasts(page);
     await page.evaluate(() => document.getElementById('data_maid_button').click());
-    await expect(page.locator('.toast-error').filter({ hasText: 'data-maid-dialog' })).toBeVisible();
+    await expect(page.locator('.toast-error').filter({ hasText: 'Clean-Up could not be opened' })).toBeVisible();
     await expect(page.locator('#data_maid_button')).not.toHaveAttribute('aria-busy');
     await page.evaluate(() => document.getElementById('data_maid_button').click());
     await expect(page.locator('dialog[open]')).toBeVisible();

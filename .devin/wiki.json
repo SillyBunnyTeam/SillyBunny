@@ -65,12 +65,12 @@
         {
             "title": "Security, accounts and secrets",
             "parent": "Server architecture",
-            "purpose": "Accounts, sessions and access control (`src/users.js`, `src/endpoints/users-public.js`, `src/endpoints/users-private.js`, `src/endpoints/users-admin.js`, `src/middleware/basicAuth.js`, `src/middleware/sessionAuth.js`, `src/middleware/launchToken.js`, `src/middleware/requireHttps.js`, `src/middleware/whitelist.js`, `public/scripts/csrf-token-refresh.js`), stored secrets (`src/endpoints/secrets.js`, `src/encryption.js`), outgoing request filters (`src/private-request-filter.js`, `src/provider-url-validation.js`), path containment (`src/path-containment.js`), the sandbox that runs scripts from character cards (`public/scripts/card-script-runtime.js`, `public/scripts/card-script-sandbox/`), and the policy in `docs/SECURITY.md`."
+            "purpose": "Accounts, sessions and access control (`src/users.js`, `src/endpoints/users-public.js`, `src/endpoints/users-private.js`, `src/endpoints/users-admin.js`, `src/middleware/basicAuth.js`, `src/middleware/sessionAuth.js`, `src/middleware/launchToken.js`, `src/middleware/requireHttps.js`, `src/middleware/whitelist.js`), saves of a page whose account was signed out (`public/scripts/csrf-token-refresh.js`, `public/scripts/sillybunny-signed-out.js`, `src/middleware/sillybunny-page-headers.js`), stored secrets (`src/endpoints/secrets.js`, `src/encryption.js`), outgoing request filters (`src/private-request-filter.js`, `src/provider-url-validation.js`), path containment (`src/path-containment.js`), the sandbox that runs scripts from character cards (`public/scripts/card-script-runtime.js`, `public/scripts/card-script-sandbox/`), and the policy in `docs/SECURITY.md`."
         },
         {
             "title": "Persistence, user storage and media",
             "parent": "Server architecture",
-            "purpose": "Where and how user data is stored: the storage layer that the data endpoints share, with settings and backups (`src/endpoints/settings.js`, `src/endpoints/backups.js`), safe writes and locks (`src/durable-file-write.js`, `src/file-lock.js`, `src/chat-file-lock.js`), caches (`src/sqlite-cache.js`, `src/sidecar-json-store.js`), and the media routes (`src/endpoints/images.js`, `src/endpoints/backgrounds.js`, `src/endpoints/thumbnails.js`, `src/endpoints/assets.js`, `src/endpoints/sprites.js`)."
+            "purpose": "Where and how user data is stored: the storage layer that the data endpoints share, with settings and backups (`src/endpoints/settings.js`, `src/endpoints/backups.js`, and `src/sillybunny-backup-health.js`, which reports backups that fail), safe writes and locks (`src/durable-file-write.js`, `src/file-lock.js`, `src/chat-file-lock.js`), caches (`src/sqlite-cache.js`, `src/sidecar-json-store.js`), and the media routes (`src/endpoints/images.js`, `src/endpoints/backgrounds.js`, `src/endpoints/thumbnails.js`, `src/endpoints/assets.js`, `src/endpoints/sprites.js`)."
         },
         {
             "title": "Runtimes and launchers",
@@ -79,7 +79,7 @@
         {
             "title": "Installers, Docker and updates",
             "parent": "Runtimes and launchers",
-            "purpose": "How SillyBunny is installed and updated: the installers in `scripts/bootstrap/`, the container image (`Dockerfile`, `docker/`), the updater (`src/endpoints/server-admin.js`, `src/server-admin-git.js`, `src/server-admin-updater.js`, `scripts/self-update.js`), and managed bundled content (`src/endpoints/content-manager.js`, `src/endpoints/sillybunny-managed-content.js`). `docs/INSTALLATION.md` is the user guide."
+            "purpose": "How SillyBunny is installed and updated: the installers in `scripts/bootstrap/`, the container image (`Dockerfile`, `docker/`), the updater (`src/endpoints/server-admin.js`, `src/server-admin-git.js`, `src/server-admin-updater.js`, `scripts/self-update.js`, and the daily check for an update in `src/sillybunny-update-check.js`), and managed bundled content (`src/endpoints/content-manager.js`, `src/endpoints/sillybunny-managed-content.js`). `docs/INSTALLATION.md` is the user guide."
         },
         {
             "title": "Android app",
@@ -93,7 +93,7 @@
         {
             "title": "Layered shell, Home, Characters and search",
             "parent": "Frontend boot, build and service worker",
-            "purpose": "The layered shell that `docs/PRODUCT.md` defines: the top bar and settings pages (`public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-tabs/`, `public/scripts/sillybunny-settings-subpage.js`, `public/scripts/sillybunny-settings-search.js`), Home (`public/scripts/sillybunny-home/`), the Characters page (`public/scripts/sillybunny-characters-navigation.js`), global search (`public/scripts/sillybunny-search-entities.js`), the quick switcher (`public/scripts/sillybunny-switcher/`) and the mobile bottom bar (`public/scripts/sillybunny-mobile-bottom-bar.js`)."
+            "purpose": "The layered shell that `docs/PRODUCT.md` defines: the top bar and settings pages (`public/scripts/sillybunny-tabs.js`, `public/scripts/sillybunny-tabs/`, `public/scripts/sillybunny-settings-subpage.js`, `public/scripts/sillybunny-settings-search.js`), Home (`public/scripts/sillybunny-home/`), the Characters page (`public/scripts/sillybunny-characters-navigation.js`), global search (`public/scripts/sillybunny-search-entities.js`), the quick switcher (`public/scripts/sillybunny-switcher/`), the notification centre (`public/scripts/sillybunny-notification-centre.js`, with its store in `public/scripts/sillybunny-toast-notification.js`, what a reload of the page keeps of it in `public/scripts/sillybunny-notification-storage.js` and `public/scripts/sillybunny-notification-kept.js`, the open chat and the running work beside the list in `public/scripts/sillybunny-notification-side.js`, the swipes in `public/scripts/sillybunny-notification-swipe.js`, running work that raises no message in `public/scripts/sillybunny-running-work.js`, the notices that the app raises and withdraws in `public/scripts/sillybunny-request-errors.js`, and the events that the server keeps for the page in `src/sillybunny-notifications.js` and `src/endpoints/sillybunny-notifications.js`) and the mobile bottom bar (`public/scripts/sillybunny-mobile-bottom-bar.js`)."
         },
         {
             "title": "Design system and stylesheets",

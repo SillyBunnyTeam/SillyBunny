@@ -283,9 +283,14 @@ class SystemTtsProvider {
             utterance.rate = this.settings.rate || 1;
             utterance.pitch = this.settings.pitch || 1;
             utterance.onend = () => resolve(silence);
-            utterance.onerror = () => reject();
+            // SillyBunny: the chunker speaks utterances of its own, so each of them gets the handler. The queue reads the reason, and a speech
+            // that the page cancels is no failure.
+            const onerror = ({ error }) => reject(['canceled', 'interrupted'].includes(error)
+                ? new DOMException('System TTS stopped', 'AbortError')
+                : Object.assign(new Error(`System TTS failed: ${error}`), { name: 'SystemTtsError' }));
             speechUtteranceChunker(utterance, {
                 chunkLength: 200,
+                modifier: spoken => spoken.addEventListener('error', onerror),
             }, function () {
                 resolve(silence);
                 console.log('System TTS done');

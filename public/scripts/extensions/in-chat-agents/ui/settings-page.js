@@ -4,6 +4,7 @@ import { createToggleRow } from '../../../sillybunny-editor/toggle-row.js';
 import { closePicker } from '../../../sillybunny-editor/picker.js';
 import { focusAutoTarget } from '../../../sillybunny-editor/touch-focus.js';
 import { t, translate } from '../../../i18n.js';
+import { reportFailure } from '../../../sillybunny-request-errors.js';
 import { createSettingsPageController } from './settings-page-controller.js';
 
 export function pageElement(tag, className = '', text) {
@@ -98,7 +99,7 @@ export function mountAgentSettings({ host, services, onClose, preparePopup }) {
             try {
                 await controller.reset();
             } catch (error) {
-                toastr.error(error.message);
+                reportFailure(t`Not all bundled agents could be reset`, error);
             } finally {
                 if (!destroyed) reset.setDisabled(false);
             }

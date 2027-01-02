@@ -1,5 +1,6 @@
 import { t } from '../i18n.js';
 import { openDialog } from '../sillybunny-editor/dialog.js';
+import { reportFailure } from '../sillybunny-request-errors.js';
 import { loadManageAdapter } from './adapters/index.js';
 import { createCollectionList } from './collection-list.js';
 
@@ -87,8 +88,7 @@ async function showWindow(adapter) {
     try {
         await list.refresh();
     } catch (error) {
-        console.error('The collection could not be read', error);
-        globalThis.toastr?.error(String(error?.message || error));
+        reportFailure(adapter.failure(), error);
         frame.close('close', 'close');
     }
     await frame.closed;

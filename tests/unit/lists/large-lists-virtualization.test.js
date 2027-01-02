@@ -37,7 +37,7 @@ const getWorldInfoDisplayEntries = jest.fn(data => {
     return list.filter(entry => String(entry.comment ?? '').toLowerCase().includes(needle));
 });
 
-await jest.unstable_mockModule('../../../public/scripts/world-info.js', () => ({
+await jest.unstable_mockModule('../../../public/scripts/world-info.js', () => ({ openWorldInfoEditor: jest.fn(),
     createWorldInfoEntry: jest.fn(),
     deleteWIOriginalDataValue: deleteOriginal,
     deleteWorldInfoEntry: jest.fn(),

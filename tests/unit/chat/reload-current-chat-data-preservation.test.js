@@ -16,7 +16,7 @@ function deferred() {
     return { promise, resolve };
 }
 
-async function setupReloadRuntime({ group = false, active = false, holdAbort = false, memberSpeaking = false, typedCommand = async () => {} } = {}) {
+async function setupReloadRuntime({ group = false, active = false, holdAbort = false, memberSpeaking = false, typedCommand = async () => {}, reply = '' } = {}) {
     const original = [
         { name: 'User', is_user: true, is_system: false, mes: 'User turn', extra: {} },
         { name: 'Bot', is_user: false, is_system: false, mes: 'Partial assistant output', original_avatar: 'bot.png', extra: {} },
@@ -58,6 +58,7 @@ async function setupReloadRuntime({ group = false, active = false, holdAbort = f
     let releaseHeldGeneration;
     const heldGenerationGate = new Promise(resolve => { releaseHeldGeneration = resolve; });
     let requestSignalAborted = false;
+    let requests = 0;
 
     loaded = await importScriptModule({
         keepReal: ['scripts/chat-reload-guard.js', 'scripts/group-chats.js'],
@@ -102,6 +103,10 @@ async function setupReloadRuntime({ group = false, active = false, holdAbort = f
             'scripts/openai.js': {
                 sendOpenAIRequest: async (_type, _messages, signal) => {
                     generationStartedResolve();
+                    requests += 1;
+                    if (reply) {
+                        return { choices: [{ message: { content: reply } }] };
+                    }
                     if (holdAbort) {
                         await heldGenerationGate;
                     } else {
@@ -182,6 +187,7 @@ async function setupReloadRuntime({ group = false, active = false, holdAbort = f
             return loaded.script.Generate('normal');
         },
         wasAborted: () => requestSignalAborted,
+        requests: () => requests,
         disk: () => disk,
         setFetchHandler: fn => { fetchHandler = fn; },
         defaultFetchHandler: fetchHandler,
@@ -554,5 +560,216 @@ describe('a command that is typed in the chat box', () => {
         await sending;
 
         expect(runtime.wasAborted()).toBe(true);
+    });
+});
+
+describe('a listener that the reply waits for', () => {
+    const everywhere = runtime => ({ screen: runtime.renderedTexts(), memory: runtime.script.chat.map(m => m.mes), file: runtime.disk().map(m => m.mes) });
+    const all = messages => ({ screen: messages, memory: messages, file: messages });
+
+    async function setup(options) {
+        const runtime = await setupReloadRuntime(options);
+        // A reload that waits for the run until its time limit would otherwise never let another task run.
+        runtime.delayMock.mockImplementation(ms => new Promise(resolve => setTimeout(resolve, ms)));
+        return runtime;
+    }
+
+    /** Calls the listener the first time that a real generation reaches the event. */
+    function onFirst(runtime, event, listener) {
+        let calls = 0;
+        runtime.eventSource.on(runtime.script.event_types[event], (...args) => {
+            if (args.at(-1) !== true && !calls++) return listener();
+        });
+    }
+
+    for (const group of [false, true]) {
+        for (const event of ['GENERATION_STARTED', 'USER_MESSAGE_RENDERED', 'GENERATION_AFTER_COMMANDS', 'MESSAGE_RECEIVED', 'CHARACTER_MESSAGE_RENDERED']) {
+            test(`reloads the ${group ? 'group' : 'character'} chat on ${event}, and the reply goes on`, async () => {
+                const runtime = await setup({ group, reply: 'The reply' });
+                const kept = [];
+                runtime.eventSource.on(runtime.script.event_types.CHAT_CHANGED, () => kept.push(runtime.script.isReplyKeptByReload()));
+                onFirst(runtime, event, () => runtime.script.reloadCurrentChat());
+
+                await runtime.sendTyped('Hello');
+
+                expect(runtime.requests()).toBe(1);
+                expect(runtime.stoppedEvents).toEqual([]);
+                expect(runtime.toastr.warning).not.toHaveBeenCalled();
+                expect(kept).toEqual([true]);
+                expect(runtime.script.isReplyKeptByReload()).toBe(false);
+                expect(everywhere(runtime)).toEqual(all([...runtime.original.map(m => m.mes), 'Hello', 'The reply']));
+            });
+        }
+    }
+
+    test('keeps the prompts that are set for the request and a save that waits, which a reload without a reply drops', async () => {
+        const runtime = await setup({ reply: 'The reply' });
+        const { extension_prompt_types, event_types } = runtime.script;
+        const { cancelDebouncedMetadataSave } = await import('../../../public/scripts/extensions.js');
+        cancelDebouncedMetadataSave.mockClear();
+        const isSet = [];
+        onFirst(runtime, 'GENERATION_AFTER_COMMANDS', async () => {
+            runtime.script.setExtensionPrompt('listener', 'Only for this reply', extension_prompt_types.IN_PROMPT, 0);
+            await runtime.script.reloadCurrentChat();
+        });
+        runtime.eventSource.on(event_types.CHAT_CHANGED, () => isSet.push('listener' in runtime.script.extension_prompts));
+
+        await runtime.sendTyped('Hello');
+        expect(cancelDebouncedMetadataSave).not.toHaveBeenCalled();
+        await runtime.script.reloadCurrentChat();
+
+        expect(isSet).toEqual([true, false]);
+        expect(cancelDebouncedMetadataSave).toHaveBeenCalledTimes(1);
+    });
+
+    const openNewSwipe = ({ script }) => Object.assign(script.chat.at(-1), { swipe_id: 1, swipes: ['Older'], swipe_info: [{ extra: {} }], mes: '...' });
+
+    for (const event of ['MESSAGE_RECEIVED', 'CHARACTER_MESSAGE_RENDERED']) {
+        test(`keeps the text of a new swipe that gets another number on ${event}`, async () => {
+            const runtime = await setup({ reply: 'The reply' });
+            const { chat, event_types } = runtime.script;
+            const announced = [];
+            openNewSwipe(runtime);
+            runtime.eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, id => announced.push(chat[id].mes));
+            onFirst(runtime, event, async () => {
+                chat.splice(0, 0, { name: 'Bot', is_user: false, is_system: false, mes: 'Inserted', extra: {} });
+                await runtime.script.reloadCurrentChat();
+            });
+
+            await runtime.script.Generate('swipe');
+
+            expect(everywhere(runtime)).toEqual(all(['Inserted', 'User turn', 'The reply']));
+            expect(runtime.disk().at(-1)).toMatchObject({ swipe_id: 1, swipes: ['Older', 'The reply'] });
+            expect(announced).toEqual(['The reply']);
+        });
+    }
+
+    for (const type of ['swipe', 'continue']) {
+        test(`that deletes the message of a ${type} ends the run, and the message before it stays`, async () => {
+            const runtime = await setup({ reply: 'The reply' });
+            const { chat } = runtime.script;
+            chat.splice(1, 0, { name: 'Guest', is_user: false, is_system: false, mes: 'Guest turn', swipe_id: 0, swipes: ['Guest turn'], swipe_info: [{ extra: {} }], extra: {} });
+            if (type === 'swipe') openNewSwipe(runtime);
+            onFirst(runtime, 'GENERATION_AFTER_COMMANDS', async () => {
+                chat.length = 2;
+                await runtime.script.saveChatConditional();
+                await runtime.script.reloadCurrentChat();
+            });
+
+            await runtime.script.Generate(type);
+
+            expect(runtime.requests()).toBe(0);
+            expect(runtime.script.isGenerating()).toBe(false);
+            expect(everywhere(runtime)).toEqual(all(['User turn', 'Guest turn']));
+            expect(chat.at(-1).swipes).toEqual(['Guest turn']);
+        });
+    }
+
+    test('that deletes the empty reply of a tool call leaves the message before it', async () => {
+        const runtime = await setup({ reply: '...' });
+        const { chat } = runtime.script;
+        const { ToolManager } = await import('../../../public/scripts/tool-calling.js');
+        ToolManager.canPerformToolCalls.mockReturnValue(true);
+        ToolManager.hasToolCalls.mockReturnValue(true);
+        ToolManager.invokeFunctionTools = jest.fn(async () => ({ invocations: [], errors: [], stealthCalls: ['done'] }));
+        onFirst(runtime, 'CHARACTER_MESSAGE_RENDERED', async () => {
+            chat.length -= 1;
+            await runtime.script.saveChatConditional();
+            await runtime.script.reloadCurrentChat();
+        });
+
+        await runtime.sendTyped('Hello');
+
+        expect(ToolManager.invokeFunctionTools).toHaveBeenCalledTimes(1);
+        expect(everywhere(runtime)).toEqual(all([...runtime.original.map(m => m.mes), 'Hello']));
+    });
+
+    test('reloads a chat without a character, which has no file, and the reply goes on', async () => {
+        const runtime = await setup({ reply: 'The reply' });
+        runtime.script.setCharacterId(undefined);
+        runtime.script.setCharacterName(runtime.script.neutralCharacterName);
+        onFirst(runtime, 'GENERATION_AFTER_COMMANDS', () => runtime.script.reloadCurrentChat());
+
+        await runtime.sendTyped('Hello');
+
+        const messages = [...runtime.original.map(m => m.mes), 'Hello', 'The reply'];
+        expect(runtime.script.chat.map(m => m.mes)).toEqual(messages);
+        expect(runtime.renderedTexts()).toEqual(messages);
+        expect(runtime.chatChangedEvents).toHaveLength(1);
+    });
+
+    test('leaves no mark when it throws, so a reload still stops the next reply and saves it first', async () => {
+        const runtime = await setup({ holdAbort: false });
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        onFirst(runtime, 'GENERATION_AFTER_COMMANDS', async () => {
+            await runtime.script.reloadCurrentChat();
+            throw new Error('Quick Reply failed');
+        });
+        const replying = runtime.sendTyped('Hello').catch(() => {});
+        await runtime.generationStarted;
+        expect(runtime.stoppedEvents).toEqual([]);
+        runtime.fetchMock.mockClear();
+
+        await runtime.script.reloadCurrentChat();
+        await replying;
+
+        expect(runtime.wasAborted()).toBe(true);
+        expect(runtime.stoppedEvents).toHaveLength(1);
+        expect(runtime.fetchMock.mock.calls.map(([url]) => url).filter(url => url.startsWith('/api/chats/'))).toEqual(['/api/chats/save', '/api/chats/get']);
+    });
+
+    for (const event of ['USER_MESSAGE_RENDERED', 'GENERATION_AFTER_COMMANDS']) {
+        test(`on ${event} does not keep Stop from ending the send, and its reload still runs`, async () => {
+            const runtime = await setup({ reply: 'The reply' });
+            const waiting = deferred();
+            const release = deferred();
+            onFirst(runtime, event, async () => {
+                waiting.resolve();
+                await release.promise;
+                await runtime.script.reloadCurrentChat();
+            });
+
+            const sending = runtime.sendTyped('Hello');
+            await waiting.promise;
+            expect(runtime.script.stopGeneration()).toBe(true);
+            release.resolve();
+            await sending;
+
+            expect(runtime.requests()).toBe(0);
+            expect(runtime.stoppedEvents).toHaveLength(1);
+            expect(runtime.chatChangedEvents).toEqual(['character-chat']);
+            expect(runtime.toastr.warning).not.toHaveBeenCalled();
+            expect(everywhere(runtime)).toEqual(all([...runtime.original.map(m => m.mes), 'Hello']));
+        });
+    }
+});
+
+describe('a reload without a character', () => {
+    async function setupWithoutCharacter(name2, messages) {
+        const runtime = await setupReloadRuntime();
+        const { script } = runtime;
+        script.setCharacterId(undefined);
+        script.setCharacterName(name2(script));
+        script.chat.length = messages;
+        await script.reloadCurrentChat();
+        return runtime;
+    }
+
+    test('keeps the messages of the assistant chat, and the character list', async () => {
+        const runtime = await setupWithoutCharacter(script => script.neutralCharacterName, 2);
+
+        expect(runtime.script.chat.map(m => m.mes)).toEqual(runtime.original.map(m => m.mes));
+        expect(runtime.renderedTexts()).toEqual(runtime.original.map(m => m.mes));
+        expect(runtime.script.characters.map(character => character.name)).toEqual(['Bot']);
+        expect(runtime.chatChangedEvents).toHaveLength(1);
+    });
+
+    test('puts no message into Home, where no chat is open', async () => {
+        const runtime = await setupWithoutCharacter(script => script.systemUserName, 0);
+
+        expect(runtime.script.chat).toEqual([]);
+        expect(runtime.script.name2).toBe(runtime.script.systemUserName);
+        expect(runtime.script.characters.map(character => character.name)).toEqual(['Bot']);
+        expect(runtime.chatChangedEvents).toHaveLength(1);
     });
 });

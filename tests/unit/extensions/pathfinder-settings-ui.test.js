@@ -99,6 +99,7 @@ await jest.unstable_mockModule(pub('scripts/templates.js'), () => ({
     renderTemplateAsync: jest.fn(async () => ''),
 }));
 await jest.unstable_mockModule(pub('scripts/reasoning.js'), () => ({ removeReasoningFromString: v => v }));
+await jest.unstable_mockModule(pub('scripts/server-generations.js'), () => ({ describeOpenChat: () => ({ key: 'chat', name: 'Chat', chat: { chat: {}, file: 'Chat' } }) }));
 await jest.unstable_mockModule(pub('scripts/events.js'), () => ({
     eventSource: events,
     event_types: eventTypes,
@@ -116,6 +117,7 @@ await jest.unstable_mockModule(pub('script.js'), () => ({
     extension_prompt_types: { IN_PROMPT: 0, IN_CHAT: 1, BEFORE_PROMPT: 2 },
     extension_prompts: {},
     setExtensionPrompt: jest.fn(),
+    isReplyKeptByReload: jest.fn(() => false),
     setAgentGenerationContextProvider: jest.fn(),
     substituteParams: v => v,
     substituteParamsExtended: v => v,

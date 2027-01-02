@@ -739,6 +739,40 @@ describe('shared World Info saves', () => {
         expect(host.books.get('Lore').entries[0].depth).toBe(7);
     });
 
+    test.each([
+        ['the server is off', held => held.result.reject(new TypeError('Failed to fetch')), 'Check the server connection, then save again'],
+        ['the server answers with an error', held => held.result.resolve(500), 'Check the entries in “Lore”, then save again'],
+    ])('a delayed save that failed says what to check when %s', async (_cause, fail, text) => {
+        jest.useFakeTimers();
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const host = await createHost();
+        const data = await host.worldInfo.loadWorldInfo('Lore');
+        data.entries[0].depth = 6;
+        await host.worldInfo.saveWorldInfo('Lore', data);
+        const reported = deferred();
+        host.mocks.toastr.error.mockImplementation(() => reported.resolve());
+        fail(host.hold());
+        jest.runOnlyPendingTimers();
+        await reported.promise;
+        expect(host.mocks.toastr.error.mock.calls).toEqual([[text, 'World Info could not be saved', expect.objectContaining({ about: 'world-info-save:Lore' })]]);
+    });
+
+    test.each([
+        ['another writer saves', (host, data) => host.worldInfo.saveWorldInfo('Lore', data, true)],
+        ['the lorebook is deleted', host => host.worldInfo.deleteWorldInfo('Lore')],
+    ])('a delayed save that goes out early because %s names the connection too when the server is off', async (_cause, hasten) => {
+        jest.useFakeTimers();
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const host = await createHost();
+        const data = await host.worldInfo.loadWorldInfo('Lore');
+        const other = await host.worldInfo.loadWorldInfo('Lore');
+        data.entries[0].depth = 6;
+        await host.worldInfo.saveWorldInfo('Lore', data);
+        host.hold().result.reject(new TypeError('Load failed'));
+        await hasten(host, other);
+        expect(host.mocks.toastr.error.mock.calls).toEqual([['Check the server connection, then save again', 'World Info could not be saved', expect.anything()]]);
+    });
+
     test('a later failed save restores a prior committed baseline, not a cancelled debounce', async () => {
         jest.useFakeTimers();
         const host = await createHost();
@@ -1179,6 +1213,17 @@ describe('World Info lifecycle coordination', () => {
         await deleting;
         await expect(saving).resolves.toBeNull();
         expect(host.fetchMock.mock.calls.filter(([url]) => url === '/api/worldinfo/edit')).toHaveLength(0);
+    });
+
+    test('a new lorebook has its name although the list could not be read again, so that the next one does not replace it', async () => {
+        const host = await createHost();
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const answer = host.fetchMock.getMockImplementation();
+        host.fetchMock.mockImplementation((url, ...rest) => (url === '/api/settings/get' ? Promise.reject(new TypeError('Failed to fetch')) : answer(url, ...rest)));
+
+        await expect(host.worldInfo.createNewWorldInfo('Atlas')).resolves.toBe(true);
+        expect(host.books.get('Atlas')).toEqual({ entries: {} });
+        expect(host.worldInfo.world_names).toContain('Atlas');
     });
 
     test('replacement flushes a queued native edit before installing new data, with no later resurrection', async () => {

@@ -62,6 +62,7 @@ import { commonEnumProviders } from '../../slash-commands/SlashCommandCommonEnum
 import { ToolManager } from '../../tool-calling.js';
 import { macros, MacroCategory } from '../../macros/macro-system.js';
 import { t, translate } from '../../i18n.js';
+import { reportFailure } from '../../sillybunny-request-errors.js';
 import { oai_settings } from '../../openai.js';
 import { power_user } from '/scripts/power-user.js';
 import { MacrosParser } from '/scripts/macros.js';
@@ -929,7 +930,7 @@ async function refinePrompt(prompt, args = null) {
         if (refinedPrompt) {
             return String(refinedPrompt);
         } else {
-            throw new Error('Generation aborted by user.');
+            throw new DOMException('Generation aborted by user.', 'AbortError'); // SillyBunny: tells Cancel from a failure.
         }
     }
 
@@ -1247,7 +1248,7 @@ async function onViewAnlasClick() {
     }
     const unlimitedGeneration = getNovelUnlimitedImageGeneration();
 
-    toastr.info(`Free image generation: ${unlimitedGeneration ? 'Yes' : 'No'}`, `Anlas: ${anlas}`);
+    toastr.info(`Anlas: ${anlas} • Free image generation: ${unlimitedGeneration ? 'Yes' : 'No'}`); // SillyBunny: a toast shows its text alone.
 }
 
 function onNovelAnlasGuardInput() {
@@ -1591,14 +1592,26 @@ async function onModelChange() {
         return;
     }
 
-    toastr.info(t`Updating remote model...`, 'Please wait');
-    if (extension_settings.sd.source === sources.extras) {
-        await updateExtrasRemoteModel();
+    // SillyBunny: the message stands for the work, and goes with it.
+    const toast = toastr.info(t`Updating remote model...`, t`Image Generation`, { timeOut: 0, extendedTimeOut: 0 });
+    let isLoaded = false;
+    try {
+        if (extension_settings.sd.source === sources.extras) {
+            // SillyBunny: upstream tells only the console. A request that did not arrive ends here too, or nobody would hear of it.
+            isLoaded = await updateExtrasRemoteModel().catch(error => {
+                console.error('Could not update the model on SD remote:', error);
+                return false;
+            });
+            if (!isLoaded) toastr.error(t`Check the Extras server connection, then try again`, t`The image model could not be changed`);
+        }
+        if (extension_settings.sd.source === sources.auto || extension_settings.sd.source === sources.vlad) {
+            isLoaded = await updateAutoRemoteModel();
+        }
+    } finally {
+        toastr.clear(toast);
     }
-    if (extension_settings.sd.source === sources.auto || extension_settings.sd.source === sources.vlad) {
-        await updateAutoRemoteModel();
-    }
-    toastr.success(t`Model successfully loaded!`, 'Image Generation');
+    // SillyBunny: upstream says so after an error too.
+    if (isLoaded) toastr.success(t`Model successfully loaded!`, 'Image Generation');
 }
 
 async function onCustomModelChange() {
@@ -1748,9 +1761,11 @@ async function updateAutoRemoteModel() {
         }
 
         console.log('Model successfully updated on SD WebUI remote.');
+        return true; // SillyBunny: for the message of the caller.
     } catch (error) {
         console.error(error);
         toastr.error(`Could not update SD WebUI model: ${error.message}`);
+        return false;
     }
 }
 
@@ -1759,12 +1774,19 @@ async function updateExtrasRemoteModel() {
     url.pathname = '/api/image/model';
     const getCurrentModelResult = await doExtrasFetch(url, {
         method: 'POST',
+        // SillyBunny: without it the Extras server does not read the body as JSON, and refuses every change.
+        headers: {
+            'Content-Type': 'application/json',
+        },
         body: JSON.stringify({ model: extension_settings.sd.model }),
     });
 
     if (getCurrentModelResult.ok) {
         console.log('Model successfully updated on SD remote.');
+    } else {
+        console.error('Could not update the model on SD remote:', getCurrentModelResult.status);
     }
+    return getCurrentModelResult.ok; // SillyBunny: for the message of the caller.
 }
 
 async function loadSamplers() {
@@ -2081,7 +2103,7 @@ async function loadModels() {
         }
         select.value = selected;
         syncCustomInput(selected);
-        toastr.warning(error.message || t`Could not load models`, t`Image Generation`, { escapeHtml: true });
+        reportFailure(t`Could not load models`, error, { type: 'warning' });
     } finally {
         if (isCurrent()) {
             refresh.prop('disabled', false);
@@ -3191,7 +3213,7 @@ async function generatePicture(initiator, args, trigger, message, callback) {
             blocking: false,
             slug: `${MODULE_NAME}-image-generation`,
             title: t`Image Generation`,
-            message: t`Generating an image...`,
+            message: isVideoModel() ? t`Generating a video…` : t`Generating an image...`, // SillyBunny: some models make a video.
             onStop: stopListener,
         });
 
@@ -3199,7 +3221,8 @@ async function generatePicture(initiator, args, trigger, message, callback) {
         imagePath = await sendGenerationRequest(generationType, prompt, negativePromptPrefix, characterName, callback, initiator, abortController.signal);
     } catch (err) {
         // Check if this was an intentional abort by user
-        if (abortController.signal.aborted) {
+        // SillyBunny: Cancel in the prompt review is one too, before there is a request to abort.
+        if (abortController.signal.aborted || err?.name === 'AbortError') {
             console.log('SD: Image generation aborted by user');
             toastr.info(t`Image generation stopped.`, 'Image Generation');
             return;
@@ -3218,6 +3241,12 @@ async function generatePicture(initiator, args, trigger, message, callback) {
     }
 
     return imagePath;
+}
+
+// SillyBunny: whether the chosen model makes a video, by the tests of generateGoogleImage() and generateZaiImage().
+function isVideoModel() {
+    const { source, model } = extension_settings.sd;
+    return (source === sources.google && /^veo-/.test(model)) || (source === sources.zai && /(cogvideox|vidu)/.test(model));
 }
 
 // SillyBunny: Conversation prompts and character scope are already resolved by the caller.
@@ -3377,8 +3406,9 @@ async function generateMultimodalPrompt(generationType, quietPrompt) {
         avatarUrl = getCharacterAvatarUrl();
     }
 
+    // SillyBunny: the message stands for the work, and goes with it.
+    const toast = toastr.info(t`Generating multimodal caption...`, t`Image Generation`, { timeOut: 0, extendedTimeOut: 0 });
     try {
-        const toast = toastr.info(t`Generating multimodal caption...`, 'Image Generation');
         const response = await fetch(avatarUrl);
 
         if (!response.ok) {
@@ -3400,6 +3430,8 @@ async function generateMultimodalPrompt(generationType, quietPrompt) {
         console.error(error);
         toastr.error(t`Multimodal captioning failed. Please try again.`, 'Image Generation');
         throw new Error('Multimodal captioning failed.');
+    } finally {
+        toastr.clear(toast); // SillyBunny: also when it fails.
     }
 }
 
@@ -3427,10 +3459,10 @@ function getUserAvatarUrl() {
  * @returns {Promise<string>} - A promise that resolves when the prompt generation completes.
  */
 async function generatePrompt(quietPrompt) {
-    const toast = toastr.info(t`Generating image prompt with an LLM...`, 'Image Generation');
-    const reply = await generateQuietPrompt({ quietPrompt });
+    // SillyBunny: the message stands for the work, and goes with it.
+    const toast = toastr.info(t`Generating image prompt with an LLM...`, t`Image Generation`, { timeOut: 0, extendedTimeOut: 0 });
+    const reply = await generateQuietPrompt({ quietPrompt }).finally(() => toastr.clear(toast));
     const processedReply = processReply(reply);
-    toastr.clear(toast);
 
     if (!processedReply) {
         toastr.error(t`Prompt generation produced no text. Make sure you\'re using a valid instruct template and try again`, 'Image Generation');
@@ -3579,7 +3611,8 @@ async function sendGenerationRequest(generationType, prompt, additionalNegativeP
         // Check if this was an intentional abort by user
         if (signal?.aborted) {
             console.log('SD: Image generation aborted by user');
-            toastr.info(t`Image generation stopped.`, 'Image Generation');
+            // SillyBunny: the Conversation that stopped the picture says so itself.
+            if (!scopedContext) toastr.info(t`Image generation stopped.`, 'Image Generation');
             return;
         }
 
@@ -5401,7 +5434,8 @@ async function sdMessageButton($icon, { animate } = {}) {
     const context = getContext();
     const abortController = (() => {
         const nativeElement = $icon.get(0);
-        if (buttonAbortControllers.has(nativeElement)) {
+        // SillyBunny: an aborted controller belongs to an earlier image, and would end the next one at once.
+        if (buttonAbortControllers.has(nativeElement) && !buttonAbortControllers.get(nativeElement).signal.aborted) {
             return buttonAbortControllers.get(nativeElement);
         } else {
             const controller = new AbortController();
@@ -5543,7 +5577,7 @@ async function generateMediaSwipe(mediaAttachment, message, onStart, onComplete,
             blocking: false,
             slug: `${MODULE_NAME}-image-generation`,
             title: t`Image Generation`,
-            message: t`Generating an image...`,
+            message: isVideoModel() ? t`Generating a video…` : t`Generating an image...`, // SillyBunny: some models make a video.
             onStop: stopListener,
         });
 
@@ -5556,12 +5590,18 @@ async function generateMediaSwipe(mediaAttachment, message, onStart, onComplete,
             result.width = mediaAttachment.width;
             result.height = mediaAttachment.height;
         }
+    } catch (err) {
+        // SillyBunny: Cancel in the prompt review stops the image. No caller handles the error.
+        if (err?.name !== 'AbortError') {
+            throw err;
+        }
+        toastr.info(t`Image generation stopped.`, 'Image Generation');
     } finally {
+        await loaderHandle.hide(); // SillyBunny: first, because nothing would take its message away if one of the others failed.
         onComplete();
         restoreOriginalDimensions(dimensions);
         extension_settings.sd.seed = extension_settings.sd.original_seed;
         delete extension_settings.sd.original_seed;
-        await loaderHandle.hide();
     }
 
     if (!result.url) {

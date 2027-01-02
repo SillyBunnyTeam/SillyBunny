@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { resolveExtensionManifestRegistration } from '../../../public/scripts/extension-boot-lifecycle/index.js';
 
 const mockObjectStore = {
@@ -875,7 +876,8 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
             const callNames = new Set(Array.from(slices.matchAll(/(?<![.\w$])([A-Za-z_$][\w$]*)\s*\(/g), match => match[1]));
             const sandbox = {
                 console: { warn: jest.fn(), log: jest.fn(), error: jest.fn() },
-                toastr: { success: jest.fn() },
+                toastr: { success: jest.fn(), warning: jest.fn() },
+                t: createI18nMock().t,
                 Promise,
                 Date: { now: () => state.now },
                 String,
@@ -1046,8 +1048,11 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
 
             test('the boot reconcile shows one toast for each step that reports a count, and none for a count of 0', async () => {
                 const { sandbox, read } = await bootWithFailedLoad();
-                const steps = Object.keys(read('BUNDLED_AGENT_SYNC_TOASTS'));
+                const toasts = Object.keys(read('BUNDLED_AGENT_SYNC_TOASTS'));
+                const notices = Object.keys(read('BUNDLED_AGENT_SYNC_NOTICES'));
+                const steps = [...toasts, ...notices];
                 sandbox.toastr.success.mockClear();
+                sandbox.toastr.warning.mockClear();
                 sandbox.syncBundledAgents = jest.fn(async (_context, onStepDone) => {
                     for (const step of [...steps, 'levelUpLinks']) onStepDone(step, 2);
                     for (const step of steps) onStepDone(step, 0);
@@ -1057,8 +1062,10 @@ describe('boot waterfall, inline extension manifests, loopback SW retirement, an
                 await sandbox.reconcileBundledAgentsOnce();
 
                 expect(sandbox.syncBundledAgents).toHaveBeenCalledTimes(1);
-                expect(sandbox.toastr.success).toHaveBeenCalledTimes(steps.length);
-                expect(sandbox.toastr.success.mock.calls.every(([message]) => typeof message === 'string' && message.includes('2'))).toBe(true);
+                expect(sandbox.toastr.success).toHaveBeenCalledTimes(toasts.length);
+                expect(sandbox.toastr.success.mock.calls.every(([message]) => typeof message === 'string')).toBe(true);
+                expect(sandbox.toastr.warning).toHaveBeenCalledTimes(notices.length);
+                expect(sandbox.toastr.warning.mock.calls.every(([, title]) => title.startsWith('2 '))).toBe(true);
             });
 
             test('an Agents render and an Agents tab click load the templates and save or migrate nothing', async () => {

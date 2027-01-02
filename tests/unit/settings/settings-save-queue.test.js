@@ -170,7 +170,7 @@ describe('Queued settings save acknowledgement', () => {
         ]),
         ['invalid JSON', runtime => runtime.setSaveHandler(async () => ({ ok: true, status: 200, json: async () => { throw new Error('Invalid JSON'); } }))],
         ['409', runtime => runtime.setSaveHandler(async () => ({ ok: false, status: 409, json: async () => ({ version: 5 }) }))],
-    ])('returns false only when opted in on %s', async (_label, fail) => {
+    ])('returns false only when opted in on %s, and tells a caller that the user has been told', async (_label, fail) => {
         for (const returnResult of [false, true]) {
             const runtime = await createSettingsRuntime();
             runtime.clearSaveTracking();
@@ -178,7 +178,9 @@ describe('Queued settings save acknowledgement', () => {
             runtime.eventSource.on(runtime.script.event_types.SETTINGS_UPDATED, () => updates.push(true));
             fail(runtime);
 
-            expect(await runtime.script.saveSettings(0, { returnResult })).toBe(returnResult ? false : undefined);
+            const onFailureShown = jest.fn();
+            expect(await runtime.script.saveSettings(0, { returnResult, onFailureShown })).toBe(returnResult ? false : undefined);
+            expect(onFailureShown).toHaveBeenCalledTimes(1);
             expect(updates).toEqual([]);
             runtime.cleanup();
             loaded = null;

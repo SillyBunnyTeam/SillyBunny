@@ -9,6 +9,7 @@ import { sync as writeFileAtomicSync } from 'write-file-atomic';
 import { deleteConversationsOfPersona } from '../conversation-cleanup.js';
 import { getImages, tryParse } from '../util.js';
 import { getFileNameValidationFunction } from '../middleware/validateFileName.js';
+import { CONVERSATIONS_NOT_DELETED_HEADER, setFailedConversations } from '../middleware/sillybunny-page-headers.js'; // SillyBunny
 import { applyAvatarCropResize } from './characters.js';
 import { invalidateThumbnail } from './thumbnails.js';
 
@@ -33,7 +34,8 @@ router.post('/delete', getFileNameValidationFunction('avatar'), function (reques
         fs.unlinkSync(fileName);
         invalidateThumbnail(request.user.directories, 'persona', sanitize(request.body.avatar));
         // SillyBunny: the persona file is gone for good, so the call answers a count and never throws.
-        deleteConversationsOfPersona(request.user, sanitize(request.body.avatar));
+        // SillyBunny: the page tells the user when some conversations are still on the server.
+        setFailedConversations(response, CONVERSATIONS_NOT_DELETED_HEADER, deleteConversationsOfPersona(request.user, sanitize(request.body.avatar)));
         return response.send({ result: 'ok' });
     }
 

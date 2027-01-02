@@ -21,6 +21,7 @@ function createChatsContext({ fetchImpl, deleteAttachment, uploadFileAttachmentT
         document: { createElement: jest.fn(() => ({ click: jest.fn() })) },
         $: jest.fn(() => ({ find: () => ({ addClass: () => ({ text: jest.fn() }), val: () => ({ on: jest.fn() }) }), addClass: function () { return this; } })),
         addCopyToCodeBlocks: jest.fn(),
+        getAttachmentOwner: source => ({ source }),
         getAvailableTargets: () => ['global', 'character'],
         renderExtensionTemplateAsync: renderExtensionTemplateAsync ?? jest.fn(async () => '<div />'),
         callGenericPopup: callGenericPopup ?? jest.fn(async () => 1),

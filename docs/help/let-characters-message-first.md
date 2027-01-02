@@ -24,4 +24,4 @@ In a group, **Messaging First** also lets the members talk to each other.
 - The character sends nothing while your status is **Do Not Disturb** or **Invisible**.
 - The character sends nothing while its own status is **Offline**.
 - Keep in mind that a character with low Talkativeness waits longer than its patience suggests.
-- If you see **Reply lost**, the server restarted during a reply. Select **Regenerate**.
+- If a notification says that a reply was lost, the server restarted during a reply. Select **Regenerate** to ask for a new reply.

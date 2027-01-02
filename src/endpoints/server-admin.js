@@ -20,7 +20,7 @@ import {
 } from '../server-plugin-update-ipc.js';
 import { isPathInside } from '../path-containment.js';
 import { serverDirectory } from '../server-directory.js';
-import { requireAdminMiddleware } from '../users.js';
+import { getSecurityRisks, requireAdminMiddleware } from '../users.js';
 import { getConfig, getConfigValue, getVersion, keyToEnv, toBoolean, tryWriteFileSync } from '../util.js';
 import { getThumbnailDimensions, getThumbnailMobileDimensions, setThumbnailDimensions, setThumbnailMobileDimensions } from './image-metadata.js';
 import { getThumbnailMobileRuntimeSettings, getThumbnailRuntimeSettings, setThumbnailMobileRuntimeSettings, setThumbnailRuntimeSettings } from './thumbnails.js';
@@ -688,6 +688,11 @@ router.post('/status', requireAdminMiddleware, (_request, response) => runExclus
         response.status(500).json({ error: error.message || 'Failed to get server status.' });
     }
 }, () => sendGitRunBusy(response)));
+
+// Apart from the status, which needs Git and the network, so that the notes show without them too.
+router.post('/security-risks', requireAdminMiddleware, async (_request, response) => {
+    response.json(await getSecurityRisks());
+});
 
 router.post('/config/get', requireAdminMiddleware, async (_request, response) => {
     try {

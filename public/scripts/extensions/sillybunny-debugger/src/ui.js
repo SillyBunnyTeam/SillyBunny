@@ -184,15 +184,25 @@ async function initEruda() {
     return instance;
 }
 
-export async function openDebugger() {
+let opening = null;
+
+/** A second press while it loads waits for the first one. */
+export function openDebugger() {
+    return opening ??= loadAndShow().finally(() => { opening = null; });
+}
+
+async function loadAndShow() {
+    let toast = null;
     try {
         if (!erudaInstance) {
-            globalThis.toastr?.info?.('Loading debugger…');
+            toast = globalThis.toastr?.info?.('Loading debugger…', '', { timeOut: 0, extendedTimeOut: 0 });
         }
         const instance = await initEruda();
         if (active && instance === erudaInstance) instance.show();
     } catch (error) {
         globalThis.toastr?.error?.(`Bunny Debugger: ${error.message}`);
+    } finally {
+        if (toast) globalThis.toastr.clear(toast);
     }
 }
 

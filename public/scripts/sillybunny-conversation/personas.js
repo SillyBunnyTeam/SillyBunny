@@ -53,6 +53,27 @@ export function getConnectionProfiles() {
     return extension_settings.connectionManager?.profiles ?? [];
 }
 
+/** Whether a profile that a conversation names is the one that Roleplay uses. The names alone do not tell, because two connections can have the same one. */
+export function isMainConnectionProfile(name) {
+    const profile = getConnectionProfiles().find(candidate => candidate?.name === name);
+    return Boolean(profile) && profile.id === extension_settings.connectionManager.selectedProfile;
+}
+
+/**
+ * What the user calls the connection that Roleplay uses: its connection profile, or its source or API without one.
+ * @param {string} api The API that Roleplay uses.
+ */
+export function getMainConnectionName(api) {
+    const { profiles, selectedProfile } = extension_settings.connectionManager ?? {};
+    const profile = profiles?.find(candidate => candidate.id === selectedProfile);
+    if (profile) {
+        return profile.name;
+    }
+    const chosen = id => document.querySelector(`#${id} option:checked`)?.textContent.trim() ?? '';
+    const sources = { openai: 'chat_completion_source', textgenerationwebui: 'textgen_type' };
+    return chosen(sources[api] ?? 'main_api') || chosen('main_api');
+}
+
 export function getConversationPersonaName(personaId, fallback = 'User') {
     const targetPersonaId = String(personaId || '').trim();
     const fallbackName = String(fallback || 'User').trim() || 'User';

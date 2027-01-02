@@ -1,5 +1,5 @@
 import { event_types, eventSource, saveSettingsDebounced } from '../../../script.js';
-import { deleteAttachment, getDataBankAttachments, getDataBankAttachmentsForSource, getFileAttachment, uploadFileAttachmentToServer } from '../../chats.js';
+import { deleteAttachment, getAttachmentOwner, getDataBankAttachments, getDataBankAttachmentsForSource, getFileAttachment, replaceAttachment, uploadFileAttachmentToServer } from '../../chats.js'; // SillyBunny: two functions more, for /db-update.
 import { extension_settings, renderExtensionTemplateAsync } from '../../extensions.js';
 import { SlashCommand } from '../../slash-commands/SlashCommand.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from '../../slash-commands/SlashCommandArgument.js';
@@ -125,10 +125,9 @@ async function updateDataBankAttachment(args, value) {
         return '';
     }
 
-    await deleteAttachment(attachment, source, () => { }, false);
+    // SillyBunny: the new file is saved before the old one is deleted, so that a failed upload loses nothing.
     const file = new File([value], attachment.name, { type: 'text/plain' });
-    const url = await uploadFileAttachmentToServer(file, source);
-    return url;
+    return await replaceAttachment(attachment, getAttachmentOwner(source), file);
 }
 
 /**
@@ -147,7 +146,7 @@ async function deleteDataBankAttachment(args, value) {
         return '';
     }
 
-    await deleteAttachment(attachment, source, () => { }, false);
+    await deleteAttachment(attachment, source, () => { }, false, false); // SillyBunny: an error of the server shows.
     return '';
 }
 

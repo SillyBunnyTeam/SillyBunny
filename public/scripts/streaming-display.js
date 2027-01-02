@@ -390,12 +390,14 @@ export class StreamingDisplay {
      *
      * Changes the LED indicator to solid red, removes the stop button, and keeps the display
      * visible until the user manually closes it with the close button (no auto-hide).
+     * SillyBunny: with a `delay` of 0 or more it also hides by itself after that time, as in `complete()`.
      *
      * @param {Object} [options={}]
      * @param {string|null} [options.label=null] - Optional label override (e.g. `'Generating... [Stopped]'`).
+     * @param {number|null} [options.delay=null]
      * @returns {StreamingDisplay} this instance for chaining
      */
-    markStopped({ label = null } = {}) {
+    markStopped({ label = null, delay = null } = {}) {
         if (!this.#element || this.#isStopped || this.#isComplete) return this;
 
         this.#cancelScheduledFlush();
@@ -412,6 +414,11 @@ export class StreamingDisplay {
 
         if (label !== null) {
             this.setLabel(label);
+        }
+
+        // SillyBunny: a stopped display can leave by itself too.
+        if (typeof delay === 'number' && delay >= 0) {
+            this.#hideTimeoutId = setTimeout(() => this.#performHide(), delay);
         }
 
         return this;

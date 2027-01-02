@@ -8,6 +8,7 @@ import { t } from '../i18n.js';
 import { closeActionMenu, openPopover } from '../sillybunny-action-menu.js';
 import { whenStyled } from '../sillybunny-conversation/emoji/emoji-style-ready.js';
 import { avoidsAutoTextFocus } from '../sillybunny-editor/touch-focus.js';
+import { reportFailure } from '../sillybunny-request-errors.js';
 import { createSegmentedControl } from '../sillybunny-segmented-control.js';
 import { openItem, switcherViews } from './library.js';
 import { createSwitcherList, icon } from './list.js';
@@ -24,10 +25,10 @@ export function closeSwitcher({ restoreFocus = true } = {}) {
     if (isSwitcherOpen()) closeActionMenu({ restoreFocus });
 }
 
-function reportFailure(error) {
-    console.error('[SillyBunny] The quick switcher could not open an item:', error);
-    globalThis.toastr?.error(error?.message ?? String(error));
-}
+/** @param {import('./model.js').SwitcherItem} item */
+const describeOpenFailure = ({ kind, label }) => (kind === 'personas'
+    ? t`Your persona could not be switched to “${label}”`
+    : t`The chat with “${label}” could not be opened`);
 
 function manageFolders(view) {
     return globalThis.SillyBunnyFolderManager?.open?.(view)
@@ -76,7 +77,7 @@ function openSwitcher({ trigger, returnFocusTo, alignment, trackTrigger = true, 
         notes,
         onPick: item => {
             closeSwitcher();
-            Promise.resolve(pick ? pick(item) : openItem(item, showChat)).catch(reportFailure);
+            Promise.resolve(pick ? pick(item) : openItem(item, showChat)).catch(error => reportFailure(describeOpenFailure(item), error));
         },
         onLeave: () => closeSwitcher({ restoreFocus: false }),
         onResize: () => popover?.reposition(),
@@ -96,7 +97,7 @@ function openSwitcher({ trigger, returnFocusTo, alignment, trackTrigger = true, 
     head.append(list.search.element);
     content.append(head, list.list, list.status, createFooter(() => {
         closeSwitcher({ restoreFocus: false });
-        Promise.resolve(manageFolders(list.view)).catch(reportFailure);
+        Promise.resolve(manageFolders(list.view)).catch(error => reportFailure(t`Manage Folders could not be opened`, error));
     }));
     // A search that finds less does not move the rows away from under the pointer. This runs before the search does.
     head.addEventListener('input', event => {

@@ -127,3 +127,9 @@
 - **Rule:** The message sanitizer (`uponSanitizeAttribute` in `public/scripts/chats.js`) prefixes every class of message HTML with `custom-`. A rule for markup that a message renders selects the prefixed class; markup that the phone's streaming preview adds after its sanitizer pass keeps the bare one.
 - **Why:** A rule on the bare class reaches no rendered message.
 - **Guard:** partial: `tests/unit/chat/ooc-block-css.test.js` (the OOC block only)
+
+## A scrollbar in a rounded corner
+
+- **Rule:** Clip a scroller that fills a rounded corner on a box around it (`overflow: clip`). Where its scrollbar takes room, reset `scrollbar-width` and `scrollbar-color` to `auto`, and start `::-webkit-scrollbar-track` below the corner with a margin.
+- **Why:** A radius does not clip the element's own scrollbar. A standard scrollbar property, which `style.css` sets on every element, turns the WebKit pseudo-elements off.
+- **Guard:** none: Playwright hides the scrollbars of headless Chromium. `sillybunny-notification-centre.css` has the form.

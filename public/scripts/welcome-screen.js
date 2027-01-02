@@ -655,7 +655,7 @@ async function chooseHomeAssistant(avatar) {
         await setAssistantPointer(avatar);
     } catch (error) {
         console.error('Could not change the assistant of Home.', error);
-        globalThis.toastr?.error(t`This chat couldn't open. Try again, or reload SillyBunny.`);
+        globalThis.toastr?.error(t`This chat could not open. Try again, or reload SillyBunny`);
     }
 }
 
@@ -669,7 +669,7 @@ function loadAssistantActions() {
         .catch((error) => {
             assistantActionsPromise = null;
             console.error('Could not load assistant chat actions.', error);
-            globalThis.toastr?.error(t`This chat couldn't open. Try again, or reload SillyBunny.`);
+            globalThis.toastr?.error(t`This chat could not open. Try again, or reload SillyBunny`);
             return null;
         });
     return assistantActionsPromise;

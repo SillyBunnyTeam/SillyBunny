@@ -11,6 +11,7 @@ import bytes from 'bytes';
 import { SETTINGS_FILE } from '../constants.js';
 import { ensureMigrated } from '../conversation-migration.js'; // SillyBunny: conversation storage
 import { getSettingsVersion, isUnchangedSettingsSave, prepareSettingsSave } from '../settings-version.js';
+import { reportAutomaticBackup } from '../sillybunny-backup-health.js'; // SillyBunny: backups that fail reach the user in the app.
 import { createFileStamp, isFileStampCurrent } from '../file-stamp.js'; // SillyBunny: file caches validate against a stamp, not (mtime, size)
 import {
     getConfigValue,
@@ -71,11 +72,7 @@ export function triggerAutoSave(handle) {
         const throttledAutoSave = _.throttle(() => {
             logBackupEvent('settings-autosave-fired', { handle });
             // SillyBunny: the end of the window runs this on a timer, where a throw is uncaught and ends the server. The user can be gone by then.
-            try {
-                backupUserSettings(handle, true);
-            } catch (error) {
-                console.error(`Could not back up the settings of user ${handle}.`, error);
-            }
+            tryBackupUserSettings(handle);
         }, AUTOSAVE_INTERVAL);
         AUTOSAVE_FUNCTIONS.set(handle, throttledAutoSave);
     }
@@ -418,10 +415,24 @@ async function backupSettings() {
         const userHandles = await getAllUserHandles();
 
         for (const handle of userHandles) {
-            backupUserSettings(handle, true);
+            tryBackupUserSettings(handle); // SillyBunny: one failure does not stop the backups of the next accounts.
         }
     } catch (err) {
         console.error('Could not backup settings file', err);
+    }
+}
+
+/**
+ * SillyBunny: makes the automatic backup of the user's settings file, and tells the user when it fails.
+ * @param {string} handle User handle
+ */
+function tryBackupUserSettings(handle) {
+    try {
+        backupUserSettings(handle, true);
+        reportAutomaticBackup(handle, 'settings', true);
+    } catch (error) {
+        console.error(`Could not back up the settings of user ${handle}.`, error);
+        reportAutomaticBackup(handle, 'settings', false);
     }
 }
 

@@ -1,6 +1,11 @@
-import { describe, expect, test } from '@jest/globals';
-import { createEditorDraftStore } from '/scripts/sillybunny-editor/drafts.js';
+import { describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 import { createEditorSession, DIRTY_DEBOUNCE_MS, DRAFT_INTERVAL_MS } from '/scripts/sillybunny-editor/session.js';
+
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
+const askLeaveEditor = jest.fn();
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/leave-dialog.js', () => ({ askLeaveEditor }));
+const { createEditorDraftStore } = await import('/scripts/sillybunny-editor/drafts.js');
 
 function createDelayedSave() {
     let snapshot = { name: 'Saved' };
@@ -297,6 +302,73 @@ describe('editor session dirty tracking and draft backup', () => {
         advance(DRAFT_INTERVAL_MS * 3);
         expect(storage.get('test').snapshot.name).toBe('C');
         expect(DIRTY_DEBOUNCE_MS).toBeLessThan(DRAFT_INTERVAL_MS);
+    });
+
+    describe('an offer of a stored draft', () => {
+        /** An editor of "Saved" that offers the stored text "Offered". */
+        function openWithOffer({ answer = 'discard' } = {}) {
+            const store = new Map([['alice.png', { v: 1, ts: 1, snapshot: { name: 'Offered' } }]]);
+            const editor = { name: 'Saved' };
+            askLeaveEditor.mockReset().mockResolvedValue(answer);
+            let actions;
+            let backUp;
+            const session = createEditorSession({
+                captureSnapshot: () => ({ ...editor }),
+                restoreSnapshot: snapshot => Object.assign(editor, snapshot),
+                persist: async receipt => receipt.markSaved(),
+                drafts: { read: id => store.get(id) ?? null, write: (id, snapshot) => store.set(id, { v: 1, ts: 2, snapshot }), remove: id => store.delete(id) },
+                offerDraft: (_draft, offered) => { actions = offered; },
+                timers: { setTimeout: (run, ms) => { if (ms === DRAFT_INTERVAL_MS) backUp = run; return ms; }, clearTimeout() {} },
+            });
+            session.open({ mode: 'edit', entityId: 'alice.png' });
+            return {
+                session, editor, actions,
+                stored: () => store.get('alice.png')?.snapshot.name ?? null,
+                type(name, { isBackedUp }) {
+                    editor.name = name;
+                    session.changed();
+                    if (isBackedUp) backUp();
+                },
+            };
+        }
+
+        test.each([['before', false], ['after']])('asks before Restore replaces what was typed since, %s that was backed up, and then restores the draft that it offered', async (name, isBackedUp = true) => {
+            const { type, editor, actions, stored } = openWithOffer();
+            type('Typed', { isBackedUp });
+            await expect(actions.restore()).resolves.toBe(true);
+            expect(askLeaveEditor.mock.calls).toEqual([[{ save: false }]]);
+            expect([editor.name, stored()]).toEqual(['Offered', 'Offered']);
+        });
+
+        test('leaves the typed text, and stands, when the user keeps it', async () => {
+            const { type, editor, actions, stored } = openWithOffer({ answer: 'cancel' });
+            type('Typed', { isBackedUp: true });
+            await expect(actions.restore()).resolves.toBe(false);
+            expect([editor.name, stored()]).toEqual(['Typed', 'Typed']);
+            askLeaveEditor.mockResolvedValue('discard');
+            await actions.restore();
+            expect(editor.name).toBe('Offered');
+        });
+
+        test('still holds its draft after a save, and asks nothing because nothing would be lost', async () => {
+            const { session, type, editor, actions } = openWithOffer();
+            type('Typed', { isBackedUp: false });
+            await session.save();
+            expect(actions.restore()).toBe(true);
+            expect(askLeaveEditor).not.toHaveBeenCalled();
+            expect([editor.name, session.isDirty()]).toEqual(['Offered', true]);
+        });
+
+        test('drops its own draft with Discard, and not the backup of what was typed since', () => {
+            const typed = openWithOffer();
+            typed.type('Typed', { isBackedUp: true });
+            typed.actions.discard();
+            expect([typed.editor.name, typed.stored()]).toEqual(['Typed', 'Typed']);
+
+            const untouched = openWithOffer();
+            untouched.actions.discard();
+            expect(untouched.stored()).toBeNull();
+        });
     });
 
     test('an offered recovery action reads a subsequently patched favorite without cleaning other edits', () => {

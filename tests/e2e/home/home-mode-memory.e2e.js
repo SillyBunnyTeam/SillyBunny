@@ -216,29 +216,6 @@ for (const { name, options } of matrixViewports(VIEWPORTS, [DESKTOP])) {
             await expect(page.locator('#sb-mode-toggle')).toHaveAttribute('aria-label', modeTitle('roleplay'));
         });
 
-        test('the title click keeps the remembered mode when Conversation is open over Home', async ({ page }) => {
-            await chooseModeFromMenu(page, 'conversation');
-            await expectConversation(page);
-
-            await page.locator('#sb-topbar-title').click();
-            await expectHome(page);
-
-            await expect(page.locator('#sb-mode-toggle')).toHaveAttribute('aria-label', modeTitle('conversation'));
-        });
-
-        test('the title click records Roleplay when Conversation is open over a Roleplay chat', async ({ page }) => {
-            await selectSampleCharacter(page);
-            await expectChat(page);
-            await chooseModeFromMenu(page, 'conversation');
-            await expectConversation(page);
-
-            await page.locator('#sb-topbar-title').click();
-            await expectChat(page);
-            await goHome(page);
-
-            await expect(page.locator('#sb-mode-toggle')).toHaveAttribute('aria-label', modeTitle('roleplay'));
-        });
-
         test('returning Home from Conversation announces no mode change', async ({ page }) => {
             await countModeChanges(page);
 

@@ -5,6 +5,7 @@ import {
     event_types,
     getRequestHeaders,
     reloadCurrentChat,
+    saveChatDebounced,
     saveSettingsDebounced,
     substituteParams,
     updateMessageBlock,
@@ -185,19 +186,55 @@ function isGeneratingSwipe(messageId) {
     return $(`#chat .mes[mesid="${messageId}"] .mes_text`).text() === '...';
 }
 
+// SillyBunny: a failed translation has no text, and the user can type while one runs. The message box keeps its text in both cases.
+function canReplaceMessageBoxText(translatedText, originalText) {
+    if (typeof translatedText !== 'string') {
+        return false;
+    }
+    if ($('#send_textarea').val() !== originalText) {
+        toastr.warning(t`The text changed during the translation`, t`Your message was not translated`);
+        return false;
+    }
+    return true;
+}
+
+// SillyBunny: a translation can arrive after its chat was closed. The same position then holds a message of another chat, or none.
+function isInOpenChat(message, messageId) {
+    return getContext().chat[messageId] === message;
+}
+
+/** SillyBunny: names the open chat by its owner and its file, because its messages can change while it stays open. */
+function getOpenChatKey() {
+    const { characters, characterId, groupId, chatId } = getContext();
+    return JSON.stringify([groupId, characters[characterId]?.avatar, chatId]);
+}
+
+/** SillyBunny: whether another chat is open than the one that had this key. */
+function isAnotherChatOpen(chatKey) {
+    return Boolean(getContext().chatId) && getOpenChatKey() !== chatKey;
+}
+
+/** SillyBunny: says that the translation of a message came after its chat was closed or loaded again, so nothing shows or saves it. */
+function reportLateTranslation(message, chatKey) {
+    if (getContext().chat.includes(message)) return;
+    toastr.warning(isAnotherChatOpen(chatKey) ? t`A different chat was loaded` : t`The chat changed in the meantime`, t`Your message was not translated`);
+}
+
 async function translateImpersonate() {
     const sendTextArea = $('#send_textarea');
     const text = sendTextArea.val().toString();
     const translatedText = await translate(text, extension_settings.translate.target_language);
+    if (!canReplaceMessageBoxText(translatedText, text)) return; // SillyBunny: no text after a failure.
     sendTextArea.val(translatedText);
 }
 
 /**
  * Translates the contents of an incoming message.
  * @param {string | number} messageId Message ID
+ * @param {boolean} [isTextUnchanged] The message can hold a translation of this text already. SillyBunny: a failure keeps that one.
  * @returns {Promise<void>}
  */
-async function translateIncomingMessage(messageId) {
+async function translateIncomingMessage(messageId, isTextUnchanged = false) {
     const context = getContext();
     const message = context.chat[messageId];
 
@@ -213,19 +250,27 @@ async function translateIncomingMessage(messageId) {
         return;
     }
 
+    const chatKey = getOpenChatKey();
     const textToTranslate = substituteParams(message.mes, { name2Override: message.name });
+    if (!isTextUnchanged) delete message.extra.display_text; // SillyBunny: now, because another run can translate the message meanwhile.
     const translation = await translate(textToTranslate, extension_settings.translate.target_language);
-    message.extra.display_text = translation;
+    if (typeof translation === 'string') message.extra.display_text = translation; // SillyBunny: a failure has no text.
 
+    // SillyBunny: the chat can close during the request. Translate Chat has its own message about that.
+    if (!isInOpenChat(message, messageId)) {
+        if (typeof translation === 'string' && !isTextUnchanged) reportLateTranslation(message, chatKey);
+        return;
+    }
     updateMessageBlock(Number(messageId), message);
 }
 
 /**
  * Translates the reasoning of an incoming message.
  * @param {string | number} messageId
+ * @param {boolean} [isTextUnchanged] See translateIncomingMessage()
  * @returns {Promise<boolean>} translated or not
  */
-async function translateIncomingMessageReasoning(messageId) {
+async function translateIncomingMessageReasoning(messageId, isTextUnchanged = false) {
     const context = getContext();
     const message = context.chat[messageId];
 
@@ -241,10 +286,17 @@ async function translateIncomingMessageReasoning(messageId) {
         return false;
     }
 
+    const chatKey = getOpenChatKey();
     const textToTranslate = substituteParams(message.extra.reasoning, { name2Override: message.name });
+    if (!isTextUnchanged) delete message.extra.reasoning_display_text; // SillyBunny: now, because another run can translate the message meanwhile.
     const translation = await translate(textToTranslate, extension_settings.translate.target_language);
-    message.extra.reasoning_display_text = translation;
+    if (typeof translation === 'string') message.extra.reasoning_display_text = translation; // SillyBunny: a failure has no text.
 
+    // SillyBunny: the chat can close during the request. Translate Chat has its own message about that.
+    if (!isInOpenChat(message, messageId)) {
+        if (typeof translation === 'string' && !isTextUnchanged) reportLateTranslation(message, chatKey);
+        return true;
+    }
     updateReasoningUI(Number(messageId));
     return true;
 }
@@ -532,9 +584,16 @@ async function translateOutgoingMessage(messageId) {
         message.extra = {};
     }
 
+    const chatKey = getOpenChatKey();
     const originalText = message.mes;
+    const translatedText = await translate(originalText, extension_settings.translate.internal_language);
+    // SillyBunny: a failed translation has no text, and the message can be edited or its chat closed while one runs. It keeps its text then.
+    if (typeof translatedText !== 'string' || message.mes !== originalText || !isInOpenChat(message, messageId)) {
+        if (typeof translatedText === 'string') reportLateTranslation(message, chatKey);
+        return;
+    }
     message.extra.display_text = originalText;
-    message.mes = await translate(originalText, extension_settings.translate.internal_language);
+    message.mes = translatedText;
     // SillyBunny: translated assistant text should keep token accounting aligned
     // with the visible message body.
     await updateMessageTokenAccounting(message);
@@ -567,11 +626,13 @@ async function onTranslateInputMessageClick() {
         return;
     }
 
-    const toast = toastr.info(t`Input Message is translating`, 'Please wait...');
-    const translatedText = await translate(textarea.value, extension_settings.translate.internal_language);
+    const originalText = textarea.value;
+    // SillyBunny: the message stands for the work, and goes with it.
+    const toast = toastr.info('Please wait...', t`Input Message is translating`, { timeOut: 0, extendedTimeOut: 0 });
+    const translatedText = await translate(originalText, extension_settings.translate.internal_language).finally(() => toastr.clear(toast));
+    if (!canReplaceMessageBoxText(translatedText, originalText)) return; // SillyBunny: no text after a failure.
     textarea.value = translatedText;
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
-    toastr.clear(toast);
 }
 
 // Prevents the chat from being translated in parallel
@@ -582,16 +643,32 @@ async function onTranslateChatClick() {
         return;
     }
 
+    let toast = null; // SillyBunny: the message stands for the work, says how far it is, and goes with it.
     try {
         translateChatExecuting = true;
         const context = getContext();
         const chat = context.chat;
 
-        toastr.info(`${chat.length} message(s) queued for translation.`, 'Please wait...');
+        const toastBody = $('<span>');
+        toast = toastr.info(toastBody, t`Translating your chat`, { escapeHtml: false, timeOut: 0, extendedTimeOut: 0 });
 
-        for (let i = 0; i < chat.length; i++) {
-            await translateIncomingMessageReasoning(i);
-            await translateIncomingMessage(i);
+        const chatKey = getOpenChatKey(); // SillyBunny: tells another chat from a change of this one.
+
+        // SillyBunny: the run belongs to these messages, so it stops when they are no longer the ones of the open chat.
+        const messages = [...chat];
+        for (const [i, message] of messages.entries()) {
+            toastBody.text(t`${i + 1} of ${messages.length}`);
+            toast.attr('data-sb-progress', i / messages.length);
+            if (isInOpenChat(message, i)) await translateIncomingMessageReasoning(i, true);
+            if (isInOpenChat(message, i)) await translateIncomingMessage(i, true);
+            if (!isInOpenChat(message, i)) {
+                toastr.warning(isAnotherChatOpen(chatKey)
+                    ? t`A different chat was loaded. Messages translated so far remain translated`
+                    : t`The chat changed in the meantime. Messages translated so far remain translated`, t`Chat translation stopped`);
+                return;
+            }
+            // SillyBunny: opening another chat waits for a pending save, so the translations so far are kept.
+            saveChatDebounced();
         }
 
         await context.saveChat();
@@ -599,6 +676,7 @@ async function onTranslateChatClick() {
         console.log(error);
         toastr.error(t`Failed to translate chat`);
     } finally {
+        if (toast) toastr.clear(toast);
         translateChatExecuting = false;
     }
 }
@@ -695,17 +773,20 @@ async function onMessageTranslateClick() {
 
     // If the message is not translated, translate it
     if (!alreadyTranslated) {
-        await translateIncomingMessageReasoning(messageId);
-        await translateIncomingMessage(messageId);
+        await translateReceivedMessage(messageId);
     }
 
     await context.saveChat();
 }
 
-const handleIncomingMessage = createEventHandler(async (messageId) => {
+/** SillyBunny: the chat can close between the two requests, and the message with this number is then one of another chat. */
+async function translateReceivedMessage(messageId) {
+    const message = getContext().chat[messageId];
     await translateIncomingMessageReasoning(messageId);
-    await translateIncomingMessage(messageId);
-}, () => shouldTranslate(incomingTypes));
+    if (isInOpenChat(message, messageId)) await translateIncomingMessage(messageId);
+}
+
+const handleIncomingMessage = createEventHandler(translateReceivedMessage, () => shouldTranslate(incomingTypes));
 const handleOutgoingMessage = createEventHandler(translateOutgoingMessage, () => shouldTranslate(outgoingTypes));
 const handleImpersonateReady = createEventHandler(translateImpersonate, () => shouldTranslate(incomingTypes));
 const handleMessageEdit = createEventHandler(translateMessageEdit, () => true);

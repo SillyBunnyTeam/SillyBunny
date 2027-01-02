@@ -6,6 +6,11 @@ import { describe, expect, jest, test } from '@jest/globals';
 
 import { extractProviderMessage, isProviderErrorPayload } from '../../../public/scripts/sillybunny-provider-message.js';
 await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
+const reports = { reportRecoveredChat: jest.fn(), reportIncompleteRename: jest.fn(), reportKeptConversations: jest.fn() };
+const checkSignIn = jest.fn();
+const showSignedOut = jest.fn();
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-server-notifications.js', () => reports);
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-signed-out.js', () => ({ checkSignIn, showSignedOut }));
 
 const {
     REQUEST_ERROR_HINT_KINDS,
@@ -15,6 +20,7 @@ const {
     getThrownResponseFailure,
     getRequestErrorHint,
     hintKindFor,
+    noteServerAnswer,
     showRequestError,
 } = await import('../../../public/scripts/sillybunny-request-errors.js');
 
@@ -122,10 +128,10 @@ describe('hintKindFor', () => {
 
 describe('getRequestErrorHint', () => {
     test.each([
-        ['key', 'The provider didn’t accept your API key. Check it in Backend ▸ Connections.'],
-        ['model', 'The provider couldn’t find the selected model or address. Check both in Backend ▸ Connections.'],
-        ['rate', 'The provider is limiting your requests, or your credits ran out. Wait a moment and try again, or check your account with the provider.'],
-        ['down', 'The provider couldn’t be reached or is having problems. Try again in a few minutes.'],
+        ['key', 'The provider did not accept your API key. Check it in Backend ▸ Connections'],
+        ['model', 'The provider could not find the selected model or address. Check both in Backend ▸ Connections'],
+        ['rate', 'The provider is limiting your requests, or your credits ran out. Wait a moment and try again, or check your account with the provider'],
+        ['down', 'The provider could not be reached or is having problems. Try again in a few minutes'],
     ])('says what to do about a %s failure', (kind, text) => {
         expect(getRequestErrorHint(kind)).toBe(text);
     });
@@ -226,5 +232,42 @@ describe('showRequestError', () => {
         const toast = { error: jest.fn() };
         showRequestError({ title: 'T', status: 500, message: 'x', toastOptions: { timeOut: 10000 }, toast });
         expect(toast.error.mock.calls[0][2]).toEqual({ timeOut: 10000, escapeHtml: false });
+    });
+});
+
+describe('noteServerAnswer', () => {
+    const answer = (status, headers = {}) => ({ status, ok: status < 400, headers: new Map(Object.entries(headers)) });
+    const note = async (...args) => {
+        jest.clearAllMocks();
+        noteServerAnswer(...args);
+        await new Promise(resolve => setTimeout(resolve, 0));
+    };
+
+    test.each([
+        ['X-Chat-Recovered', 'reportRecoveredChat'],
+        ['X-Conversations-Not-Renamed', 'reportIncompleteRename'],
+        ['X-Conversations-Not-Deleted', 'reportKeptConversations'],
+    ])('tells the user what %s says, with the name', async (header, report) => {
+        await note(answer(200, { [header]: '1' }), 'Rin');
+        expect(reports[report].mock.calls).toEqual([['Rin']]);
+        expect(Object.values(reports).filter(mock => mock.mock.calls.length)).toHaveLength(1);
+        expect(showSignedOut).not.toHaveBeenCalled();
+        expect(checkSignIn).not.toHaveBeenCalled();
+    });
+
+    test('says nothing for an ordinary answer, also one without headers', async () => {
+        await note(answer(200));
+        await note({ ok: true, status: 200 });
+        await note(answer(500));
+        for (const mock of [...Object.values(reports), showSignedOut, checkSignIn]) {
+            expect(mock).not.toHaveBeenCalled();
+        }
+    });
+
+    test('tells an account that was signed out from a token that is stale', async () => {
+        await note(answer(403, { 'X-Signed-Out': 'true' }));
+        expect([showSignedOut, checkSignIn].map(mock => mock.mock.calls.length)).toEqual([1, 0]);
+        await note(answer(403));
+        expect([showSignedOut, checkSignIn].map(mock => mock.mock.calls.length)).toEqual([0, 1]);
     });
 });

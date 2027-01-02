@@ -1683,6 +1683,7 @@ async function handleCustomCssAiWandClick() {
     // SillyBunny: mark busy before awaiting profile resolution so repeated clicks cannot re-enter.
     setCustomCssAiWandBusy(true);
     let sendDeactivated = false;
+    let progress = null; // SillyBunny: clear() without a message would also take away a critical one that is on screen
 
     try {
         const requestProfileId = await resolveCustomCssAIRequestProfile(selectedProfileId); // SillyBunny: read once, for the guard below and for the request
@@ -1694,7 +1695,7 @@ async function handleCustomCssAiWandClick() {
 
         // SillyBunny: Custom CSS stays editable during generation, so the result is checked against the CSS the AI saw.
         const startCss = String(power_user.custom_css ?? '');
-        globalThis.toastr?.info?.('Generating custom CSS…', '', { timeOut: 0, extendedTimeOut: 0 });
+        progress = globalThis.toastr?.info?.('Generating custom CSS…', '', { timeOut: 0, extendedTimeOut: 0, from: { page: 'ui-theme' } });
         deactivateSendButtons({ markBodyGenerating: false });
         sendDeactivated = true;
 
@@ -1703,7 +1704,7 @@ async function handleCustomCssAiWandClick() {
             currentCss: startCss,
             requestProfileId, // SillyBunny: the profile resolved above, so the request does not read again
         });
-        globalThis.toastr?.clear?.();
+        if (progress) globalThis.toastr.clear(progress);
 
         if (!generatedCss.trim()) {
             globalThis.toastr?.error?.('AI returned an empty CSS response'); // SillyBunny: no trailing period, by DESIGN.md
@@ -1722,7 +1723,7 @@ async function handleCustomCssAiWandClick() {
         saveSettingsDebounced();
         globalThis.toastr?.success?.('Generated custom CSS'); // SillyBunny: no trailing period, by DESIGN.md
     } catch (error) {
-        globalThis.toastr?.clear?.();
+        if (progress) globalThis.toastr.clear(progress);
         if (!String(error?.message ?? error ?? '').match(/abort|cancel/i)) {
             globalThis.toastr?.error?.(`Custom CSS generation failed: ${error?.message ?? error}`);
         }
@@ -3534,7 +3535,7 @@ async function importTheme(file) {
         applyCustomCSS();
     }
     saveSettingsDebounced();
-    toastr.success(parsed.name, 'Theme imported');
+    toastr.success(t`Theme imported`, parsed.name); // SillyBunny: a toast shows its text alone, so that says what happened.
 }
 
 /**
@@ -5121,9 +5122,12 @@ jQuery(async () => {
                 t`Click here to reload.`,
                 t`Toggling the Experimental Macro Engine requires a reload.`,
                 {
-                    onclick: () => window.location.reload(),
+                    // SillyBunny: the message can stand in the notification centre for hours, so it asks about work that is not saved.
+                    onclick: async () => void (await import('./sillybunny-safe-reload.js')).reloadSafely(),
                     timeOut: 10000,
                     preventDuplicates: true,
+                    about: 'page-reload', // SillyBunny: one entry in the notification centre
+                    kept: false, // SillyBunny: a load of the page ends it.
                 },
             );
         });

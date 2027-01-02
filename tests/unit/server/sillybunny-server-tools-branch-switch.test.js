@@ -26,7 +26,7 @@ function jsonResponse(data, status = 200) {
     };
 }
 
-async function mountServerTools({ switchBranchResponse, respond, clearCache = false } = {}) {
+async function mountServerTools({ switchBranchResponse, respond, clearCache = false, updateCheckOn = true } = {}) {
     const openAlert = jest.fn().mockResolvedValue('switch');
     const setServerAdminMessage = jest.fn();
     const origFetch = globalThis.fetch;
@@ -51,6 +51,7 @@ async function mountServerTools({ switchBranchResponse, respond, clearCache = fa
             });
         }
         if (url === '/api/server-admin/update') return jsonResponse({ updated: true });
+        if (url === '/api/server-admin/install-type') return jsonResponse({ installType: 'git' });
         if (url === '/api/server-admin/branches') {
             return jsonResponse({ branches: ['staging', 'release'] });
         }
@@ -90,6 +91,8 @@ async function mountServerTools({ switchBranchResponse, respond, clearCache = fa
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/list-shell.js'), () => ({ loadListEditorStyles: jest.fn(async () => {}) }));
     await jest.unstable_mockModule(pub('scripts/sillybunny-editor/picker.js'), () => ({ closePicker: jest.fn(), isPickerOpen: () => false, openPicker: jest.fn() }));
     await jest.unstable_mockModule(pub('scripts/i18n.js'), () => ({ t: strings, translate: text => text }));
+    const updateCheck = { isUpdateCheckOn: () => updateCheckOn, setUpdateCheckOn: jest.fn() };
+    await jest.unstable_mockModule(pub('scripts/sillybunny-install-notice.js'), () => updateCheck);
 
     const { createServerTools } = await import('../../../public/scripts/sillybunny-server-tools.js');
     const tools = createServerTools({
@@ -143,7 +146,7 @@ async function mountServerTools({ switchBranchResponse, respond, clearCache = fa
     };
     const click = field => document.querySelector(`[data-sb-editor-field="${field}"]`).click();
     const quality = document.querySelector('.ds-row[data-sb-editor-field="thumbnail-quality"] input');
-    return { branchSelect, toastr, setServerAdminMessage, mockFetch, openAlert, activate, click, quality };
+    return { branchSelect, toastr, setServerAdminMessage, mockFetch, openAlert, activate, click, quality, updateCheck };
 }
 
 afterEach(() => {
@@ -173,7 +176,7 @@ describe('Server Tools switch-branch stashPopWarning UI', () => {
         branchSelect.dispatchEvent(new Event('change', { bubbles: true }));
         await flushAsync();
 
-        expect(toastr.warning).toHaveBeenCalledWith(warningText, 'Stash warning', { timeOut: 10000 });
+        expect(toastr.warning).toHaveBeenCalledWith('They remain in git stash', 'Your local changes could not be restored', { timeOut: 10000 });
         expect(setServerAdminMessage).toHaveBeenCalledWith(
             expect.anything(),
             `Switched to branch "release". Restarting SillyBunny now.\n${warningText}`,
@@ -186,6 +189,8 @@ describe('Server Tools switch-branch stashPopWarning UI', () => {
         const { branchSelect, toastr, setServerAdminMessage } = await mountServerTools({ switchBranchResponse: () => jsonResponse({
             error: 'checkout failed',
             stashed: true,
+            stashRestored: false,
+            stashId: '5f2c1a9',
             stashPopWarning: warningText,
         }, 500) });
 
@@ -193,13 +198,73 @@ describe('Server Tools switch-branch stashPopWarning UI', () => {
         branchSelect.dispatchEvent(new Event('change', { bubbles: true }));
         await flushAsync();
 
-        expect(toastr.warning).toHaveBeenCalledWith(warningText, 'Auto-stash warning', { timeOut: 10000 });
-        expect(toastr.error).toHaveBeenCalledWith('checkout failed', 'Branch switch');
+        expect(toastr.warning).toHaveBeenCalledWith('They remain in git stash as 5f2c1a9', 'Your local changes could not be restored', { timeOut: 10000 });
+        expect(toastr.error).toHaveBeenCalledWith('checkout failed', 'SillyBunny could not switch to “release”', { escapeHtml: true });
         expect(setServerAdminMessage).toHaveBeenCalledWith(
             expect.anything(),
             `checkout failed\n${warningText}`,
             'danger',
         );
+    });
+});
+
+describe('the notes on what the administrator left open', () => {
+    const notes = () => [...document.querySelectorAll('.sb-server-risk')].map(row => [row.querySelector('.ds-row-label').textContent, row.querySelector('.ds-row-subtitle').textContent]);
+    const risks = answer => url => (url === '/api/server-admin/security-risks' ? answer() : null);
+
+    test('stand at the top of the page while the settings are so, and go with them', async () => {
+        let state = { networkOpen: true, csrfDisabled: true, accountsWithoutPassword: 2 };
+        const { activate } = await mountServerTools({ respond: risks(() => jsonResponse(state)) });
+        expect(notes()).toEqual([
+            ['Network protection is off', 'Anyone on the network can currently open SillyBunny!'],
+            ['CSRF protection is off', 'Other websites can send requests to this server!'],
+            ['2 accounts have no password', 'Anyone can sign into unprotected accounts without password authentication!'],
+        ]);
+        expect(document.querySelector('.sb-server-risk').previousElementSibling).toBeNull();
+
+        activate('server');
+        await flushAsync(40);
+        expect(notes()).toHaveLength(3);
+        state = { networkOpen: false, csrfDisabled: true, accountsWithoutPassword: 1 };
+        activate('server');
+        await flushAsync(40);
+        expect(notes().map(([label]) => label)).toEqual(['CSRF protection is off', '1 account has no password']);
+    });
+
+    test('are not there for a server that is protected', async () => {
+        await mountServerTools({ respond: risks(() => jsonResponse({ networkOpen: false, csrfDisabled: false, accountsWithoutPassword: 0 })) });
+        expect(notes()).toEqual([]);
+    });
+
+    test('show also when the status of the repository cannot be read', async () => {
+        await mountServerTools({ respond: (url) => {
+            if (url === '/api/server-admin/status') return jsonResponse({ error: 'offline' }, 500);
+            return risks(() => jsonResponse({ networkOpen: true, csrfDisabled: false, accountsWithoutPassword: 0 }))(url);
+        } });
+        expect(notes()).toHaveLength(1);
+    });
+});
+
+describe('the switch of the daily update check', () => {
+    const row = () => document.querySelector('[data-sb-editor-field="update-check"]');
+
+    test.each([true, false])('shows the stored choice (%s) and stores a new one', async (updateCheckOn) => {
+        const { updateCheck } = await mountServerTools({ updateCheckOn });
+        const control = row().querySelector('input[role="switch"]');
+        expect(row().querySelector('.ds-row-label').textContent).toBe('Check for updates daily');
+        expect(row().querySelector('.ds-row-subtitle').textContent).toBe('Checks for new updates from SillyBunny’s GitHub once per day');
+        expect([control.checked, row().hidden]).toEqual([updateCheckOn, false]);
+
+        control.click();
+        expect(updateCheck.setUpdateCheckOn).toHaveBeenCalledWith(!updateCheckOn);
+    });
+
+    test.each([['git', true], ['docker', false], ['unsupported', false]])('shows by how a %s copy was installed, also when the status cannot be read', async (installType, isShown) => {
+        await mountServerTools({ respond: (url) => {
+            if (url === '/api/server-admin/status') return jsonResponse({ error: 'offline' }, 500);
+            return url === '/api/server-admin/install-type' ? jsonResponse({ installType }) : null;
+        } });
+        expect(row().hidden).toBe(!isShown);
     });
 });
 
@@ -245,7 +310,35 @@ describe('Server and Thumbnails share config.yaml', () => {
         revision++;
         click('thumbnail-save');
         await flushAsync(40);
-        expect(toastr.error).toHaveBeenCalledWith('File changed', 'Thumbnails');
+        expect(toastr.error).toHaveBeenCalledWith('File changed', 'Your thumbnail settings could not be saved', { escapeHtml: true });
+    });
+
+    test('a config.yaml that cannot be read after the thumbnail settings were saved is no failed save, and the editor cannot write over them', async () => {
+        const saves = [];
+        let isOffline = false;
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const { click, activate, toastr } = await mountServerTools({ respond(url, body) {
+            if (url.endsWith('/thumbnail-settings/save')) {
+                isOffline = true;
+                return jsonResponse({ ...body, lastModifiedMs: 7 });
+            }
+            if (url.endsWith('/config/get') && isOffline) throw new TypeError('Failed to fetch');
+            if (url.endsWith('/config/save')) saves.push(body);
+        } });
+        activate('server');
+        await flushAsync(40);
+        activate('thumbnails');
+        await flushAsync(40);
+        click('thumbnail-save');
+        await flushAsync(40);
+        expect(toastr.success).toHaveBeenCalledTimes(1);
+        expect(toastr.error).not.toHaveBeenCalled();
+        activate('server');
+        await flushAsync(40);
+        click('config-save');
+        await flushAsync(40);
+        expect(saves).toHaveLength(1);
+        expect(saves[0].expectedLastModifiedMs).not.toBe(7);
     });
 
     test('Reload File keeps unsaved thumbnail edits', async () => {

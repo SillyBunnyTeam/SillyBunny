@@ -26,6 +26,7 @@ export function createFakeAdapter({ names = ['Alpha', 'Beta', 'Gamma'], current 
     const adapter = {
         id: 'fake',
         title: () => 'Widgets',
+        failure: () => 'Your widgets could not be listed',
         icon: 'fa-solid fa-puzzle-piece',
         emptyTitle: () => 'No Widgets',
         noun: { one: 'widget', many: 'widgets' },

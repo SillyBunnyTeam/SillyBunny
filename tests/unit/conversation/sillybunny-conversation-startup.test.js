@@ -172,6 +172,7 @@ describe('the modules that the startup of Conversation Mode imports', () => {
                 importLegacyLocalStorage,
             }));
             await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/notifications.js', () => ({
+                installConversationDataNotices: jest.fn(),
                 getActiveConversationKey: () => '',
                 updateConversationNotificationIndicators,
                 updateModeToggleUnread: jest.fn(),

@@ -281,6 +281,7 @@ export function registerActionLoaderSlashCommands() {
                 stopTooltip,
                 onStop: createClosureHandler(args.onStop),
                 onHide: createClosureHandler(args.onHide, { argName: 'onHide' }),
+                canDismiss: true, // SillyBunny: a script can end without /loader-hide.
             });
 
             return handle.id;

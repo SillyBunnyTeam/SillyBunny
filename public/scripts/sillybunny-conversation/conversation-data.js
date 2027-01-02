@@ -228,7 +228,9 @@ export function createConversationData(adapter) {
     // Events
 
     function emit(type, detail = {}) {
-        queuedEvents.set(type === 'error' || type === 'conflict' ? `${type}:${queuedEvents.size}` : type, { type, ...detail });
+        // Each of these is about one chat, so a later one does not stand for an earlier one.
+        const isSingle = type === 'error' || type === 'conflict' || type === 'saved';
+        queuedEvents.set(isSingle ? `${type}:${queuedEvents.size}` : type, { type, ...detail });
         if (eventScheduled) {
             return;
         }
@@ -254,6 +256,12 @@ export function createConversationData(adapter) {
         return () => listeners.delete(listener);
     }
 
+    /**
+     * @param {string} code
+     * @param {string} message
+     * @param {{ address?: object, unsaved?: boolean }} [detail] `unsaved` says that this page still holds changes of the chat that the
+     *     server does not have, and that the next try comes only with the next change.
+     */
     function reportError(code, message, detail = {}) {
         emit('error', { code, message, ...detail });
     }
@@ -1077,7 +1085,7 @@ export function createConversationData(adapter) {
         session.failed = answer.json?.error ?? `http_${answer.status}`;
         session.dirty = true;
         session.shrink = session.shrink || allowShrink;
-        reportError(session.failed, 'The chat could not be saved.', { address: session.address, status: answer.status });
+        reportError(session.failed, 'The chat could not be saved.', { address: session.address, status: answer.status, unsaved: true });
         return 'failed';
     }
 
@@ -1089,7 +1097,7 @@ export function createConversationData(adapter) {
         session.shrink = session.shrink || allowShrink;
         const delay = RETRY_DELAYS_MS[session.retries];
         if (delay === undefined) {
-            reportError(error.code ?? 'network', 'The chat could not be saved. It stays on this page until the next change.', { address: session.address });
+            reportError(error.code ?? 'network', 'The chat could not be saved. It stays on this page until the next change.', { address: session.address, unsaved: true });
             return 'failed';
         }
         session.retries++;
@@ -1176,7 +1184,7 @@ export function createConversationData(adapter) {
             }
             const result = adoptServerRecords(session, answer.json.chat);
             if (result.lostEdits > 0 || result.lostDeletes > 0) {
-                emit('conflict', { address: session.address, appended: result.appended, lostEdits: result.lostEdits, lostDeletes: result.lostDeletes });
+                emit('conflict', { address: session.address, appended: result.appended, lostEdits: result.lostEdits, lostDeletes: result.lostDeletes, unsaved: session.dirty });
             }
             if (session.dirty) {
                 void saveSession(session);
@@ -1194,7 +1202,7 @@ export function createConversationData(adapter) {
             session.failed = 'integrity';
             session.dirty = true;
             session.shrink = session.shrink || allowShrink;
-            reportError('integrity', 'The chat changed elsewhere again and could not be merged.', { address: session.address });
+            reportError('integrity', 'The chat changed elsewhere again and could not be merged.', { address: session.address, unsaved: true });
             return 'failed';
         }
         let answer;
@@ -1226,11 +1234,11 @@ export function createConversationData(adapter) {
             session.failed = answer.json?.error ?? `http_${answer.status}`;
             session.dirty = true;
             session.shrink = session.shrink || allowShrink;
-            reportError(session.failed, 'The chat could not be reloaded after it changed elsewhere.', { address: session.address });
+            reportError(session.failed, 'The chat could not be reloaded after it changed elsewhere.', { address: session.address, unsaved: true });
             return 'failed';
         }
         const result = adoptServerRecords(session, answer.json.chat);
-        emit('conflict', { address: session.address, appended: result.appended, lostEdits: result.lostEdits, lostDeletes: result.lostDeletes });
+        emit('conflict', { address: session.address, appended: result.appended, lostEdits: result.lostEdits, lostDeletes: result.lostDeletes, unsaved: session.dirty });
         if (!session.dirty) {
             session.rebases = 0;
         }

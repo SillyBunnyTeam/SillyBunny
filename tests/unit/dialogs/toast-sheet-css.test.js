@@ -67,7 +67,7 @@ describe('the toast layer', () => {
         expect(ruleOf(themeCss, `${NOTIFICATION} > .toast-title + .toast-message`)).toBe('margin-top: var(--sb-n-space);');
         const close = ruleOf(themeCss, `${NOTIFICATION} > .toast-close-button`);
         expect(close).toContain('float: inline-end');
-        expect(close).toContain('margin-block: calc((var(--sb-n-line) - 34px) / 2) calc((var(--sb-n-line) - 34px) / 2 + var(--sb-n-space) - 0.5px)');
+        expect(close).toContain('margin-block: calc((var(--sb-n-line) - 34px) / 2) calc((var(--sb-n-line) - 34px) / 2 + min(var(--sb-n-space) - 0.5px, max(34px - var(--sb-n-line), 0px)))');
         // 6px at its end, and 6px between it and the text of the first row.
         expect(close).toContain('margin-inline: 6px');
     });
@@ -181,9 +181,10 @@ describe('the toast layer', () => {
     });
 
     test('no surface styles a toast or a button inside one: the two forms own every container and button', () => {
-        // The theme sheet owns the two forms, toastr's sheet is the library's, and the other two are upstream's own placement of
-        // the container (`style.css` restyles it, `popup.css` keeps it inside a popup).
-        const OWNERS = new Set(['css/sillybunny-theme.css', 'css/toastr.min.css', 'css/popup.css', 'style.css']);
+        // The theme sheet owns the two forms, the sheet of the notification centre owns the cards in its list, toastr's sheet is
+        // the library's, and the other two are upstream's own placement of the container (`style.css` restyles it, `popup.css`
+        // keeps it inside a popup).
+        const OWNERS = new Set(['css/sillybunny-theme.css', 'css/sillybunny-notification-centre.css', 'css/toastr.min.css', 'css/popup.css', 'style.css']);
         const STYLES_A_TOAST = /#toast-container|#sb-toast-overlay|\.sb-form-toast|\.sb-form-notification|\.toast-message|sbHomeToast|sb-draft-toast/;
         const sheets = ['style.css', ...readdirSync(path.join(repoRoot, 'public', 'css')).filter(name => name.endsWith('.css')).map(name => `css/${name}`)];
         for (const extension of readdirSync(path.join(repoRoot, 'public', 'scripts', 'extensions'), { withFileTypes: true })) {
@@ -292,7 +293,7 @@ describe('the toast layer', () => {
     });
 
     test('the label is bold and may shrink, and the one button sits at the end of it', () => {
-        const label = ruleOf(themeCss, `${TOAST} > .toast-message`);
+        const label = ruleOf(themeCss, `${TOAST} > :is(.toast-message, .toast-title:not([hidden]))`);
         expect(label).toContain('font-weight: 700');
         expect(label).toContain('min-width: 0');
         expect(label).toContain('flex: 1 1 auto');
@@ -434,7 +435,7 @@ describe('the toast overlay', () => {
         const top = ruleOf(themeCss, '#sb-toast-overlay:is(.toast-top-left, .toast-top-center, .toast-top-right)');
         expect(top).toContain('top: var(--sb-toast-cb-top, 0px)');
         // The bottom of the top bar, which is taller than --topBarBlockSize on a phone.
-        expect(top).toContain('margin-top: var(--sb-topbar-layout-offset, var(--topBarBlockSize))');
+        expect(top).toContain('margin-top: var(--sb-toast-top-inset, var(--sb-topbar-layout-offset, var(--topBarBlockSize)))');
     });
 
     test('in a dialog it is the same strip, fixed to the window: no rule of its own places it in the dialog or reads a frame box', () => {

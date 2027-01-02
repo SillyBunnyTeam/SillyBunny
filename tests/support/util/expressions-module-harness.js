@@ -64,6 +64,7 @@ export async function loadExpressionsModule(options = {}) {
         warning: jest.fn(),
         error: jest.fn(),
         success: jest.fn(),
+        clear: jest.fn(),
     };
     globalThis.toastr = toastr;
 
@@ -286,7 +287,7 @@ export async function loadExpressionsModule(options = {}) {
         maybeGenerateExpressionSpriteSheet: jest.fn(async () => null),
         stopExpressionSpriteGeneration: jest.fn(),
         syncExpressionsAgentProfile: jest.fn(async () => {}),
-        cleanupExpressionAgentSpinner: jest.fn(),
+        withSpriteWork: (expression, options, task) => task(() => {}),
     }));
 
     const expressionsModule = await import(pub('scripts/extensions/expressions/index.js'));
@@ -310,6 +311,7 @@ export async function loadExpressionsModule(options = {}) {
         event_types,
         legacyMacros,
         modernMacros,
+        toastr,
         cleanup,
     };
 }

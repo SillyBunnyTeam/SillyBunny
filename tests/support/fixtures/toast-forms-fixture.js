@@ -53,7 +53,7 @@
 
         /** WebLLM: a titled progress toast that is hidden, shown, edited in place and hidden again. */
         progressTitled() {
-            const toast = window.toastr.info('Please wait...', 'WebLLM', { timeOut: 0, extendedTimeOut: 0, closeButton: true, tapToDismiss: false, progressBar: false }).hide();
+            const toast = window.toastr.info('Please wait...', 'WebLLM', { timeOut: 0, extendedTimeOut: 0, stays: true, closeButton: true, tapToDismiss: false, progressBar: false }).hide();
             window.__progress = toast;
             toast.show();
             toast.find('.toast-message').text('Loading 40%');
@@ -62,7 +62,7 @@
 
         /** A progress toast with no title, whose text then grows far past one line. */
         progressUntitled() {
-            const toast = window.toastr.info('Working', '', { timeOut: 0, extendedTimeOut: 0 });
+            const toast = window.toastr.info('Working', '', { timeOut: 0, extendedTimeOut: 0, stays: true });
             window.__progress = toast;
             return describe(toast);
         },
@@ -82,14 +82,14 @@
 
         /** HTML with one button, as the Prompt Editor's Undo toast. */
         oneButton() {
-            const toast = window.toastr.info('<span>Removed Main Prompt</span> <button type="button" class="menu_button" id="fx-undo">Undo</button>', '', { escapeHtml: false, timeOut: 0, extendedTimeOut: 0 });
+            const toast = window.toastr.info('<span>Removed Main Prompt</span> <button type="button" class="menu_button" id="fx-undo">Undo</button>', '', { escapeHtml: false, timeOut: 0, extendedTimeOut: 0, stays: true });
             toast.find('#fx-undo').on('click', () => calls.push('undo'));
             return describe(toast);
         },
 
         /** HTML with several buttons and several blocks, as the draft recovery message. */
         severalButtons() {
-            const toast = window.toastr.info('<div>Unsaved changes</div><div><button type="button" id="fx-restore">Restore</button><button type="button" id="fx-discard">Discard</button></div>', '', { escapeHtml: false, tapToDismiss: false, timeOut: 0, extendedTimeOut: 0 });
+            const toast = window.toastr.info('<div>Unsaved changes</div><div><button type="button" id="fx-restore">Restore</button><button type="button" id="fx-discard">Discard</button></div>', '', { escapeHtml: false, tapToDismiss: false, timeOut: 0, extendedTimeOut: 0, stays: true });
             toast.find('#fx-restore').on('click', () => calls.push('restore'));
             toast.find('#fx-discard').on('click', () => calls.push('discard'));
             return describe(toast);
@@ -106,19 +106,19 @@
         },
 
         onclick() {
-            const toast = window.toastr.info('Click me to open the details', '', { timeOut: 0, extendedTimeOut: 0, onclick: () => calls.push('onclick') });
+            const toast = window.toastr.info('Click me to open the details', '', { timeOut: 0, extendedTimeOut: 0, stays: true, onclick: () => calls.push('onclick') });
             return describe(toast);
         },
 
         /** The second call returns nothing, and the first toast is still the only one. */
         preventDuplicates() {
-            const first = window.toastr.info('Same text', '', { preventDuplicates: true, timeOut: 0, extendedTimeOut: 0 });
-            const second = window.toastr.info('Same text', '', { preventDuplicates: true, timeOut: 0, extendedTimeOut: 0 });
+            const first = window.toastr.info('Same text', '', { preventDuplicates: true, timeOut: 0, extendedTimeOut: 0, stays: true });
+            const second = window.toastr.info('Same text', '', { preventDuplicates: true, timeOut: 0, extendedTimeOut: 0, stays: true });
             return { first: describe(first), secondIsUndefined: second === undefined };
         },
 
         tapToDismissOff(title) {
-            const toast = window.toastr.info('Stays when tapped', title, { tapToDismiss: false, timeOut: 0, extendedTimeOut: 0 });
+            const toast = window.toastr.info('Stays when tapped', title, { tapToDismiss: false, timeOut: 0, extendedTimeOut: 0, stays: true });
             return describe(toast);
         },
 
@@ -127,7 +127,7 @@
             const saved = { ...window.toastr.options };
             Object.assign(window.toastr.options, write);
             try {
-                return { toast: describe(window.toastr.info(call.toast, '', { timeOut: 0, extendedTimeOut: 0 })), notification: describe(window.toastr.info(call.notification, 'Title', { timeOut: 0, extendedTimeOut: 0 })) };
+                return { toast: describe(window.toastr.info(call.toast, '', { timeOut: 0, extendedTimeOut: 0, stays: true })), notification: describe(window.toastr.info(call.notification, 'Title', { timeOut: 0, extendedTimeOut: 0, stays: true })) };
             } finally {
                 window.toastr.options = saved;
             }
@@ -135,7 +135,7 @@
 
         /** The positions, ids and targets that a call sets itself. */
         withCallOptions(options) {
-            return { toast: describe(window.toastr.info('A toast', '', { ...options, timeOut: 0, extendedTimeOut: 0 })), notification: describe(window.toastr.info('A notification', 'Title', { ...options, timeOut: 0, extendedTimeOut: 0 })) };
+            return { toast: describe(window.toastr.info('A toast', '', { ...options, timeOut: 0, extendedTimeOut: 0, stays: true })), notification: describe(window.toastr.info('A notification', 'Title', { ...options, timeOut: 0, extendedTimeOut: 0, stays: true })) };
         },
 
         /** WI-Bulk-Mover: every toast is hidden by a class, and its own toasts name `toast` as their class. */
@@ -148,7 +148,7 @@
 
         /** ToastHistory: reads the message of the element straight after the call and keeps a clone. */
         readerRightAfterTheCall(message, title) {
-            const toast = window.toastr.info(message, title, { timeOut: 0, extendedTimeOut: 0, escapeHtml: false });
+            const toast = window.toastr.info(message, title, { timeOut: 0, extendedTimeOut: 0, stays: true, escapeHtml: false });
             const read = toast[0].querySelector('.toast-message').innerHTML;
             const clone = toast[0].cloneNode(true);
             window.__history = [clone];
@@ -171,7 +171,7 @@
 
         /** `/echo` with a class: toastr's `toastClass` keeps `toast` and adds the class. */
         echoWithClass() {
-            return describe(window.toastr.info('From echo', '', { toastClass: 'toast fx-echo-class', timeOut: 0, extendedTimeOut: 0 }));
+            return describe(window.toastr.info('From echo', '', { toastClass: 'toast fx-echo-class', timeOut: 0, extendedTimeOut: 0, stays: true }));
         },
 
         /** A SillyBunny dialog host (`openDialog`), which opens with showModal() and is removed with close() and remove(). */
@@ -222,7 +222,7 @@
          * and the text is measured in the font of the label.
          */
         messageNearLimit(delta) {
-            const reference = window.toastr.info('reference', '', { timeOut: 0, extendedTimeOut: 0 });
+            const reference = window.toastr.info('reference', '', { timeOut: 0, extendedTimeOut: 0, stays: true });
             const element = reference[0];
             const label = element.querySelector('.toast-message');
             const fontSize = Number.parseFloat(getComputedStyle(element).fontSize);

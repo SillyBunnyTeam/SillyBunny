@@ -1,4 +1,5 @@
 import { t, translate } from './i18n.js';
+import { reportFailure, runAfterSave } from './sillybunny-request-errors.js';
 import { createEntityRow, entityKey } from './sillybunny-editor/entity-row.js';
 import { reconcileRows, bindListKeyboard, bindSortable } from './sillybunny-editor/list-rows.js';
 import { bindListFocus } from './sillybunny-editor/list-focus.js';
@@ -291,16 +292,20 @@ export function createTagManager(adapter) {
         return true;
     }
 
-    function item(label, glyph, action, options = {}) {
+    const describeListFailure = () => t`The tag list could not be updated`;
+
+    function item(label, glyph, action, { failure = describeListFailure(), ...options } = {}) {
         return { label, icon: `fa-solid fa-${glyph}`, ...options, onSelect: () => {
-            Promise.resolve().then(action).then(() => refresh()).catch(error => globalThis.toastr?.error(error.message));
+            Promise.resolve().then(action)
+                .then(() => runAfterSave(describeListFailure(), refresh))
+                .catch(error => reportFailure(failure, error));
         } };
     }
 
     function headerSections(trigger) {
         return [
             { items: [...foldedHeaderItems(sortButton, trigger, openSort), item(t`Select`, 'check-double', () => selection.enter(null, trigger), { disabled: bulkBusy || !getState().tags.length })] },
-            { items: [item(t`Backup`, 'file-export', actions.backup), item(t`Restore`, 'file-import', actions.restore), item(t`Prune`, 'scissors', actions.prune)] },
+            { items: [item(t`Backup`, 'file-export', actions.backup, { failure: t`Your tags could not be backed up` }), item(t`Restore`, 'file-import', actions.restore, { failure: t`The tag backup could not be opened` }), item(t`Prune`, 'scissors', actions.prune, { failure: t`Unused tags could not be removed` })] },
         ];
     }
 
@@ -384,16 +389,17 @@ export function createTagManager(adapter) {
             extremes: ordered.length >= LONG_LIST,
             name: tag.name,
             move: to => move(tag, to - index),
-            onError: error => globalThis.toastr?.error(error.message),
+            onError: error => reportFailure(describeListFailure(), error),
             focus: () => row,
         });
         const select = selection?.menuItem(row);
+        const failure = t`The tag “${tag.name}” could not be changed`;
         return [...(select ? [{ items: [select] }] : []), { items: [
-            item(t`Background Color`, 'palette', () => showColor(tag, 'color')),
-            item(t`Text Color`, 'font', () => showColor(tag, 'color2')),
+            item(t`Background Color`, 'palette', () => showColor(tag, 'color'), { failure }),
+            item(t`Text Color`, 'font', () => showColor(tag, 'color2'), { failure }),
         ] }, { items: [
-            item(t`Hide on Character Card`, 'eye-slash', () => mutate(() => tag.is_hidden_on_character_card = !tag.is_hidden_on_character_card), { kind: 'check', checked: Boolean(tag.is_hidden_on_character_card) }),
-        ] }, { items: moves }, { items: [item(t`Delete`, 'trash-can', () => actions.delete(row), { danger: true })] }];
+            item(t`Hide on Character Card`, 'eye-slash', () => mutate(() => tag.is_hidden_on_character_card = !tag.is_hidden_on_character_card), { failure, kind: 'check', checked: Boolean(tag.is_hidden_on_character_card) }),
+        ] }, { items: moves }, { items: [item(t`Delete`, 'trash-can', () => actions.delete(row), { failure: t`The tag “${tag.name}” could not be deleted`, danger: true })] }];
     }
 
     function tagItems(tag, assigned) {

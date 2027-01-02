@@ -153,47 +153,124 @@ describe('topbar label title', () => {
         expect(nonOpenAiTryGenerate).not.toHaveBeenCalled();
     });
 
-    test('title activation by click, Enter, or Space returns to chat without closing it and never cycles labels', async () => {
-        const closeChatSpy = jest.fn();
-        loaded = await importTabsModule({
-            context: {
-                characterId: 0,
-                name2: 'Lyra',
-                chat: [{ mes: 'Hello' }],
-                closeCurrentChat: closeChatSpy,
-            },
-        });
-
+    test('the title opens and closes the notification centre by a click, Enter or Space, and leaves the page behind it as it is', async () => {
+        loaded = await importTabsModule({ context: { characterId: 0, name2: 'Lyra', chat: [{ mes: 'Hello' }] } });
         const title = document.getElementById('sb-topbar-title');
-        expect(title).not.toBeNull();
+        const { createNotificationCentre } = loaded.mocks['scripts/sillybunny-notification-centre.js'];
         expect(title.getAttribute('role')).toBe('button');
         expect(title.getAttribute('tabindex')).toBe('0');
-        expect(title.getAttribute('aria-label')).toBeTruthy();
-
-        const initialText = title.textContent;
-
+        expect(title.getAttribute('aria-haspopup')).toBe('dialog');
+        const label = title.textContent;
         loaded.shell.openTab('left', 'connections');
-        expect(document.documentElement.dataset.sbSettingsOpen).toBe('true');
-        title.click();
-        expect(document.documentElement.dataset.sbSettingsOpen).toBeUndefined();
-        expect(title.textContent).toBe(initialText);
-        expect(title.classList.contains('is-previewing')).toBe(false);
-        expect(closeChatSpy).not.toHaveBeenCalled();
+        expect(createNotificationCentre).not.toHaveBeenCalled();
 
-        loaded.shell.openTab('right', 'appearance');
-        expect(document.documentElement.dataset.sbSettingsOpen).toBe('true');
-        const enterEvt = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
-        title.dispatchEvent(enterEvt);
-        expect(enterEvt.defaultPrevented).toBe(true);
-        expect(document.documentElement.dataset.sbSettingsOpen).toBeUndefined();
+        title.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        await loaded.flush();
+        const centre = createNotificationCentre.mock.results[0].value;
+        expect(centre.open).toHaveBeenLastCalledWith({ keyboard: false, returnFocusTo: null });
 
-        loaded.shell.openTab('characters', 'characters');
+        for (const key of ['Enter', ' ']) {
+            const press = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+            title.dispatchEvent(press);
+            await loaded.flush();
+            expect(press.defaultPrevented).toBe(true);
+            expect(centre.open).toHaveBeenLastCalledWith({ keyboard: true, returnFocusTo: null });
+        }
+        expect(centre.open).toHaveBeenCalledTimes(3);
+
+        centre.isOpen = true;
+        title.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        await loaded.flush();
+        expect(centre.close).toHaveBeenCalledWith({ restoreFocus: true });
+        expect(centre.open).toHaveBeenCalledTimes(3);
+        expect(createNotificationCentre).toHaveBeenCalledTimes(1);
+
         expect(document.documentElement.dataset.sbSettingsOpen).toBe('true');
-        const spaceEvt = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
-        title.dispatchEvent(spaceEvt);
-        expect(spaceEvt.defaultPrevented).toBe(true);
-        expect(document.documentElement.dataset.sbSettingsOpen).toBeUndefined();
-        expect(closeChatSpy).not.toHaveBeenCalled();
+        expect(title.textContent).toBe(label);
+    });
+
+    test('the mark beside the title and the name of the title say what the list holds', async () => {
+        loaded = await importTabsModule({ context: { characterId: 0, name2: 'Lyra', chat: [{ mes: 'Hello' }] } });
+        const title = document.getElementById('sb-topbar-title');
+        const brand = title.parentElement;
+        const { notificationStore } = loaded.mocks['scripts/sillybunny-toast-motion.js'];
+        const change = (indicator) => {
+            notificationStore.indicator = indicator;
+            notificationStore.subscribe.mock.calls.forEach(([listener]) => listener());
+            return [brand.dataset.sbNotifications, title.getAttribute('aria-label'), title.title];
+        };
+        const label = title.textContent;
+        expect(title.getAttribute('aria-label')).toBe(`${label}, Notifications`);
+        expect(change('unseen')).toEqual(['unseen', `${label}, New Notifications`, `${label}, New Notifications`]);
+        // The strike moves only with the switch.
+        expect(brand.dataset.sbBell).toBeUndefined();
+        expect(change('dnd')).toEqual(['dnd', `${label}, Notifications, Do Not Disturb`, `${label}, Notifications, Do Not Disturb`]);
+        expect(brand.dataset.sbBell).toBe('struck');
+        expect(change('none')).toEqual(['none', `${label}, Notifications`, `${label}, Notifications`]);
+        expect(brand.dataset.sbBell).toBe('freed');
+    });
+
+    test('the ring around the mark says that work runs and how far it is, and the name of the title says that it runs', async () => {
+        loaded = await importTabsModule({ context: { characterId: 0, name2: 'Lyra', chat: [{ mes: 'Hello' }] } });
+        const title = document.getElementById('sb-topbar-title');
+        const brand = title.parentElement;
+        const { notificationStore } = loaded.mocks['scripts/sillybunny-toast-motion.js'];
+        const change = (running, indicator = 'none') => {
+            Object.assign(notificationStore, { running, indicator });
+            notificationStore.subscribe.mock.calls.forEach(([listener]) => listener());
+            return [brand.dataset.sbWork, title.getAttribute('aria-label')];
+        };
+        const label = title.textContent;
+        expect(brand.querySelector('.sb-topbar-ring').getAttribute('aria-hidden')).toBe('true');
+        expect(brand.dataset.sbWork).toBe('none');
+        expect(change({ count: 2, share: null })).toEqual(['runs', `${label}, Notifications, In Progress`]);
+        expect(change({ count: 1, share: 1 / 3 }, 'unseen')).toEqual(['counts', `${label}, New Notifications, In Progress`]);
+        expect(brand.style.getPropertyValue('--sb-work-share')).toBe('33%');
+        expect(change({ count: 1, share: 0 }, 'dnd')).toEqual(['counts', `${label}, Notifications, Do Not Disturb, In Progress`]);
+        expect(change({ count: 0, share: null })).toEqual(['none', `${label}, Notifications`]);
+    });
+
+    test('Ctrl+Shift+M opens the notification centre while the user types, and Ctrl+M still switches the chat mode', async () => {
+        loaded = await importTabsModule();
+        const { createNotificationCentre } = loaded.mocks['scripts/sillybunny-notification-centre.js'];
+        const field = document.createElement('textarea');
+        document.body.append(field);
+        field.focus();
+        const press = (init) => {
+            const event = new KeyboardEvent('keydown', { key: 'M', ctrlKey: true, bubbles: true, cancelable: true, ...init });
+            field.dispatchEvent(event);
+            return event;
+        };
+        const mode = jest.fn();
+        window.addEventListener('sb:open-conversation-workspace', mode);
+
+        expect(press({ shiftKey: true }).defaultPrevented).toBe(true);
+        await loaded.flush();
+        const centre = createNotificationCentre.mock.results[0].value;
+        expect(centre.open).toHaveBeenCalledWith({ keyboard: true, returnFocusTo: field });
+        expect(mode).not.toHaveBeenCalled();
+        press({ shiftKey: true, repeat: true });
+        await loaded.flush();
+        expect(centre.open).toHaveBeenCalledTimes(1);
+
+        press({ key: 'm' });
+        await loaded.flush();
+        expect(mode).toHaveBeenCalledTimes(1);
+        expect(centre.open).toHaveBeenCalledTimes(1);
+        window.removeEventListener('sb:open-conversation-workspace', mode);
+    });
+
+    test('the last way that the user opens the notification centre decides where the focus goes, while it still loads', async () => {
+        loaded = await importTabsModule();
+        const { createNotificationCentre } = loaded.mocks['scripts/sillybunny-notification-centre.js'];
+        const field = document.createElement('textarea');
+        document.body.append(field);
+        document.getElementById('sb-topbar-title').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        field.focus();
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'M', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+        await loaded.flush();
+        const centre = createNotificationCentre.mock.results[0].value;
+        expect(centre.open.mock.calls).toEqual([[{ keyboard: true, returnFocusTo: field }]]);
     });
 
     test('marks the title as a visible tappable affordance in CSS without negative margin', () => {
@@ -369,7 +446,7 @@ describe('icons only top bar', () => {
     });
 
     test('declares topbar grid, title truncation, divider, control radius, and overflow CSS contracts', () => {
-        const baseRule = cssSource.match(/\.sb-topbar-cluster-divider \{[^}]*\}/);
+        const baseRule = cssSource.match(/^\.sb-topbar-cluster-divider \{[^}]*\}/m);
         expect(baseRule).not.toBeNull();
         expect(baseRule[0]).toContain('display: none;');
         expect(baseRule[0]).toContain('width: 0;');
@@ -397,8 +474,7 @@ describe('icons only top bar', () => {
         expect(cssSource).not.toContain('.sb-brand-title.is-chat');
         expect(mobileCss).not.toContain('.sb-brand-title');
 
-        expect(cssSource).toMatch(/:root\[data-sb-topbar-title='hidden'\] #sb-topbar-inner \{\n\s*grid-template-columns: minmax\(min-content, 1fr\) minmax\(min-content, 1fr\);\n\}/);
-        expect(cssSource).toMatch(/:root\[data-sb-topbar-title='hidden'\] \.sb-topbar-brand \{\n\s*display: none;\n\}/);
+        expect(cssSource).not.toContain('data-sb-topbar-title=\'hidden\'');
         expect(cssSource).toMatch(/#sb-topbar-overflow-toggle \{\n\s*display: none;\n\}/);
         expect(cssSource).toMatch(/:root\[data-sb-topbar-overflow='true'\] #sb-topbar-overflow-toggle \{\n\s*display: inline-flex;\n\}/);
         const hide = cssSource.match(/:root\[data-sb-topbar-overflow='true'\] :is\(([^)]*)\) \{\n\s*display: none;/)[1];
@@ -410,6 +486,7 @@ describe('icons only top bar', () => {
 });
 
 describe('top bar fit', () => {
+    const readStyle = window.getComputedStyle.bind(window);
     const FORMS = {
         labelled: { start: 340, end: 340, title: 400 },
         icons: { start: 190, end: 190, title: 400 },
@@ -434,7 +511,12 @@ describe('top bar fit', () => {
         const endGroup = inner.querySelector(':scope > .sb-topbar-group-right');
         const title = document.getElementById('sb-topbar-title');
 
-        inner.style.columnGap = `${gap}px`;
+        // The stylesheet takes the gaps away in the tight form, so the harness does too.
+        jest.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+            if (element !== inner) return readStyle(element, pseudo);
+            const isTight = document.documentElement.dataset.sbTopbarTight === 'true';
+            return /** @type {any} */ ({ columnGap: isTight ? '0px' : `${gap}px`, getPropertyValue: name => (name === '--sb-title-mark-room' ? '38px' : '') });
+        });
         let availableWidth = 1000;
         inner.getBoundingClientRect = () => ({ width: availableWidth, height: 44, top: 0, left: 0, right: availableWidth, bottom: 44 });
 
@@ -453,6 +535,8 @@ describe('top bar fit', () => {
         startProbe.getBoundingClientRect = () => ({ width: currentForm().start, height: 32, top: 0, left: 0, right: currentForm().start, bottom: 32 });
         endProbe.getBoundingClientRect = () => ({ width: currentForm().end, height: 32, top: 0, left: 0, right: currentForm().end, bottom: 32 });
         Object.defineProperty(title, 'scrollWidth', { configurable: true, get: () => currentForm().title });
+        // The title as a button with a bell.
+        title.getBoundingClientRect = () => ({ width: document.documentElement.dataset.sbTopbarTitle === 'icon' ? 32 : 400, height: 32, top: 0, left: 0, right: 32, bottom: 32 });
 
         const measureAt = width => {
             availableWidth = width;
@@ -461,27 +545,30 @@ describe('top bar fit', () => {
             return {
                 labelsOff: ds.sbTopbarLabels === 'off',
                 overflow: ds.sbTopbarOverflow === 'true',
-                titleHidden: ds.sbTopbarTitle === 'hidden',
+                titleIcon: ds.sbTopbarTitle === 'icon',
+                tight: ds.sbTopbarTight === 'true',
             };
         };
 
         return { measureAt, loaded };
     }
 
-    test('degrades monotonically through labelled -> icons with title -> icons without title -> overflow', async () => {
+    test('degrades monotonically through labelled -> icons with title -> icons with a bell -> overflow', async () => {
         const { measureAt } = await setupFitHarness();
 
-        // 340 + 340 + 2*10 + 60 = 760
-        expect(measureAt(1000)).toEqual({ labelsOff: false, overflow: false, titleHidden: false });
-        expect(measureAt(760)).toEqual({ labelsOff: false, overflow: false, titleHidden: false });
-        // Drops labels at 759 while keeping title; 190 + 190 + 2*10 + 60 = 460
-        expect(measureAt(759)).toEqual({ labelsOff: true, overflow: false, titleHidden: false });
-        expect(measureAt(460)).toEqual({ labelsOff: true, overflow: false, titleHidden: false });
-        // Hides title at 459; 190 + 190 + 10 = 390
-        expect(measureAt(459)).toEqual({ labelsOff: true, overflow: false, titleHidden: true });
-        expect(measureAt(390)).toEqual({ labelsOff: true, overflow: false, titleHidden: true });
-        expect(measureAt(389)).toEqual({ labelsOff: true, overflow: true, titleHidden: true });
-        expect(measureAt(240)).toEqual({ labelsOff: true, overflow: true, titleHidden: true });
+        // 340 + 340 + 2*10 + 60 + 38 = 798
+        expect(measureAt(1000)).toEqual({ labelsOff: false, overflow: false, titleIcon: false, tight: false });
+        expect(measureAt(798)).toEqual({ labelsOff: false, overflow: false, titleIcon: false, tight: false });
+        // Drops labels at 797 while keeping title; 190 + 190 + 2*10 + 60 + 38 = 498
+        expect(measureAt(797)).toEqual({ labelsOff: true, overflow: false, titleIcon: false, tight: false });
+        expect(measureAt(498)).toEqual({ labelsOff: true, overflow: false, titleIcon: false, tight: false });
+        // The title is a bell at 497; 190 + 190 + 2*10 + 32 = 432
+        expect(measureAt(497)).toEqual({ labelsOff: true, overflow: false, titleIcon: true, tight: false });
+        expect(measureAt(432)).toEqual({ labelsOff: true, overflow: false, titleIcon: true, tight: false });
+        expect(measureAt(431)).toEqual({ labelsOff: true, overflow: true, titleIcon: true, tight: true });
+        // The form on screen does not decide the next one: the bar that has given up its gaps is measured with them.
+        expect(measureAt(431)).toEqual({ labelsOff: true, overflow: true, titleIcon: true, tight: true });
+        expect(measureAt(240)).toEqual({ labelsOff: true, overflow: true, titleIcon: true, tight: true });
 
         const setItemSpy = jest.spyOn(Storage.prototype, 'setItem');
         measureAt(500);
@@ -491,17 +578,17 @@ describe('top bar fit', () => {
 
     test('respects forced icons-only mode, empty Quick Access (no overflow), and short titles', async () => {
         const forcedHarness = await setupFitHarness({ forced: true });
-        expect(forcedHarness.measureAt(1000)).toEqual({ labelsOff: true, overflow: false, titleHidden: false });
-        expect(forcedHarness.measureAt(389)).toEqual({ labelsOff: true, overflow: true, titleHidden: true });
+        expect(forcedHarness.measureAt(1000)).toEqual({ labelsOff: true, overflow: false, titleIcon: false, tight: false });
+        expect(forcedHarness.measureAt(389)).toEqual({ labelsOff: true, overflow: true, titleIcon: true, tight: true });
 
         const noOverflowHarness = await setupFitHarness({ canOverflow: false });
-        expect(noOverflowHarness.measureAt(200)).toEqual({ labelsOff: true, overflow: false, titleHidden: true });
+        expect(noOverflowHarness.measureAt(200)).toEqual({ labelsOff: true, overflow: false, titleIcon: true, tight: true });
 
         const shortTitleHarness = await setupFitHarness({
             forms: { ...FORMS, labelled: { start: 340, end: 340, title: 40 } },
         });
-        expect(shortTitleHarness.measureAt(740)).toEqual({ labelsOff: false, overflow: false, titleHidden: false });
-        expect(shortTitleHarness.measureAt(739).labelsOff).toBe(true);
+        expect(shortTitleHarness.measureAt(778)).toEqual({ labelsOff: false, overflow: false, titleIcon: false, tight: false });
+        expect(shortTitleHarness.measureAt(777).labelsOff).toBe(true);
     });
 
     test('opens the Quick Access overflow menu with the active shortcut targets and activates the chosen target', async () => {

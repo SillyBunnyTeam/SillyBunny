@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import {
     default_user_avatar,
     getThumbnailUrl,
@@ -447,7 +448,7 @@ async function openNewConversationGroup(group, preferredAvatar = '', onOpen = se
         ? preferredAvatar
         : group.members.find(avatar => getCharacterForAvatar(avatar));
     if (!targetAvatar) {
-        toastr.warning('This group does not have any available character cards for Conversation Mode');
+        toastr.warning(t`None of its characters are in your library`, t`The group could not be opened`);
         return false;
     }
 

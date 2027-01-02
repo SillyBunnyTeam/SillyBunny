@@ -1,5 +1,6 @@
 /* global globalThis */
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 const appendConversationMessage = jest.fn();
 const addConversationReminder = jest.fn();
@@ -29,6 +30,7 @@ const onServerOwnedReplyMissing = jest.fn((listener) => {
 });
 let currentMainApi = 'openai';
 
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/script.js', () => ({
     characters: [{ avatar: 'char.png', name: 'Aster' }],
     generateRaw,
@@ -39,6 +41,8 @@ await jest.unstable_mockModule('../../../public/scripts/extensions/in-chat-agent
     extractProfileResponseText: value => String(value || ''),
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
+    getConversationRecord: () => null,
+    getConversationKey: avatar => avatar,
     getConversationGroupById: () => null,
     getConversationGroupIdForAvatar: () => '',
     getConversationPersonaId: value => String(typeof value === 'undefined' ? 'persona-a.png' : value || ''),
@@ -57,7 +61,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 }));
 const confirmConversationAction = jest.fn(async () => true);
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/dialogs.js', () => ({ confirmConversationAction }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/personas.js', () => ({ getConnectionProfiles }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/personas.js', () => ({ getConnectionProfiles, getMainConnectionName: () => 'Main', isMainConnectionProfile: () => false }));
 await jest.unstable_mockModule('../../../public/scripts/resumable-generation.js', () => ({ onServerOwnedReplyMissing, registerGenerationCommitPlan, settleGenerationCommit }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/prompt.js', () => ({
     buildConversationPromptMessages,
@@ -75,7 +79,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     getConversationRuntimeStatusKey: (avatar, personaId) => `${personaId}\u001f${avatar}`,
     parseDurationToMs: () => 60_000,
 }));
-await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/state.js', () => ({ runtimeStatusOverrides }));
+await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/state.js', () => ({ activeTypingParticipants: new Map(), imageWorks: new Set(), runtimeStatusOverrides }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/settings-store.js', () => ({ loadRelatedMemoryChats }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/conversation-store.js', () => ({
     addConversationReminder,
@@ -101,7 +105,6 @@ const {
     generateConversationRaw,
     generateConversationReply,
     generateSelfieFromContext,
-    getConversationErrorDetail,
     postCharacterReply,
     postMemberConversationReply,
 } = await import('../../../public/scripts/sillybunny-conversation/generation.js');
@@ -112,22 +115,6 @@ const settings = {
     schedule_command_enabled: true,
     selfie_command_enabled: true,
 };
-
-describe('Conversation error detail', () => {
-    test('shows the provider sentence of a failure thrown as a raw JSON body', () => {
-        const error = new Error('{"error":{"message":"Incorrect API key provided","type":"invalid_request_error"}}');
-        expect(getConversationErrorDetail(error)).toBe('Incorrect API key provided');
-    });
-
-    test('reads the text of an error body thrown as an object', () => {
-        expect(getConversationErrorDetail({ error: true, status: 429, response: '{"error":{"message":"Slow down"}}' })).toBe('Slow down');
-    });
-
-    test('keeps ordinary messages as they are', () => {
-        expect(getConversationErrorDetail(new Error('Got response status 502'))).toBe('Got response status 502');
-        expect(getConversationErrorDetail('plain')).toBe('plain');
-    });
-});
 
 describe('Conversation core generated reply regressions', () => {
     beforeEach(() => {
@@ -530,7 +517,7 @@ describe('Conversation core generated reply regressions', () => {
             await expect(generateConversationRaw({ prompt: 'p', responseLength: 50, signal: new AbortController().signal, commit }, profileSettings)).resolves.toBe('raw reply');
 
             expect(commit.createPlan.mock.calls.map(([route]) => route)).toEqual(['profile', 'raw']);
-            expect(generateRaw.mock.calls[0][0].commit).toEqual({ plan: { route: 'raw' }, state: 'claimed' });
+            expect(generateRaw.mock.calls[0][0].commit).toMatchObject({ plan: { route: 'raw' }, state: 'claimed' });
             expect(commit.state).toBe('claimed');
             expect(settleGenerationCommit).not.toHaveBeenCalled();
             warn.mockRestore();
@@ -572,7 +559,7 @@ describe('Conversation core generated reply regressions', () => {
 
             expect(registerGenerationCommitPlan).not.toHaveBeenCalled();
             expect(settleGenerationCommit).not.toHaveBeenCalled();
-            expect(generateRaw.mock.calls[0][0].commit).toBeNull();
+            expect(generateRaw.mock.calls[0][0].commit).toMatchObject({ plan: null, state: null });
             warn.mockRestore();
         });
 

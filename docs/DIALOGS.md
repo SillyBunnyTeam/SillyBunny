@@ -301,6 +301,84 @@ application. It is not an Alert, a Dialog or a Window, and it does not use the f
 - **Focus:** when the page opens, focus goes to Close, or on a phone that shows the sidebar to the selected tab. When
   it closes, focus goes back to the top-bar button that opened it, provided focus was in the page.
 
+## The Notification Centre
+
+The list under the top bar's title is a surface of its own. What it looks like is in
+[Notification Centre](FEATURE-DESIGN-RULES.md#notification-centre).
+
+- **Two halves:** `notificationStore` (`sillybunny-toast-notification.js`, its instance in `sillybunny-toast-motion.js`)
+  loads at start: it keeps the live cards in a hidden element of the page and tells the title what to show.
+  `sillybunny-notification-centre.js` and its stylesheet load on the first open and draw the panel around those cards.
+  `toggleNotificationCentre()` in `sillybunny-tabs.js` opens and closes it.
+- **Parts:** `createNotificationCentre()` has the panel, the entries, the keyboard and the motion. `createNotificationSide()`
+  (`sillybunny-notification-side.js`) has the open chat's card and the rows of running work, and does not know where they stand:
+  `arrange()` in the centre puts the parts into two columns or one, and the stylesheet does the rest.
+- **A row is drawn from its card:** the live card of running work stays in a hidden element, and a press on a control of the row presses
+  the control of the card. A caller changes its card as before, and the row follows. The row shows the title, the first line of the text,
+  the progress and the buttons; anything else in such a card is not shown.
+- **Swipes:** `sillybunny-notification-swipe.js` follows a finger or a pen on a card, as a banner and as an entry. It loads with the first
+  card, and listens on the document, so a card needs nothing for it. `createSwipe()` decides from points and times. Sideways the swipe
+  presses the card's own Dismiss, so its caller hears what it always hears. While a finger has a card, `drawSwipe()` holds it in an
+  inline `transform` and `opacity`; `takeSwipe()` takes both away and gives the motion with which the card leaves from there.
+  `sheet-gestures.js` stays a gesture of its own: a sheet has one direction and a scrim, and takes the pointer at the press. A card
+  cannot do that, because it scrolls, is pressed and has text to select.
+- **The first open:** the press asks for every file of the list at once (`loadNotificationParts()` in `sillybunny-tabs.js`), also for the module
+  of the running work, so that the list does not open without the row of work that has begun. The task of the press reads no size,
+  because the first read lays out the whole panel there. A `ResizeObserver` and the second frame read what they need.
+- **What a message is about:** a `toastr` call takes the option `about`, which toastr ignores. It is a string that names the one
+  thing the message is about, such as `chat:Maren.png/2026-12-29`. The newest message about a thing takes the place of the
+  older one, whatever its type, words and buttons are, and two messages with the same words about two things stay two. Without
+  `about`, type, title and text decide. A message that offers an action is never a repeat, and neither is a call with a function
+  of its own (`onclick`, `onShown`, `onHidden`, `onCloseClick`), because its caller waits for this message. It works the same for
+  a toast.
+- **Who or what it is from:** the option `from` names it by an id of the app: `{ avatar }`, `{ group }`, `{ persona }`,
+  `{ conversation }`, `{ page }` (one of `SHELL_TARGETS`) or `{ extension }`, the folder of a bundled one. The card gets its picture from it
+  (`sillybunny-notification-picture.js`). A message of an extension needs no `from`: `readCaller()` reads the folder from the
+  call's stack. `raiseNotice()` takes the owner of its `chat`. Leave it out when a message is about neither a person nor a feature.
+- **Running work:** an info call with `timeOut: 0`. Its card is in `notificationStore.workshop`, a hidden element of the centre, once its
+  banner is over. End it on every path, in a `finally`, with `toastr.clear($toast)`: nothing else does, and its
+  card has no Dismiss.
+  - Write how far the work is on the card, as a number from 0 to 1: `$toast.attr('data-sb-progress', done / all)`. Without it the
+    centre reads a text such as "13/40" or "33%".
+  - Work without a toast, such as a reply that is being written, calls `syncWork(key, work)` (`sillybunny-running-work.js`) with
+    what runs now, or with null, as often as that may have changed. `showRunningWork(key, work)` and `withRunningWork(key, work, task)`
+    (`sillybunny-request-errors.js`) load that module with the first work, and an answer that comes late brings no row back.
+  - An extension that runs behind `loader` of `getContext()` changes its card with `update({ message, progress })` of the handle.
+  - The title says what runs and the text what else there is, because a row of running work can show the title alone.
+  - `stays: true` marks a message that is no work, because it asks something or covers the page. It stays on screen. One with an
+    input, a select, a text area or an editable element stays too, without the option, because a row has no place for a field.
+  - `canDismiss: true` gives the card a Dismiss, and its row one beside the buttons of the message. It is for a call whose end
+    depends on a user's script. A third-party extension's card has it without the option.
+- **After a load of the page:** `sillybunny-notification-storage.js` keeps the entries in `localStorage`, one key for each:
+  `sb-notification:<start of the server>:<account>:<id>`. The store writes an entry a moment after it changes, and reads all of
+  them at the start, where they are records without a card. `drawKeptCard()` (`sillybunny-notification-kept.js`) makes the cards
+  when the list opens for the first time. The page takes the start of the server from `/version` and from the ping
+  (`followServerRun()` in `csrf-token-refresh.js`); the entries of another start go unread.
+  - The words come back as text, without markup, buttons and fields. The option `kept` of a call says what else there is.
+  - `kept: false` is for a message that means nothing after a load ("keep this page open"), or that comes back by itself.
+  - `kept: { action: { name, values, label } }` names what a press does, in the table `ACTIONS`, with plain values that the table
+    checks. `label` is the text of its button; without it the whole entry is pressed. Let the message before the load and the table run the same function.
+    A message without a name for its action keeps its words only.
+  - `kept: { text }` replaces a text that offers what ends with the page, such as "Click here to undo".
+  - `raiseNotice()` takes `action: { name, values }` beside its button or click, and `kept: false`. A notice from before the load
+    is withdrawn by its key and settled by `holds` of its action, as any other. `isNews: false` leaves one that is there with the
+    same words as it is.
+  - While a temporary chat is open, only a message whose `from` names a conversation or a page is stored.
+  - A page that goes breaks its running requests between `beforeunload` and `pagehide`, in every engine, and their messages come
+    in that moment. The storage stays as it was at `beforeunload`, and goes on when the page is still there after 10 seconds.
+    Safari on iOS has no `beforeunload`; there the messages of the last second are left out.
+- **Not a menu:** it does not use `openPopover()`, because that turns into a bottom sheet in the mobile layout and this
+  list stays a panel under the top bar at every width. It is not modal: it has `role="dialog"` without `aria-modal`, and
+  the page behind it stays usable.
+- **One at a time:** opening it closes an open menu, picker or popover, the composer's menus too
+  (`closeShownMenus()`), and opening one of those closes it.
+- **The first open loads it:** Escape, a press elsewhere and a modal dialog give up on an open that is still loading
+  (`holdUntilGivenUp()`, which the quick switcher uses too).
+- **Not in the dialog layer:** it is not a `<dialog>`, so `getTopmostDialog()` and the page chain do not list it. A modal
+  dialog makes the title inert, so the list cannot open under one.
+- **Escape and Back:** both close it before anything behind it.
+- **Swipe:** `bindSheetGestures()` with `edge: 'top'` closes it with a swipe up.
+
 ## Selection Mode, Menus and Popovers
 
 Rules: [Selection Mode](DESIGN.md#selection-mode) and [Menus and Popovers](DESIGN.md#menus-and-popovers).

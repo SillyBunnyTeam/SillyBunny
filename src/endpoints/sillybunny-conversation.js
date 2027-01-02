@@ -51,6 +51,7 @@ import {
     updateConversationFolders,
 } from '../conversation-store.js';
 import { MAX_AVATAR_IMAGE_BYTES } from '../conversation-schema.js';
+import { CHAT_RECOVERED_HEADER } from '../middleware/sillybunny-page-headers.js';
 
 export const router = express.Router();
 
@@ -248,7 +249,9 @@ router.post('/chat/create', route(async (user, body) => {
     return createChatFromMessages(user, id, { ...chat, messages: records === undefined ? [] : records, chatMetadata });
 }));
 
-router.post('/chat/get', route((user, body) => ({ chat: loadChat(user, body.id, body.chatId) })));
+router.post('/chat/get', route((user, body, _request, response) => ({
+    chat: loadChat(user, body.id, body.chatId, { onRecovered: () => response.set(CHAT_RECOVERED_HEADER, 'true') }),
+})));
 
 router.post('/chat/save', route(async (user, body) => {
     const { integrity } = await saveChat(user, body.id, body.chatId, body.chat, {

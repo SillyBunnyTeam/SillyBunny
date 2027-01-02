@@ -285,16 +285,26 @@ describe('Guided Generations steering commands', () => {
     });
 
     test.each([
-        ['missing chat context', () => { context.chat = undefined; }, 'Guided Swipe error: Could not get required context properties: chat'],
-        ['empty chat', () => { context.chat = []; }, 'Guided Swipe error: Cannot access chat context'],
-        ['missing swipe API', () => { context.swipe.right = undefined; }, 'Guided Swipe error: SillyTavern swipe generation API is not available'],
-    ])('reports %s through a toast', async (_caseName, prepare, message) => {
+        ['missing chat context', () => { context.chat = undefined; }, 'Could not get required context properties: chat'],
+        ['missing swipe API', () => { context.swipe.right = undefined; }, 'The swipe function of the chat is not available'],
+    ])('reports %s, with the detail in the console', async (_caseName, prepare, detail) => {
+        const log = jest.spyOn(console, 'error').mockImplementation(() => {});
         prepare();
         const { generateNewSwipe } = await import('../../../public/scripts/extensions/guided-generations/scripts/guidedSwipe.js');
 
         await generateNewSwipe();
 
-        expect(globalThis.toastr.error).toHaveBeenCalledWith(message);
+        expect(globalThis.toastr.error).toHaveBeenCalledWith('Reload the page, then try again. Please check your browser’s console for details', 'Guided Swipe could not start');
+        expect(log).toHaveBeenCalledWith(expect.stringContaining(detail));
+    });
+
+    test('reports an empty chat through a toast', async () => {
+        context.chat = [];
+        const { generateNewSwipe } = await import('../../../public/scripts/extensions/guided-generations/scripts/guidedSwipe.js');
+
+        await generateNewSwipe();
+
+        expect(globalThis.toastr.error).toHaveBeenCalledWith('Guided Swipe error: Cannot access chat context');
     });
 
     test('reports a missing swipe textarea through a toast', async () => {
@@ -404,7 +414,7 @@ describe('Guided Generations steering commands', () => {
 
         expect(context.chatMetadata.script_injects['gg-guided-swipe']).toBeUndefined();
         expect(textarea.value).toBe('aim for a colder, suspicious reply');
-        expect(globalThis.toastr.error).toHaveBeenCalledWith('Guided Swipe error: Swipe failed');
+        expect(globalThis.toastr.error).toHaveBeenCalledWith('Please check your browser’s console for details', 'Guided Swipe could not finish', { escapeHtml: true });
         context.swipe.right.mockResolvedValue(undefined);
         await guidedSwipe();
         expect(context.swipe.right).toHaveBeenCalledTimes(2);
@@ -465,8 +475,8 @@ describe('Guided Generations steering commands', () => {
         await jest.advanceTimersByTimeAsync(800);
         await first;
         const expectedToasts = {
-            injection: ['Guided Swipe error: Injection failed'],
-            verification: ['Guided Swipe error: Could not verify instruction injection. Aborting swipe generation.'],
+            injection: ['Please check your browser’s console for details'],
+            verification: ['Your instruction could not be added to the prompt'],
         }[failure] ?? [];
         expect(globalThis.toastr.error.mock.calls.map(([message]) => message)).toEqual(expect.arrayContaining(expectedToasts));
         context.swipe.right.mockClear();

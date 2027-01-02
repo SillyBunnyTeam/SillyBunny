@@ -145,5 +145,14 @@ export function createManualRunQueue({ execute, waitForIdle, isPromptTransformOr
         return Boolean(activeRun);
     }
 
-    return { enqueue, cancel, isActive, hasActiveRun };
+    return {
+        enqueue,
+        cancel,
+        isActive,
+        hasActiveRun,
+        /** How many runs have not begun. */
+        get waiting() {
+            return queue.length;
+        },
+    };
 }

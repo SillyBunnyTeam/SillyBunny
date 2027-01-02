@@ -81,7 +81,7 @@ describe('a dialog adapter that fails to load', () => {
         }
 
         expect(toastr.error).toHaveBeenCalledTimes(1);
-        expect(toastr.error).toHaveBeenCalledWith('Failed to fetch dynamically imported module: misc-dialogs.js', undefined, { preventDuplicates: true });
+        expect(toastr.error).toHaveBeenCalledWith('Check the server connection, then reload the page', 'A part of SillyBunny could not be loaded', { preventDuplicates: true });
         expect(callGenericPopup).not.toHaveBeenCalled();
         expect(callback).not.toHaveBeenCalled();
     });

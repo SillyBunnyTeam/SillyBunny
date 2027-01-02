@@ -1,5 +1,6 @@
 /* global globalThis */
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { createI18nMock } from '../../support/util/i18n-mock.js';
 
 let incomingListener;
 const onIncomingMessage = jest.fn(listener => {
@@ -12,6 +13,7 @@ const schedule = jest.fn(() => 41);
 const cancel = jest.fn();
 const memorySummaryTimers = new Map();
 
+await jest.unstable_mockModule('../../../public/scripts/i18n.js', () => createI18nMock());
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/constants.js', () => ({
     MEMORY_SUMMARY_INTERVAL_MESSAGES: 1,
     MEMORY_SUMMARY_MIN_MESSAGES: 1,
@@ -20,6 +22,8 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
     MEMORY_SUMMARY_RESPONSE_TOKENS: 1,
 }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/context.js', () => ({
+    getConversationChatName: () => 'Nova',
+    getConversationName: () => 'Nova',
     getActiveConversationChat: jest.fn(),
     getConversationGroupIdForAvatar: jest.fn(() => ''),
     getConversationPersonaId: jest.fn(() => 'persona'),
@@ -36,6 +40,7 @@ await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/pending-reply.js', () => ({ isPendingServerReply: jest.fn(() => false) }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-conversation/media.js', () => ({
     getCharacterForAvatar: jest.fn(),
+    getConversationDisplayName: jest.fn(() => 'Nova'),
     getConversationParticipants: jest.fn(() => []),
     getParticipantNamesForDisplay: jest.fn(() => []),
 }));

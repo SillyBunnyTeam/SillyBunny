@@ -8,6 +8,8 @@
  * would store what the storage holds already is skipped.
  */
 
+import { noteDraftWrite } from './sillybunny-request-errors.js';
+
 const STORAGE_KEY = 'sb_roleplay_drafts';
 
 /** How long after the first unwritten change the store writes. */
@@ -107,8 +109,10 @@ export function createDraftStore({ account, storage = () => globalThis.sessionSt
                 storage().setItem(STORAGE_KEY, json);
             }
             held = json;
+            noteDraftWrite('session', true);
         } catch {
             // The storage is blocked or full. The draft then lives in memory only.
+            noteDraftWrite('session', false);
         }
     }
 

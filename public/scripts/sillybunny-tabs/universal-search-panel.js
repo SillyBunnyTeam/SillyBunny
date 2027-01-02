@@ -487,6 +487,7 @@ export function createUniversalSearchController({
                     const { openPersonaEditor } = await import('../sillybunny-persona-editor.js');
                     await openPersonaEditor({ avatarId });
                 },
+                failure: t`Your persona “${name}” could not be opened`,
             });
         }
 
@@ -507,6 +508,7 @@ export function createUniversalSearchController({
                 const { openPersonaSettings } = await import('../sillybunny-persona-settings.js');
                 openPersonaSettings();
             },
+            failure: t`Persona Settings could not be opened`,
         }));
     }
 

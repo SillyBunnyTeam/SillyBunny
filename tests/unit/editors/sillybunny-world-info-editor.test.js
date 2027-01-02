@@ -2,6 +2,7 @@
 /* global globalThis */
 /* eslint-disable playwright/no-standalone-expect, playwright/prefer-web-first-assertions -- Jest/jsdom tests assert DOM synchronously. */
 import { createI18nMock } from '../../support/util/i18n-mock.js';
+import { createToastrRecorder } from '../../support/util/toastr-recorder.js';
 import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
 
 const model = await import('../../../public/scripts/sillybunny-world-info-model.js');
@@ -24,6 +25,7 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({ characters 
 await jest.unstable_mockModule('../../../public/scripts/power-user.js', () => ({ power_user }));
 await jest.unstable_mockModule('../../../public/scripts/sillybunny-editor/object-navigation.js', () => ({ objectNavigation: { navigate, back } }));
 const saveWorldInfo = jest.fn(async name => name);
+const openWorldInfoEditor = jest.fn();
 const setOriginal = jest.fn();
 const deleteOriginal = jest.fn();
 const createEntry = jest.fn();
@@ -52,6 +54,7 @@ await jest.unstable_mockModule('../../../public/scripts/world-info.js', () => ({
     getWorldInfoDisplayEntries: displayEntries,
     getWorldInfoEditorState: () => liveState,
     moveWorldInfoEntry: moveEntry,
+    openWorldInfoEditor,
     refreshWorldInfoEditor: refresh,
     saveWorldInfo,
     setWIOriginalDataValue: setOriginal,
@@ -234,7 +237,7 @@ test.each(['hidden', 'aria-hidden'])('an entry close transition completing while
 
 beforeEach(() => {
     globalThis.structuredClone ??= value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
-    globalThis.toastr = { error: jest.fn() };
+    globalThis.toastr = createToastrRecorder();
     jest.clearAllMocks();
     jest.useFakeTimers();
     adapter = null;
@@ -405,7 +408,7 @@ describe('World Info shell', () => {
     });
 
     test('exports persistence dependencies without wrapping or cloning their tracked data', () => {
-        expect(createWorldInfoDeps()).toEqual({ saveWorldInfo, setOriginal, deleteOriginal, createEntry, duplicateEntry, deleteEntry, moveEntry });
+        expect(createWorldInfoDeps()).toEqual({ saveWorldInfo, setOriginal, deleteOriginal, createEntry, duplicateEntry, deleteEntry, moveEntry, reportUnsaved: expect.any(Function) });
     });
 
     test('mount is idempotent and the shell stays inside WorldInfo', async () => {
@@ -822,7 +825,45 @@ describe('World Info shell', () => {
         expect(detail.rebaseKey).toHaveBeenCalledWith('disable');
         expect(detail.sync).toHaveBeenLastCalledWith({ name: 'Book A', data });
         expect(detail.destroy).not.toHaveBeenCalled();
-        expect(globalThis.toastr.error).toHaveBeenCalledWith('World Info save failed');
+        expect(globalThis.toastr.lines()).toEqual(['error | World Info could not be saved | Check the entries in “Book A”, then save again']);
+    });
+
+    test('a save that did not reach the server names the connection, and a press still opens the lorebook', async () => {
+        await mount({ name: 'Book A', data: book(1) });
+        saveWorldInfo.mockRejectedValueOnce(new TypeError('NetworkError when attempting to fetch resource.'));
+        container.querySelector('.sb-wi-row[data-uid="0"] input').click();
+        await settle();
+        expect(globalThis.toastr.lines()).toEqual(['error | World Info could not be saved | Check the server connection, then save again']);
+        globalThis.toastr.live[0].options.onclick();
+        expect(openWorldInfoEditor).toHaveBeenCalledWith('Book A');
+    });
+
+    test('a failed save is reported once with its lorebook, also when another one is open by then, and goes when it is saved', async () => {
+        const data = book(1);
+        await mount({ name: 'Book A', data });
+        const fail = async () => {
+            let reject;
+            saveWorldInfo.mockImplementationOnce(() => new Promise((_resolve, refuse) => { reject = refuse; }));
+            container.querySelector('.sb-wi-row[data-uid="0"] input').click();
+            await settle();
+            return () => reject(new Error('Offline'));
+        };
+        (await fail())();
+        await settle();
+        const failLater = await fail();
+        globalThis.toastr.clear(globalThis.toastr.live[0].$toast);
+        await mount({ name: 'Book B', data: book(1) });
+        failLater();
+        await settle();
+
+        expect(globalThis.toastr.lines()).toEqual(['error | World Info could not be saved | Check the entries in “Book A”, then save again']);
+        globalThis.toastr.live[0].options.onclick();
+        expect(openWorldInfoEditor).toHaveBeenCalledWith('Book A');
+
+        await eventSource.emit(event_types.WORLDINFO_UPDATED, 'Book B', {});
+        expect(globalThis.toastr.live).toHaveLength(1);
+        await eventSource.emit(event_types.WORLDINFO_UPDATED, 'Book A', {});
+        expect(globalThis.toastr.live).toEqual([]);
     });
 
     test('failed reorder restores held row order and the affected detail baseline', async () => {

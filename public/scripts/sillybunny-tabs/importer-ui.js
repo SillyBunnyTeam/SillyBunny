@@ -5,6 +5,7 @@ import { pickImportFolder, picksImportFolder, typedImportFolder } from '../silly
 import { openAlert } from '../sillybunny-editor/dialog.js';
 import { setIconBusy } from '../sillybunny-editor/status-page.js';
 import { focusAutoTarget } from '../sillybunny-editor/touch-focus.js';
+import { StatedError, createAnswerError, describeFailure, reasonOf, reportFailure } from '../sillybunny-request-errors.js';
 import { isAdmin } from '../user.js';
 import { refreshCsrfToken } from '../../script.js';
 
@@ -275,7 +276,7 @@ export function createImporterUiController({
         }
 
         if (!response.ok) {
-            throw new Error(data?.error || data?.message || text || `Request failed with status ${response.status}.`);
+            throw createAnswerError(response.status, data);
         }
 
         return data;
@@ -285,11 +286,10 @@ export function createImporterUiController({
      * Shows a toast and status message on picker/input errors before returning null.
      * @param {object} options
      * @param {'account' | 'extensions'} options.part
-     * @param {string} options.title Title of the toasts
      * @param {string} options.emptyNote What the card says when no path is typed
      * @returns {Promise<import('../sillybunny-android-folders.js').ImportFolder | null>} Null when there is none to import
      */
-    async function chooseImportFolder({ part, title, emptyNote }) {
+    async function chooseImportFolder({ part, emptyNote }) {
         const refs = getRefs();
 
         if (!picksImportFolder()) {
@@ -298,7 +298,7 @@ export function createImporterUiController({
                 return typedImportFolder(sourcePath);
             }
             setServerAdminMessage(refs.note, emptyNote, 'warn');
-            toastr.warning('Paste a SillyTavern folder path first', title);
+            toastr.warning(t`Paste the path to your SillyTavern folder first`);
             focusAutoTarget(refs.pathInput);
             return null;
         }
@@ -306,8 +306,8 @@ export function createImporterUiController({
         try {
             return await pickImportFolder(part);
         } catch (error) {
-            setServerAdminMessage(refs.note, error.message, 'danger');
-            toastr.error(error.message, title);
+            setServerAdminMessage(refs.note, describeFailure(error), 'danger');
+            reportFailure(t`The SillyTavern folder could not be opened`, error);
             return null;
         }
     }
@@ -334,7 +334,7 @@ export function createImporterUiController({
             result = await requestUserPrivateAction(endpoint, { body: { sourcePath } });
         } catch (error) {
             if (error instanceof Error && sourcePath && sourcePath !== folder.name && error.message.includes(sourcePath)) {
-                throw new Error(rewriteSourcePath(error.message, sourcePath, folder.name));
+                throw new StatedError(rewriteSourcePath(error.message, sourcePath, folder.name));
             }
             throw error;
         }
@@ -370,7 +370,6 @@ export function createImporterUiController({
         try {
             folder = await chooseImportFolder({
                 part: 'account',
-                title: 'Import SillyTavern',
                 emptyNote: 'Paste the path to your SillyTavern folder or user data folder first.',
             });
             if (!folder) {
@@ -400,13 +399,12 @@ export function createImporterUiController({
             folder.close();
 
             setServerAdminMessage(refs.note, result?.message || 'Folder import finished. Reloading…', 'good');
-            toastr.success(result?.message || 'Folder import finished. Reloading…', 'Import SillyTavern');
+            toastr.success(t`Your SillyTavern data has imported successfully. Reloading…`);
             await wait(700);
             location.reload();
         } catch (error) {
-            console.error('Failed to import SillyTavern folder.', error);
-            setServerAdminMessage(refs.note, error.message || 'Failed to import from that folder path.', 'danger');
-            toastr.error(error.message || 'Failed to import from that folder path', 'Import SillyTavern');
+            setServerAdminMessage(refs.note, reasonOf(error) || 'Failed to import from that folder path.', 'danger');
+            reportFailure(t`Your SillyTavern data could not be imported`, error);
             setActionBusy(refs.folderButton, false);
         } finally {
             folder?.close();
@@ -430,7 +428,6 @@ export function createImporterUiController({
         try {
             folder = await chooseImportFolder({
                 part: 'extensions',
-                title: 'Sync Extensions',
                 emptyNote: 'Paste the path to your existing SillyTavern folder before syncing extensions.',
             });
             if (!folder) {
@@ -458,6 +455,7 @@ export function createImporterUiController({
             const result = await requestFolderAction('/api/users/import-sillytavern/extensions', folder, runningNote);
             const warningCount = Number(result?.warningCount ?? 0) || 0;
             const failedCount = Number(result?.failedCount ?? 0) || 0;
+            const syncedCount = warningCount + (Number(result?.readyCount ?? 0) || 0);
             const needsAttention = warningCount + failedCount > 0;
             const gitMetadataSkippedCount = Number(result?.gitMetadataSkippedCount ?? 0) || 0;
             const message = needsAttention
@@ -470,16 +468,15 @@ export function createImporterUiController({
             setServerAdminMessage(refs.note, message, tone);
 
             if (failedCount > 0) {
-                toastr.error(result?.message || 'Some extensions could not be synced', 'Sync Extensions');
+                toastr.error(t`${syncedCount} synced, ${failedCount} failed. Check the sync report, then reload the page`, t`Some extensions could not be synced`);
             } else if (warningCount > 0) {
-                toastr.warning(result?.message || 'Extension sync finished with warnings', 'Sync Extensions');
+                toastr.warning(t`Check the sync report, then reload the page`, warningCount === 1 ? t`1 synced extension needs attention` : t`${warningCount} synced extensions need attention`);
             } else {
                 toastr.success(result?.message || 'Extension sync finished', 'Sync Extensions');
             }
         } catch (error) {
-            console.error('Failed to sync SillyTavern third-party extensions.', error);
-            setServerAdminMessage(refs.note, error.message || 'Failed to sync third-party extensions from that folder.', 'danger');
-            toastr.error(error.message || 'Failed to sync third-party extensions from that folder', 'Sync Extensions');
+            setServerAdminMessage(refs.note, reasonOf(error) || 'Failed to sync third-party extensions from that folder.', 'danger');
+            reportFailure(t`Your extensions could not be synced`, error);
         } finally {
             folder?.close();
             if (running) {
@@ -527,13 +524,12 @@ export function createImporterUiController({
             });
 
             setServerAdminMessage(refs.note, result?.message || 'Backup ZIP imported. Reloading…', 'good');
-            toastr.success(result?.message || 'Backup ZIP imported. Reloading…', 'Import SillyTavern');
+            toastr.success(t`Your ZIP backup has imported successfully. Reloading…`);
             await wait(700);
             location.reload();
         } catch (error) {
-            console.error('Failed to import SillyTavern backup ZIP.', error);
-            setServerAdminMessage(refs.note, error.message || 'Failed to import that backup ZIP.', 'danger');
-            toastr.error(error.message || 'Failed to import that backup ZIP', 'Import SillyTavern');
+            setServerAdminMessage(refs.note, reasonOf(error) || 'Failed to import that backup ZIP.', 'danger');
+            reportFailure(t`Your backup ZIP could not be imported`, error);
             setActionBusy(refs.zipButton, false);
         } finally {
             if (refs.zipFileInput instanceof HTMLInputElement) {

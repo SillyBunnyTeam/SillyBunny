@@ -2,9 +2,6 @@ import { t } from '../i18n.js';
 import { getHomeDestination } from './tiles-view.js';
 import { openShellTarget } from './shell-targets.js';
 
-/** @type {unknown} */
-let current = null;
-
 /**
  * Decides what the toast of a step that just finished says. While a step is still open, that is the finished step and
  * the next open one, searching on from the finished step and wrapping round to an earlier open step. When the step
@@ -33,16 +30,17 @@ export function planCompletionToast({ steps, state, finishedId }) {
 }
 
 /**
- * Shows one toast with a title, a body and one Show Me button. The toast replaces the one still on screen. toastr has
+ * Shows one toast with a title, a body and one Show Me button. The toast replaces the one before it. toastr has
  * no action button of its own, so the button is part of the message, as in the draft-recovery toast of the editors.
  * @param {object} options
  * @param {string} options.title
  * @param {HTMLElement[]} options.lines
  * @param {() => Promise<unknown> | unknown} options.onShowMe Runs once, after the toast has been cleared.
+ * @param {{ name: string, values: Record<string, string> }} options.action What Show Me does after a load of the page.
  * @param {Pick<typeof toastr, 'success' | 'clear'>} options.toast
  * @param {() => void} options.moveIntoDialog
  */
-function showToast({ title: titleText, lines, onShowMe, toast, moveIntoDialog }) {
+function showToast({ title: titleText, lines, onShowMe, action, toast, moveIntoDialog }) {
     const title = document.createElement('span');
     title.textContent = titleText;
 
@@ -54,23 +52,16 @@ function showToast({ title: titleText, lines, onShowMe, toast, moveIntoDialog })
     message.className = 'sbHomeToast';
     message.append(...lines, showMe);
 
-    if (current) {
-        toast.clear(current, { force: true });
-    }
     const shown = toast.success(message, title, {
+        about: 'getting-started',
+        kept: { action: { ...action, label: showMe.textContent } },
         timeOut: 12000,
         extendedTimeOut: 6000,
         closeButton: true,
         escapeHtml: false,
         // These options replace the global onHidden, which keeps the container inside a dialog that is still open.
-        onHidden: () => {
-            if (current === shown) {
-                current = null;
-            }
-            moveIntoDialog();
-        },
+        onHidden: moveIntoDialog,
     });
-    current = shown;
     moveIntoDialog();
 
     const handleShowMe = async () => {
@@ -102,7 +93,7 @@ export function showCompletionToast(plan, { toast = globalThis.toastr, openTarge
         const finished = document.createElement('div');
         finished.dataset.sbHomeToast = 'finished';
         finished.textContent = t`Congrats, you've completed every step I've given you! You can dismiss it in Home whenever you'd like.`;
-        showToast({ title: getHomeDestination('getting-started').getTitle(), lines: [finished], onShowMe: openWindow, toast, moveIntoDialog });
+        showToast({ title: getHomeDestination('getting-started').getTitle(), lines: [finished], onShowMe: openWindow, action: { name: 'open-getting-started', values: {} }, toast, moveIntoDialog });
         return;
     }
 
@@ -126,6 +117,7 @@ export function showCompletionToast(plan, { toast = globalThis.toastr, openTarge
             await closeWindow();
             openTarget(plan.next.target);
         },
+        action: { name: 'open-page', values: { page: plan.next.target } },
         toast,
         moveIntoDialog,
     });

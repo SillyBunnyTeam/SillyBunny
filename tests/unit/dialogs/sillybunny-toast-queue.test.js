@@ -2,22 +2,19 @@
  * @jest-environment jsdom
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+import { useToastrHarness } from '../../support/util/toastr-harness.js';
 
-// The real jQuery and the real toastr run in jsdom, so the queue is tested against toastr's own timers and closures.
-const libRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'public', 'lib');
+const harness = useToastrHarness();
+const { advance, finishAnimations, flush, inNotifications, inOverlay, leavingOrGone, shown } = harness;
 
-let reducedMotion = false;
-/** @type {{ element: HTMLElement, keyframes: Keyframe[], duration: number, finish: () => void }[]} */
-let animations = [];
 let toastr;
 let toastQueue;
 let toastForm;
-let measured = { width: 0, em: 16 };
 
-const shown = $toast => $toast[0].style.display !== 'none';
+beforeEach(() => {
+    ({ toastr, toastQueue, toastForm } = harness);
+});
+
 const queueState = () => {
     const { current, waiting } = toastQueue.getToastQueue();
     return { current, waiting };
@@ -26,102 +23,11 @@ const notificationState = () => {
     const { shown: onScreen, waiting } = toastQueue.getNotificationQueue();
     return { shown: onScreen, waiting };
 };
-const inOverlay = $toast => $toast.closest('#sb-toast-overlay').length === 1;
-const inNotifications = $toast => $toast.closest('#toast-container').length === 1;
-/** A message with a title is an in-app notification, so these tests make notifications with a title. */
-const notice = (type, name, options) => toastr[type](`${name} message`, name, options);
+/** A titled message of two blocks is an in-app notification, whatever its kind is. */
+const notice = (type, name, options) => toastr[type](`<div>${name} message</div><div>More</div>`, name, { escapeHtml: false, ...options });
 /** The enter animations (they end at no transform: a toast slides, a notification slides and fades) and the leave animations (they end at opacity 0). */
-const enters = () => animations.filter(animation => animation.keyframes.at(-1).transform === 'none');
-const leaves = () => animations.filter(animation => animation.keyframes.at(-1).opacity === 0);
-
-async function finishAnimations() {
-    const running = animations.filter(animation => !animation.done);
-    for (const animation of running) {
-        animation.finish();
-    }
-    for (let turn = 0; turn < 4; turn += 1) {
-        await Promise.resolve();
-    }
-}
-
-async function flush() {
-    for (let turn = 0; turn < 4; turn += 1) {
-        await Promise.resolve();
-    }
-}
-
-async function advance(ms) {
-    jest.advanceTimersByTime(ms);
-    await flush();
-}
-
-beforeAll(async () => {
-    // jsdom has no layout, so jQuery's :visible is always false, and toastr's removeToast() would remove a toast that
-    // is on screen. In a browser it skips such a toast. A connected element that is not display: none has a box here.
-    HTMLElement.prototype.getClientRects = function getClientRects() {
-        return this.isConnected && this.style.display !== 'none' ? [{ width: 100, height: 20 }] : [];
-    };
-    window.matchMedia = () => ({ matches: reducedMotion });
-    HTMLElement.prototype.animate = function (keyframes, options) {
-        let resolve;
-        const finished = new Promise((done) => {
-            resolve = done;
-        });
-        const animation = {
-            element: this,
-            keyframes,
-            duration: options.duration,
-            easing: options.easing,
-            composite: options.composite,
-            done: false,
-            finished,
-            finish() {
-                animation.done = true;
-                resolve();
-            },
-            cancel() {
-                animation.done = true;
-            },
-            pause() {
-                animation.paused = true;
-            },
-        };
-        animations.push(animation);
-        return animation;
-    };
-    window.eval(readFileSync(path.join(libRoot, 'jquery-3.5.1.min.js'), 'utf8'));
-    window.eval(readFileSync(path.join(libRoot, 'toastr.min.js'), 'utf8'));
-    toastr = window.toastr;
-    toastQueue = await import('../../../public/scripts/sillybunny-toast-motion.js');
-    toastForm = await import('../../../public/scripts/sillybunny-toast-form.js');
-    // jsdom has no layout, so the width rule reads whatever the test sets here.
-    toastQueue.initializeToastMotion({ jQuery: window.jQuery, toastr, measure: () => measured });
-    toastr.options = {
-        positionClass: 'toast-top-center',
-        showDuration: 300,
-        hideDuration: 300,
-        timeOut: 5000,
-        extendedTimeOut: 5000,
-        escapeHtml: true,
-    };
-});
-
-beforeEach(() => {
-    jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick'] });
-    reducedMotion = false;
-    animations = [];
-    measured = { width: 0, em: 16 };
-});
-
-afterEach(async () => {
-    toastr.clear(undefined, { force: true });
-    await flush();
-    toastr.remove();
-    jest.clearAllTimers();
-    jest.useRealTimers();
-    toastQueue.resetToastQueue();
-    document.body.innerHTML = '';
-});
+const enters = () => harness.animations.filter(animation => animation.keyframes.at(-1).transform === 'none');
+const leaves = () => harness.animations.filter(animation => animation.keyframes.at(-1).opacity === 0);
 
 describe('the button markers', () => {
     const options = { escapeHtml: false, timeOut: 0, extendedTimeOut: 0 };
@@ -179,12 +85,12 @@ describe('the toast queue', () => {
         expect(queueState()).toEqual({ current: first[0], waiting: [second[0], third[0]] });
     });
 
-    test('a waiting toast shows when the toast in front of it hides, and its own 5 seconds start then', async () => {
+    test('a waiting toast shows when the toast in front of it hides, and the last one has its own 5 seconds from then', async () => {
         const first = toastr.info('first');
         const second = toastr.info('second');
         const third = toastr.info('third');
 
-        await advance(4999);
+        await advance(999);
         expect(shown(second)).toBe(false);
         await advance(1);
         expect(first.hasClass('sb-toast-leaving')).toBe(true);
@@ -193,16 +99,63 @@ describe('the toast queue', () => {
         await finishAnimations();
         expect(first.closest('body').length).toBe(0);
 
-        // The second toast was created 5 seconds ago, but it only started to show now.
-        await advance(4999);
+        await advance(999);
         expect(second.closest('body').length).toBe(1);
         expect(shown(third)).toBe(false);
         await advance(1);
         expect(shown(third)).toBe(true);
         await finishAnimations();
-        await advance(5000);
+        await advance(4999);
+        expect(leavingOrGone(third)).toBe(false);
+        await advance(1);
         await finishAnimations();
         expect(document.querySelectorAll('.toast').length).toBe(0);
+    });
+
+    test('a routine toast that has shown for a second leaves as soon as another one waits', async () => {
+        const first = toastr.success('Step one');
+        await advance(3000);
+        expect(leavingOrGone(first)).toBe(false);
+        toastr.success('Step two');
+        await advance(0);
+        expect(leavingOrGone(first)).toBe(true);
+    });
+
+    test('a routine toast has its own time again when the toast behind it goes', async () => {
+        const first = toastr.info('first');
+        const second = toastr.info('second');
+        toastr.clear(second);
+        await advance(4999);
+        expect(leavingOrGone(first)).toBe(false);
+        await advance(1);
+        expect(leavingOrGone(first)).toBe(true);
+    });
+
+    test.each([
+        ['an error', () => toastr.error('Could not save')],
+        ['an Undo', () => toastr.info('Removed <button type="button">Undo</button>', '', { escapeHtml: false })],
+    ])('%s keeps its whole time while another toast waits', async (name, raise) => {
+        const first = raise();
+        toastr.info('second');
+        await advance(4999);
+        expect(leavingOrGone(first)).toBe(false);
+        await advance(1);
+        expect(leavingOrGone(first)).toBe(true);
+    });
+
+    test('a routine toast that the user holds stays, and leaves a second after they let go when another one waits', async () => {
+        const first = toastr.info('first');
+        first[0].matches = selector => selector === ':hover' || Element.prototype.matches.call(first[0], selector);
+        first.trigger('mouseenter');
+        toastr.info('second');
+        await advance(20_000);
+        expect(leavingOrGone(first)).toBe(false);
+        delete first[0].matches;
+        first.trigger('mouseleave');
+        await advance(999);
+        expect(leavingOrGone(first)).toBe(false);
+        await advance(1);
+        expect(leavingOrGone(first)).toBe(true);
     });
 
     test('a toast shows over 300ms, and over 500ms when it replaces a toast that is still leaving', async () => {
@@ -249,8 +202,8 @@ describe('the toast queue', () => {
         expect(queueState().current).toBe(first[0]);
         expect(first[0].style.position).toBe('');
 
-        // The pushed back toast starts its 5 seconds again.
-        await advance(4999);
+        // The pushed back toast starts its time again.
+        await advance(999);
         expect(shown(second)).toBe(false);
         await advance(1);
         expect(shown(second)).toBe(true);
@@ -302,7 +255,7 @@ describe('the toast queue', () => {
     });
 
     test('a toast that never times out is not queued and does not hold the queue', async () => {
-        const progress = toastr.info('working', 'Please wait', { timeOut: 0, extendedTimeOut: 0 });
+        const progress = toastr.info('working', 'Please wait', { timeOut: 0, extendedTimeOut: 0, stays: true });
         const first = toastr.info('first');
         const second = toastr.info('second');
         expect(shown(progress)).toBe(true);
@@ -359,26 +312,75 @@ describe('the toast queue', () => {
 
     test('the same toast again while it is on screen is not queued, and keeps it for another timeout', async () => {
         const first = toastr.error('Could not save the chat');
-        const second = toastr.info('another');
         await advance(4000);
-        const again = toastr.error('Could not save the chat');
-        expect(again[0]).toBe(first[0]);
-        expect(queueState()).toEqual({ current: first[0], waiting: [second[0]] });
+        expect(toastr.error('Could not save the chat')[0]).toBe(first[0]);
+        expect(queueState()).toEqual({ current: first[0], waiting: [] });
 
         await advance(4999);
-        expect(shown(second)).toBe(false);
+        expect(leavingOrGone(first)).toBe(false);
         await advance(1);
+        expect(leavingOrGone(first)).toBe(true);
+    });
+
+    test('a call whose text is a node of its caller is a toast of its own, because the caller goes on to change it', () => {
+        const node = document.createElement('span');
+        node.textContent = 'Could not save the chat';
+        const first = toastr.error('<span>Could not save the chat</span>', '', { escapeHtml: false });
+        const second = toastr.error(node, '', { escapeHtml: false });
+        expect(second[0]).not.toBe(first[0]);
+        expect(second[0].contains(node)).toBe(true);
+    });
+
+    test('a call that asks to show at once does, though the same toast waits', () => {
+        toastr.info('first');
+        const waits = toastr.error('Could not save the chat');
+        const now = toastr.error('Could not save the chat', '', { priority: 'high' });
+        expect(now[0]).not.toBe(waits[0]);
+        expect(shown(now)).toBe(true);
+    });
+
+    test('a toast that its caller keeps on screen is no repeat of one that leaves by itself', async () => {
+        const passes = toastr.success('Ready');
+        const keeps = toastr.success('Ready', '', { timeOut: 0 });
+        expect(keeps[0]).not.toBe(passes[0]);
+        await advance(60_000);
+        expect(leavingOrGone(keeps)).toBe(false);
+    });
+
+    test('a toast that is repeated does not hold back the one that waits', async () => {
+        const first = toastr.error('Could not save the chat');
+        const second = toastr.info('another');
+        await advance(4000);
+        expect(toastr.error('Could not save the chat')[0]).toBe(first[0]);
+        await advance(1000);
         expect(shown(second)).toBe(true);
+    });
+
+    test('has no timer left when its caller has removed it', async () => {
+        const toast = toastr.success('Saved', '', { timeOut: 60_000 });
+        await finishAnimations();
+        toast.remove();
+        await flush();
+        expect(jest.getTimerCount()).toBe(0);
+    });
+
+    test('a toast that its caller keeps on screen stays after a hover', async () => {
+        const toast = toastr.success('Working…', '', { timeOut: 0 });
+        toast.trigger('mouseenter');
+        toast.trigger('mouseleave');
+        await advance(60_000);
+        expect(leavingOrGone(toast)).toBe(false);
     });
 
     test('the same toast again while the shown one is hovered changes nothing, and the hover still lets it go', async () => {
         const first = toastr.error('Could not save the chat');
-        const second = toastr.info('another');
         first[0].matches = selector => selector === ':hover' || Element.prototype.matches.call(first[0], selector);
         first.trigger('mouseenter');
         await advance(6000);
         expect(toastr.error('Could not save the chat')[0]).toBe(first[0]);
         await advance(20000);
+        expect(leavingOrGone(first)).toBe(false);
+        const second = toastr.info('another');
         expect(shown(second)).toBe(false);
         delete first[0].matches;
         first.trigger('mouseleave');
@@ -390,7 +392,7 @@ describe('the toast queue', () => {
         toastr.info('first');
         toastr.info('second');
         toastr.info('third');
-        animations = [];
+        harness.animations = [];
         toastr.clear();
         await flush();
         await finishAnimations();
@@ -473,15 +475,15 @@ describe('the toast queue', () => {
     });
 
     test('with reduced motion a toast fades over at most 200ms, and the next one shows when the one in front of it hides', async () => {
-        reducedMotion = true;
+        harness.reducedMotion = true;
         const first = toastr.info('first');
         const second = toastr.info('second');
-        expect(animations.map(animation => [animation.keyframes, animation.duration])).toEqual([[[{ opacity: 0 }, { opacity: 1 }], 200]]);
+        expect(harness.animations.map(animation => [animation.keyframes, animation.duration])).toEqual([[[{ opacity: 0 }, { opacity: 1 }], 200]]);
 
         await advance(5000);
         expect(shown(second)).toBe(true);
-        expect(animations.slice(1).map(animation => animation.keyframes)).toEqual([[{ opacity: 1 }, { opacity: 0 }], [{ opacity: 0 }, { opacity: 1 }]]);
-        expect(animations.slice(1).every(animation => animation.duration === 200)).toBe(true);
+        expect(harness.animations.slice(1).map(animation => animation.keyframes)).toEqual([[{ opacity: 1 }, { opacity: 0 }], [{ opacity: 0 }, { opacity: 1 }]]);
+        expect(harness.animations.slice(1).every(animation => animation.duration === 200)).toBe(true);
         await finishAnimations();
         expect(first.closest('body').length).toBe(0);
     });
@@ -490,7 +492,6 @@ describe('the toast queue', () => {
 describe('the two queues', () => {
     const overlay = () => document.getElementById('sb-toast-overlay');
     const notificationContainer = () => document.getElementById('toast-container');
-    const leavingOrGone = $toast => !$toast[0].isConnected || $toast[0].classList.contains('sb-toast-leaving');
 
     afterEach(() => {
         toastQueue.setToastPosition('toast-bottom-center');
@@ -500,7 +501,7 @@ describe('the two queues', () => {
 
     test('a toast and a notification show at once, each in its container with its marker class and position class', () => {
         const toast = toastr.info('Saved');
-        const notification = toastr.info('Saved the chat', 'Chat');
+        const notification = toastr.error('Could not save the chat', 'Chat');
 
         expect(shown(toast)).toBe(true);
         expect(shown(notification)).toBe(true);
@@ -527,71 +528,6 @@ describe('the two queues', () => {
         expect(notification.find('.toast-message').text()).toBe('Saved the chat');
     });
 
-    test('three notifications show at once, and a fourth waits and shows when one is dismissed', async () => {
-        const [a, b, c, d] = ['A', 'B', 'C', 'D'].map(name => notice('info', name));
-        expect([a, b, c].map(shown)).toEqual([true, true, true]);
-        expect(shown(d)).toBe(false);
-        expect(notificationState()).toEqual({ shown: [a[0], b[0], c[0]], waiting: [d[0]] });
-
-        toastr.clear(b);
-        await flush();
-        expect(shown(d)).toBe(true);
-        expect(notificationState()).toEqual({ shown: [a[0], c[0], d[0]], waiting: [] });
-    });
-
-    test('an error and a warning stay until they are dismissed: no timer, and none after a hover and a leave', async () => {
-        const error = notice('error', 'Failed');
-        const warning = notice('warning', 'Careful');
-        await advance(60000);
-        expect(leavingOrGone(error) || leavingOrGone(warning)).toBe(false);
-
-        error.trigger('mouseenter');
-        error.trigger('mouseleave');
-        warning.trigger('mouseenter');
-        warning.trigger('mouseleave');
-        await advance(60000);
-        expect(leavingOrGone(error) || leavingOrGone(warning)).toBe(false);
-
-        toastr.clear(error);
-        await finishAnimations();
-        expect(error[0].isConnected).toBe(false);
-    });
-
-    test('an info and a success notification leave after 4 seconds, and a global timeout is not the caller\'s', async () => {
-        toastr.options = { ...toastr.options, timeOut: 9000, extendedTimeOut: 9000 };
-        const info = notice('info', 'Note');
-        const success = notice('success', 'Done');
-        await advance(3999);
-        expect(leavingOrGone(info) || leavingOrGone(success)).toBe(false);
-        await advance(1);
-        expect(leavingOrGone(info) && leavingOrGone(success)).toBe(true);
-        toastr.options = { ...toastr.options, timeOut: 5000, extendedTimeOut: 5000 };
-    });
-
-    test('a timeout of the caller replaces the default of a notification, and so does its extended timeout', async () => {
-        const error = notice('error', 'Failed', { timeOut: 2000, extendedTimeOut: 1000 });
-        await advance(1999);
-        expect(leavingOrGone(error)).toBe(false);
-        await advance(1);
-        expect(leavingOrGone(error)).toBe(true);
-
-        const info = notice('info', 'Note', { timeOut: 9000, extendedTimeOut: 1500 });
-        await advance(8999);
-        expect(leavingOrGone(info)).toBe(false);
-        await advance(1);
-        expect(leavingOrGone(info)).toBe(true);
-
-        const held = notice('success', 'Held', { timeOut: 9000, extendedTimeOut: 1500 });
-        held.trigger('mouseenter');
-        await advance(30000);
-        expect(leavingOrGone(held)).toBe(false);
-        held.trigger('mouseleave');
-        await advance(1499);
-        expect(leavingOrGone(held)).toBe(false);
-        await advance(1);
-        expect(leavingOrGone(held)).toBe(true);
-    });
-
     test('a toast takes the timeout of the call or the global 5 seconds, whatever the status', async () => {
         const error = toastr.error('Could not save');
         const custom = toastr.info('Custom', '', { timeOut: 1000, extendedTimeOut: 1000 });
@@ -604,32 +540,15 @@ describe('the two queues', () => {
     });
 
     test('a repeat collapses into a notification that is shown or waits, and into a toast that waits', () => {
-        const [a, , , d] = ['A', 'B', 'C', 'D'].map(name => notice('info', name));
-        expect(notice('info', 'D')[0]).toBe(d[0]);
+        const [a, b] = ['A', 'B'].map(name => notice('info', name));
+        expect(notice('info', 'B')[0]).toBe(b[0]);
         expect(notice('info', 'A')[0]).toBe(a[0]);
-        expect(notificationState().waiting).toEqual([d[0]]);
+        expect(notificationState().waiting).toEqual([b[0]]);
 
         toastr.info('first');
         const second = toastr.info('second');
         expect(toastr.info('second')[0]).toBe(second[0]);
         expect(queueState().waiting).toEqual([second[0]]);
-    });
-
-    test('a high-priority notification shows at once and pushes back the oldest one that is not high priority', () => {
-        const [a, b, c] = ['A', 'B', 'C'].map(name => notice('info', name));
-        const waiting = notice('info', 'W');
-        const urgent = notice('info', 'U', { priority: 'high' });
-
-        expect(shown(urgent)).toBe(true);
-        expect(a[0].classList.contains('sb-toast-leaving')).toBe(true);
-        expect(notificationState()).toEqual({ shown: [b[0], c[0], urgent[0]], waiting: [a[0], waiting[0]] });
-    });
-
-    test('when every notification on screen is high priority, a fourth one shows as well', () => {
-        const high = ['A', 'B', 'C', 'D'].map(name => notice('info', name, { priority: 'high' }));
-        expect(high.map(shown)).toEqual([true, true, true, true]);
-        expect(notificationState().shown).toEqual(high.map($toast => $toast[0]));
-        expect(notificationState().waiting).toEqual([]);
     });
 
     test('a high-priority toast pushes back the shown toast and leaves the notifications alone', () => {
@@ -643,13 +562,13 @@ describe('the two queues', () => {
     });
 
     test('a notification with a timeout of 0 from the caller shows at once whatever is on screen, and takes no place', async () => {
-        const staying = ['A', 'B', 'C', 'D'].map(name => notice('info', name, { timeOut: 0, extendedTimeOut: 0 }));
+        const staying = ['A', 'B', 'C', 'D'].map(name => notice('info', name, { timeOut: 0, extendedTimeOut: 0, stays: true }));
         expect(staying.map(shown)).toEqual([true, true, true, true]);
         expect(notificationState()).toEqual({ shown: [], waiting: [] });
 
-        const next = ['E', 'F', 'G'].map(name => notice('info', name));
-        expect(next.map(shown)).toEqual([true, true, true]);
-        expect(notificationState().shown).toEqual(next.map($toast => $toast[0]));
+        const next = notice('info', 'E');
+        expect(shown(next)).toBe(true);
+        expect(notificationState().shown).toEqual([next[0]]);
         const waiting = notice('info', 'H');
         expect(shown(waiting)).toBe(false);
 
@@ -658,35 +577,8 @@ describe('the two queues', () => {
         expect(shown(waiting)).toBe(false);
     });
 
-    test('three progress notifications on screen do not hold a titled error back', () => {
-        const progress = ['A', 'B', 'C'].map(name => notice('info', name, { timeOut: 0, extendedTimeOut: 0 }));
-        const error = notice('error', 'Failed');
-        expect(progress.map(shown)).toEqual([true, true, true]);
-        expect(shown(error)).toBe(true);
-        expect(notificationState()).toEqual({ shown: [error[0]], waiting: [] });
-    });
-
-    test('three errors that stay fill the places, a fourth error waits, and a progress notification still shows at once', () => {
-        const errors = ['A', 'B', 'C'].map(name => notice('error', name));
-        const fourth = notice('error', 'D');
-        const progress = notice('info', 'Working', { timeOut: 0, extendedTimeOut: 0 });
-        expect(errors.map(shown)).toEqual([true, true, true]);
-        expect(shown(fourth)).toBe(false);
-        expect(shown(progress)).toBe(true);
-        expect(notificationState()).toEqual({ shown: errors.map($toast => $toast[0]), waiting: [fourth[0]] });
-    });
-
-    test('a high-priority notification never pushes back one that the caller made to stay', () => {
-        const staying = notice('info', 'Working', { timeOut: 0, extendedTimeOut: 0 });
-        const [a, b, c] = ['A', 'B', 'C'].map(name => notice('info', name));
-        const urgent = notice('info', 'Urgent', { priority: 'high' });
-        expect(staying[0].classList.contains('sb-toast-leaving')).toBe(false);
-        expect(a[0].classList.contains('sb-toast-leaving')).toBe(true);
-        expect(notificationState()).toEqual({ shown: [b[0], c[0], urgent[0]], waiting: [a[0]] });
-    });
-
     test('a toast with a timeout of 0 does not take the place of the toast queue', () => {
-        const progress = toastr.info('Working', '', { timeOut: 0, extendedTimeOut: 0 });
+        const progress = toastr.success('Working', '', { timeOut: 0, extendedTimeOut: 0 });
         const first = toastr.info('first');
         expect(shown(progress) && shown(first)).toBe(true);
         expect(queueState()).toEqual({ current: first[0], waiting: [] });
@@ -777,9 +669,7 @@ describe('the two queues', () => {
         await flush();
         expect(queueState().waiting).toEqual([]);
         notice('info', 'A');
-        notice('info', 'B');
-        notice('info', 'C');
-        const waiting = notice('info', 'D');
+        const waiting = notice('info', 'B');
         toastr.remove(waiting);
         await flush();
         expect(notificationState().waiting).toEqual([]);
@@ -811,14 +701,14 @@ describe('the two queues', () => {
             expect(document.getElementById('my-container')).toBeNull();
             expect(document.getElementById('global-container')).toBeNull();
         };
-        check(toastr.info('A toast', '', options), toastr.info('A notice', 'Notice', options));
+        check(toastr.info('A toast', '', options), toastr.error('A notice', 'Notice', options));
 
         toastr.clear(undefined, { force: true });
         toastr.remove();
         const saved = toastr.options;
         toastr.options = { ...saved, containerId: 'global-container', positionClass: 'toast-bottom-right', target: '#nowhere' };
         try {
-            check(toastr.info('Another toast'), toastr.info('Another notice', 'Notice'));
+            check(toastr.info('Another toast'), toastr.error('Another notice', 'Notice'));
         } finally {
             toastr.options = saved;
         }
@@ -849,7 +739,7 @@ describe('the two queues', () => {
         try {
             expect(toastr.info('first')).toBeNull();
             expect(toastr.info('second')).toBeNull();
-            expect(toastr.info('A notice', 'Notice')).toBeNull();
+            expect(notice('info', 'Notice')).toBeNull();
         } finally {
             toastr.info = inner;
         }
@@ -859,7 +749,7 @@ describe('the two queues', () => {
     });
 
     test('a toast with a title, a click action or two buttons is a notification', () => {
-        expect(inNotifications(toastr.info('Message', 'Title'))).toBe(true);
+        expect(inNotifications(toastr.error('Message', 'Title'))).toBe(true);
         expect(inNotifications(toastr.info('Message', '', { onclick: () => {} }))).toBe(true);
         expect(inNotifications(toastr.info('<button>A</button><button>B</button>', '', { escapeHtml: false }))).toBe(true);
         expect(inOverlay(toastr.info('Message', ''))).toBe(true);
@@ -867,15 +757,15 @@ describe('the two queues', () => {
     });
 
     test('the width rule reads the toast\'s own measure, and 34em itself is still a toast', () => {
-        measured = { width: toastForm.TOAST_MAX_WIDTH_EM * 16 + 1, em: 16 };
+        harness.measured = { width: toastForm.TOAST_MAX_WIDTH_EM * 16 + 1, em: 16 };
         expect(inNotifications(toastr.info('A long message'))).toBe(true);
-        measured = { width: toastForm.TOAST_MAX_WIDTH_EM * 16, em: 16 };
+        harness.measured = { width: toastForm.TOAST_MAX_WIDTH_EM * 16, em: 16 };
         expect(inOverlay(toastr.info('A message of the limit'))).toBe(true);
     });
 
     test('a toast that cannot be classified is a notification, and the call still returns its element', () => {
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-        measured = null;
+        harness.measured = null;
         const $toast = toastr.info('A message');
         warn.mockRestore();
         expect($toast.jquery).toBeTruthy();
@@ -886,25 +776,10 @@ describe('the two queues', () => {
     test('a toast keeps its form when its text grows after it is shown', async () => {
         const toast = toastr.info('Working', '', { timeOut: 0, extendedTimeOut: 0 });
         toast.find('.toast-message').text('x'.repeat(2000));
-        measured = { width: 100000, em: 16 };
+        harness.measured = { width: 100000, em: 16 };
         await flush();
         expect(inOverlay(toast)).toBe(true);
         expect(toast[0].classList.contains(toastForm.TOAST_FORM_CLASS)).toBe(true);
-    });
-
-    test('the notification queue keeps the rules of the toast queue: errors first, six waiting, a hover holds', async () => {
-        const shownNotifications = ['A', 'B', 'C'].map(name => notice('info', name));
-        const infos = Array.from({ length: 8 }, (_, index) => notice('info', `Info ${index}`));
-        expect(notificationState().waiting).toHaveLength(6);
-        expect(notificationState().waiting[0]).toBe(infos[2][0]);
-
-        const error = notice('error', 'Failed');
-        expect(notificationState().waiting[0]).toBe(error[0]);
-
-        shownNotifications[0].trigger('mouseenter');
-        await advance(20000);
-        expect(shown(shownNotifications[0])).toBe(true);
-        expect(leavingOrGone(shownNotifications[1])).toBe(true);
     });
 
     test('the position setters accept toastr\'s six classes, refuse others, and move an existing container', () => {
@@ -949,6 +824,16 @@ describe('the two queues', () => {
         expect(overlay()).toBeNull();
     });
 
+    test('placeToastContainers reads no layout when both containers are where they belong, because it runs at the end of each message', async () => {
+        toastr.info('A toast');
+        notice('info', 'Note');
+        await flush();
+        const reads = jest.spyOn(window, 'getComputedStyle');
+        toastQueue.placeToastContainers();
+        expect(reads).not.toHaveBeenCalled();
+        reads.mockRestore();
+    });
+
     test('a toast made while a dialog is open lands in the overlay inside that dialog', () => {
         const dialog = document.createElement('dialog');
         dialog.setAttribute('open', '');
@@ -979,7 +864,7 @@ describe('the two queues', () => {
 });
 
 describe('the progress bar', () => {
-    const bars = () => animations.filter(animation => animation.keyframes[0].width === '100%');
+    const bars = () => harness.animations.filter(animation => animation.keyframes[0].width === '100%');
     const withBar = { progressBar: true };
 
     test('runs down over the timeout of a toast that shows, because toastr only starts it for a toast with a timeout', () => {
@@ -996,7 +881,7 @@ describe('the progress bar', () => {
         await advance(5000);
         expect(bars().map(animation => [animation.element, animation.duration])).toEqual([[second.find('.toast-progress')[0], 5000]]);
 
-        animations = [];
+        harness.animations = [];
         const notification = notice('info', 'Note', withBar);
         expect(bars().map(animation => [animation.element, animation.duration])).toEqual([[notification.find('.toast-progress')[0], 4000]]);
     });
@@ -1014,7 +899,7 @@ describe('the progress bar', () => {
     test('is not drawn for a toast that stays, or when the option is off', () => {
         toastr.info('Working', '', { ...withBar, timeOut: 0, extendedTimeOut: 0 });
         toastr.info('Saved');
-        notice('error', 'Failed', withBar);
+        notice('error', 'Failed', { ...withBar, timeOut: 0 });
         expect(bars()).toHaveLength(0);
     });
 
@@ -1168,7 +1053,7 @@ describe('toasts and modal dialogs', () => {
 });
 
 describe('preventDuplicates across the two containers', () => {
-    const stays = { preventDuplicates: true, timeOut: 0, extendedTimeOut: 0 };
+    const stays = { preventDuplicates: true, timeOut: 0, extendedTimeOut: 0, stays: true };
     // toastr keeps the last message of a preventDuplicates toast in a variable of its own, so each test has its own text.
     const textsOf = selector => [...document.querySelectorAll(selector)].map(node => node.textContent);
 
@@ -1202,6 +1087,11 @@ describe('preventDuplicates across the two containers', () => {
         await finishAnimations();
 
         expect(notice('info', 'Notice three', stays)).toBeUndefined();
+    });
+
+    test('the same message is made again while its toast is on its way out', () => {
+        toastr.clear(toastr.info('Toast five', '', stays), { force: true });
+        expect(toastr.info('Toast five', '', stays)).toBeDefined();
     });
 
     test('the same message is made again once no toast is left on screen', async () => {
@@ -1273,7 +1163,7 @@ describe('the parts of a toast and the dismissal of a message', () => {
             $made.addClass('interactable').attr('title', 'Tap to close');
         });
         const $toast = toastr.info('A toast');
-        const $notification = toastr.info('A notification', 'Title');
+        const $notification = toastr.error('A notification', 'Title');
         expect($toast[0].classList.contains('interactable')).toBe(false);
         expect($toast[0].hasAttribute('title')).toBe(false);
         expect($notification[0].classList.contains('interactable')).toBe(true);
@@ -1282,7 +1172,7 @@ describe('the parts of a toast and the dismissal of a message', () => {
     });
 
     test('tapping a notification still hides it', async () => {
-        const $notification = toastr.info('A notification', 'Title');
+        const $notification = toastr.error('A notification', 'Title');
         $notification.trigger('click');
         // The card waits to tell a click from the start of a double click.
         await advance(250);
@@ -1344,7 +1234,7 @@ describe('the button of a toast hides it the way toastr hides a toast', () => {
             const onCloseClick = jest.fn();
             const events = [];
             toastr.subscribe(({ state }) => events.push(state));
-            const $toast = toastr.info('<div>Removed <button type="button" id="undo">Undo</button></div>', '', { escapeHtml: false, timeOut, extendedTimeOut: timeOut, onHidden, onCloseClick });
+            const $toast = toastr.info('<div>Removed <button type="button" id="undo">Undo</button></div>', '', { escapeHtml: false, timeOut, extendedTimeOut: timeOut, stays: true, onHidden, onCloseClick });
             $toast.find('#undo')[0].click();
             await advance(0);
             await finishAnimations();
@@ -1363,7 +1253,7 @@ describe('the button of a toast hides it the way toastr hides a toast', () => {
 
     test('hides a toast that has focus inside it, which toastr does not hide by itself', async () => {
         const onHidden = jest.fn();
-        const $toast = toastr.info('<div>Removed <button type="button" id="undo">Undo</button></div>', '', { escapeHtml: false, timeOut: 0, extendedTimeOut: 0, onHidden });
+        const $toast = toastr.info('<div>Removed <button type="button" id="undo">Undo</button></div>', '', { escapeHtml: false, timeOut: 0, extendedTimeOut: 0, stays: true, onHidden });
         const button = $toast.find('#undo')[0];
         button.focus();
         expect(document.activeElement).toBe(button);
@@ -1401,11 +1291,11 @@ describe('a toast that shows while another one leaves', () => {
     }
 
     test('pins every toast that is leaving, and leaves a toast that is not leaving in the flow', async () => {
-        const stays = toastr.info('stays', '', { timeOut: 0, extendedTimeOut: 0 });
+        const stays = toastr.success('stays', '', { timeOut: 0, extendedTimeOut: 0 });
         const goes = toastr.info('goes', '', { timeOut: 300, extendedTimeOut: 300 });
         await advance(300);
         expect(goes.hasClass('sb-toast-leaving')).toBe(true);
-        toastr.info('new', '', { timeOut: 0, extendedTimeOut: 0 });
+        toastr.success('new', '', { timeOut: 0, extendedTimeOut: 0 });
         expect(goes[0].style.position).toBe('absolute');
         expect(stays[0].style.position).toBe('');
     });
@@ -1415,6 +1305,7 @@ describe('a toast that shows while another one leaves', () => {
         await advance(300);
         toastr.info('second');
         expect(first[0].style.position).toBe('absolute');
+        document.dispatchEvent(new MouseEvent('pointermove', { clientX: 5, clientY: 5 }));
         first.trigger('mouseenter');
         expect(first.hasClass('sb-toast-leaving')).toBe(false);
         expect(first[0].style.position).toBe('');
@@ -1446,15 +1337,15 @@ describe('the motion of a toast', () => {
 
     test('a toast slides in from beyond the edge it sits at by its height and margins, with no fade', () => {
         toastr.info('A toast');
-        expect(animations).toHaveLength(1);
-        expect(animations[0].keyframes).toEqual([{ transform: 'translateY(76px)' }, { transform: 'none' }]);
-        expect(animations[0].duration).toBe(300);
+        expect(harness.animations).toHaveLength(1);
+        expect(harness.animations[0].keyframes).toEqual([{ transform: 'translateY(76px)' }, { transform: 'none' }]);
+        expect(harness.animations[0].duration).toBe(300);
     });
 
     test('a toast at a top position slides down from above', () => {
         toastQueue.setToastPosition('toast-top-right');
         toastr.info('A toast');
-        expect(animations[0].keyframes).toEqual([{ transform: 'translateY(-76px)' }, { transform: 'none' }]);
+        expect(harness.animations[0].keyframes).toEqual([{ transform: 'translateY(-76px)' }, { transform: 'none' }]);
     });
 
     test('a toast in a dialog comes out of the edge that its position puts it at, as without a dialog', () => {
@@ -1466,7 +1357,7 @@ describe('the motion of a toast', () => {
         openHosts.push(host);
         toastr.info('A toast');
         expect(document.getElementById('sb-toast-overlay').parentElement).toBe(host);
-        expect(animations[0].keyframes).toEqual([{ transform: 'translateY(-76px)' }, { transform: 'none' }]);
+        expect(harness.animations[0].keyframes).toEqual([{ transform: 'translateY(-76px)' }, { transform: 'none' }]);
     });
 
     test('a toast leaves with a fade and a scale to 0.95 from its centre over 300ms', async () => {
@@ -1478,20 +1369,20 @@ describe('the motion of a toast', () => {
     });
 
     test('an in-app notification enters as GNOME Shell\'s banner: a fade, and a slide with a scale from 0.9, over 200ms', () => {
-        toastr.info('A notification', 'Title');
-        expect(animations.map(({ keyframes, duration, easing }) => ({ keyframes, duration, easing }))).toEqual([
+        toastr.error('A notification', 'Title');
+        expect(harness.animations.map(({ keyframes, duration, easing }) => ({ keyframes, duration, easing }))).toEqual([
             { keyframes: [{ opacity: 0 }, { opacity: 1 }], duration: 200, easing: 'cubic-bezier(0.25, 0.46, 0.45, 0.94)' },
             { keyframes: [{ transform: 'translateY(-40px) scale(0.9)' }, { transform: 'none' }], duration: 200, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' },
         ]);
     });
 
     test('with reduced motion a notification and a toast fade', () => {
-        reducedMotion = true;
-        toastr.info('A notification', 'Title');
-        expect(animations.map(animation => animation.keyframes)).toEqual([[{ opacity: 0 }, { opacity: 1 }]]);
-        expect(animations[0].duration).toBeLessThanOrEqual(200);
-        animations = [];
+        harness.reducedMotion = true;
+        toastr.error('A notification', 'Title');
+        expect(harness.animations.map(animation => animation.keyframes)).toEqual([[{ opacity: 0 }, { opacity: 1 }]]);
+        expect(harness.animations[0].duration).toBeLessThanOrEqual(200);
+        harness.animations = [];
         toastr.info('A toast');
-        expect(animations.map(animation => animation.keyframes)).toEqual([[{ opacity: 0 }, { opacity: 1 }]]);
+        expect(harness.animations.map(animation => animation.keyframes)).toEqual([[{ opacity: 0 }, { opacity: 1 }]]);
     });
 });

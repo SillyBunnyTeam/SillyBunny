@@ -39,6 +39,7 @@ import {
     readChatJsonlStrict,
     runChatRecoveryBestEffort,
 } from './chat-recovery.js';
+import { reportAutomaticBackup } from './sillybunny-backup-health.js';
 import { chooseChatId, nameChatAfterGroup } from './conversation-conversion-rules.js';
 import { conversationIndex } from './conversation-index.js';
 import {
@@ -1002,18 +1003,22 @@ async function discardUnlistedChat(user, conversationId, chatId) {
  * @param {StoreUser} user
  * @param {string} conversationId
  * @param {string} chatId
+ * @param {{ onRecovered?: () => void }} [options]
  * @returns {object[]} The records of the chat, header first. A chat file that is gone or damaged is restored from the
- * copy that the last load or save left, when there is one.
+ * copy that the last load or save left, when there is one, and `onRecovered` then runs.
  * @throws {ConversationStoreError} `not_found` when the conversation does not list the chat or the file is gone, `unavailable` when a writer holds the chat lock, `corrupt` when it cannot be read.
  */
-export function loadChat(user, conversationId, chatId) {
+export function loadChat(user, conversationId, chatId, { onRecovered } = {}) {
     requireListedChat(readConversation(user, conversationId), chatId);
     const target = guard(() => resolveConversationChatTarget(user.directories, { conversationId, chatId }, maxRecoveryStates));
     if (!target) {
         throw new ConversationStoreError('invalid_id', 'Not a chat of this conversation.');
     }
-    const result = isBackupEnabled ? loadActiveChatWithRecovery(target.recoveryTarget) : readChatJsonlStrict(target.filePath);
+    const result = isBackupEnabled ? loadActiveChatWithRecovery(target.recoveryTarget, { onSnapshot: succeeded => reportAutomaticBackup(user.profile.handle, 'chat-recovery', succeeded) }) : readChatJsonlStrict(target.filePath);
     if (result.status === 'ok') {
+        if (result.recovered) {
+            onRecovered?.();
+        }
         return result.records;
     }
     if (result.status === 'missing') {

@@ -255,7 +255,7 @@ async function restoreProfile(values) {
  */
 function showNotification(values) {
     const body = document.createElement('div');
-    body.textContent = t`A script switched profiles and replaced your unsaved changes`;
+    body.textContent = t`A script switched to another connection profile`;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'menu_button';
@@ -273,11 +273,12 @@ function showNotification(values) {
     message.append(body, button);
     // The name is the profile's own text, so it is set as text and never read as markup.
     const title = document.createElement('span');
-    title.textContent = values.name;
+    title.textContent = t`Your changes to “${values.name}” were replaced`;
 
     const shown = toastr.info(message, title, {
         timeOut: 0,
         extendedTimeOut: 0,
+        stays: true,
         escapeHtml: false,
         onHidden: () => {
             if (notification === shown) {

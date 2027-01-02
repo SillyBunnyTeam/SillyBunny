@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createLoadGate } from '../../../public/scripts/deferred-module.js';
+import { loadDeclarations } from '../../support/util/load-declarations.js';
 
 const tabsSource = readFileSync(new URL('../../../public/scripts/sillybunny-tabs.js', import.meta.url), 'utf8');
 
@@ -42,20 +43,21 @@ describe('a chat action that waits for the chat sidebar module runs once however
         const errors = [];
         const buttons = { autoNameButton: document.createElement('button') };
         const loadChatActionsSearchController = jest.fn(load);
-        const names = ['reportLazyModuleFailure', 'loadControllerOrReport', 'setButtonDisabled', ...GATE_NAMES, ...ACTIONS.map(action => action.name)];
-        const sandbox = {
+        const names = ['loadControllerOrReport', 'setButtonDisabled', ...GATE_NAMES, ...ACTIONS.map(action => action.name)];
+        const sandbox = vm.createContext({
             toastr,
             console: { error: (...args) => errors.push(args) },
+            t: strings => strings[0],
             String,
             Boolean,
             HTMLElement,
-            sbReportedLazyFailures: new WeakSet(),
             chatActionGate: createLoadGate(),
             loadChatActionsSearchController,
             getChatUiContext: () => ({ hasChat: true, canBrowseChats: true }),
             getBottomChatBarState: () => buttons,
-        };
-        const functions = vm.runInNewContext(`${names.map(extractFunction).join('\n')}\n({ ${names.join(', ')} })`, sandbox);
+        });
+        loadDeclarations(sandbox, 'scripts/deferred-module.js', ['reportedImportFailures', 'reportImportFailure']);
+        const functions = vm.runInContext(`${names.map(extractFunction).join('\n')}\n({ ${names.join(', ')} })`, sandbox);
         return { ...functions, toastr, buttons, loadChatActionsSearchController };
     }
 
@@ -361,22 +363,23 @@ describe('a settings search that follows the open page does not reject when that
         const errors = [];
         const toasts = [];
         const toastr = { error: (...args) => toasts.push(args) };
-        const names = ['reportLazyModuleFailure', 'loadControllerOrReport', 'filterSettingsSidebarTabs'];
-        const sandbox = {
+        const names = ['loadControllerOrReport', 'filterSettingsSidebarTabs'];
+        const sandbox = vm.createContext({
             Promise,
             WeakSet,
             console: { error: (...args) => errors.push(args) },
+            t: strings => strings[0],
             toastr,
             globalThis: { toastr },
-            sbReportedLazyFailures: new WeakSet(),
             sbSettingsSidebarFilterRequest: 0,
             sbSettingsState: { open: true, activeShell: 'left' },
             settingsSidebarSearch: null,
             normalizeText: value => String(value ?? '').trim().toLowerCase(),
             loadSettingsSearchModule: () => Promise.reject(new Error('search chunk offline')),
             createSettingsSearchAdapter: () => ({}),
-        };
-        const functions = vm.runInNewContext(`${names.map(extractFunction).join('\n')}\n({ ${names.join(', ')} })`, sandbox);
+        });
+        loadDeclarations(sandbox, 'scripts/deferred-module.js', ['reportedImportFailures', 'reportImportFailure']);
+        const functions = vm.runInContext(`${names.map(extractFunction).join('\n')}\n({ ${names.join(', ')} })`, sandbox);
 
         await expect(functions.filterSettingsSidebarTabs('sampler')).resolves.toBe(false);
         expect(errors).toHaveLength(1);

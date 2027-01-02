@@ -65,6 +65,8 @@ Examples of in-scope issues include, but are not limited to:
 - Integrity or provenance issues in the Android runtime pipeline, including digest-pinned Node.js binaries on GHCR, the checksum-pinned Bun release, pinned Termux packages, and the GHCR input mirror holding copies of them.
 - Exposure or mishandling of release signing keys in the `android-signing` environment, or unreviewed changes to `android/` and release workflows protected by `CODEOWNERS`.
 
+The tabs of one browser instance inherently share one sign-in. A page can only save to the account that it was loaded for. When another account signs in, the old tab will stop saving. This needs CSRF protection. With `disableCsrfProtection` enabled, an old tab can save into the account that signed in since.
+
 While we strive to ensure the security of this project, please note that there may be limitations on response times and mitigations due to our team's small scope.
 
 ## Trusted Input

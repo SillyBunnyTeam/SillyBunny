@@ -6,7 +6,7 @@ import { applyHomeTestSettings } from '../../support/helpers/getting-started-sta
 import { showToasts } from '../../support/helpers/maintainer-server.js';
 import { PHONE, quickOr } from '../../support/helpers/matrix.js';
 import { readTextContrast, TEXT_CONTRAST } from '../../support/helpers/page-contrast.js';
-import { TOAST_SELECTOR } from '../../support/helpers/toasts.js';
+import { NOTIFICATION_FORM_SELECTOR, TOAST_SELECTOR } from '../../support/helpers/toasts.js';
 import { bootApp } from '../../support/app/boot.js';
 import { openChatFromHome } from '../../support/app/chat.js';
 
@@ -24,10 +24,10 @@ const FAILURES = {
 };
 
 const HINTS = {
-    key: 'The provider didn’t accept your API key. Check it in Backend ▸ Connections.',
-    model: 'The provider couldn’t find the selected model or address. Check both in Backend ▸ Connections.',
-    rate: 'The provider is limiting your requests, or your credits ran out. Wait a moment and try again, or check your account with the provider.',
-    down: 'The provider couldn’t be reached or is having problems. Try again in a few minutes.',
+    key: 'The provider did not accept your API key. Check it in Backend ▸ Connections',
+    model: 'The provider could not find the selected model or address. Check both in Backend ▸ Connections',
+    rate: 'The provider is limiting your requests, or your credits ran out. Wait a moment and try again, or check your account with the provider',
+    down: 'The provider could not be reached or is having problems. Try again in a few minutes',
 };
 
 /** Rows: [api, failure, the provider text the toast must show, the kind of hint it must carry (or '' for none)]. */
@@ -260,22 +260,24 @@ test.describe('the toast of a failed request on a phone and in forced colours', 
             expect((edge.borderStyle !== 'none' && edge.borderWidth !== '0px') || (edge.outlineStyle !== 'none' && edge.outlineWidth !== '0px'), JSON.stringify(edge)).toBe(true);
         });
 
-        test('gives the toasts of every type the same edge', async ({ page }) => {
+        test('gives the notifications of every type the same edge', async ({ page }) => {
             await failOnce(page);
-            await page.evaluate(() => {
-                window.toastr.warning('A warning.', 'Heads up');
-                window.toastr.success('A success.', 'Done');
-                window.toastr.info('A note.', 'Note');
-            });
-            await expect(page.locator(['error', 'warning', 'success', 'info'].map(kind => `${TOAST_SELECTOR}.toast-${kind}`).join(', '))).not.toHaveCount(0);
 
-            const edges = await page.locator(TOAST_SELECTOR).evaluateAll(nodes => nodes.map((node) => {
-                const style = getComputedStyle(node);
-                return { type: ['toast-error', 'toast-warning', 'toast-success', 'toast-info'].find(name => node.classList.contains(name)), outlineStyle: style.outlineStyle, outlineWidth: style.outlineWidth };
-            }));
-
-            expect([...new Set(edges.map(edge => edge.type))].sort(), 'every type is on screen').toEqual(['toast-error', 'toast-info', 'toast-success', 'toast-warning']);
-            expect(edges.filter(edge => edge.outlineStyle === 'none' || edge.outlineWidth === '0px'), 'the toasts without an edge').toEqual([]);
+            for (const type of ['error', 'warning', 'success', 'info']) {
+                // One banner shows at a time, so each type takes the place of the one before it.
+                await page.evaluate((kind) => {
+                    window.toastr.remove();
+                    window.toastr[kind]('A message.', 'A title');
+                }, type);
+                const banner = page.locator(`${NOTIFICATION_FORM_SELECTOR}.toast-${type}`);
+                await expect(banner).toBeVisible();
+                const edge = await banner.evaluate((node) => {
+                    const { outlineStyle, outlineWidth } = getComputedStyle(node);
+                    return { outlineStyle, outlineWidth };
+                });
+                expect(edge.outlineStyle, `the edge of the ${type}`).not.toBe('none');
+                expect(edge.outlineWidth, `the edge of the ${type}`).not.toBe('0px');
+            }
         });
     });
 });

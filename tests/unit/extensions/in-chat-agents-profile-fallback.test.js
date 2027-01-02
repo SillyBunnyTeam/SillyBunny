@@ -112,6 +112,7 @@ beforeEach(async () => {
         normalizeContentText: value => String(value ?? ''),
         saveChatDebounced: jest.fn(),
         saveSettingsDebounced: jest.fn(),
+        isReplyKeptByReload: jest.fn(() => false),
         setAgentGenerationContextProvider: jest.fn(),
         stopGeneration: jest.fn(),
         streamingProcessor: null,
@@ -124,6 +125,7 @@ beforeEach(async () => {
     }));
     jest.unstable_mockModule('../../../public/scripts/events.js', () => ({ eventSource, event_types: eventTypes }));
     jest.unstable_mockModule('../../../public/scripts/group-chats.js', () => ({ is_group_generating: false }));
+    jest.unstable_mockModule('../../../public/scripts/server-generations.js', () => ({ describeOpenChat: () => ({ key: 'chat', name: 'Chat', chat: { chat: {}, file: 'Chat' } }) }));
     jest.unstable_mockModule('../../../public/scripts/extensions/in-chat-agents/pathfinder/entry-manager.js', () => ({
         onPathfinderWorldInfoUpdated: jest.fn(), onPathfinderWorldInfoRenamed: jest.fn(), onPathfinderWorldInfoDeleted: jest.fn(),
     }));

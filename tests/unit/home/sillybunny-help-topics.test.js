@@ -14,6 +14,7 @@ const TOPICS_BY_SECTION = [
         ['how-chat-modes-differ', 'How Chat Modes Differ', 'concept', null],
         ['switch-chat-mode', 'Switch Chat Mode', 'task', 'mode-menu'],
         ['find-a-setting', 'Search Settings and Characters', 'task', null],
+        ['check-your-notifications', 'Check Your Notifications', 'task', null],
         ['ask-an-assistant', 'Chat With an Assistant', 'task', null],
         ['use-sillybunny-on-a-phone', 'Use SillyBunny on a Phone', 'concept', null],
         ['keyboard-shortcuts', 'Keyboard Shortcuts', 'reference', 'shortcuts'],
@@ -115,6 +116,10 @@ const TOPICS_BY_SECTION = [
 ];
 
 const GROUPS = {
+    'getting-around': [
+        ['The Interface', ['find-your-way-around', 'find-a-setting', 'check-your-notifications', 'use-sillybunny-on-a-phone', 'keyboard-shortcuts']],
+        ['Modes and Assistants', ['how-chat-modes-differ', 'switch-chat-mode', 'ask-an-assistant']],
+    ],
     conversations: [
         ['Starting', ['start-a-conversation', 'start-a-group']],
         ['The List', ['manage-the-conversation-list', 'delete-a-chat-or-conversation']],
@@ -169,14 +174,14 @@ describe('Help model', () => {
         const shape = getHelpSections().map(entry => [entry.id, entry.title, entry.topics.map(item => [item.id, item.title, item.type, item.target])]);
 
         expect(shape).toEqual(TOPICS_BY_SECTION);
-        expect(allTopics()).toHaveLength(79);
+        expect(allTopics()).toHaveLength(80);
     });
 
     test('gives group headings to the sections of more than seven topics only', () => {
         const sections = getHelpSections();
 
-        expect(sections.filter(entry => entry.topics.length > HELP_MAX_UNGROUPED_TOPICS).map(entry => entry.id)).toEqual(['conversations', 'troubleshooting']);
-        expect(sections.filter(entry => entry.groups).map(entry => entry.id)).toEqual(['conversations', 'troubleshooting']);
+        expect(sections.filter(entry => entry.topics.length > HELP_MAX_UNGROUPED_TOPICS).map(entry => entry.id)).toEqual(['getting-around', 'conversations', 'troubleshooting']);
+        expect(sections.filter(entry => entry.groups).map(entry => entry.id)).toEqual(['getting-around', 'conversations', 'troubleshooting']);
     });
 
     test('puts at least two topics in every group', () => {
@@ -185,7 +190,7 @@ describe('Help model', () => {
         }
     });
 
-    test('lists the group headings of Conversations and Troubleshooting in model order', () => {
+    test('lists the group headings of each grouped section in model order', () => {
         const shape = Object.fromEntries(getHelpSections().filter(entry => entry.groups).map(entry => [entry.id, entry.groups.map(group => [group.title, group.topics.map(item => item.id)])]));
 
         expect(shape).toEqual(GROUPS);
