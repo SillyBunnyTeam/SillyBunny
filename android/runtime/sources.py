@@ -243,8 +243,8 @@ def _mirror_curl(arguments, **kwargs):
     require_tools('curl')
     try:
         return run(['curl', '-q', '--silent', '--show-error', '--proto', '=https', '--tlsv1.2', '--retry', '3',
-                    '--connect-timeout', '30', *arguments], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                   **kwargs).stdout
+                    '--retry-all-errors', '--connect-timeout', '30', *arguments],
+                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kwargs).stdout
     except subprocess.CalledProcessError as error:
         fail('mirror-unreachable', exit=error.returncode)
 
