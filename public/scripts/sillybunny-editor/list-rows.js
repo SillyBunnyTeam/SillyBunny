@@ -269,3 +269,16 @@ export function createRowCountItems(current, onChoose) {
         label: String(count), icon: 'fa-solid fa-list-ol', kind: 'radio', checked: count === current, onSelect: () => onChoose(count),
     }));
 }
+
+/**
+ * Clears WebKit's stale `content-visibility: auto` layout state when a rows container switches between flex list and grid.
+ * @param {HTMLElement} container
+ */
+export function resetRowContainment(container) {
+    if (!container?.isConnected) return;
+    const rows = [...container.children].filter(child => child instanceof HTMLElement);
+    if (!rows.length) return;
+    for (const row of rows) row.style.setProperty('content-visibility', 'visible');
+    void container.offsetHeight;
+    for (const row of rows) row.style.removeProperty('content-visibility');
+}

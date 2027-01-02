@@ -11,7 +11,7 @@ import { confirmDestructiveAction } from './sillybunny-delete-confirm.js';
 import { createEntityRow, entityKey, entityRowMotionKey, releaseTagChips } from './sillybunny-editor/entity-row.js';
 import { createFolderMotion, createFolderRow, decorateFolderSections, folderCountLabel } from './sillybunny-editor/folder-row.js';
 import { createListHeader, watchHeaderButton } from './sillybunny-editor/list-header.js';
-import { bindListKeyboard, createRowCountItems, readListRowCount, reconcileRows, rowEntry } from './sillybunny-editor/list-rows.js';
+import { bindListKeyboard, createRowCountItems, readListRowCount, reconcileRows, resetRowContainment, rowEntry } from './sillybunny-editor/list-rows.js';
 import { createListSearch } from './sillybunny-editor/list-search.js';
 import { createListShowMore } from './sillybunny-editor/list-show-more.js';
 import { objectNavigation } from './sillybunny-editor/object-navigation.js';
@@ -248,7 +248,10 @@ export function mountPersonaList(container) {
     /** The first half of the split button names the view that it switches to. */
     function syncView() {
         const grid = isGrid();
-        section.dataset.grid = String(grid);
+        const nextGrid = String(grid);
+        const gridChanged = Boolean(section.dataset.grid) && section.dataset.grid !== nextGrid;
+        section.dataset.grid = nextGrid;
+        if (gridChanged) resetRowContainment(rowsContainer);
         const button = header.button('view');
         button.title = grid ? t`List View` : t`Grid View`;
         button.setAttribute('aria-label', button.title);
