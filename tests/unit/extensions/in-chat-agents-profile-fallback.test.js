@@ -112,6 +112,7 @@ beforeEach(async () => {
         normalizeContentText: value => String(value ?? ''),
         saveChatDebounced: jest.fn(),
         saveSettingsDebounced: jest.fn(),
+        isReplyKeptByReload: jest.fn(() => false),
         setAgentGenerationContextProvider: jest.fn(),
         stopGeneration: jest.fn(),
         streamingProcessor: null,

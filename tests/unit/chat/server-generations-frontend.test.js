@@ -24,6 +24,7 @@ const script = {
     Generate: jest.fn(async () => {}),
     reloadCurrentChat: jest.fn(async () => scriptEvents.emit(CHAT_CHANGED)),
     isGenerating: jest.fn(() => false),
+    isGenerationRunActive: jest.fn(() => false),
     messageEdit: jest.fn(async (mesId) => {
         dom.editor = fakeEditor(mesId, String(script.chat[mesId]?.mes ?? ''));
     }),
@@ -42,6 +43,7 @@ await jest.unstable_mockModule('../../../public/script.js', () => ({
     getRequestHeaders: () => ({}),
     getThumbnailUrl: () => '',
     isGenerating: script.isGenerating,
+    isGenerationRunActive: script.isGenerationRunActive,
     main_api: 'openai',
     messageEdit: script.messageEdit,
     name2: 'Seraphina',
@@ -176,6 +178,7 @@ beforeEach(async () => {
     toast.onClick = null;
     script.chat.length = 0;
     script.isGenerating.mockReturnValue(false);
+    script.isGenerationRunActive.mockReturnValue(false);
     scriptEvents.emit(CHAT_CHANGED);
     await settle();
     FakeEventSource.instances.length = 0;
@@ -273,7 +276,13 @@ describe('server-generations event stream', () => {
             await jest.advanceTimersByTimeAsync(1000);
             expect(script.reloadCurrentChat).not.toHaveBeenCalled();
 
+            // Send shows again before the run has ended.
             script.isGenerating.mockReturnValue(false);
+            script.isGenerationRunActive.mockReturnValue(true);
+            await jest.advanceTimersByTimeAsync(1000);
+            expect(script.reloadCurrentChat).not.toHaveBeenCalled();
+
+            script.isGenerationRunActive.mockReturnValue(false);
             await jest.advanceTimersByTimeAsync(1000);
             expect(script.reloadCurrentChat).toHaveBeenCalledTimes(1);
         } finally {
