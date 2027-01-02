@@ -14,6 +14,11 @@ Read the documents below in this order. They are the rules; this skill holds non
 3. The section of [docs/DESIGN.md § 8. Components](../../../docs/DESIGN.md#8-components) for the control that shows the text, for example [Buttons](../../../docs/DESIGN.md#buttons), [Tooltips](../../../docs/DESIGN.md#tooltips), [Toasts](../../../docs/DESIGN.md#toasts), [In-app notifications](../../../docs/DESIGN.md#in-app-notifications), [Dialogs](../../../docs/DESIGN.md#dialogs) or [Boxed Lists and Rows](../../../docs/DESIGN.md#boxed-lists-and-rows).
 4. For a confirmation's responses: [docs/DIALOGS.md § Moving a Popup Caller to the Frame](../../../docs/DIALOGS.md#moving-a-popup-caller-to-the-frame) (`confirmVerb()`).
 5. [docs/LESSONS.md](../../../docs/LESSONS.md#find-the-lessons-for-your-change), then [Label, copy and button-form checks](../../../docs/lessons/copy-and-label-checks.md) and [Accessible names, roles and descriptions](../../../docs/lessons/accessible-names-and-roles.md).
+6. [.agents/sillytavern-skills/st-ui-text/SKILL.md](../../sillytavern-skills/st-ui-text/SKILL.md): advice from SillyTavern, for its tables of wrong and right texts. Read 1 to 5 come first. The main differences:
+   - New text ends without a period, including toast, error and command-help strings (DESIGN.md, The Writing Style Rule).
+   - Capitalisation follows the role of the control (DESIGN.md, The Capitalisation Rule).
+   - Every top-bar control has a tooltip, and controls in one container have all or none (DESIGN.md, Tooltips).
+   - A reworded upstream string uses a new key; its old key stays in `public/locales/` (DESIGN.md, The Writing Style Rule; [Label, copy and button-form checks](../../../docs/lessons/copy-and-label-checks.md#locale-keys-of-upstream-strings)).
 
 For how SillyTavern translates text (`data-i18n`, `t`, `public/locales/`), read [SillyTavern's i18n page](https://docs.sillytavern.app/for-contributors/i18n/).
 

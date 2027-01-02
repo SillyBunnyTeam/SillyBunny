@@ -9,7 +9,7 @@ SillyBunny runs SillyTavern's extensions and ships its own. Read the documents b
 
 ## Read
 
-1. [.agents/sillytavern-skills/st-writing-extensions/SKILL.md](../../sillytavern-skills/st-writing-extensions/SKILL.md): the shape of an extension, hooks, the context, storage, prompt changes and text generation in SillyTavern. Its links to SillyTavern's `AGENTS.md` files and to `st-ui-text` name files that SillyBunny does not ship; read [AGENTS.md](../../../AGENTS.md) and `sb-ui-text` instead.
+1. [.agents/sillytavern-skills/st-writing-extensions/SKILL.md](../../sillytavern-skills/st-writing-extensions/SKILL.md): the shape of an extension, hooks, the context, storage, prompt changes and text generation in SillyTavern. Its links to SillyTavern's `AGENTS.md` files name files that SillyBunny does not ship; read [AGENTS.md](../../../AGENTS.md) and `sb-ui-text` for SillyBunny's rules.
 2. [SillyTavern's Writing UI Extensions page](https://docs.sillytavern.app/for-contributors/writing-extensions/) for the full extension API.
 3. [docs/PRODUCT.md § Program Structure](../../../docs/PRODUCT.md#program-structure): bundled extensions, third-party extensions and in-chat agents.
 4. [AGENTS.md § Hard rules](../../../AGENTS.md#hard-rules) and [docs/CONTRIBUTING.md § Code Rules](../../../docs/CONTRIBUTING.md#code-rules): SillyTavern's extensions keep working, SillyBunny code in its own files, the `SillyBunny:` marker.
