@@ -51,7 +51,6 @@ import {
 import { extension_settings, renderExtensionTemplateAsync } from './extensions.js';
 import { POPUP_RESULT, POPUP_TYPE, Popup, callGenericPopup } from './popup.js';
 import { confirmVerb } from './sillybunny-delete-confirm.js'; // SillyBunny: names a confirm's response with a verb.
-import { changeAttachments, getAttachmentOwner, saveAttachments } from './sillybunny-data-bank.js'; // SillyBunny: a file goes to the list that it was meant for, also when another chat opens meanwhile.
 import { removeUnscopableCss } from './sillybunny-style-tag-scope.js'; // SillyBunny: keeps message CSS scoped under @adobe/css-tools 4.5.
 import { ScraperManager } from './scrapers.js';
 import { DragAndDropHandler } from './dragdrop.js';
@@ -61,6 +60,7 @@ import { t } from './i18n.js';
 import { importOrReport } from './deferred-module.js';
 import { conversationState } from './sillybunny-conversation/state.js';
 import { withdrawNotice } from './sillybunny-request-errors.js';
+import { isTemporaryChat } from './sillybunny-temporary-chat-state.js'; // SillyBunny: no file holds a temporary chat.
 import { humanizedDateTime } from './RossAscends-mods.js';
 import { accountStorage } from './util/AccountStorage.js';
 import { MEDIA_DISPLAY, MEDIA_SOURCE, MEDIA_TYPE, SCROLL_BEHAVIOR, SWIPE_DIRECTION } from './constants.js';
@@ -1392,7 +1392,7 @@ async function openFilePopup(attachment) {
 /**
  * Edit a file attachment in a notepad-like modal.
  * @param {FileAttachment} attachment Attachment to edit
- * @param {import('./sillybunny-data-bank.js').AttachmentOwner} owner SillyBunny: the owner of the list that shows it, in place of the source.
+ * @param {AttachmentOwner} owner SillyBunny: the owner of the list that shows it, in place of the source.
  * @param {function} callback Callback function
  */
 async function editAttachment(attachment, owner, callback) {
@@ -1476,7 +1476,8 @@ function disableAttachment(attachment, callback) {
 /**
  * Moves a file attachment to a different source.
  * @param {FileAttachment} attachment Attachment to moves
- * @param {import('./sillybunny-data-bank.js').AttachmentOwner} owner SillyBunny: the owner of the list that shows it, in place of the source.
+ * SillyBunny: the owner of the list that shows it, in place of the source.
+ * @param {AttachmentOwner} owner
  * @param {function} callback Success callback
  * @returns {Promise<void>} A promise that resolves when the attachment is moved.
  */
@@ -1516,19 +1517,46 @@ async function moveAttachment(attachment, owner, callback) {
  * SillyBunny: puts a file in the place of another one. The old file is deleted only when the new one is in its list on the server, so a
  * failure on the way leaves the old file where it is.
  * @param {FileAttachment} attachment Attachment to replace
- * @param {import('./sillybunny-data-bank.js').AttachmentOwner} owner Owner of its list
+ * @param {AttachmentOwner} owner Owner of its list
  * @param {File} file New file
- * @param {import('./sillybunny-data-bank.js').AttachmentOwner} [newOwner] Owner of the list for the new file
+ * @param {AttachmentOwner} [newOwner] Owner of the list for the new file
  * @returns {Promise<string|undefined>} Path to the new file
  */
 export async function replaceAttachment(attachment, owner, file, newOwner = owner) {
+    const dataBank = await loadDataBank();
+    if (!dataBank) return;
     const url = await uploadFileAttachmentToServer(file, newOwner.source, newOwner);
     // Two uploads in one tick of the clock get the same name, and then the new file has already replaced the old one.
-    if (url && url !== attachment.url && await saveAttachments(newOwner)) {
+    if (url && url !== attachment.url && await dataBank.saveAttachments(newOwner)) {
         await deleteAttachment(attachment, owner.source, () => { }, false, false, owner);
     }
     return url;
 }
+
+/**
+ * SillyBunny: whose list of the Data Bank a file is in. Another chat can open while an action waits.
+ * @typedef {object} AttachmentOwner
+ * @property {string} source One of `ATTACHMENT_SOURCE`
+ * @property {string} [avatar] The character of the list, or of the chat of the list
+ * @property {string} [name] The name of that character
+ * @property {string} [group] The group of the chat of the list
+ * @property {string} [file] The chat of the list. Without it, no file holds the chat that is open.
+ */
+
+/**
+ * @param {string} source One of `ATTACHMENT_SOURCE`
+ * @returns {AttachmentOwner} The owner of that list at this moment
+ */
+export function getAttachmentOwner(source) {
+    if (source !== ATTACHMENT_SOURCE.CHARACTER && source !== ATTACHMENT_SOURCE.CHAT) return { source };
+    const { avatar, name } = characters[this_chid] ?? {};
+    if (source === ATTACHMENT_SOURCE.CHARACTER) return { source, avatar };
+    const file = isTemporaryChat() ? undefined : getCurrentChatId();
+    return selected_group ? { source, group: String(selected_group), file } : { source, avatar, name, file };
+}
+
+// SillyBunny: only an action of the Data Bank needs this module, so the start of the page does not wait for it.
+const loadDataBank = () => importOrReport(import('./sillybunny-data-bank.js'), 'the Data Bank');
 
 /**
  * Deletes an attachment from the server and the chat.
@@ -1537,7 +1565,7 @@ export async function replaceAttachment(attachment, owner, file, newOwner = owne
  * @param {function} callback Callback function
  * @param {boolean} [confirm=true] If true, show a confirmation dialog
  * @param {boolean} [silent] If true, do not show an error of the server. SillyBunny: a caller that asks for no confirmation can show it too.
- * @param {import('./sillybunny-data-bank.js').AttachmentOwner} [owner] SillyBunny: the owner of the list, for a caller that has waited.
+ * @param {AttachmentOwner} [owner] SillyBunny: the owner of the list, for a caller that has waited.
  * @returns {Promise<void>} A promise that resolves when the attachment is deleted.
  */
 export async function deleteAttachment(attachment, source, callback, confirm = true, silent = confirm === false, owner = getAttachmentOwner(source)) {
@@ -1550,9 +1578,13 @@ export async function deleteAttachment(attachment, source, callback, confirm = t
         }
     }
 
+    // SillyBunny: nothing is deleted when the code that changes the list cannot be loaded.
+    const dataBank = await loadDataBank();
+    if (!dataBank) return;
+
     ensureAttachmentsExist();
 
-    await changeAttachments(owner, list => list.filter((a) => a.url !== attachment.url)); // SillyBunny: upstream does not save the list of a character.
+    await dataBank.changeAttachments(owner, list => list.filter((a) => a.url !== attachment.url)); // SillyBunny: upstream does not save the list of a character.
 
     if (Array.isArray(extension_settings.disabled_attachments) && extension_settings.disabled_attachments.includes(attachment.url)) {
         extension_settings.disabled_attachments = extension_settings.disabled_attachments.filter(url => url !== attachment.url);
@@ -1852,7 +1884,8 @@ async function openAttachmentManager() {
 
             const includeDisabled = true;
             const attachments = getDataBankAttachments(includeDisabled);
-            selectedAttachments.forEach(async (checkbox) => {
+            // SillyBunny: the list is drawn again when every action has changed it.
+            await Promise.all([...selectedAttachments].map(async (checkbox) => {
                 const listItem = checkbox.closest('.attachmentListItem');
                 if (!(listItem instanceof HTMLElement)) {
                     return;
@@ -1864,7 +1897,7 @@ async function openAttachmentManager() {
                     return;
                 }
                 await action.perform(attachment, source);
-            });
+            })); // SillyBunny: ends the wait for every action.
 
             document.querySelectorAll('.attachmentListItemCheckbox, .attachmentsBulkEditCheckbox').forEach(checkbox => {
                 if (checkbox instanceof HTMLInputElement) {
@@ -2002,7 +2035,7 @@ async function runScraper(scraperId, target, callback) {
  * Uploads a file attachment to the server.
  * @param {File} file File to upload
  * @param {string} target Target for the attachment
- * @param {import('./sillybunny-data-bank.js').AttachmentOwner} [owner] SillyBunny: the owner of that list, for a caller that has waited.
+ * @param {AttachmentOwner} [owner] SillyBunny: the owner of that list, for a caller that has waited.
  * @returns {Promise<string>} Path to the uploaded file
  */
 export async function uploadFileAttachmentToServer(file, target, owner = getAttachmentOwner(target)) {
@@ -2011,6 +2044,9 @@ export async function uploadFileAttachmentToServer(file, target, owner = getAtta
     if (!isValid) {
         return;
     }
+
+    const dataBank = await loadDataBank(); // SillyBunny: before the upload, so that no file is left on the server without a list.
+    if (!dataBank) return;
 
     let base64Data = await getBase64Async(file);
     const slug = getStringHash(file.name);
@@ -2047,7 +2083,7 @@ export async function uploadFileAttachmentToServer(file, target, owner = getAtta
     ensureAttachmentsExist();
 
     // SillyBunny: upstream adds the file to the list of the chat or the character that is open now.
-    if (!await changeAttachments(owner, list => [...list.filter(a => a.url !== fileUrl), attachment])) {
+    if (!await dataBank.changeAttachments(owner, list => [...list.filter(a => a.url !== fileUrl), attachment])) {
         toastr.error(t`The chat changed in the meantime`, t`Could not upload file`);
         return;
     }
@@ -2154,7 +2190,7 @@ async function verifyAttachmentsForSource(source) {
         for (const attachment of attachments) {
             if (verifiedUrls[attachment.url] === false) {
                 console.log('Deleting orphaned attachment', attachment);
-                await deleteAttachment(attachment, source, () => { }, false, true, owner);
+                await deleteAttachment(attachment, source, () => { }, false, true, owner); // SillyBunny: of the chat that was asked about.
             }
         }
     } catch (error) {

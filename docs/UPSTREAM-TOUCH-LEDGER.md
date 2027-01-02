@@ -1193,15 +1193,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`stopGeneration()`; `StreamingProcessor.finalizeStoppedMessage()`; `#isOriginMessage()` split from `#isCurrent()`; the `#isCurrent()` guard in the `generate()` loop; `pagehide` handler; `runTools()`, `followUpToolCalls()` and `finally` in `Generate()`] |
+| File | `public/script.js` [`stopGeneration()`; `StreamingProcessor.finalizeStoppedMessage()`, `#applyArrivedText()`, `onStopStreaming()` and `onErrorStreaming()`; `#isOriginMessage()` split from `#isCurrent()`; the `#isCurrent()` guard in the `generate()` loop; `pagehide` handler; `runTools()`, `followUpToolCalls()` and `finally` in `Generate()`] |
 | Area | Generation lifecycle, send controls and chat persistence. |
-| Divergence reason | Stop clears the stream before normal completion. The reply must not stay on Thinking or disappear on reload. The model needs results even for skipped calls. A chat switch must not leave Send locked or let the old run write to the new chat. |
+| Divergence reason | Stop clears the stream before normal completion. The reply must not stay on Thinking, disappear on reload, or lack its last text. The model needs results even for skipped calls. A chat switch must not leave Send locked or let the old run write to the new chat. |
 | Target seam | `none: permanent hook` (private stream state and the active run in `Generate()`). `public/scripts/generation-lifecycle/` keeps the stop decision. |
-| Adapter shape | `stopGeneration()` calls `finalizeStoppedMessage()` after `onStopStreaming()` without awaiting it. It removes `extra[GENERATION_PLACEHOLDER_KEY]`, finishes reasoning, syncs the swipe, renders and saves without `MESSAGE_RECEIVED`. `#isOriginMessage()` guards that save. The stream loop checks `#isCurrent()`. `pagehide` calls only `onStopStreaming()`. After Stop, `runTools()` checks the chat ID, chat generation and active run instead of the aborted request. `followUpToolCalls()` saves only in the original chat. Only the active run can unlock Send in `finally`. After a chat switch it calls `activateSendButtons()` without `GENERATION_ENDED` or chat cleanup. |
-| Protecting tests | `tests/frontend/ToolCallSwipe.e2e.js`; `tests/frontend/SwipeChatChange.e2e.js`; `tests/unit/chat/story-mode-request-controls.test.js` (Stop during reasoning or a non-streamed tool run; chat change after Stop); `tests/e2e/chat/server-generation-commit.e2e.js` (Stop during reasoning); `tests/unit/chat/generation-lifecycle-stop-and-intercept.test.js`; `tests/unit/extensions/pathfinder-streaming-origin.test.js`; `tests/unit/chat/resumable-generation-frontend.test.js`. |
-| Validation | 2026-12-21: root lint, generation unit tests, `ToolCallSwipe` and `SwipeChatChange` in Chromium. |
+| Adapter shape | `#applyArrivedText()` puts text that no screen update has shown into the message. `stopGeneration()` calls `finalizeStoppedMessage()` after `onStopStreaming()` without awaiting it. It removes `extra[GENERATION_PLACEHOLDER_KEY]`, finishes reasoning, syncs the swipe, renders and saves without `MESSAGE_RECEIVED`. `#isOriginMessage()` guards that save. The stream loop checks `#isCurrent()`. `pagehide` calls only `onStopStreaming()`. After Stop, `runTools()` checks the chat ID, chat generation and active run instead of the aborted request. `followUpToolCalls()` saves only in the original chat. Only the active run can unlock Send in `finally`. After a chat switch it calls `activateSendButtons()` without `GENERATION_ENDED` or chat cleanup. |
+| Protecting tests | `tests/frontend/ToolCallSwipe.e2e.js`; `tests/frontend/SwipeChatChange.e2e.js`; `tests/unit/chat/story-mode-request-controls.test.js` (Stop during reasoning or a non-streamed tool run; chat change after Stop); `tests/e2e/chat/server-generation-commit.e2e.js` (Stop during reasoning); `tests/unit/chat/generation-lifecycle-stop-and-intercept.test.js`; `tests/unit/extensions/pathfinder-streaming-origin.test.js`; `tests/unit/chat/resumable-generation-frontend.test.js`; `tests/e2e/chat/typed-reload-commands.e2e.js`. |
+| Validation | 2027-01-02: root lint, generation unit tests, `typed-reload-commands` in Chromium, Firefox and WebKit. |
 | Rollback path | Removing `finalizeStoppedMessage()` and its call loses interrupted replies. Removing the `followUpToolCalls()` guard risks writes to another chat. Restoring `isCurrent` alone discards stopped calls. Removing the send reset leaves Send locked after a chat switch. No data migration. |
-| Last reviewed | 2026-12-21, SillyTavern 1.20.1 sync |
+| Last reviewed | 2027-01-02, lost data faults |
 | Owner | Generation lifecycle owner. |
 
 ### `public/script.js` - a press on Send while the last reply is still being saved
@@ -4600,7 +4600,7 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 | --- | --- |
 | File | `public/scripts/chats.js` [`openFilePopup`, `editAttachment`, `downloadAttachment`, `moveAttachment`] |
 | Area | Chat and Data Bank attachments when the file cannot be fetched. |
-| Divergence reason | Upstream's `getFileAttachment()` resolves to `undefined` after a failed fetch, and its four callers do not check. `moveAttachment()` deletes the original and uploads the text "undefined"; `editAttachment()` can replace the original with it. SillyBunny stops in each caller. |
+| Divergence reason | Upstream's `getFileAttachment()` resolves to `undefined` after a failed fetch, and its four callers do not check. `moveAttachment()` and `editAttachment()` can replace the original with the text "undefined". SillyBunny stops in each caller. |
 | Target seam | The first line after each `getFileAttachment()` call in the four functions. |
 | Adapter shape | Four `if (typeof <content> !== 'string') { return; }` blocks, each marked `SillyBunny:`. The `typeof` check lets an empty attachment still open, download and move. Other callers need no guard: `vectorizeFile()` in `public/scripts/extensions/vectors/index.js` catches the `TypeError`. |
 | Protecting tests | `tests/unit/data/attachment-fetch-resilience.test.js` (one test per guard). |
@@ -4628,30 +4628,30 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/translate/index.js` [`canReplaceMessageBoxText()`; `translateImpersonate()`; `onTranslateInputMessageClick()`; `translateOutgoingMessage()`; `isTextUnchanged` parameter of `translateIncomingMessage()` and `translateIncomingMessageReasoning()`, passed by `onTranslateChatClick()`; `isInOpenChat()`; `getOpenChatKey()`] |
-| Area | Chat Translation: the message box, sent messages and Translate Chat. |
+| File | `public/scripts/extensions/translate/index.js` [`canReplaceMessageBoxText()`; `translateImpersonate()`; `onTranslateInputMessageClick()`; `translateOutgoingMessage()`; `isTextUnchanged` parameter of `translateIncomingMessage()` and `translateIncomingMessageReasoning()`, passed by `onTranslateChatClick()`; `isInOpenChat()`; `getOpenChatKey()`; `isAnotherChatOpen()`; `reportLateTranslation()`; `translateReceivedMessage()`] |
+| Area | Chat Translation: the message box, single messages and Translate Chat. |
 | Divergence reason | Upstream's `translate()` resolves to `undefined` after an error, and its callers do not check. They write "undefined" into the message box and the sent message, and drop translations. They also replace what the user types meanwhile, and write into the chat that is open when a translation arrives. |
 | Target seam | `none: permanent hook` (each check belongs to the line that writes the result). |
-| Adapter shape | The two message box callers ask `canReplaceMessageBoxText()` before they write. `translateOutgoingMessage()` sets `mes` and `display_text` after the translation, and only when it is a string and `mes` did not change. A failure in Translate Chat keeps `display_text` and `reasoning_display_text`; other callers remove them before the request. Each writer asks `isInOpenChat()` first. Translate Chat goes through the messages that the chat had at the start, calls `saveChatDebounced()` after each one, and stops with a warning when they are no longer there. The warning names another chat only when one is open. |
+| Adapter shape | The two message box callers ask `canReplaceMessageBoxText()` before they write. `translateOutgoingMessage()` sets `mes` and `display_text` after the translation, when it is a string and `mes` did not change. A failure in Translate Chat keeps the earlier translation; other callers remove it before the request. Each writer asks `isInOpenChat()` first. Translate Chat goes through the messages that the chat had at the start, calls `saveChatDebounced()` after each one, and stops with a warning when they are gone. `reportLateTranslation()` warns for a single message. A warning names another chat only when one is open. |
 | Protecting tests | `tests/unit/extensions/translate-results.test.js`; `tests/e2e/extensions/translate-results.e2e.js`. |
 | Validation | 2027-01-02: both test files, which fail on the code before the change; lint; `upstream-markers`. |
 | Rollback path | Restore upstream's five functions and remove `canReplaceMessageBoxText()`, the two test files and this entry. Saved chats keep their format. |
-| Last reviewed | 2027-01-02, extension data faults |
+| Last reviewed | 2027-01-02, lost data faults |
 | Owner | Extensions integrator. |
 
-### `public/scripts/extensions/attachments/index.js` and `public/scripts/chats.js` - Data Bank commands that fail
+### `public/scripts/chats.js`, `public/scripts/extensions/attachments/index.js` and `public/script.js` - Data Bank files that are replaced, late or deleted
 
 | Field | Value |
 | --- | --- |
-| File | `public/scripts/extensions/attachments/index.js` [`updateDataBankAttachment()`; `deleteDataBankAttachment()`]; `public/scripts/chats.js` [`deleteAttachment()`: `silent` parameter] |
-| Area | Data Bank slash commands `/db-update` and `/db-delete`. |
-| Divergence reason | Upstream's `/db-update` deletes the old file before it uploads the new one, so a failed upload loses both. `/db-delete` shows nothing when the server cannot delete the file. |
-| Target seam | `none: permanent hook` (the order of two calls and one argument). |
-| Adapter shape | `/db-update` uploads first. It deletes the old file only after a successful upload, and only while the same source still lists it. `deleteAttachment()` takes `silent` as its fifth parameter, and its default is upstream's `confirm === false`, so other callers keep their behaviour. Both commands pass `false`. |
-| Protecting tests | `tests/unit/extensions/data-bank-commands.test.js` (both commands over the real functions of `chats.js`). |
-| Validation | 2027-01-01: the test file, which fails on the code before the change; lint; `upstream-markers`. |
-| Rollback path | Restore upstream's order in `updateDataBankAttachment()`, make `silent` a constant again, and remove the test file and this entry. Saved attachments keep their format. |
-| Last reviewed | 2027-01-01, extension data faults |
+| File | `public/scripts/chats.js` [`getAttachmentOwner()`; `loadDataBank()`; `replaceAttachment()`; `editAttachment()`, `moveAttachment()`; `owner` parameter of `deleteAttachment()` and `uploadFileAttachmentToServer()`, `silent` parameter of the first; `renderList()`; `handleBulkAction()`; `dragDropHandler`; `runScraper()`; `verifyAttachmentsForSource()`]; `public/scripts/extensions/attachments/index.js` [`updateDataBankAttachment()`; `deleteDataBankAttachment()`]; `public/script.js` [`queueChatFileChange()`] |
+| Area | Data Bank: Edit, Move, Delete, uploads, and the commands `/db-update` and `/db-delete`. |
+| Divergence reason | Upstream deletes the old file before it uploads the new one, so a failed upload loses both. It adds an upload to the chat or character that is open when the upload ends. It does not save a character's list after a deletion. `/db-delete` hides an error of the server. |
+| Target seam | `public/scripts/sillybunny-data-bank.js` (`changeAttachments()`, `saveAttachments()`), loaded on first use. |
+| Adapter shape | Each action takes the owner of its list once, before it waits, and passes it on. `changeAttachments()` changes the list of that owner. For a closed chat, it changes the chat file through `queueChatFileChange()`, a turn in the save queue that opening a chat waits for. `replaceAttachment()` uploads first, and deletes the old file only after `saveAttachments()` has saved the new list. `deleteAttachment()` takes `silent` as its fifth parameter, with upstream's `confirm === false` as the default. |
+| Protecting tests | `tests/unit/data/data-bank-owner.test.js`; `tests/unit/extensions/data-bank-commands.test.js`; `tests/e2e/extensions/data-bank-files.e2e.js`. |
+| Validation | 2027-01-02: the three test files, which fail on the code before the change; lint; `upstream-markers`. |
+| Rollback path | Restore upstream's order in `editAttachment()`, `moveAttachment()` and `updateDataBankAttachment()`, and its `switch` blocks in the other two functions. Remove the module, `queueChatFileChange()`, the three test files and this entry. Saved attachments keep their format. |
+| Last reviewed | 2027-01-02, lost data faults |
 | Owner | Extensions integrator. |
 
 ### `public/scripts/extensions/vectors/index.js`, `public/scripts/extensions/expressions/index.js`, `public/scripts/extensions/assets/index.js` and `public/scripts/chats.js` - success after a failure
@@ -5513,15 +5513,15 @@ An entry may go over a limit only when a person at a sync needs the detail. `tes
 
 | Field | Value |
 | --- | --- |
-| File | `public/script.js` [`Generate()`: fields of the run, `startWriting()`, the check after `GENERATION_AFTER_COMMANDS`, `deleteLastMessage()` after a tool call; `reloadCurrentChatUnsafe()`, `drawCurrentChatAgain()`, `isReplyKeptByReload()`, `isGenerationRunActive()`; `clearChat({ keepsReply })`; `saveReply()`; `StreamingProcessor` `#followMessage()`; `swipe()` `endSwipe()`]; `public/scripts/extensions/quick-reply/index.js` [`handleCharChange()`] |
+| File | `public/script.js` [`Generate()`: fields of the run, `startWriting()`, the check after `GENERATION_AFTER_COMMANDS`, `deleteLastMessage()` after a tool call; `reloadCurrentChatUnsafe()`, `drawCurrentChatAgain()`, `isReplyKeptByReload()`, `isGenerationRunActive()`; `clearChat({ keepsReply })`; `saveReply()`; `StreamingProcessor` `#followMessage()`; `swipe()` `endSwipe()`, `announcedSwipe`]; `public/scripts/extensions/quick-reply/index.js` [`handleCharChange()`] |
 | Area | Chat lifecycle: a chat reload by a typed command, a Quick Reply or another listener. |
 | Divergence reason | SillyBunny's reload stops an active run and waits for its end. A run that waited for the command or listener that asked for the reload was stopped, and no reply came. Upstream's reload reads the file, which loses a new reply and overwrites the last swipe. |
 | Target seam | `public/scripts/chat-reload-guard.js` (`resolveReloadDuringReply()`). |
-| Adapter shape | A reload stops a run only while `writesReply` is true: from `startWriting()`, right before the request, to the last word. Otherwise `drawCurrentChatAgain()` takes the messages from memory, `clearChat()` keeps prompts and waiting saves, and `isReplyKeptByReload()` is true during `CHAT_CHANGED`. `awaitsCommand` surrounds `processCommands()`; that reload reads the file. `saveReply()`, `#followMessage()` and `endSwipe()` look the message up again after the events, `saveReply()` draws it once, and a swipe or continuation whose message is gone ends. `handleCharChange()` counts a group as no character. |
-| Protecting tests | `tests/e2e/chat/quick-reply-reload.e2e.js` (triggers, swipe, regenerate, group, other listeners, agents); `tests/e2e/chat/typed-reload-commands.e2e.js` (typed commands; a reload while a reply streams); `tests/unit/chat/reload-current-chat-data-preservation.test.js` (each event, prompts, moved and deleted messages, a throw, Stop); `tests/unit/chat/reload-chat-safeguard.test.js` (the decision); `tests/unit/chat/server-generations-frontend.test.js`; `tests/unit/extensions/in-chat-agents-runner.test.js`. |
+| Adapter shape | A reload stops a run only while `writesReply` is true: from `startWriting()`, right before the request, to the last word. Otherwise `drawCurrentChatAgain()` takes the messages from memory, `clearChat()` keeps prompts and waiting saves, and `isReplyKeptByReload()` is true during `CHAT_CHANGED`. `announcedSwipe` stands for a run while the listeners of a swipe work. `awaitsCommand` surrounds `processCommands()`; that reload reads the file. `saveReply()`, `#followMessage()` and `endSwipe()` look the message up again after the events, `saveReply()` draws it once, and a swipe or continuation whose message is gone ends. `handleCharChange()` counts a group as no character. |
+| Protecting tests | `tests/e2e/chat/quick-reply-reload.e2e.js` (triggers, swipe, a listener of a swipe, regenerate, group, other listeners, agents); `tests/e2e/chat/typed-reload-commands.e2e.js` (typed commands; a reload while a reply streams); `tests/unit/chat/reload-current-chat-data-preservation.test.js` (each event, prompts, moved and deleted messages, a throw, Stop); `tests/unit/chat/reload-chat-safeguard.test.js` (the decision); `tests/unit/chat/server-generations-frontend.test.js`; `tests/unit/extensions/in-chat-agents-runner.test.js`. |
 | Validation | 2027-01-01: root and tests lint; full unit suite; budgets; the related Chromium specs; the new spec fails on staging. |
 | Rollback path | Make `resolveReloadDuringReply()` stop every run. The reply of a Quick Reply that reloads the chat is then cancelled again. No saved data changes. |
-| Last reviewed | 2027-01-01, `fix/quick-reply-reload` |
+| Last reviewed | 2027-01-02, lost data faults |
 | Owner | Generation lifecycle owner. |
 
 ### `public/script.js`, `public/scripts/slash-commands.js` and `public/scripts/power-user.js` - `/go` and `/random` select the character, and a reload sets its name

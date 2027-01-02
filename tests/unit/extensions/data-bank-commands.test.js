@@ -41,21 +41,22 @@ async function loadCommands() {
         validateFile: async () => true,
         ATTACHMENT_SOURCE: { GLOBAL: 'global', CHAT: 'chat', CHARACTER: 'character' },
     });
-    loadDeclarations(chats, 'scripts/sillybunny-data-bank.js', ['getAttachmentOwner', 'changeAttachments', 'saveAttachments']);
-    loadDeclarations(chats, 'scripts/chats.js', ['uploadFileAttachment', 'uploadFileAttachmentToServer', 'deleteFileFromServer', 'deleteAttachment', 'replaceAttachment', 'ensureAttachmentsExist']);
+    chats.loadDataBank = async () => chats;
+    loadDeclarations(chats, 'scripts/sillybunny-data-bank.js', ['changeAttachments', 'saveAttachments']);
+    loadDeclarations(chats, 'scripts/chats.js', ['getAttachmentOwner', 'uploadFileAttachment', 'uploadFileAttachmentToServer', 'deleteFileFromServer', 'deleteAttachment', 'replaceAttachment', 'ensureAttachmentsExist']);
 
     const loaded = await loadUpstreamExtension('attachments', {
         settings,
         modules: {
             'scripts/chats.js': {
                 deleteAttachment: chats.deleteAttachment,
+                getAttachmentOwner: chats.getAttachmentOwner,
                 getDataBankAttachments: () => settings.attachments,
                 getDataBankAttachmentsForSource: source => (source === 'global' ? settings.attachments : []),
                 getFileAttachment: jest.fn(),
                 replaceAttachment: chats.replaceAttachment,
                 uploadFileAttachmentToServer: chats.uploadFileAttachmentToServer,
             },
-            'scripts/sillybunny-data-bank.js': { getAttachmentOwner: chats.getAttachmentOwner },
             'scripts/slash-commands/SlashCommandClosure.js': { SlashCommandClosure: class {} },
             'scripts/slash-commands/SlashCommandExecutor.js': { SlashCommandExecutor: class {} },
         },

@@ -190,6 +190,7 @@ exports[`public/script.js named export surface matches the parser-derived export
   "processCommands",
   "processDroppedFiles",
   "promptItemize",
+  "queueChatFileChange",
   "recentSwipes",
   "redisplayChat",
   "refreshCharacterAvatar",

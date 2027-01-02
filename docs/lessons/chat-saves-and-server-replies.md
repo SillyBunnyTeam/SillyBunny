@@ -40,9 +40,15 @@
 
 ## A result that arrives after its chat was closed
 
-- **Rule:** Keep the message object, or the chat's owner and id, before the first `await` of a request. Compare it with `getContext()` before you write, save or draw the result, and after each dialog on the way. When the chat is closed, write nothing and say so.
-- **Why:** `getContext().chat[index]` is then a message of another chat, so the result goes into that chat and is saved there.
-- **Guard:** partial: `tests/e2e/extensions/translate-results.e2e.js`, `tests/e2e/extensions/caption-results.e2e.js` and `tests/unit/extensions/caption-chat-switch.test.js` cover Translate Chat and captions; no other request has a test.
+- **Rule:** Keep the message object, or the chat's owner and id, before the first `await` of a request or a dialog. Compare it with `getContext()` before you write, save or draw the result. When the chat is closed, say so, or change its file through `queueChatFileChange()`.
+- **Why:** `getContext().chat[index]` is then a message of another chat, and the result is saved there.
+- **Guard:** partial: `tests/unit/extensions/translate-results.test.js`, `tests/e2e/extensions/caption-results.e2e.js` and `tests/unit/data/data-bank-owner.test.js` cover translations, captions and Data Bank files; no other request has a test.
+
+## Work that has not ended, stored over the last result
+
+- **Rule:** Keep the "pending" state of a request in the page only, and replace the stored result when the new one is there. The newest request, edit or deletion wins. The record of a failure keeps the earlier text.
+- **Why:** Any save of the chat in between stores the empty placeholder, and a reload of the page then has neither result.
+- **Guard:** partial: `tests/unit/extensions/in-chat-agents-runner.test.js` (`a note that is there while a companion writes it again`), `tests/e2e/extensions/companion-note-reload.e2e.js`. New code has no test.
 
 ## Faults are armed in code only
 

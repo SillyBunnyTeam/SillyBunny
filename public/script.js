@@ -7194,7 +7194,7 @@ class StreamingProcessor {
             this.#updateMessageBlockVisibility();
             const currentTime = new Date();
             chat[messageId].mes = processedText;
-            this.appliedText = text;
+            this.appliedText = text; // SillyBunny: nothing of it is missing when the reply ends here.
             chat[messageId].gen_started = this.timeStarted;
             chat[messageId].gen_finished = currentTime;
             if (!chat[messageId].extra) {

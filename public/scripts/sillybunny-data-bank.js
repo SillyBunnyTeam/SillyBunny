@@ -1,7 +1,6 @@
 import {
     characters,
     chat_metadata,
-    getCurrentChatId,
     getRequestHeaders,
     isChatLoading,
     queueChatFileChange,
@@ -10,14 +9,12 @@ import {
     saveChatDebounced,
     saveSettings,
     saveSettingsDebounced,
-    this_chid,
 } from '../script.js';
 import { fetchChatRaw, fetchGroupChatRaw } from './chat-reload-guard.js';
+import { getAttachmentOwner } from './chats.js';
 import { fetchWithCsrfRetry } from './csrf-token-refresh.js';
 import { extension_settings } from './extensions.js';
-import { selected_group } from './group-chats.js';
 import { compressRequest } from './request-compression.js';
-import { isTemporaryChat } from './sillybunny-temporary-chat-state.js';
 import { delay } from './utils.js';
 
 /*
@@ -28,26 +25,7 @@ import { delay } from './utils.js';
 const LOAD_POLL_MS = 50;
 const MAX_CONFLICTS = 3;
 
-/**
- * @typedef {object} AttachmentOwner Whose list a file is in
- * @property {string} source One of `ATTACHMENT_SOURCE`
- * @property {string} [avatar] The character of the list, or of the chat of the list
- * @property {string} [name] The name of that character
- * @property {string} [group] The group of the chat of the list
- * @property {string} [file] The chat of the list. Without it, no file holds the chat that is open.
- */
-
-/**
- * @param {string} source One of `ATTACHMENT_SOURCE`
- * @returns {AttachmentOwner} The owner of that list at this moment
- */
-export function getAttachmentOwner(source) {
-    if (source !== 'character' && source !== 'chat') return { source };
-    const { avatar, name } = characters[this_chid] ?? {};
-    if (source === 'character') return { source, avatar };
-    const file = isTemporaryChat() ? undefined : getCurrentChatId();
-    return selected_group ? { source, group: String(selected_group), file } : { source, avatar, name, file };
-}
+/** @typedef {import('./chats.js').AttachmentOwner} AttachmentOwner */
 
 /** @param {AttachmentOwner} owner The owner of the list of a chat */
 function isOpen({ group, avatar, file }) {

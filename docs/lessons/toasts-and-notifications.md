@@ -80,17 +80,11 @@
 - **Why:** `toastr.clear()` leaves a toast that holds the focused element, and a clicked link has the focus.
 - **Guard:** partial: `tests/unit/conversation/sillybunny-conversation-reply-events-page.test.js`, `tests/unit/connections/sillybunny-connection-notices.test.js`. A new notice has no test.
 
-## A toast message is a string
-
-- **Rule:** Pass `toastr.error()` and its siblings a string, as `getFileAttachment()` does with `String(error?.message ?? error)`, never an `Error`. A function that returns fetched text can return `undefined` after its toast, so each caller checks `typeof text === 'string'`, not truthiness.
-- **Why:** A non-string message makes toastr throw out of the caller. `new File([undefined])` holds the text "undefined".
-- **Guard:** `tests/unit/data/attachment-fetch-resilience.test.js` (a new fetch caller has no test)
-
 ## A helper that shows its own error
 
-- **Rule:** Check what a helper returns when it catches its error and shows it (`translate()`, `uploadFileAttachmentToServer()`, `handleFileUpload()` of Expressions, `deleteAsset()`). Count only the results that succeeded, and raise a success message from that count.
-- **Why:** The helper does not throw, so the caller's `catch` never runs. The caller reports success, or writes "undefined" into the user's text.
-- **Guard:** partial: `tests/unit/extensions/translate-results.test.js`, `tests/unit/extensions/expressions-upload-results.test.js` and `tests/unit/data/data-bank-scrape-results.test.js` cover these callers; a new caller has no test.
+- **Rule:** Check what a helper returns when it catches its error and shows it (`getFileAttachment()`, `translate()`, `uploadFileAttachmentToServer()`, `deleteAsset()`): a text with `typeof text === 'string'`, and only the results that succeeded for a success message. Pass `toastr` a string, never an `Error`.
+- **Why:** The caller's `catch` never runs, so it reports success or writes "undefined". Another message than a string makes toastr throw.
+- **Guard:** partial: `tests/unit/data/attachment-fetch-resilience.test.js`, `tests/unit/extensions/translate-results.test.js`, `tests/unit/data/data-bank-scrape-results.test.js`. A new caller has no test.
 
 ## Per-toast onHidden replaces the global hook
 

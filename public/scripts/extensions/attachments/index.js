@@ -1,5 +1,5 @@
 import { event_types, eventSource, saveSettingsDebounced } from '../../../script.js';
-import { deleteAttachment, getDataBankAttachments, getDataBankAttachmentsForSource, getFileAttachment, replaceAttachment, uploadFileAttachmentToServer } from '../../chats.js';
+import { deleteAttachment, getAttachmentOwner, getDataBankAttachments, getDataBankAttachmentsForSource, getFileAttachment, replaceAttachment, uploadFileAttachmentToServer } from '../../chats.js'; // SillyBunny: two functions more, for /db-update.
 import { extension_settings, renderExtensionTemplateAsync } from '../../extensions.js';
 import { SlashCommand } from '../../slash-commands/SlashCommand.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from '../../slash-commands/SlashCommandArgument.js';
@@ -9,7 +9,6 @@ import { SlashCommandEnumValue, enumTypes } from '../../slash-commands/SlashComm
 import { SlashCommandExecutor } from '../../slash-commands/SlashCommandExecutor.js';
 import { SlashCommandParser } from '../../slash-commands/SlashCommandParser.js';
 import { t } from '../../i18n.js';
-import { getAttachmentOwner } from '../../sillybunny-data-bank.js';
 
 /**
  * List of attachment sources

@@ -110,7 +110,7 @@ beforeEach(async () => {
     saveChatFile('group chat', [{ chat_metadata: { note: 'Group' } }, { mes: 'Hello all' }]);
     await openChat(FIRST);
 
-    globalThis.fetch = jest.fn(fetchFromServer);
+    global.fetch = jest.fn(fetchFromServer);
 
     toastr = { error: jest.fn(), warning: jest.fn() };
     bank = vm.createContext(Object.defineProperties({
@@ -141,8 +141,9 @@ beforeEach(async () => {
         validateFile: async () => true,
     }, Object.getOwnPropertyDescriptors(script)));
     bank.delay = async () => { await new Promise(setImmediate); };
-    loadDeclarations(bank, 'scripts/sillybunny-data-bank.js', ['LOAD_POLL_MS', 'MAX_CONFLICTS', 'getAttachmentOwner', 'isOpen', 'waitForLoad', 'changeAttachments', 'saveAttachments', 'changeClosedChat']);
-    loadDeclarations(bank, 'scripts/chats.js', ['editAttachment', 'moveAttachment', 'replaceAttachment', 'deleteAttachment', 'uploadFileAttachment', 'uploadFileAttachmentToServer', 'deleteFileFromServer', 'ensureAttachmentsExist']);
+    bank.loadDataBank = async () => bank;
+    loadDeclarations(bank, 'scripts/sillybunny-data-bank.js', ['LOAD_POLL_MS', 'MAX_CONFLICTS', 'isOpen', 'waitForLoad', 'changeAttachments', 'saveAttachments', 'changeClosedChat']);
+    loadDeclarations(bank, 'scripts/chats.js', ['getAttachmentOwner', 'editAttachment', 'moveAttachment', 'replaceAttachment', 'deleteAttachment', 'uploadFileAttachment', 'uploadFileAttachmentToServer', 'deleteFileFromServer', 'ensureAttachmentsExist']);
 });
 
 /** Answers the dialog of Edit or Move, which has these values in its fields. */
