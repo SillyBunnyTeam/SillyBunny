@@ -66,6 +66,9 @@ export async function loadUpstreamExtension(name, { html = '', settings = {}, co
             ...extensions,
         },
         'scripts/i18n.js': createI18nMock(),
+        'scripts/server-generations.js': { describeOpenChat: () => ({ key: 'chat', name: 'Chat', chat: { chat: {}, file: 'Chat' } }) },
+        'scripts/sillybunny-home/shell-targets.js': { openExtensionSettings: jest.fn() },
+        'scripts/sillybunny-request-errors.js': { raiseNotice: jest.fn(), showRunningWork: jest.fn(), withdrawNotice: jest.fn(), withRunningWork: async (_key, _work, task) => task() },
         'scripts/slash-commands/SlashCommand.js': { SlashCommand: { fromProps: props } },
         'scripts/slash-commands/SlashCommandArgument.js': {
             ARGUMENT_TYPE: {},

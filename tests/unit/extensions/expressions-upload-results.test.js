@@ -69,8 +69,10 @@ describe('Generate Missing Sprites', () => {
         refused = ['sadness', 'surprise'];
         const { toastr } = await loadExpressions();
 
+        toastr.info.mockReturnValue($('<div>'));
+
         document.getElementById('expressions_generate_missing_sprites').click();
-        await settled(() => expect(toastr.success).toHaveBeenCalledWith('Generated 1 expression sprite(s)', 'Sprite generation'));
+        await settled(() => expect(toastr.success).toHaveBeenCalledWith('Generated 1 expression sprite(s)', 'Sprite generation', expect.any(Object)));
 
         expect(toastr.warning).toHaveBeenCalledWith('2 expression sprite(s) could not be generated. Check Quick Image Gen settings and the console.', 'Sprite generation');
     });
