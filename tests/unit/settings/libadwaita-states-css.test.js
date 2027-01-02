@@ -210,6 +210,7 @@ describe('shell tokens: row fills, one disabled strength, the switch thumb', () 
 describe('spacing scale for buttons, tabs and cards', () => {
     test('buttons and shell tabs pad 9px 12px', () => {
         expect(bodies(read('public/css/sillybunny-tabs.css'), '.sb-shell-tab')).toMatch(/padding:\s*9px 12px;/);
+        // The responses of a header bar; those of an alert are larger (destructive-and-alert-buttons-css.test.js).
         expect(bodies(themeCss, '.sb-dialog .sb-dialog__response')).toMatch(/padding:\s*9px 12px;/);
         expect(bodies(read('public/css/sillybunny-windows.css'), '.sbGettingStartedHide')).toMatch(/padding:\s*9px 12px;/);
     });

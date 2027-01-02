@@ -571,6 +571,20 @@ inEngines(() => {
                 await expect(frame.locator('#bulk_tag_popup_reset')).toBeVisible();
                 await expect(frame.locator('#bulk_tag_popup_remove_mutual')).toBeVisible();
                 await expect(frame.locator('#bulk_tag_popup_import_existing_tags')).toBeVisible();
+                // Both remove tags, so they take the tint of every destructive button instead of upstream's solid crimson.
+                const tint = await page.evaluate(() => {
+                    const probe = document.createElement('span');
+                    probe.style.backgroundColor = 'var(--sb-destructive-button-bg)';
+                    document.body.append(probe);
+                    const colour = getComputedStyle(probe).backgroundColor;
+                    probe.remove();
+                    return colour;
+                });
+                await expect(frame.locator('#bulk_tag_popup_reset')).toHaveCSS('background-color', tint);
+                await expect(frame.locator('#bulk_tag_popup_remove_mutual')).toHaveCSS('background-color', tint);
+                // The dialog is not an alert, though it reuses the id of the legacy popup's controls: its buttons keep the ordinary corners.
+                const corners = await frame.locator('.tags_view').evaluate(button => getComputedStyle(button).borderTopLeftRadius);
+                await expect(frame.locator('#bulk_tag_popup_reset')).toHaveCSS('border-top-left-radius', corners);
                 await expect(frame.locator('.sb-dialog__close')).toBeVisible();
 
                 const tagMap = () => page.evaluate(async () => (await import('/scripts/tags.js')).tag_map['qa-overlay-character.png']);

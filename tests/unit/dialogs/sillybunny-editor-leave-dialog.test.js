@@ -32,7 +32,7 @@ describe('askLeaveEditor', () => {
         expect(options.okButton).toBe('Save');
         expect(options.cancelButton).toBe('Cancel');
         expect(options.defaultResult).toBe(1);
-        expect(options.customButtons).toEqual([{ text: 'Discard', result: LEAVE_DISCARD_RESULT, classes: ['sb-editor-discard'] }]);
+        expect(options.customButtons).toEqual([{ text: 'Discard', result: LEAVE_DISCARD_RESULT, classes: ['sb-editor-discard', 'is-destructive'] }]);
     });
 
     test.each([
@@ -71,7 +71,7 @@ describe('askLeaveEditor', () => {
             expect(options.okButton).toBe(false);
             expect(options.cancelButton).toBe('Cancel');
             expect(options.defaultResult).toBe(0);
-            expect(options.customButtons).toEqual([{ text: 'Discard', result: LEAVE_DISCARD_RESULT, classes: ['sb-editor-discard'] }]);
+            expect(options.customButtons).toEqual([{ text: 'Discard', result: LEAVE_DISCARD_RESULT, classes: ['sb-editor-discard', 'is-destructive'] }]);
         });
 
         test.each([

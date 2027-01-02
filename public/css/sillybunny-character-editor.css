@@ -1134,11 +1134,6 @@
     display: none;
 }
 
-/* AdwAlertDialog destructive response: red label, never the default action. */
-.popup-controls > .popup-button-custom.sb-editor-discard {
-    color: var(--sb-color-danger-text);
-}
-
 .sb-greetings-expander .sb-greetings-editor {
     border-bottom: 0;
 }

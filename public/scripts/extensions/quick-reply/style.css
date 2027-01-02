@@ -746,7 +746,7 @@
 }
 .popup:where(.sb-qr-modal-editor-popup):not(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > label .qr--modal-switcherList .qr--modal-switcherItem,
 .popup:where(.sb-qr-modal-editor-popup):not(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > .label .qr--modal-switcherList .qr--modal-switcherItem {
-  /* SillyBunny: a row of the popover list (32px, 44px on a coarse pointer, flat fills). */
+  /* SillyBunny: a row of the popover list (32px, 44px on a coarse pointer, the fills of a menu row). The current set is bold, as upstream marks it. */
   display: flex;
   gap: 1em;
   align-items: center;
@@ -759,12 +759,12 @@
 @media (hover: hover) {
   .popup:where(.sb-qr-modal-editor-popup):not(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > label .qr--modal-switcherList .qr--modal-switcherItem:hover,
   .popup:where(.sb-qr-modal-editor-popup):not(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > .label .qr--modal-switcherList .qr--modal-switcherItem:hover {
-    background-color: var(--sb-flat-hover-bg);
+    background-color: var(--sb-menu-hover-bg);
   }
 }
-.popup:where(.sb-qr-modal-editor-popup):not(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > label .qr--modal-switcherList .qr--modal-switcherItem.qr--current,
-.popup:where(.sb-qr-modal-editor-popup):not(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > .label .qr--modal-switcherList .qr--modal-switcherItem.qr--current {
-  background-color: var(--sb-flat-selected-bg);
+.popup:where(.sb-qr-modal-editor-popup):not(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > label .qr--modal-switcherList .qr--modal-switcherItem:active,
+.popup:where(.sb-qr-modal-editor-popup):not(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > .label .qr--modal-switcherList .qr--modal-switcherItem:active {
+  background-color: var(--sb-menu-active-bg);
 }
 .popup:where(.sb-qr-modal-editor-popup):not(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > label .qr--modal-switcherList .qr--modal-switcherItem.qr--current .qr--label,
 .popup:where(.sb-qr-modal-editor-popup):not(#qr--modalEditor) .popup-content > #qr--modalEditor > #qr--main > .qr--labels > .label .qr--modal-switcherList .qr--modal-switcherItem.qr--current .qr--label,

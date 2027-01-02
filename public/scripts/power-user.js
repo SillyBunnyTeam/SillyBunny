@@ -98,6 +98,7 @@ import {
     buildImportedTheme,
     computeAccentInks,
     computeSurfaceTone,
+    getDestructiveButtonShare,
     getDestructiveTextShare,
     getGeneratedCustomCss,
     getPlaceholderBodyShare,
@@ -145,9 +146,9 @@ const defaultStoryString = '{{#if system}}{{system}}\n{{/if}}{{#if description}}
 const defaultExampleSeparator = '***';
 const defaultChatStart = '***';
 const defaultToastPosition = 'toast-top-center';
-// SillyBunny: settings files below this revision may hold the text colors of a bundled theme from before they were
-// raised to the contrast floor; sillybunny-theme-revisions.js has the revisions and the matching rule.
-const SB_THEME_TEXT_REVISION = 1;
+// SillyBunny: settings files below this revision may hold the text colors or the Custom CSS of a bundled theme from before
+// they were corrected; sillybunny-theme-revisions.js has the revisions and the matching rule.
+const SB_THEME_TEXT_REVISION = 2;
 // Preserve the legacy account-storage key; removing the drawer must not clear existing state.
 export const SB_ACCENT_PROFILES_DRAWER_KEY = 'SBAccentProfilesDrawerExpanded';
 
@@ -1452,6 +1453,7 @@ function applyThemeColor(type) {
     applyAccentContrastPalette();
     document.documentElement.style.setProperty('--sb-placeholder-body-share', getPlaceholderBodyShare(power_user.main_text_color, power_user.blur_tint_color, power_user.chat_tint_color)); // SillyBunny: the placeholder keeps 4.5:1 on the theme's surfaces; a null removes the property and the stylesheet's default holds.
     document.documentElement.style.setProperty('--sb-destructive-text-share', getDestructiveTextShare(power_user.main_text_color, power_user.blur_tint_color, power_user.chat_tint_color)); // SillyBunny: destructive text keeps 4.5:1 on the theme's row fills; a null removes the property and the stylesheet's 0% holds.
+    document.documentElement.style.setProperty('--sb-destructive-button-share', getDestructiveButtonShare(power_user.main_text_color, power_user.blur_tint_color, power_user.chat_tint_color)); // SillyBunny: the label of a destructive button keeps 4.5:1 on its own tint; a null removes the property and the stylesheet's 0% holds.
 }
 
 // SillyBunny: upstream sets colour pickers inline on load and has no palette presets or custom accent pickers, so initial load and preset switches share this helper.
@@ -2308,13 +2310,14 @@ export async function loadPowerUserSettings(settings, data) {
         saveSettingsDebounced();
     }
 
-    // SillyBunny: once per settings file, a theme the user selected before its text colors and message tints were raised takes
-    // the new colors (and the new Custom CSS, when the saved CSS is the old bundled CSS). The rule is in sillybunny-theme-revisions.js.
-    if (!(Number.isInteger(savedPowerUserSettings.sb_theme_text_revision) && savedPowerUserSettings.sb_theme_text_revision >= SB_THEME_TEXT_REVISION)) {
+    // SillyBunny: once per settings file and revision, a theme the user selected before its text colors and message tints were raised, or
+    // its Custom CSS corrected, takes the new values (the CSS only when the saved CSS is an old bundled one). The rule is in sillybunny-theme-revisions.js.
+    const savedRevision = Number.isInteger(savedPowerUserSettings.sb_theme_text_revision) ? savedPowerUserSettings.sb_theme_text_revision : 0;
+    if (savedRevision < SB_THEME_TEXT_REVISION) {
         // A failed load leaves the marker unset, so the repair is tried again on the next start.
         try {
             const { planThemeTextRepair } = await import('./sillybunny-theme-revisions.js');
-            const repair = planThemeTextRepair({ themeName: power_user.theme, palette: power_user, customCss: power_user.custom_css, themes });
+            const repair = planThemeTextRepair({ themeName: power_user.theme, palette: power_user, customCss: power_user.custom_css, themes, savedRevision });
             if (repair) {
                 // The saved palette fills the keys the repair leaves alone, so applyThemeColors writes them back unchanged.
                 applyThemeColors({ ...power_user, ...repair.text });

@@ -249,10 +249,11 @@ class BulkTagPopupHandler {
                     <div id="dialogue_popup_controls" class="m-t-1">
                         <!-- SillyBunny: All and Mutual are label-only buttons (an icon or a label, not both). -->
                         <!-- SillyBunny: capitalisation by DESIGN.md -->
-                        <div id="bulk_tag_popup_reset" class="menu_button" title="Remove All Tags From the Selected ${noun}" data-i18n="[title]Remove all tags from the selected characters">
+                        <!-- SillyBunny: red_button gives the two buttons that remove tags the style of every destructive button. -->
+                        <div id="bulk_tag_popup_reset" class="menu_button red_button" title="Remove All Tags From the Selected ${noun}" data-i18n="[title]Remove all tags from the selected characters">
                             All
                         </div>
-                        <div id="bulk_tag_popup_remove_mutual" class="menu_button" title="Remove all mutual tags from the selected ${noun}" data-i18n="[title]Remove all mutual tags from the selected characters">
+                        <div id="bulk_tag_popup_remove_mutual" class="menu_button red_button" title="Remove all mutual tags from the selected ${noun}" data-i18n="[title]Remove all mutual tags from the selected characters">
                             Mutual
                         </div>
                         ${importButtons}

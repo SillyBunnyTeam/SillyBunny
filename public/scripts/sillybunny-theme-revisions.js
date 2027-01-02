@@ -1,14 +1,17 @@
 import { getThemeCustomCss, normalizeThemeCss } from './sillybunny-theme-css.js';
 
 /**
- * Bundled themes that had their text colors, and the tints under the message text, raised to the DESIGN.md contrast
- * floor. Selecting a theme copies its colors and Custom CSS into the user's settings, so a user who selected one before
- * the change keeps the old values until something replaces them. `planThemeTextRepair` decides what to replace, and
- * power-user.js applies it once.
+ * Bundled themes that changed after users could select them. Selecting a theme copies its colors and Custom CSS into the
+ * user's settings, so a user who selected one before the change keeps the old values until something replaces them.
+ * `planThemeTextRepair` decides what to replace, and power-user.js applies each revision once.
+ *
+ * Revision 1 raised text colors, and the tints under the message text, to the DESIGN.md contrast floor (REVISED_THEMES).
+ * Revision 2 corrected the destructive buttons in the Custom CSS of six themes (CSS_REVISED_THEMES): five drew them in their own
+ * button colors, and on the green of Lime the tint of the red turned olive.
  *
  * Bump THEME_TEXT_REVISION (and the matching constant in power-user.js) when a later revision is added to the data.
  */
-export const THEME_TEXT_REVISION = 1;
+export const THEME_TEXT_REVISION = 2;
 
 /** The ten color keys that the saved palette is compared on, in the order of the theme files. */
 export const THEME_COLOR_KEYS = Object.freeze([
@@ -56,35 +59,61 @@ export function hashThemeCss(css) {
 /**
  * What to put into a user's saved settings, given what they have saved.
  *
- * The saved palette (all ten color keys) and the theme name must equal an earlier bundled version of the theme;
- * anything else is left alone. When the saved Custom CSS is also that earlier version and the loaded theme list
- * carries the revised CSS, the CSS is replaced as well. Custom CSS the user edited is never replaced: a palette
- * change cannot lose edits, and replacing the CSS could.
+ * Revision 1 replaces the colors when the theme name and the saved palette (all ten color keys) equal the earlier bundled
+ * version, and the Custom CSS with them when it is that version's too. It runs only for settings from before revision 1, because
+ * a user may have put the earlier colors back since. Revision 2 replaces only the Custom CSS, when the saved palette is the
+ * loaded theme's and the CSS is an earlier bundled one. Both need the loaded theme list to carry the revised CSS, so
+ * settings from before revision 1 get the latest CSS in one step.
+ *
+ * Anything else is left alone. Custom CSS the user edited is never replaced: a palette change cannot lose edits, and
+ * replacing the CSS could.
  * @param {object} saved What the user has saved.
  * @param {string} saved.themeName Name of the selected theme.
  * @param {Record<string, string>} saved.palette Saved colors, read by THEME_COLOR_KEYS.
  * @param {unknown} saved.customCss Saved Custom CSS.
  * @param {object[]} saved.themes Themes the user has, from the user's themes folder.
+ * @param {number} [saved.savedRevision=0] Last revision the settings have been through.
  * @returns {{ text: Record<string, string>, css: string|null }|null} The new text colors and message tints (the keys of
- * THEME_REVISED_KEYS), and the revised CSS to replace the saved CSS with (null to leave the CSS), or null when nothing matches.
+ * THEME_REVISED_KEYS, or none when only the CSS changes), and the revised CSS to replace the saved CSS with (null to leave
+ * the CSS), or null when nothing matches.
  */
-export function planThemeTextRepair({ themeName, palette, customCss, themes }) {
-    const revision = Object.hasOwn(REVISED_THEMES, themeName) ? REVISED_THEMES[themeName] : null;
-    if (!revision || !THEME_COLOR_KEYS.every(key => palette?.[key] === revision.old[key])) {
+export function planThemeTextRepair({ themeName, palette, customCss, themes, savedRevision = 0 }) {
+    const loadedTheme = themes?.find(theme => theme.name === themeName);
+    const hasPalette = colors => Boolean(colors) && THEME_COLOR_KEYS.every(key => palette?.[key] === colors[key]);
+
+    const revised = savedRevision < 1 && Object.hasOwn(REVISED_THEMES, themeName) ? REVISED_THEMES[themeName] : null;
+    const colorRevision = hasPalette(revised?.old) ? revised : null;
+    const cssRevision = Object.hasOwn(CSS_REVISED_THEMES, themeName) && hasPalette(loadedTheme) ? CSS_REVISED_THEMES[themeName] : null;
+
+    const loadedCss = getThemeCustomCss(loadedTheme);
+    const savedHash = hashThemeCss(customCss);
+    const loadedHash = hashThemeCss(loadedCss);
+    const replacesCss = loadedCss !== null && savedHash !== loadedHash
+        && ((colorRevision?.oldCss === savedHash && colorRevision.newCss === loadedHash)
+            || Boolean(cssRevision?.oldCss.includes(savedHash) && cssRevision.newCss === loadedHash));
+
+    if (!colorRevision && !replacesCss) {
         return null;
     }
-
-    const loadedCss = getThemeCustomCss(themes?.find(theme => theme.name === themeName));
-    const replacesCss = revision.oldCss !== revision.newCss
-        && hashThemeCss(customCss) === revision.oldCss
-        && loadedCss !== null
-        && hashThemeCss(loadedCss) === revision.newCss;
-
-    return { text: { ...revision.text }, css: replacesCss ? loadedCss : null };
+    return { text: { ...colorRevision?.text }, css: replacesCss ? loadedCss : null };
 }
 
 /**
- * Generated from the bundled theme files before and after the revision: `old` is the ten saved colors of the earlier
+ * Revision 2: the hashes of the Custom CSS of the earlier bundled versions (`oldCss`), and of the corrected CSS (`newCss`). The first
+ * Black Orange, from before v1.6.3, is not in it: that CSS belongs to another palette and stays with it.
+ * @type {Readonly<Record<string, { oldCss: readonly string[], newCss: string }>>}
+ */
+export const CSS_REVISED_THEMES = Object.freeze({
+    'Black Orange': { oldCss: ['12faae3a6908ce'], newCss: '58744e4801439' },
+    'Hacker-Terminal': { oldCss: ['191215eef81bca'], newCss: '13c26d88761875' },
+    'Hacker-Terminal-Light': { oldCss: ['184bdae79196c0', '70027991e607d'], newCss: '1f1e4c75fbc30e' },
+    Lime: { oldCss: ['64283aeaf2615', '3cc189c741ca1'], newCss: '1479c1feeab33e' },
+    Verdant: { oldCss: ['14c758762c3550', '127ef4caaf85a7'], newCss: '61b3d39174d4f' },
+    'Verdant Light': { oldCss: ['6b10bb5a09748', '4c16f5bd4c4fa'], newCss: '1bc0b704a11ca0' },
+});
+
+/**
+ * Revision 1, generated from the bundled theme files before and after it: `old` is the ten saved colors of the earlier
  * version, `text` the revised text colors and tints, `oldCss` and `newCss` the hashes of the Custom CSS (equal when it did not change).
  * @type {Readonly<Record<string, { old: Record<string, string>, text: Record<string, string>, oldCss: string, newCss: string }>>}
  */
@@ -537,7 +566,7 @@ export const REVISED_THEMES = Object.freeze({
             bot_mes_blur_tint_color: 'rgba(248, 252, 248, 0.93)',
         },
         oldCss: '184bdae79196c0',
-        newCss: '70027991e607d',
+        newCss: '1f1e4c75fbc30e',
     },
     Lavender: {
         old: {
@@ -637,7 +666,7 @@ export const REVISED_THEMES = Object.freeze({
             bot_mes_blur_tint_color: 'rgba(47, 85, 56, 1)',
         },
         oldCss: '64283aeaf2615',
-        newCss: '3cc189c741ca1',
+        newCss: '1479c1feeab33e',
     },
     Magenta: {
         old: {
@@ -1387,7 +1416,7 @@ export const REVISED_THEMES = Object.freeze({
             bot_mes_blur_tint_color: 'rgba(13, 33, 17, 0.68)',
         },
         oldCss: '14c758762c3550',
-        newCss: '127ef4caaf85a7',
+        newCss: '61b3d39174d4f',
     },
     'Verdant Light': {
         old: {
@@ -1412,6 +1441,6 @@ export const REVISED_THEMES = Object.freeze({
             bot_mes_blur_tint_color: 'rgba(242, 252, 245, 0.96)',
         },
         oldCss: '6b10bb5a09748',
-        newCss: '4c16f5bd4c4fa',
+        newCss: '1bc0b704a11ca0',
     },
 });

@@ -1,6 +1,6 @@
 /**
- * Dialogs by tier (DESIGN.md Dialogs): an Alert (18px radius, a centred heading, responses stacked full width at 44px in a
- * sheet), a Dialog and a Window (15px radius, a header bar with the title and the responses, and one body). A part with
+ * Dialogs by tier (DESIGN.md Dialogs): an Alert (18px radius, a centred heading, responses of 44px with 12px corners, stacked
+ * full width in a sheet), a Dialog and a Window (15px radius, a header bar with the title and the responses, and one body). A part with
  * `only` belongs to the surfaces of one tier. A frame that is not the shared `.sb-dialog` (the legacy `#dialogue_popup`, the
  * cropper) is a `dialog.popup` and is reported as `own`; a part that a dialog does not have is absent.
  *
@@ -116,8 +116,8 @@ export const rules = {
             only: '^dialog\\.alert\\.',
             selectors: [{ id: 'response', selector: '.sb-dialog__response, .popup-controls .menu_button, #dialogue_popup_controls .menu_button' }],
             properties: [
-                { property: 'offsetHeight', forms: [{ form: 'sheet', value: 44 }], source: 'DESIGN.md' },
-                { property: 'borderTopLeftRadius', token: '--sb-radius-button', source: 'DESIGN.md' },
+                { property: 'offsetHeight', value: 44, source: 'DESIGN.md' },
+                { property: 'borderTopLeftRadius', token: '--sb-radius-card', source: 'DESIGN.md' },
             ],
         },
         {

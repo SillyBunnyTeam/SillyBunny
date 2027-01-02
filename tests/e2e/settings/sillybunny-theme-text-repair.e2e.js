@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
+import { THEME_TEXT_REVISION } from '../../../public/scripts/sillybunny-theme-revisions.js';
 import { dismissOpenDialogIfPresent, openQuietChatForSmoke } from '../../support/helpers/chat-scroll-regression-helpers.js';
 import { assetRouteRegex, matchesAssetPath } from '../../support/helpers/frontend-asset-url.js';
 
@@ -111,7 +112,7 @@ test.describe('saved text colors of a theme that was revised', () => {
         const state = await applied(page);
         expect(state.saved).toEqual(textOf(revised));
         expect(state.css).toBe(revised.custom_css);
-        expect(state.marker).toBe(1);
+        expect(state.marker).toBe(THEME_TEXT_REVISION);
         expect(emptyKeyNotes).toEqual([]);
         // The three colors the repair leaves alone are written back as they were saved.
         expect(await page.evaluate(keys => keys.map(key => window.SillyTavern.getContext().powerUserSettings[key]), UNTOUCHED_KEYS)).toEqual(UNTOUCHED_KEYS.map(key => previous[key]));
@@ -119,7 +120,7 @@ test.describe('saved text colors of a theme that was revised', () => {
         expect(state.emVariable.replace(/\s/g, '')).toBe(revised.italics_text_color.replace(/\s/g, ''));
         expect(state.appliedStyle).toContain('--customThemeColor-hover-text');
 
-        await expect.poll(() => lastSave(saves)?.sb_theme_text_revision, { timeout: 10_000 }).toBe(1);
+        await expect.poll(() => lastSave(saves)?.sb_theme_text_revision, { timeout: 10_000 }).toBe(THEME_TEXT_REVISION);
         expect(textOf(lastSave(saves))).toEqual(textOf(revised));
         expect(lastSave(saves).custom_css).toBe(revised.custom_css);
 
@@ -135,7 +136,7 @@ test.describe('saved text colors of a theme that was revised', () => {
         const state = await applied(page);
         expect(state.saved).toEqual(textOf(revised));
         expect(state.css).toBe(editedCss);
-        await expect.poll(() => lastSave(saves)?.sb_theme_text_revision, { timeout: 10_000 }).toBe(1);
+        await expect.poll(() => lastSave(saves)?.sb_theme_text_revision, { timeout: 10_000 }).toBe(THEME_TEXT_REVISION);
         expect(lastSave(saves).custom_css).toBe(editedCss);
     });
 
@@ -146,13 +147,13 @@ test.describe('saved text colors of a theme that was revised', () => {
         const state = await applied(page);
         expect(state.saved).toEqual({ ...textOf(previous), ...palette });
         expect(state.css).toBe(previous.custom_css);
-        await expect.poll(() => lastSave(saves)?.sb_theme_text_revision, { timeout: 10_000 }).toBe(1);
+        await expect.poll(() => lastSave(saves)?.sb_theme_text_revision, { timeout: 10_000 }).toBe(THEME_TEXT_REVISION);
         expect(lastSave(saves).italics_text_color).toBe(palette.italics_text_color);
         expect(lastSave(saves).custom_css).toBe(previous.custom_css);
     });
 
     test('a settings file that has already been through the repair is not touched again', async ({ page }) => {
-        const { saves, moduleRequests } = await boot(page, { revision: 1 });
+        const { saves, moduleRequests } = await boot(page, { revision: THEME_TEXT_REVISION });
 
         const state = await applied(page);
         expect(state.saved).toEqual(textOf(previous));

@@ -80,14 +80,18 @@
 
 @media (hover: hover) {
     .sb-mode-menu-item:hover {
-        background: var(--sb-flat-hover-bg);
+        background: var(--sb-menu-hover-bg);
     }
 }
 
 .sb-mode-menu-item:focus-visible {
     outline: 2px solid transparent;
     outline-offset: -2px;
-    background: var(--sb-flat-selected-bg);
+    background: var(--sb-menu-hover-bg);
+}
+
+.sb-mode-menu-item:active {
+    background: var(--sb-menu-active-bg);
 }
 
 .sb-mode-menu-item.is-active {

@@ -76,6 +76,17 @@
     /* Destructive Red as text on a row's own fill. power-user.js sets the share from the theme's colours: the smallest mix
        toward white (black on the light tone) that keeps 4.5:1 on every row fill, 0% where the red already does. */
     --sb-color-danger-text: color-mix(in srgb, var(--sb-color-danger), white var(--sb-destructive-text-share, 0%));
+    /* A destructive button (libadwaita's `.destructive-action`): the red's text tone on a tint of the red. The text takes a mix
+       of its own, because the tint takes contrast from it: power-user.js sets the share that keeps 4.5:1 at rest and hovered. */
+    --sb-destructive-button-text: color-mix(in srgb, var(--sb-color-danger), white var(--sb-destructive-button-share, 0%));
+    --sb-destructive-button-bg: color-mix(in srgb, var(--sb-color-danger) 15%, transparent);
+    --sb-destructive-button-hover-bg: color-mix(in srgb, var(--sb-color-danger) 20%, transparent);
+    --sb-destructive-button-active-bg: color-mix(in srgb, var(--sb-color-danger) 35%, transparent);
+    --sb-destructive-button-border: transparent;
+    /* libadwaita draws the ring in the style's own accent colour, which is the red here, at the strength of --sb-focus-ring. */
+    --sb-destructive-button-focus-ring: inset 0 0 0 2px color-mix(in srgb, var(--sb-destructive-button-text) 80%, transparent);
+    /* A theme that sets a solid fill draws the ring outside: it sets this outline, and the ring above to none. */
+    --sb-destructive-button-focus-outline: none;
     --sb-color-success: var(--color-success, #78e9ab);
     --sb-color-info: var(--color-primary, var(--SmartThemeQuoteColor));
     /* Density. --sb-density-scale (tabs.css) is the one input: --sb-density-t turns it into 0 in normal density and 1 in
@@ -264,6 +275,9 @@
     --sb-flat-active-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 16%, transparent);
     --sb-flat-selected-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
     --sb-flat-selected-hover-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 13%, transparent);
+    /* A row of a menu, a picker or a drop-down list (libadwaita `popover.menu`): under the pointer or chosen with a key, and pressed. */
+    --sb-menu-hover-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 10%, transparent);
+    --sb-menu-active-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 19%, transparent);
     /* libadwaita boxed-list rows: a row that activates fills lighter than a flat button, 3% on hover and 8% pressed. */
     --sb-row-hover-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 3%, transparent);
     --sb-row-active-bg: color-mix(in srgb, var(--SmartThemeBodyColor) 8%, transparent);

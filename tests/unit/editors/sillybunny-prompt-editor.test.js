@@ -864,7 +864,7 @@ describe('Prompt editor draft', () => {
         detail.querySelector('.sb-prompt-back').click();
         await flush();
         await flush();
-        expect(popupOptions.at(-1)).toMatchObject({ okButton: 'Save', cancelButton: 'Cancel', customButtons: [{ text: 'Discard', classes: ['sb-editor-discard'] }] });
+        expect(popupOptions.at(-1)).toMatchObject({ okButton: 'Save', cancelButton: 'Cancel', customButtons: [{ text: 'Discard', classes: ['sb-editor-discard', 'is-destructive'] }] });
         expect(stored()).toBeNull();
         expect(column.querySelector('.sb-prompt-editor').dataset.open).toBe('false');
         expect(fakeModel.save).not.toHaveBeenCalled();

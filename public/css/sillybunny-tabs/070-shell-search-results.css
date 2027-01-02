@@ -71,21 +71,21 @@
 
 @media (hover: hover) {
     .sb-search-result:hover {
-        background: var(--sb-flat-hover-bg);
+        background: var(--sb-menu-hover-bg);
     }
 }
 
 .sb-search-result:active {
-    background: var(--sb-flat-active-bg);
+    background: var(--sb-menu-active-bg);
 }
 
 .sb-search-result.is-active {
-    background: var(--sb-flat-selected-bg);
+    background: var(--sb-menu-hover-bg);
 }
 
 .sb-search-result:focus-visible {
     outline: none;
-    background: var(--sb-flat-selected-bg);
+    background: var(--sb-menu-hover-bg);
     box-shadow: var(--sb-focus-ring-inset);
 }
 
@@ -128,7 +128,7 @@
     border: 0;
     border-radius: var(--sb-radius-control);
     background: transparent;
-    color: var(--sb-muted-fg);
+    color: var(--sb-input-placeholder);
     font: inherit;
     font-size: var(--sb-type-caption);
     text-align: left;
@@ -141,17 +141,17 @@
 
 @media (hover: hover) {
     .sb-search-show-all:hover {
-        background: var(--sb-flat-hover-bg);
+        background: var(--sb-menu-hover-bg);
     }
 }
 
 .sb-search-show-all:active {
-    background: var(--sb-flat-active-bg);
+    background: var(--sb-menu-active-bg);
 }
 
 .sb-search-show-all:focus-visible {
     outline: none;
-    background: var(--sb-flat-selected-bg);
+    background: var(--sb-menu-hover-bg);
     box-shadow: var(--sb-focus-ring-inset);
     color: var(--SmartThemeBodyColor);
 }

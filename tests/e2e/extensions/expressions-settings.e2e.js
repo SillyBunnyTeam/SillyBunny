@@ -303,7 +303,7 @@ for (const viewport of VIEWPORTS) {
             await expect(replace).toHaveClass(/is-destructive/);
             await expect(replace).toHaveCSS('background-color', await page.evaluate(() => {
                 const probe = document.createElement('span');
-                probe.style.backgroundColor = 'var(--sb-color-danger)';
+                probe.style.backgroundColor = 'var(--sb-destructive-button-bg)';
                 document.body.append(probe);
                 const color = getComputedStyle(probe).backgroundColor;
                 probe.remove();

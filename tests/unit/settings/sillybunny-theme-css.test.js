@@ -14,6 +14,7 @@ import {
     buildImportedTheme,
     computeAccentInks,
     computeSurfaceTone,
+    getDestructiveButtonShare,
     getDestructiveTextShare,
     getGeneratedCustomCss,
     getPlaceholderBodyShare,
@@ -308,14 +309,11 @@ describe('getDestructiveTextShare', () => {
         expect(getDestructiveTextShare('rgba(220, 220, 210, 1)', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)')).toBe('0%');
     });
 
-    test('holds 4.5:1 on the Alert layer of a light theme whose blur tint is darker than its chat tint', () => {
-        // The Discard response of an Alert sits on the blur tint, under a raised fill of 10% of the body colour.
-        const [body, blur] = [[40, 30, 20], [200, 185, 160]];
+    test('holds 4.5:1 on the menu sheet of a light theme whose blur tint is darker than its chat tint', () => {
+        // In the mobile layout a menu is a sheet on the blur tint, not a popover on the chat tint.
         const share = parseInt(getDestructiveTextShare('rgba(40, 30, 20, 1)', 'rgba(200, 185, 160, 1)', 'rgba(225, 210, 185, 1)'), 10);
         const ink = [195, 0, 0].map(channel => Math.round(channel * (1 - share / 100)));
-        const raised = blur.map((channel, index) => Math.round(body[index] * 0.1 + channel * 0.9));
-        expect(contrastRatio(ink, blur)).toBeGreaterThanOrEqual(4.5);
-        expect(contrastRatio(ink, raised)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(ink, [200, 185, 160])).toBeGreaterThanOrEqual(4.5);
     });
 
     test('gives null for a colour that cannot be read, so the stylesheet\'s 0% holds', () => {
@@ -329,6 +327,41 @@ describe('getDestructiveTextShare', () => {
         expect(stylesheet).toMatch(/--sb-color-danger-text: color-mix\(in srgb, var\(--sb-color-danger\), white var\(--sb-destructive-text-share, 0%\)\);/);
         expect(stylesheet).toMatch(/--sb-color-danger-text: color-mix\(in srgb, var\(--sb-color-danger\), black var\(--sb-destructive-text-share, 0%\)\);/);
         expect(powerUser).toMatch(/setProperty\('--sb-destructive-text-share', getDestructiveTextShare\(power_user\.main_text_color, power_user\.blur_tint_color, power_user\.chat_tint_color\)\)/);
+    });
+});
+
+describe('getDestructiveButtonShare', () => {
+    const libadwaitaDark = ['rgba(255, 255, 255, 1)', 'rgba(34, 34, 38, 0.9)', 'rgba(29, 29, 32, 0.9)'];
+
+    test('lightens the label of a button where the red has 4.5:1 on a row but not on its own tint', () => {
+        expect(getDestructiveTextShare(...libadwaitaDark)).toBe('0%');
+        expect(getDestructiveButtonShare(...libadwaitaDark)).toBe('20%');
+    });
+
+    test('keeps libadwaita\'s red on a tint that is dark enough', () => {
+        expect(getDestructiveButtonShare('rgba(255, 255, 255, 1)', 'rgba(10, 10, 12, 1)', 'rgba(5, 5, 6, 1)')).toBe('0%');
+    });
+
+    test('darkens the label on a light tone, and holds 4.5:1 on the tint over a blur tint darker than the chat tint', () => {
+        const share = parseInt(getDestructiveButtonShare('rgba(40, 30, 20, 1)', 'rgba(200, 185, 160, 1)', 'rgba(225, 210, 185, 1)'), 10);
+        const ink = [195, 0, 0].map(channel => Math.round(channel * (1 - share / 100)));
+        const hovered = [200, 185, 160].map((channel, index) => Math.round([195, 0, 0][index] * 0.2 + channel * 0.8));
+        expect(share).toBeGreaterThan(0);
+        expect(contrastRatio(ink, hovered)).toBeGreaterThanOrEqual(4.5);
+    });
+
+    test('gives null for a colour that cannot be read, so the stylesheet\'s 0% holds', () => {
+        expect(getDestructiveButtonShare('', 'rgba(0, 0, 0, 1)', 'rgba(0, 0, 0, 1)')).toBeNull();
+    });
+
+    test('is the share that the stylesheet reads and that the theme colours set', () => {
+        const stylesheet = readFileSync(path.join(repoRoot, 'public', 'css', 'sillybunny-theme.css'), 'utf8');
+        const powerUser = readFileSync(path.join(repoRoot, 'public', 'scripts', 'power-user.js'), 'utf8');
+
+        for (const end of ['white', 'black']) {
+            expect(stylesheet).toContain(`--sb-destructive-button-text: color-mix(in srgb, var(--sb-color-danger), ${end} var(--sb-destructive-button-share, 0%));`);
+        }
+        expect(powerUser).toMatch(/setProperty\('--sb-destructive-button-share', getDestructiveButtonShare\(power_user\.main_text_color, power_user\.blur_tint_color, power_user\.chat_tint_color\)\)/);
     });
 });
 

@@ -35,12 +35,12 @@
 
 @media (hover: hover) {
     #sd_dropdown .list-group-item:hover {
-        background: var(--sb-flat-hover-bg);
+        background: var(--sb-menu-hover-bg);
     }
 }
 
 #sd_dropdown .list-group-item:active {
-    background: var(--sb-flat-active-bg);
+    background: var(--sb-menu-active-bg);
 }
 
 #sd_dropdown .list-group-item:focus-visible {

@@ -244,11 +244,15 @@ const DESTRUCTIVE_RED = Object.freeze({ dark: [255, 147, 140], light: [195, 0, 0
 const CARD_FILL_BODY_SHARE = 0.08;
 /** The share of the body colour that `--sb-layer-popover-source` mixes into the blur tint on the dark tone. */
 const POPOVER_BODY_SHARE = 0.082;
-/** `--sb-raised-bg`, the resting fill of a secondary button such as the Discard response of an Alert. */
-const RAISED_BODY_SHARE = 0.1;
+/** The share of the body colour that the header bar (dark tone) and the bottom bar of a dialog (`--sb-sidebar-bg`) mix into the blur tint. */
+const BAR_BODY_SHARE = Object.freeze({ dark: 0.05, light: 0.07 });
+/** `--sb-destructive-button-bg` and `--sb-destructive-button-hover-bg`: the share of Destructive Red over the surface under the button. */
+const DESTRUCTIVE_BUTTON_FILLS = Object.freeze([0.15, 0.2]);
 /** libadwaita's `list.nested`: half the card shade, the ink `#000006` at 36% on the dark tone and 7% on the light tone. */
 const NESTED_LIST_SHADE = Object.freeze({ dark: 0.18, light: 0.035 });
 const SHADE_INK = [0, 0, 6];
+
+const paintOver = (top, alpha, under) => [0, 1, 2].map(index => top[index] * alpha + under[index] * (1 - alpha));
 
 /** A layer as `color-mix(in srgb, first, second share)` gives it, weighted by alpha, then made opaque as the layers are. */
 function layerMix(first, second, share) {
@@ -259,33 +263,38 @@ function layerMix(first, second, share) {
 
 /**
  * The fills that a row's text sits on, from the layers of `sillybunny-theme.css`: a group's card fill on the View (pages and
- * editors) and on the Window (dialogs); the Popover, under a menu item; on the light tone, the Alert layer (the blur tint) and a
- * secondary button's raised fill on it, under a response drawn as a label; and, in an expander row on each of the group's rows,
- * the nested shade, a boxed list inside it and the nested shade again.
+ * editors) and on the Window (dialogs); the Popover, under a menu item; on the light tone, the blur tint, under the item of a menu
+ * drawn as a sheet; and, in an expander row on each of the group's rows, the nested shade, a boxed list inside it and the nested
+ * shade again.
  */
 function rowFillsOf(body, blur, chat, tone) {
-    const over = (top, alpha, under) => [0, 1, 2].map(index => top[index] * alpha + under[index] * (1 - alpha));
     const view = chat.slice(0, 3);
-    const card = under => (tone === 'light' ? view : over(body, CARD_FILL_BODY_SHARE * (body[3] ?? 1), under));
-    const shade = under => over(SHADE_INK, NESTED_LIST_SHADE[tone], under);
+    const card = under => (tone === 'light' ? view : paintOver(body, CARD_FILL_BODY_SHARE * (body[3] ?? 1), under));
+    const shade = under => paintOver(SHADE_INK, NESTED_LIST_SHADE[tone], under);
     const popover = tone === 'light' ? view : layerMix(blur, body, POPOVER_BODY_SHARE);
-    const alert = blur.slice(0, 3);
-    const alerts = tone === 'light' ? [alert, over(body, RAISED_BODY_SHARE * (body[3] ?? 1), alert)] : [];
+    const sheets = tone === 'light' ? [blur.slice(0, 3)] : [];
     const rows = [view, blur.slice(0, 3)].map(card);
-    return [popover, ...alerts, ...rows.flatMap(row => [row, shade(row), shade(card(shade(row)))])];
+    return [popover, ...sheets, ...rows.flatMap(row => [row, shade(row), shade(card(shade(row)))])];
 }
 
 /**
- * The share of white (dark tone) or black (light tone) that `--sb-color-danger-text` mixes into Destructive Red, as a CSS
- * percentage: 0% where the red reaches 4.5:1 on every row fill that the theme's tints make, else the smallest share that
- * does, and where no share does (tints of mixed tones), the share whose lowest contrast is highest, so the text never reads
- * worse than the red itself. Mixing toward white or black keeps the hue, where a mix toward a coloured body colour would not.
- * @param {string} mainTextColor Body colour of the theme, as `rgba(r, g, b, a)`.
- * @param {string} blurTintColor Blur tint of the theme.
- * @param {string} chatTintColor Chat tint of the theme.
- * @returns {string|null} The share such as `10%`, or null when a colour is not readable.
+ * The tints that a destructive button's text sits on, at rest and hovered: over the surfaces of a dialog (the Alert, the Window,
+ * a header bar and a bottom bar), and over the page, the groups and the nested rows that hold upstream's red buttons.
  */
-export function getDestructiveTextShare(mainTextColor, blurTintColor, chatTintColor) {
+function destructiveButtonFillsOf(body, blur, chat, tone) {
+    const headerbar = tone === 'light' ? chat.slice(0, 3) : layerMix(blur, body, BAR_BODY_SHARE.dark);
+    const surfaces = [...rowFillsOf(body, blur, chat, tone), chat.slice(0, 3), blur.slice(0, 3), headerbar, layerMix(blur, body, BAR_BODY_SHARE[tone])];
+    return surfaces.flatMap(surface => DESTRUCTIVE_BUTTON_FILLS.map(share => paintOver(DESTRUCTIVE_RED[tone], share, surface.map(Math.round))));
+}
+
+/**
+ * The share of white (dark tone) or black (light tone) that a text in Destructive Red mixes in, as a CSS percentage: 0% where
+ * the red reaches 4.5:1 on every fill that the theme's tints make, else the smallest share that does, and where no share does
+ * (tints of mixed tones), the share whose lowest contrast is highest, so the text never reads worse than the red itself.
+ * Mixing toward white or black keeps the hue, where a mix toward a coloured body colour would not.
+ * @param {(body: number[], blur: number[], chat: number[], tone: 'light'|'dark') => number[][]} fillsOf The fills under the text.
+ */
+function getDestructiveInkShare(fillsOf, mainTextColor, blurTintColor, chatTintColor) {
     const body = channelsOf(mainTextColor);
     const blur = channelsOf(blurTintColor);
     const chat = channelsOf(chatTintColor);
@@ -296,7 +305,7 @@ export function getDestructiveTextShare(mainTextColor, blurTintColor, chatTintCo
 
     // The page paints whole channels, so the check uses them too: a share that holds only before rounding would not.
     const round = channels => channels.map(Math.round);
-    const fills = rowFillsOf(body, blur, chat, tone).map(round);
+    const fills = fillsOf(body, blur, chat, tone).map(round);
     const target = tone === 'light' ? [0, 0, 0] : [255, 255, 255];
     let best = { percent: 0, lowest: -1 };
     for (let percent = 0; percent <= 100; percent++) {
@@ -310,6 +319,29 @@ export function getDestructiveTextShare(mainTextColor, blurTintColor, chatTintCo
         }
     }
     return `${best.percent}%`;
+}
+
+/**
+ * The share that `--sb-color-danger-text` mixes: destructive text on a row's own fill.
+ * @param {string} mainTextColor Body colour of the theme, as `rgba(r, g, b, a)`.
+ * @param {string} blurTintColor Blur tint of the theme.
+ * @param {string} chatTintColor Chat tint of the theme.
+ * @returns {string|null} The share such as `10%`, or null when a colour is not readable.
+ */
+export function getDestructiveTextShare(mainTextColor, blurTintColor, chatTintColor) {
+    return getDestructiveInkShare(rowFillsOf, mainTextColor, blurTintColor, chatTintColor);
+}
+
+/**
+ * The share that `--sb-destructive-button-text` mixes: the label of a destructive button on its own tint. The pressed fill is
+ * not held to 4.5:1, because the share that needs would turn the red into pink or brown.
+ * @param {string} mainTextColor Body colour of the theme, as `rgba(r, g, b, a)`.
+ * @param {string} blurTintColor Blur tint of the theme.
+ * @param {string} chatTintColor Chat tint of the theme.
+ * @returns {string|null} The share such as `20%`, or null when a colour is not readable.
+ */
+export function getDestructiveButtonShare(mainTextColor, blurTintColor, chatTintColor) {
+    return getDestructiveInkShare(destructiveButtonFillsOf, mainTextColor, blurTintColor, chatTintColor);
 }
 
 /**

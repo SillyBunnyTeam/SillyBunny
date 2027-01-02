@@ -389,7 +389,7 @@ body #chat .mes:not(.last_swipe) :is(.swipe_left, .swipe_right, .swipes-counter)
     min-inline-size: 0;
     max-inline-size: 45%;
     overflow: hidden;
-    opacity: 0.6;
+    color: var(--sb-input-placeholder);
     font-size: 0.9em;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -397,19 +397,19 @@ body #chat .mes:not(.last_swipe) :is(.swipe_left, .swipe_right, .swipes-counter)
 
 @media (hover: hover) {
     .sb-action-menu-item:hover {
-        background: var(--sb-flat-hover-bg);
+        background: var(--sb-menu-hover-bg);
     }
 }
 
 .sb-action-menu-item:active {
-    background: var(--sb-flat-active-bg);
+    background: var(--sb-menu-active-bg);
 }
 
 /* Keyboard selection in a menu is a fill; a transparent outline is repainted by forced colours, which remove fills. */
 .sb-action-menu-item:focus-visible {
     outline: 2px solid transparent;
     outline-offset: -2px;
-    background: var(--sb-flat-selected-bg);
+    background: var(--sb-menu-hover-bg);
 }
 
 .sb-action-menu-reaction:focus-visible {
@@ -432,16 +432,16 @@ body #chat .mes:not(.last_swipe) :is(.swipe_left, .swipe_right, .swipes-counter)
 
 @media (hover: hover) {
     .sb-action-menu-item.is-danger:hover {
-        background: color-mix(in srgb, var(--sb-color-danger) 12%, transparent);
+        background: color-mix(in srgb, var(--sb-color-danger) 10%, transparent);
     }
 }
 
 .sb-action-menu-item.is-danger:focus-visible {
-    background: color-mix(in srgb, var(--sb-color-danger) 12%, transparent);
+    background: color-mix(in srgb, var(--sb-color-danger) 10%, transparent);
 }
 
 .sb-action-menu-item.is-danger:active {
-    background: color-mix(in srgb, var(--sb-color-danger) 20%, transparent);
+    background: color-mix(in srgb, var(--sb-color-danger) 19%, transparent);
 }
 
 .sb-action-menu-separator {
@@ -709,21 +709,6 @@ body.reduced-motion :is(.sb-action-menu-item, .sb-action-menu-reaction) {
 .sb-action-sheet-body {
     overflow-y: auto;
     overscroll-behavior: contain;
-}
-
-/* ---------- Delete confirmation: custom response (OK uses .is-destructive) ---------- */
-
-.sb-popup-destructive-confirm .menu_button.sb-popup-destructive:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']) {
-    border-color: transparent;
-    background: var(--sb-color-danger);
-    box-shadow: none;
-    color: var(--sb-on-solid-accent);
-}
-
-@media (hover: hover) {
-    .sb-popup-destructive-confirm .menu_button.sb-popup-destructive:not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled='true']):hover {
-        background: color-mix(in srgb, var(--sb-color-danger) 90%, var(--sb-shell-text));
-    }
 }
 
 /* ---------- Press-and-hold labels ---------- */

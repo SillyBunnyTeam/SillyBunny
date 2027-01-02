@@ -211,7 +211,7 @@ describe('focus outlines', () => {
         ['sillybunny-tabs.css', '.sb-mode-menu-item:focus-visible'],
     ])('%s: %s selects with a fill, not the inset ring', (name, selector) => {
         const declarations = declarationsOf(sheet(name), selector);
-        expect(declarations).toContain('background: var(--sb-flat-selected-bg);');
+        expect(declarations).toContain('background: var(--sb-menu-hover-bg);');
         expect(declarations).toContain('outline: 2px solid transparent;');
         expect(declarations).not.toContain('--sb-focus-ring-inset');
     });
@@ -220,7 +220,7 @@ describe('focus outlines', () => {
         const start = themeCss.indexOf('.actionButtonsModal > .actionButton):focus-visible {');
         expect(start).toBeGreaterThan(0);
         const declarations = blockAt(themeCss, start).replace(/\s+/g, ' ').trim();
-        expect(declarations).toContain('background: var(--sb-flat-selected-bg) !important;');
+        expect(declarations).toContain('background: var(--sb-menu-hover-bg) !important;');
         expect(declarations).toContain('outline: 2px solid transparent !important;');
         expect(declarations).not.toContain('--sb-focus-ring-inset');
     });
@@ -280,12 +280,12 @@ describe('the outer ring on solid fills and pictures', () => {
     const sheet = name => read('public', 'css', name);
     const outerOutline = 'outline: 2px solid var(--sb-focus-ring-color); outline-offset: 1px;';
     const outer = `${outerOutline} box-shadow: none;`;
-    const buttonFamily = '.menu_button:is(.menu_button_primary, .popup-button-ok, .suggested-action, .is-suggested, .red_button, .redWarningBG, .is-destructive:is(.popup-button-ok, .popup-button-custom, .sb-dialog__response)):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled=\'true\']):focus-visible';
+    const buttonFamily = '.menu_button:is(.menu_button_primary, .popup-button-ok:not(.is-destructive), .suggested-action, .is-suggested):not(.disabled):not(.is-disabled):not([disabled]):not([aria-disabled=\'true\']):focus-visible';
 
     test.each([
-        ['one rule: suggested, primary, popup OK, status-page, Connections Connect and destructive buttons', 'sillybunny-theme.css', buttonFamily],
+        ['one rule: suggested, primary, popup OK, status-page and Connections Connect buttons', 'sillybunny-theme.css', buttonFamily],
         ['the roleplay send button and the stop button that takes its place', 'sillybunny-theme.css', '#send_form.sb-generating-controls #mes_stop:focus-visible'],
-        ['the legacy confirm popup\'s destructive OK', 'sillybunny-theme.css', '#dialogue_popup_controls > #dialogue_popup_ok:focus-visible'],
+        ['the legacy confirm popup\'s suggested OK', 'sillybunny-theme.css', '#dialogue_popup_controls > #dialogue_popup_ok:focus-visible'],
         ['the Conversation send button', 'sillybunny-conversation.css', '#sheld[data-sb-conversation-mode=\'on\'] #sb_conversation_send:focus-visible'],
         ['the Conversation edit Save button', 'sillybunny-conversation.css', '.sb-conversation-message-edit-save:focus-visible'],
         ['the primary editor action', 'sillybunny-character-editor.css', '.sb-editor-action.sb-editor-action.sb-editor-action--primary.sb-editor-action--primary:not(#sb-specificity):focus-visible'],
