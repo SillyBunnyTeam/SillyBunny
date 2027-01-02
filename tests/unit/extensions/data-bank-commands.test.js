@@ -35,13 +35,14 @@ async function loadCommands() {
         getRequestHeaders: () => ({}),
         getStringHash: () => 1,
         isConvertible: () => false,
-        saveMetadataDebounced: () => {},
+        saveSettings: async () => true,
         saveSettingsDebounced: () => {},
         t: createI18nMock().t,
         validateFile: async () => true,
         ATTACHMENT_SOURCE: { GLOBAL: 'global', CHAT: 'chat', CHARACTER: 'character' },
     });
-    loadDeclarations(chats, 'scripts/chats.js', ['uploadFileAttachment', 'uploadFileAttachmentToServer', 'deleteFileFromServer', 'deleteAttachment', 'ensureAttachmentsExist']);
+    loadDeclarations(chats, 'scripts/sillybunny-data-bank.js', ['getAttachmentOwner', 'changeAttachments', 'saveAttachments']);
+    loadDeclarations(chats, 'scripts/chats.js', ['uploadFileAttachment', 'uploadFileAttachmentToServer', 'deleteFileFromServer', 'deleteAttachment', 'replaceAttachment', 'ensureAttachmentsExist']);
 
     const loaded = await loadUpstreamExtension('attachments', {
         settings,
@@ -51,8 +52,10 @@ async function loadCommands() {
                 getDataBankAttachments: () => settings.attachments,
                 getDataBankAttachmentsForSource: source => (source === 'global' ? settings.attachments : []),
                 getFileAttachment: jest.fn(),
+                replaceAttachment: chats.replaceAttachment,
                 uploadFileAttachmentToServer: chats.uploadFileAttachmentToServer,
             },
+            'scripts/sillybunny-data-bank.js': { getAttachmentOwner: chats.getAttachmentOwner },
             'scripts/slash-commands/SlashCommandClosure.js': { SlashCommandClosure: class {} },
             'scripts/slash-commands/SlashCommandExecutor.js': { SlashCommandExecutor: class {} },
         },
@@ -109,16 +112,6 @@ describe('/db-update', () => {
         expect(listed()).toEqual([{ name: OLD.name, text: 'new' }]);
         expect(settings.attachments[0].url).toBe(url);
         expect(toastr.error).toHaveBeenCalledWith('Error: Disk error', 'Could not delete file');
-    });
-
-    test('keeps the old file when its chat was closed during the upload', async () => {
-        const { commands } = await loadCommands();
-
-        const update = commands.get('db-update')({ source: 'global', name: OLD.name }, 'new');
-        settings.attachments = [];
-        await update;
-
-        expect(serverFiles.get(OLD.url)).toBe('old');
     });
 });
 

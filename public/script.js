@@ -12457,6 +12457,21 @@ export function saveChat(...saveChatArguments) {
     return task.finally(() => next);
 }
 
+// SillyBunny: what an upload brings can belong to a chat that is not open any more. Opening a chat waits for this queue, so it reads the changed file.
+/**
+ * Runs a change of the file of a chat that is not open between the saves of this page.
+ * @template T
+ * @param {(signal: AbortSignal) => Promise<T>} change
+ * @returns {Promise<T>}
+ */
+export function queueChatFileChange(change) {
+    setChatSaveActive(true);
+    const { task, next } = enqueueChatSave(chatSaveQueue, change, { label: 'Chat file change' });
+    next.then(() => setChatSaveActive(false));
+    chatSaveQueue = next;
+    return task;
+}
+
 async function saveChatImmediately(...args) {
     let options = args[0];
     if (args.length > 0 && (typeof args[0] !== 'object' || args[0] === null)) {

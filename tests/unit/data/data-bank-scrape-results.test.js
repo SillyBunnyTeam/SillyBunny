@@ -12,6 +12,7 @@ async function addToDataBank(names, failing) {
     const redraw = jest.fn();
     const context = vm.createContext({
         console: { error: jest.fn(), log: jest.fn(), warn: jest.fn() },
+        getAttachmentOwner: source => ({ source }),
         ScraperManager: { runDataBankScraper: async () => names.map(name => ({ name })) },
         t: createI18nMock().t,
         toastr,

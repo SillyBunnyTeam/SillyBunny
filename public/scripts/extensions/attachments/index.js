@@ -1,5 +1,5 @@
 import { event_types, eventSource, saveSettingsDebounced } from '../../../script.js';
-import { deleteAttachment, getDataBankAttachments, getDataBankAttachmentsForSource, getFileAttachment, uploadFileAttachmentToServer } from '../../chats.js';
+import { deleteAttachment, getDataBankAttachments, getDataBankAttachmentsForSource, getFileAttachment, replaceAttachment, uploadFileAttachmentToServer } from '../../chats.js';
 import { extension_settings, renderExtensionTemplateAsync } from '../../extensions.js';
 import { SlashCommand } from '../../slash-commands/SlashCommand.js';
 import { ARGUMENT_TYPE, SlashCommandArgument, SlashCommandNamedArgument } from '../../slash-commands/SlashCommandArgument.js';
@@ -9,6 +9,7 @@ import { SlashCommandEnumValue, enumTypes } from '../../slash-commands/SlashComm
 import { SlashCommandExecutor } from '../../slash-commands/SlashCommandExecutor.js';
 import { SlashCommandParser } from '../../slash-commands/SlashCommandParser.js';
 import { t } from '../../i18n.js';
+import { getAttachmentOwner } from '../../sillybunny-data-bank.js';
 
 /**
  * List of attachment sources
@@ -127,12 +128,7 @@ async function updateDataBankAttachment(args, value) {
 
     // SillyBunny: the new file is saved before the old one is deleted, so that a failed upload loses nothing.
     const file = new File([value], attachment.name, { type: 'text/plain' });
-    const url = await uploadFileAttachmentToServer(file, source);
-    // The chat or the character can change during the upload. The old file then still belongs to the one that was open.
-    if (url && getAttachments(source).some(a => a.url === attachment.url)) {
-        await deleteAttachment(attachment, source, () => { }, false, false);
-    }
-    return url;
+    return await replaceAttachment(attachment, getAttachmentOwner(source), file);
 }
 
 /**
